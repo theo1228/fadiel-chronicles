@@ -169,6 +169,32 @@
     saveBtn: document.getElementById('btn-save'),
     loadBtn: document.getElementById('btn-load'),
     shareCodeBtn: document.getElementById('btn-share-code'),
+    sceneTransition: document.getElementById('scene-transition'),
+    homePetals: document.getElementById('home-petals'),
+    assetLoaderWrap: document.getElementById('asset-loader-wrap'),
+    assetLoaderFill: document.getElementById('asset-loader-fill'),
+    assetLoaderLabel: document.getElementById('asset-loader-label'),
+    btnPauseSettings: document.getElementById('btn-pause-settings'),
+    pauseSettingsModal: document.getElementById('pause-settings-modal'),
+    btnPauseResume: document.getElementById('btn-pause-resume'),
+    sliderVolMaster: document.getElementById('slider-vol-master'),
+    sliderVolMusic: document.getElementById('slider-vol-music'),
+    sliderVolSfx: document.getElementById('slider-vol-sfx'),
+    lblVolMaster: document.getElementById('lbl-vol-master'),
+    lblVolMusic: document.getElementById('lbl-vol-music'),
+    lblVolSfx: document.getElementById('lbl-vol-sfx'),
+    btnPauseMute: document.getElementById('btn-pause-mute'),
+    btnPauseFeelShake: document.getElementById('btn-pause-feel-shake'),
+    btnPauseFeelFlash: document.getElementById('btn-pause-feel-flash'),
+    pauseControlsTitle: document.getElementById('pause-controls-title'),
+    pauseControlsList: document.getElementById('pause-controls-list'),
+    pauseSaveMeta: document.getElementById('pause-save-meta'),
+    pauseSaveJson: document.getElementById('pause-save-json'),
+    btnPauseSaveNow: document.getElementById('btn-pause-save-now'),
+    btnPauseExportJson: document.getElementById('btn-pause-export-json'),
+    btnPauseDownloadJson: document.getElementById('btn-pause-download-json'),
+    btnPauseImportJson: document.getElementById('btn-pause-import-json'),
+    btnPauseResetSave: document.getElementById('btn-pause-reset-save'),
   };
 
   let chosenMaterial = 'moss_fiber';
@@ -188,9 +214,15 @@
     toastTimer = setTimeout(() => el.toast.classList.remove('visible'), 3200);
   }
 
+  function syncBodyFeelClass() {
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('reduced-flash', Boolean(state && state.feelSettings && state.feelSettings.reducedFlash));
+    }
+  }
+
   function autoSave() {
     try {
-      localStorage.setItem(SAVE_KEY, LandMake.serializeState(state));
+      localStorage.setItem(SAVE_KEY, LandMake.serializeGameState(state));
     } catch {
       // Ignore storage quota / private-mode restrictions silently
     }
@@ -293,11 +325,46 @@
     if (gamepadUI) gamepadUI.syncFocusAfterRender();
   }
 
+  let hasBootedScreen = false;
+  let sceneTransTimer = null;
+
+  function triggerSceneTransition() {
+    if (!el.sceneTransition || !hasBootedScreen) return;
+    el.sceneTransition.classList.add('active');
+    clearTimeout(sceneTransTimer);
+    const holdMs = state && state.feelSettings && state.feelSettings.reducedFlash ? 95 : 170;
+    sceneTransTimer = setTimeout(() => {
+      if (el.sceneTransition) el.sceneTransition.classList.remove('active');
+    }, holdMs);
+  }
+
+  function initHomePetals() {
+    if (!el.homePetals || el.homePetals.childElementCount > 0) return;
+    const colors = ['rgba(255,214,224,0.75)', 'rgba(255,240,212,0.72)', 'rgba(255,204,213,0.72)', 'rgba(232,247,212,0.68)'];
+    for (let i = 0; i < 14; i++) {
+      const p = document.createElement('span');
+      p.className = 'home-petal';
+      p.style.left = `${(i * 7.3 + 2) % 98}%`;
+      p.style.background = colors[i % colors.length];
+      p.style.animationDuration = `${7.5 + (i % 5) * 1.9}s`;
+      p.style.animationDelay = `${-((i * 1.3) % 8)}s`;
+      el.homePetals.appendChild(p);
+    }
+  }
+  initHomePetals();
+
   function switchScreen(next) {
+    const prevScreen = screen;
+    if (hasBootedScreen && prevScreen !== next) {
+      triggerSceneTransition();
+    }
+    hasBootedScreen = true;
     screen = next;
+    syncBodyFeelClass();
     el.overworldView.classList.toggle('hidden', next !== 'overworld');
     el.homeView.classList.toggle('hidden', next !== 'home');
     el.combatView.classList.toggle('hidden', next !== 'combat');
+    if (el.homePetals) el.homePetals.classList.toggle('hidden', next !== 'home');
     if (gamepadUI) gamepadUI.suppressBriefly(220);
     if (next === 'overworld') {
       stopCombatLoop();
@@ -306,6 +373,7 @@
     } else if (next === 'home') {
       stopCombatLoop();
       audio.startBgm('town');
+      autoSave();
       renderHomeHub();
     } else if (next === 'combat') {
       // Snapshot currently held gamepad buttons so pressing A to enter a dungeon never fires a frame-1 attack!
@@ -1582,6 +1650,7 @@
     if (res.ok) {
       audio.playTemper();
       showToast(`⚒ Forged ${res.weapon.name} (${res.weapon.baseAtk + (res.weapon.temperBonusAtk || 0)} ATK)!`);
+      autoSave();
       checkAchievements();
       renderHomeHub();
       renderTopStatus();
@@ -2668,6 +2737,16 @@
         const dt = Math.min(0.05, (ts - lastTs) / 1000);
         lastTs = ts;
 
+        // Milestone 4: Freeze simulation cleanly while Pause/Settings or Ring Deck modal is open
+        const isPausedModal =
+          (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) ||
+          (el.ringDeckModal && !el.ringDeckModal.classList.contains('hidden'));
+        if (isPausedModal) {
+          renderer.render(activeCombat);
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
+
         const gp = pollGamepad();
         const coop = state.coopEnabled;
         const kbMoveX =
@@ -2963,7 +3042,32 @@
     el.touchPad.classList.remove('hidden');
   }
 
-  // Wire Illustrated Storybook Title Screen Overlay
+  // Milestone 4: Restore persisted Audio Mix on startup & run Asset Preloader with zero-breakage procedural fallbacks
+  audio.loadAudioSettings();
+  if (el.muteBtn) el.muteBtn.textContent = audio.muted ? '🔇 Audio: OFF' : '🔊 Audio: ON';
+
+  if (window.LOM && window.LOM.Assets && typeof window.LOM.Assets.preload === 'function') {
+    window.LOM.Assets.preload(Schemas.ASSET_MANIFEST, (prog) => {
+      if (el.assetLoaderFill) el.assetLoaderFill.style.width = `${Math.max(12, prog.pct)}%`;
+      if (el.assetLoaderLabel) el.assetLoaderLabel.textContent = `Painting storybook pages... (${prog.completed}/${prog.total})`;
+    }).then((summary) => {
+      if (el.assetLoaderFill) el.assetLoaderFill.style.width = '100%';
+      if (el.assetLoaderLabel) {
+        el.assetLoaderLabel.textContent =
+          summary.loaded > 0
+            ? `✨ Storybook ready (${summary.loaded} painted pages loaded · procedural synth active)`
+            : '✨ Storybook ready (procedural watercolor & Web Audio mode)';
+      }
+      setTimeout(() => {
+        if (el.assetLoaderWrap) el.assetLoaderWrap.style.opacity = '0.78';
+      }, 400);
+    }).catch(() => {
+      if (el.assetLoaderFill) el.assetLoaderFill.style.width = '100%';
+      if (el.assetLoaderLabel) el.assetLoaderLabel.textContent = '✨ Storybook ready!';
+    });
+  }
+
+  // Wire Illustrated Storybook Title Screen Overlay (Continue shown ONLY when a valid save exists!)
   function findAnySavedStorybook() {
     try {
       return localStorage.getItem(SAVE_KEY) || LEGACY_SAVE_KEYS.map((k) => localStorage.getItem(k)).find(Boolean) || null;
@@ -2971,39 +3075,263 @@
       return null;
     }
   }
-  const existingSaveRaw = findAnySavedStorybook();
-  if (existingSaveRaw) {
-    const previewSave = LandMake.deserializeState(existingSaveRaw);
-    if (previewSave) {
-      const landsCnt = Object.keys(previewSave.placedArtifacts || {}).length;
-      el.btnTitleContinue.textContent = `▶ Continue ${previewSave.hero.name} (Lv.${previewSave.hero.level || 1} · ${landsCnt}/${Object.keys(Schemas.ARTIFACTS).length} Lands)`;
+  function refreshTitleContinueButton() {
+    const existingSaveRaw = findAnySavedStorybook();
+    if (!existingSaveRaw) {
+      el.btnTitleContinue.classList.add('hidden');
+      el.btnTitleNew.classList.add('btn-primary');
+      return;
     }
-    el.btnTitleContinue.classList.remove('hidden');
+    const res = LandMake.deserializeGameState(existingSaveRaw);
+    if (res.ok && res.state) {
+      const landsCnt = Object.keys(res.state.placedArtifacts || {}).length;
+      el.btnTitleContinue.textContent = `▶ Continue ${res.state.hero.name} (Lv.${res.state.hero.level || 1} · ${landsCnt}/${Object.keys(Schemas.ARTIFACTS).length} Lands)`;
+      el.btnTitleContinue.classList.remove('hidden');
+      el.btnTitleContinue.classList.add('btn-primary');
+      el.btnTitleNew.classList.remove('btn-primary');
+    } else {
+      el.btnTitleContinue.classList.add('hidden');
+      el.btnTitleNew.classList.add('btn-primary');
+    }
   }
+  refreshTitleContinueButton();
+
   el.btnTitleNew.onclick = () => {
+    state = LandMake.createInitialGameState();
+    selectedArtifactId = 'mailbox';
+    syncBodyFeelClass();
     el.titleOverlay.classList.add('hidden');
     try {
-      audio._ensure();
+      audio.unlock();
       audio.playArtifactPlace();
       audio.startBgm('overworld');
     } catch {}
+    switchScreen('overworld');
   };
   el.btnTitleContinue.onclick = () => {
     const raw = findAnySavedStorybook();
-    const loaded = raw ? LandMake.deserializeState(raw) : null;
-    if (loaded) state = loaded;
+    const res = raw ? LandMake.deserializeGameState(raw) : null;
+    if (res && res.ok && res.state) {
+      state = res.state;
+      if (res.migrated) autoSave();
+    }
+    syncBodyFeelClass();
     el.titleOverlay.classList.add('hidden');
     try {
-      audio._ensure();
+      audio.unlock();
       audio.playArtifactPlace();
     } catch {}
     switchScreen('overworld');
-    showToast('📖 Continued your Saved Storybook!');
+    showToast(res && res.migrated ? '📖 Continued & upgraded your Saved Storybook!' : '📖 Continued your Saved Storybook!');
   };
+
+  function syncAudioButtonsAndSliders() {
+    if (el.muteBtn) el.muteBtn.textContent = audio.muted ? '🔇 Audio: OFF' : '🔊 Audio: ON';
+    if (el.btnPauseMute) el.btnPauseMute.textContent = audio.muted ? '🔇 Mute: ON' : '🔊 Mute: OFF';
+    if (el.sliderVolMaster) el.sliderVolMaster.value = String(audio.masterVolume);
+    if (el.sliderVolMusic) el.sliderVolMusic.value = String(audio.musicVolume);
+    if (el.sliderVolSfx) el.sliderVolSfx.value = String(audio.sfxVolume);
+    if (el.lblVolMaster) el.lblVolMaster.textContent = `${Math.round(audio.masterVolume * 100)}%`;
+    if (el.lblVolMusic) el.lblVolMusic.textContent = `${Math.round(audio.musicVolume * 100)}%`;
+    if (el.lblVolSfx) el.lblVolSfx.textContent = `${Math.round(audio.sfxVolume * 100)}%`;
+  }
+
+  let resetConfirmArmed = false;
+  let resetConfirmTimer = null;
+
+  function renderPauseControlsRef(forcedDevice, forcedFamily) {
+    if (!el.pauseControlsTitle || !el.pauseControlsList || !GamepadUI || !GamepadUI.getControlsReference) return;
+    const device = forcedDevice || (gamepadUI && gamepadUI.lastInputDevice) || 'keyboard';
+    const family = forcedFamily || (gamepadUI && gamepadUI.family) || 'xbox';
+    const settings = gamepadUI ? gamepadUI.settings : null;
+    const ref = GamepadUI.getControlsReference(device, family, settings);
+    el.pauseControlsTitle.textContent = ref.title;
+    el.pauseControlsList.innerHTML = ref.rows
+      .map((r) => `<div class="ctrl-ref-row"><span>${r.action}</span><span class="ctrl-key">${r.prompt}</span></div>`)
+      .join('');
+  }
+
+  function renderPauseSettings() {
+    syncAudioButtonsAndSliders();
+    const fs = (state && state.feelSettings) || { shakeIntensity: 'normal', reducedFlash: false };
+    const shakeLabels = { off: 'Off', low: 'Low', normal: 'Normal' };
+    if (el.btnPauseFeelShake) el.btnPauseFeelShake.textContent = `📳 Shake: ${shakeLabels[fs.shakeIntensity] || 'Normal'}`;
+    if (el.btnPauseFeelFlash) el.btnPauseFeelFlash.textContent = fs.reducedFlash ? '✨ Flash: Reduced' : '✨ Flash: Standard';
+    if (el.pauseSaveMeta) {
+      const landsCnt = Object.keys(state.placedArtifacts || {}).length;
+      el.pauseSaveMeta.textContent = `Schema v${Schemas.SAVE_SCHEMA_VERSION} · ${state.hero.name} Lv.${state.hero.level || 1} · ${landsCnt}/${Object.keys(Schemas.ARTIFACTS).length} Lands · ${state.gold}g Lucre · ${(state.completedQuests || []).length} Quests`;
+    }
+    renderPauseControlsRef();
+  }
+
+  function openPauseSettingsModal() {
+    if (!el.pauseSettingsModal) return;
+    resetConfirmArmed = false;
+    if (el.btnPauseResetSave) el.btnPauseResetSave.textContent = '🗑 Reset Save';
+    renderPauseSettings();
+    el.pauseSettingsModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closePauseSettingsModal() {
+    if (!el.pauseSettingsModal || el.pauseSettingsModal.classList.contains('hidden')) return;
+    el.pauseSettingsModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnPauseSettings) el.btnPauseSettings.onclick = () => openPauseSettingsModal();
+  if (el.btnPauseResume) el.btnPauseResume.onclick = () => closePauseSettingsModal();
+  if (el.sliderVolMaster) {
+    el.sliderVolMaster.oninput = () => {
+      audio.unlock();
+      audio.setMasterVolume(Number(el.sliderVolMaster.value));
+      syncAudioButtonsAndSliders();
+    };
+  }
+  if (el.sliderVolMusic) {
+    el.sliderVolMusic.oninput = () => {
+      audio.unlock();
+      audio.setMusicVolume(Number(el.sliderVolMusic.value));
+      syncAudioButtonsAndSliders();
+    };
+  }
+  if (el.sliderVolSfx) {
+    el.sliderVolSfx.oninput = () => {
+      audio.unlock();
+      audio.setSfxVolume(Number(el.sliderVolSfx.value));
+      syncAudioButtonsAndSliders();
+      audio.playSwap();
+    };
+  }
+  if (el.btnPauseMute) {
+    el.btnPauseMute.onclick = () => {
+      el.muteBtn.click();
+      syncAudioButtonsAndSliders();
+    };
+  }
+  if (el.btnPauseFeelShake) {
+    el.btnPauseFeelShake.onclick = () => {
+      const order = ['normal', 'low', 'off'];
+      const cur = (state.feelSettings && state.feelSettings.shakeIntensity) || 'normal';
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      LandMake.setFeelSettings(state, { shakeIntensity: next });
+      if (activeCombat) activeCombat.feelSettings = { ...state.feelSettings };
+      autoSave();
+      renderPauseSettings();
+      if (screen === 'home') renderHomeHub();
+    };
+  }
+  if (el.btnPauseFeelFlash) {
+    el.btnPauseFeelFlash.onclick = () => {
+      const cur = Boolean(state.feelSettings && state.feelSettings.reducedFlash);
+      LandMake.setFeelSettings(state, { reducedFlash: !cur });
+      if (activeCombat) activeCombat.feelSettings = { ...state.feelSettings };
+      syncBodyFeelClass();
+      autoSave();
+      renderPauseSettings();
+      if (screen === 'home') renderHomeHub();
+    };
+  }
+  if (el.btnPauseSaveNow) {
+    el.btnPauseSaveNow.onclick = () => {
+      autoSave();
+      audio.playArtifactPlace();
+      showToast(`💾 Saved Storybook (Schema v${Schemas.SAVE_SCHEMA_VERSION})!`);
+      renderPauseSettings();
+    };
+  }
+  if (el.btnPauseExportJson) {
+    el.btnPauseExportJson.onclick = () => {
+      const json = LandMake.serializeGameState(state);
+      if (el.pauseSaveJson) {
+        el.pauseSaveJson.value = json;
+        el.pauseSaveJson.focus();
+        el.pauseSaveJson.select();
+      }
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(json).then(() => showToast('📤 Save JSON exported & copied to clipboard!')).catch(() => showToast('📤 Save JSON ready below — copy to back up!'));
+      } else {
+        showToast('📤 Save JSON exported below!');
+      }
+    };
+  }
+  if (el.btnPauseDownloadJson) {
+    el.btnPauseDownloadJson.onclick = () => {
+      try {
+        const json = LandMake.serializeGameState(state);
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `fadiel-save-v${Schemas.SAVE_SCHEMA_VERSION}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('⬇ Downloaded Fa\'Diel Save JSON file!');
+      } catch {
+        showToast('Use Export JSON to copy your save data.');
+      }
+    };
+  }
+  if (el.btnPauseImportJson) {
+    el.btnPauseImportJson.onclick = () => {
+      const raw = el.pauseSaveJson ? el.pauseSaveJson.value.trim() : '';
+      if (!raw) {
+        showToast('Paste a saved JSON payload (or Share Code) into the box first.');
+        return;
+      }
+      const parsedRes = raw.startsWith('{')
+        ? LandMake.deserializeGameState(raw)
+        : (() => {
+            const legacy = LandMake.importSaveCode(raw);
+            return legacy ? { ok: true, state: legacy } : { ok: false, reason: 'Invalid save code' };
+          })();
+      if (!parsedRes.ok || !parsedRes.state) {
+        showToast(`⚠ Could not import save: ${parsedRes.reason || 'Invalid JSON'}`);
+        return;
+      }
+      state = parsedRes.state;
+      selectedArtifactId = state.inventoryArtifacts[0] || null;
+      syncBodyFeelClass();
+      autoSave();
+      closePauseSettingsModal();
+      audio.playArtifactPlace();
+      switchScreen('overworld');
+      showToast('📥 Imported Storybook Save successfully!');
+    };
+  }
+  if (el.btnPauseResetSave) {
+    el.btnPauseResetSave.onclick = () => {
+      if (!resetConfirmArmed) {
+        resetConfirmArmed = true;
+        el.btnPauseResetSave.textContent = '⚠ Click Again to Confirm Reset';
+        clearTimeout(resetConfirmTimer);
+        resetConfirmTimer = setTimeout(() => {
+          resetConfirmArmed = false;
+          if (el.btnPauseResetSave) el.btnPauseResetSave.textContent = '🗑 Reset Save';
+        }, 4000);
+        return;
+      }
+      resetConfirmArmed = false;
+      clearTimeout(resetConfirmTimer);
+      try {
+        localStorage.removeItem(SAVE_KEY);
+        LEGACY_SAVE_KEYS.forEach((k) => localStorage.removeItem(k));
+      } catch {}
+      state = LandMake.createInitialGameState();
+      selectedArtifactId = 'mailbox';
+      syncBodyFeelClass();
+      closePauseSettingsModal();
+      refreshTitleContinueButton();
+      switchScreen('overworld');
+      showToast('🗑 Save data cleared — fresh Storybook ready!');
+    };
+  }
 
   el.muteBtn.onclick = () => {
     audio.setMuted(!audio.muted);
-    el.muteBtn.textContent = audio.muted ? '🔇 Audio: OFF' : '🔊 Audio: ON';
+    syncAudioButtonsAndSliders();
     if (window.parent && window.parent !== window) {
       try {
         window.parent.postMessage({ type: 'FADIEL_MUTE_CHANGED', muted: Boolean(audio.muted) }, '*');
@@ -3011,13 +3339,15 @@
     }
   };
 
-  // Unlock browser WebAudio cleanly on first user interaction so BGM plays smoothly
-  window.addEventListener('pointerdown', () => {
+  // Unlock browser WebAudio cleanly on first user gesture (pointer OR keyboard) per autoplay policies
+  function unlockAudioOnGesture() {
     if (!audio.muted) {
-      audio._ensure();
-      if (!audio.bgmMode) audio.startBgm(screen === 'combat' ? 'combat' : 'overworld');
+      audio.unlock();
+      if (!audio.bgmMode) audio.startBgm(screen === 'combat' ? 'combat' : screen === 'home' ? 'town' : 'overworld');
     }
-  }, { once: true });
+  }
+  window.addEventListener('pointerdown', unlockAudioOnGesture, { once: true });
+  window.addEventListener('keydown', unlockAudioOnGesture, { once: true });
 
   el.shareCodeBtn.onclick = () => {
     const code = LandMake.exportSaveCode(state);
@@ -3224,15 +3554,25 @@
     };
   }
 
-  // Global Keyboard Wiring (+ Step 18: Esc closes modal, H opens Home, M returns to Map, T cycles Companion Stance!)
+  // Global Keyboard Wiring (+ Milestone 4: Esc toggles Pause/Settings, H opens Home, M returns to Map, T cycles Companion Stance!)
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Escape' && el.ringDeckModal && !el.ringDeckModal.classList.contains('hidden')) {
-      closeCombatDeckModal();
-      return;
-    }
-    if (e.code === 'Escape' && !el.modal.classList.contains('hidden')) {
-      closeActiveModalSafely();
-      return;
+    if (e.code === 'Escape') {
+      if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+        closePauseSettingsModal();
+        return;
+      }
+      if (el.ringDeckModal && !el.ringDeckModal.classList.contains('hidden')) {
+        closeCombatDeckModal();
+        return;
+      }
+      if (!el.modal.classList.contains('hidden')) {
+        closeActiveModalSafely();
+        return;
+      }
+      if (el.titleOverlay.classList.contains('hidden')) {
+        openPauseSettingsModal();
+        return;
+      }
     }
     if (screen === 'overworld' && el.modal.classList.contains('hidden') && el.titleOverlay.classList.contains('hidden')) {
       if (e.code === 'KeyH' && state.placedArtifacts && state.placedArtifacts.mailbox) {
@@ -3462,12 +3802,16 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) return 'pause';
         if (!el.modal.classList.contains('hidden')) return 'modal';
         if (!el.titleOverlay.classList.contains('hidden')) return 'title';
         if (screen === 'combat') return 'combat';
         if (screen === 'home') return 'home';
         return 'overworld';
       },
+      onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
+      onOpenPause: () => openPauseSettingsModal(),
+      onPauseClose: () => closePauseSettingsModal(),
       onToast: (msg) => showToast(msg),
       onNavSound: () => audio.playSwap(),
       isRingMenuOpen: () => Boolean(activeCombat && activeCombat.ringMenuOpen),

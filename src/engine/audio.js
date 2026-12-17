@@ -289,21 +289,29 @@
     ],
   };
 
+  const AUDIO_SETTINGS_KEY =
+    (root.LOM && root.LOM.Schemas && root.LOM.Schemas.AUDIO_SETTINGS_KEY) || 'fadiel_audio_settings_v1';
+
   class StorybookAudio {
     constructor() {
       this.ctx = null;
       this.masterBus = null;
       this.musicBus = null;
+      this.musicCrossfadeBus = null;
       this.musicDuckBus = null;
       this.reverbBus = null;
       this.sfxBus = null;
       this.muted = false;
+      this.masterVolume = 0.90;
       this.musicVolume = 0.85;
       this.sfxVolume = 0.95;
       this.combatIntensity = 0; // Step 22: 0=normal, 1=heated, 2=Overdrive/Fever/Boss Phase II-III!
       this.bgmMode = null;
       this.bgmTimer = null;
       this.bgmStep = 0;
+      this._crossfadeTimer = null;
+      this._externalBgmEl = null;
+      this._unlocked = false;
     }
 
     _buildHallReverb(ctx) {
@@ -346,16 +354,20 @@
         limiter.connect(this.ctx.destination);
 
         this.masterBus = this.ctx.createGain();
-        this.masterBus.gain.value = 0.88;
+        this.masterBus.gain.value = this.muted ? 0 : this.masterVolume * this.masterVolume;
         this.masterBus.connect(limiter);
 
         this.musicBus = this.ctx.createGain();
         this.musicBus.gain.value = this.musicVolume * this.musicVolume;
         this.musicBus.connect(this.masterBus);
 
+        this.musicCrossfadeBus = this.ctx.createGain();
+        this.musicCrossfadeBus.gain.value = 1.0;
+        this.musicCrossfadeBus.connect(this.musicBus);
+
         this.musicDuckBus = this.ctx.createGain();
         this.musicDuckBus.gain.value = 1.0;
-        this.musicDuckBus.connect(this.musicBus);
+        this.musicDuckBus.connect(this.musicCrossfadeBus);
 
         this.reverbBus = this._buildHallReverb(this.ctx);
 
@@ -367,17 +379,89 @@
       return this.ctx;
     }
 
+    /** Milestone 4: Unlock Web Audio cleanly on first user gesture (browser autoplay compliance) */
+    unlock() {
+      this._unlocked = true;
+      const ctx = this._ensure();
+      if (ctx && ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      if (this._externalBgmEl && !this.muted) {
+        this._externalBgmEl.play().catch(() => {});
+      }
+      return Boolean(ctx || this._unlocked);
+    }
+
+    _syncExternalBgmGain() {
+      if (!this._externalBgmEl) return;
+      const g = this.muted ? 0 : Math.max(0, Math.min(1, this.masterVolume * this.musicVolume));
+      this._externalBgmEl.volume = g;
+    }
+
+    /** Milestone 4: Squared perceptual Master / Music / SFX gain mapping + localStorage persistence */
+    setMasterVolume(slider01, persist = true) {
+      this.masterVolume = Math.max(0, Math.min(1, Number(slider01) || 0));
+      if (this.masterBus) {
+        this.masterBus.gain.value = this.muted ? 0 : this.masterVolume * this.masterVolume;
+      }
+      this._syncExternalBgmGain();
+      if (persist) this.saveAudioSettings();
+      return this.masterVolume * this.masterVolume;
+    }
+
     /** Step 11: Squared perceptual slider-to-gain mapping per audio-design best practice */
-    setMusicVolume(slider01) {
+    setMusicVolume(slider01, persist = true) {
       this.musicVolume = Math.max(0, Math.min(1, Number(slider01) || 0));
       if (this.musicBus) this.musicBus.gain.value = this.musicVolume * this.musicVolume;
+      this._syncExternalBgmGain();
+      if (persist) this.saveAudioSettings();
       return this.musicVolume * this.musicVolume;
     }
 
-    setSfxVolume(slider01) {
+    setSfxVolume(slider01, persist = true) {
       this.sfxVolume = Math.max(0, Math.min(1, Number(slider01) || 0));
       if (this.sfxBus) this.sfxBus.gain.value = this.sfxVolume * this.sfxVolume;
+      if (persist) this.saveAudioSettings();
       return this.sfxVolume * this.sfxVolume;
+    }
+
+    getAudioSettings() {
+      return {
+        masterVolume: this.masterVolume,
+        musicVolume: this.musicVolume,
+        sfxVolume: this.sfxVolume,
+        muted: this.muted,
+      };
+    }
+
+    saveAudioSettings(storage) {
+      const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (!store || typeof store.setItem !== 'function') return false;
+      try {
+        store.setItem(AUDIO_SETTINGS_KEY, JSON.stringify(this.getAudioSettings()));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    loadAudioSettings(storage) {
+      const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (!store || typeof store.getItem !== 'function') return this.getAudioSettings();
+      try {
+        const raw = store.getItem(AUDIO_SETTINGS_KEY);
+        if (!raw) return this.getAudioSettings();
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          if (typeof parsed.masterVolume === 'number') this.setMasterVolume(parsed.masterVolume, false);
+          if (typeof parsed.musicVolume === 'number') this.setMusicVolume(parsed.musicVolume, false);
+          if (typeof parsed.sfxVolume === 'number') this.setSfxVolume(parsed.sfxVolume, false);
+          if (typeof parsed.muted === 'boolean') this.setMuted(parsed.muted, false);
+        }
+      } catch {
+        // Ignore corrupted audio preferences and keep defaults
+      }
+      return this.getAudioSettings();
     }
 
     /** Step 22: Dynamic Adaptive Combat Music Intensity (adds snare/sparkle accents during Overdrive, Fever & Boss Enrage!) */
@@ -1164,14 +1248,60 @@
       this.bgmStep = (s + 1) % ENDING_BALLAD.totalSteps;
     }
 
-    // ---- Procedural Storybook BGM Sequencer ----
+    // ---- Procedural & External Asset Storybook BGM Sequencer with Smooth Crossfading ----
 
-    startBgm(mode = 'overworld') {
-      const target = mode === 'town' || mode === 'ending' || BGM_PATTERNS[mode] ? mode : 'overworld';
-      if (this.bgmMode === target && this.bgmTimer) return;
-      this.stopBgm();
+    _resolveExternalAudio(key) {
+      const loader = root.LOM && root.LOM.Assets;
+      return loader && typeof loader.getAudioUrl === 'function' ? loader.getAudioUrl(key) : null;
+    }
+
+    _tryExternalSfx(key) {
+      const url = this._resolveExternalAudio(key);
+      if (!url || this.muted || typeof Audio === 'undefined') return false;
+      try {
+        const el = new Audio(url);
+        el.volume = Math.max(0, Math.min(1, this.masterVolume * this.sfxVolume));
+        el.play().catch(() => {});
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    _stopExternalBgm() {
+      if (this._externalBgmEl) {
+        try {
+          this._externalBgmEl.pause();
+          this._externalBgmEl.currentTime = 0;
+        } catch {}
+        this._externalBgmEl = null;
+      }
+    }
+
+    _startBgmImmediate(target) {
+      this._stopExternalBgm();
+      if (this.bgmTimer) {
+        clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
       this.bgmMode = target;
       this.bgmStep = 0;
+
+      // Optional drop-in BGM track (assets/audio/bgm_<mode>.ogg|.mp3) -> seamlessly supersedes synth
+      const extUrl = this._resolveExternalAudio(`bgm_${target}`);
+      if (extUrl && typeof Audio !== 'undefined') {
+        try {
+          const el = new Audio(extUrl);
+          el.loop = true;
+          this._externalBgmEl = el;
+          this._syncExternalBgmGain();
+          if (!this.muted) el.play().catch(() => {});
+          return;
+        } catch {
+          this._externalBgmEl = null;
+        }
+      }
+
       if (typeof window === 'undefined' || typeof setInterval === 'undefined') return;
 
       if (target === 'town') {
@@ -1194,8 +1324,8 @@
         this.bgmTimer = setInterval(() => {
           if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
           this._tickForestDungeon();
-          if (this.combatIntensity >= 2 && this.bgmStep % 2 === 1 && this._voiceSnare) {
-            this._voiceSnare(0.06);
+          if (this.combatIntensity >= 2 && this.bgmStep % 2 === 1 && this._voiceSnareHit) {
+            this._voiceSnareHit(0, 0.032);
           }
         }, FOREST_DUNGEON.stepMs);
         return;
@@ -1221,7 +1351,6 @@
       }
 
       if (target === 'finale') {
-        // Sanctuary of Mana Celestial Anthem: Sweeping Strings + French Horn + Concert Harp + Timpani + Celesta!
         const pat = BGM_PATTERNS.finale;
         this.bgmTimer = setInterval(() => {
           if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
@@ -1242,7 +1371,6 @@
       }
 
       if (target === 'superboss') {
-        // 168 BPM Jumi Starlight Prismatic Duel: Harpsichord + Solo Violin + Timpani + Snare + Choir!
         const pat = BGM_PATTERNS.superboss;
         this.bgmTimer = setInterval(() => {
           if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
@@ -1275,19 +1403,80 @@
       }, pat.tempoMs);
     }
 
+    /**
+     * Milestone 4: Dynamic BGM Crossfade across states:
+     * 'overworld' (Map), 'town' (Home Hub Waltz), 'combat' (Dungeon), 'boss' (Boss Battle),
+     * plus 'finale', 'superboss', 'ending'.
+     */
+    crossfadeBgm(mode = 'overworld', durationSec = 0.55) {
+      const target = mode === 'town' || mode === 'ending' || BGM_PATTERNS[mode] ? mode : 'overworld';
+      if (this.bgmMode === target && (this.bgmTimer || this._externalBgmEl)) return target;
+      if (this._crossfadeTimer) {
+        clearTimeout(this._crossfadeTimer);
+        this._crossfadeTimer = null;
+      }
+      const hadActive = Boolean(this.bgmMode && (this.bgmTimer || this._externalBgmEl));
+      if (!hadActive || !this.ctx || !this.musicCrossfadeBus || typeof setTimeout === 'undefined') {
+        this._startBgmImmediate(target);
+        if (this.ctx && this.musicCrossfadeBus) {
+          const now = this.ctx.currentTime;
+          this.musicCrossfadeBus.gain.cancelScheduledValues(now);
+          this.musicCrossfadeBus.gain.setValueAtTime(0.02, now);
+          this.musicCrossfadeBus.gain.linearRampToValueAtTime(1.0, now + Math.max(0.12, durationSec * 0.55));
+        }
+        return target;
+      }
+
+      const halfSec = Math.max(0.12, durationSec * 0.5);
+      const now = this.ctx.currentTime;
+      this.musicCrossfadeBus.gain.cancelScheduledValues(now);
+      this.musicCrossfadeBus.gain.setValueAtTime(Math.max(0.01, this.musicCrossfadeBus.gain.value), now);
+      this.musicCrossfadeBus.gain.linearRampToValueAtTime(0.005, now + halfSec);
+      this.bgmMode = target;
+
+      this._crossfadeTimer = setTimeout(() => {
+        this._crossfadeTimer = null;
+        this._startBgmImmediate(target);
+        if (this.ctx && this.musicCrossfadeBus) {
+          const t1 = this.ctx.currentTime;
+          this.musicCrossfadeBus.gain.cancelScheduledValues(t1);
+          this.musicCrossfadeBus.gain.setValueAtTime(0.005, t1);
+          this.musicCrossfadeBus.gain.linearRampToValueAtTime(1.0, t1 + halfSec);
+        }
+      }, Math.round(halfSec * 1000));
+      return target;
+    }
+
+    startBgm(mode = 'overworld') {
+      return this.crossfadeBgm(mode, 0.55);
+    }
+
     stopBgm() {
+      if (this._crossfadeTimer) {
+        clearTimeout(this._crossfadeTimer);
+        this._crossfadeTimer = null;
+      }
       if (this.bgmTimer) {
         clearInterval(this.bgmTimer);
         this.bgmTimer = null;
       }
+      this._stopExternalBgm();
       this.bgmMode = null;
     }
 
-    setMuted(flag) {
+    setMuted(flag, persist = true) {
       this.muted = Boolean(flag);
+      if (this.masterBus) {
+        this.masterBus.gain.value = this.muted ? 0 : this.masterVolume * this.masterVolume;
+      }
+      this._syncExternalBgmGain();
       if (!this.muted) {
         this._ensure();
+        if (this._externalBgmEl) this._externalBgmEl.play().catch(() => {});
+      } else if (this._externalBgmEl) {
+        try { this._externalBgmEl.pause(); } catch {}
       }
+      if (persist) this.saveAudioSettings();
     }
 
     // ---- SFX Suite (with organic +/-4% pitch variation on repeated hits/slashes) ----
@@ -1304,6 +1493,7 @@
     }
 
     playHit(heavy = false) {
+      if (this._tryExternalSfx('sfx_hit')) return;
       const jitter = 0.96 + Math.random() * 0.08;
       if (heavy) {
         // Weighty Legend of Mana Heavy / Crit impact: low bass thump + resonant metallic crunch
@@ -1318,6 +1508,7 @@
     }
 
     playParry() {
+      if (this._tryExternalSfx('sfx_parry')) return;
       this._tone(880, 0.12, 'triangle', 0.13);
       this._tone(1318.5, 0.24, 'triangle', 0.13, null, 0.05);
     }
@@ -1336,6 +1527,7 @@
     }
 
     playSpark() {
+      if (this._tryExternalSfx('sfx_spark')) return;
       // Iconic Legend of Mana lightbulb Ability-Spark celebratory arpeggio!
       [659.25, 880.0, 1046.5, 1318.51, 1760.0, 2093.0].forEach((f, i) => {
         this._tone(f, 0.26, 'triangle', 0.12, null, i * 0.045);

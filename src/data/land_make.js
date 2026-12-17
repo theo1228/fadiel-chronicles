@@ -11,6 +11,7 @@
       : root.LOM.Schemas;
 
   const GRID_SIZE = 6;
+  const SAVE_SCHEMA_VERSION = Schemas.SAVE_SCHEMA_VERSION || 4;
 
   function emptyMana() {
     return { earth: 0, fire: 0, water: 0, wind: 0, light: 0, dark: 0 };
@@ -58,6 +59,7 @@
     }
 
     return {
+      schemaVersion: SAVE_SCHEMA_VERSION,
       version: 9,
       gridSize: GRID_SIZE,
       grid,
@@ -115,6 +117,7 @@
         petBond: 1, // 1..5 Affection Hearts boosting Synchro Link!
         customPetName: '',
         evolved: false,
+        companionStance: 'assault',
       },
       golem: {
         built: false,
@@ -645,6 +648,9 @@
     try {
       const cleaned = String(code || '').trim();
       if (!cleaned) return null;
+      if (cleaned.startsWith('{')) {
+        return deserializeState(cleaned);
+      }
       const json =
         typeof atob === 'function'
           ? decodeURIComponent(escape(atob(cleaned)))
@@ -1361,17 +1367,125 @@
     return { ok: true, weapon: w };
   }
 
-  function serializeState(state) {
-    return JSON.stringify(state);
+  function _warnSave(msg, detail) {
+    if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+      if (detail !== undefined) console.warn(`[Fa'Diel Save] ${msg}`, detail);
+      else console.warn(`[Fa'Diel Save] ${msg}`);
+    }
   }
 
-  function deserializeState(jsonStr) {
+  /**
+   * Milestone 4: Versioned Save Serialization.
+   * Captures schemaVersion, savedAt timestamp, placed Artifacts & 8-Spirit Mana grid,
+   * Hero stats/level/Lucre, Abilities & ST Deck, forged/tempered weapon & armor,
+   * Companion stats & stance, completed quests, Cactus Diary, and feel settings.
+   */
+  function serializeGameState(state) {
+    if (!state || typeof state !== 'object') {
+      throw new Error('Cannot serialize invalid game state');
+    }
+    const payload = {
+      ...state,
+      schemaVersion: SAVE_SCHEMA_VERSION,
+      savedAt: new Date().toISOString(),
+    };
+    return JSON.stringify(payload);
+  }
+
+  /**
+   * Milestone 4: Versioned Save Deserialization & Graceful Recovery.
+   * Never crashes on corrupted, truncated, or outdated payloads.
+   * Returns { ok, state, recovered, migrated, fromVersion, reason }.
+   */
+  function deserializeGameState(raw, options) {
+    const opts = options || {};
+    const fallback = (reason) => {
+      if (!opts.silent) _warnSave(`Falling back to fresh Adventure state: ${reason}`);
+      return {
+        ok: false,
+        recovered: true,
+        migrated: false,
+        fromVersion: null,
+        reason,
+        state: createInitialGameState(),
+      };
+    };
+
     try {
-      const parsed = JSON.parse(jsonStr);
-      if (!parsed || !Array.isArray(parsed.grid) || parsed.grid.length !== GRID_SIZE) return null;
+      if (raw === null || raw === undefined || raw === '') {
+        return fallback('Empty save payload');
+      }
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : JSON.parse(JSON.stringify(raw));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return fallback('Save payload is not an object');
+      }
+      if (!Array.isArray(parsed.grid) || parsed.grid.length !== GRID_SIZE) {
+        return fallback('Missing or corrupted 6x6 world grid');
+      }
+      for (let r = 0; r < GRID_SIZE; r++) {
+        if (!Array.isArray(parsed.grid[r]) || parsed.grid[r].length !== GRID_SIZE) {
+          return fallback(`Corrupted grid row ${r}`);
+        }
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const tile = parsed.grid[r][c];
+          if (!tile || typeof tile !== 'object') {
+            return fallback(`Corrupted tile at (${c},${r})`);
+          }
+          if (tile.col === undefined) tile.col = c;
+          if (tile.row === undefined) tile.row = r;
+          if (tile.artifactId === undefined) tile.artifactId = null;
+          if (tile.cleared === undefined) tile.cleared = false;
+          if (!tile.mana || typeof tile.mana !== 'object') tile.mana = emptyMana();
+          if (!tile.spirits || typeof tile.spirits !== 'object') tile.spirits = emptySpirits();
+          if (!tile.modifiers || typeof tile.modifiers !== 'object') {
+            tile.modifiers = {
+              dominantElement: 'light', dominantSpirit: 'wisp', totalMana: 0, totalSpiritMana: 0,
+              distanceFromHome: 0, enemyLevel: 1, enemyHpMult: 1.0, enemyAtkMult: 1.0,
+              aggressionMult: 1.0, lootBonusPct: 0, rareDropBonusPct: 0, dangerTier: 1,
+            };
+          }
+        }
+      }
+
+      const rawSchemaVer = typeof parsed.schemaVersion === 'number'
+        ? parsed.schemaVersion
+        : (typeof parsed.version === 'number' ? 1 : 0);
+      let migrated = false;
+
+      if (rawSchemaVer > SAVE_SCHEMA_VERSION) {
+        return fallback(`Unsupported future schemaVersion ${rawSchemaVer} (current: ${SAVE_SCHEMA_VERSION})`);
+      }
+      if (rawSchemaVer < SAVE_SCHEMA_VERSION) {
+        migrated = true;
+        if (!opts.silent) {
+          _warnSave(`Migrating save from schema v${rawSchemaVer} to v${SAVE_SCHEMA_VERSION}.`);
+        }
+      }
+
+      const defaults = createInitialGameState();
+      if (!parsed.placedArtifacts || typeof parsed.placedArtifacts !== 'object') parsed.placedArtifacts = {};
+      if (!Array.isArray(parsed.inventoryArtifacts)) parsed.inventoryArtifacts = defaults.inventoryArtifacts.slice();
+      if (!Array.isArray(parsed.activeQuests)) parsed.activeQuests = [];
+      if (!Array.isArray(parsed.completedQuests)) parsed.completedQuests = [];
+      if (typeof parsed.gold !== 'number' || !Number.isFinite(parsed.gold)) parsed.gold = defaults.gold;
+      if (!parsed.materials || typeof parsed.materials !== 'object') parsed.materials = { ...defaults.materials };
+      if (!parsed.essences || typeof parsed.essences !== 'object') parsed.essences = { ...defaults.essences };
+      if (!Array.isArray(parsed.diary)) parsed.diary = defaults.diary.slice();
+      if (!parsed.hero || typeof parsed.hero !== 'object') parsed.hero = defaults.hero;
+      if (!parsed.hero.weapon || typeof parsed.hero.weapon !== 'object') parsed.hero.weapon = defaults.hero.weapon;
+      if (!Array.isArray(parsed.hero.weapon.mysticCards)) parsed.hero.weapon.mysticCards = [];
+      if (!Array.isArray(parsed.hero.weapon.history)) parsed.hero.weapon.history = [];
+      if (typeof parsed.hero.maxHp !== 'number' || parsed.hero.maxHp <= 0) parsed.hero.maxHp = defaults.hero.maxHp;
+      if (typeof parsed.hero.hp !== 'number' || parsed.hero.hp < 0) parsed.hero.hp = parsed.hero.maxHp;
+      if (!parsed.hero.name) parsed.hero.name = defaults.hero.name;
+      if (!parsed.hero.activeInstrument) parsed.hero.activeInstrument = 'harp';
+
       if (!parsed.orchard) parsed.orchard = { ripeness: 100, produce: 2 };
       if (!parsed.corral) {
-        parsed.corral = { eggs: 1, activeSpecies: 'rabite', unlockedSpecies: ['rabite'], petLevel: 1, petXp: 0 };
+        parsed.corral = { ...defaults.corral };
+      }
+      if (!['assault', 'support', 'guard'].includes(parsed.corral.companionStance)) {
+        parsed.corral.companionStance = 'assault';
       }
       if (!parsed.golem) parsed.golem = { built: false, tier: 1, logic: 'striker', customGolemName: '' };
       if (parsed.golem.customGolemName === undefined) parsed.golem.customGolemName = '';
@@ -1437,12 +1551,30 @@
       if (!parsed.forgeMaterials) parsed.forgeMaterials = { iron: 2, dior_wood: 1, mythril: 0, lorimar_iron: 0, dragonbone: 0 };
       if (!parsed.spiritEssences) parsed.spiritEssences = { wisp: 1, shade: 0, dryad: 1, aura: 0, sala: 1, gnome: 0, jinn: 0, undine: 0 };
       if (!parsed.feelSettings) parsed.feelSettings = { shakeIntensity: 'normal', reducedFlash: false };
+
+      parsed.schemaVersion = SAVE_SCHEMA_VERSION;
       recalculateMana(parsed);
       evaluateResonances(parsed);
-      return parsed;
-    } catch {
-      return null;
+      return {
+        ok: true,
+        recovered: false,
+        migrated,
+        fromVersion: rawSchemaVer,
+        reason: null,
+        state: parsed,
+      };
+    } catch (err) {
+      return fallback(`Corrupted JSON (${err && err.message ? err.message : 'parse error'})`);
     }
+  }
+
+  function serializeState(state) {
+    return serializeGameState(state);
+  }
+
+  function deserializeState(jsonStr) {
+    const res = deserializeGameState(jsonStr);
+    return res.ok ? res.state : null;
   }
 
   /** Step 15: Preview Land-Make Resonances & Mana Radiation before placing an Artifact */
@@ -1867,11 +1999,20 @@
     equipAbilitySlot,
     equipSTSlot,
     setFeelSettings,
+    SAVE_SCHEMA_VERSION,
+    serializeGameState,
+    deserializeGameState,
     serializeState,
     deserializeState,
     exportSaveCode,
     importSaveCode,
   };
+
+  // Also expose versioned serialization helpers directly on Schemas for convenience
+  if (Schemas && typeof Schemas === 'object') {
+    Schemas.serializeGameState = serializeGameState;
+    Schemas.deserializeGameState = deserializeGameState;
+  }
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

@@ -6,6 +6,58 @@
 (function (root) {
   'use strict';
 
+  /** Milestone 4: Versioned Save Schema & Persistence Keys */
+  const SAVE_SCHEMA_VERSION = 4;
+  const SAVE_STORAGE_KEY = 'fadiel_chronicles_save_v8';
+  const AUDIO_SETTINGS_KEY = 'fadiel_audio_settings_v1';
+
+  /**
+   * Milestone 4: Declarative Asset Manifest with Zero-Breakage Procedural Fallbacks.
+   * Drop any custom .png/.jpg into assets/backgrounds/ or assets/sprites/, or .mp3/.ogg
+   * into assets/audio/, and the AssetLoader will automatically activate it.
+   */
+  const ASSET_MANIFEST = {
+    backgrounds: [
+      { id: 'bg_home_village',       src: 'assets/backgrounds/home_village.jpg' },
+      { id: 'bg_whispering_woods',   src: 'assets/backgrounds/whispering_woods.jpg' },
+      { id: 'bg_cinder_market',      src: 'assets/backgrounds/cinder_market.jpg' },
+      { id: 'bg_moonlit_marsh',      src: 'assets/backgrounds/moonlit_marsh.jpg' },
+      { id: 'bg_ancient_ruins',      src: 'assets/backgrounds/ancient_ruins.jpg' },
+      { id: 'bg_thornspire_keep',    src: 'assets/backgrounds/thornspire_keep.jpg' },
+      { id: 'bg_lumina_sanctuary',   src: 'assets/backgrounds/lumina_sanctuary.jpg' },
+      { id: 'bg_duma_dunes',         src: 'assets/backgrounds/duma_dunes.jpg' },
+      { id: 'bg_mana_sanctuary',     src: 'assets/backgrounds/mana_sanctuary.jpg' },
+      { id: 'bg_ss_buccaneer',       src: 'assets/backgrounds/ss_buccaneer.jpg' },
+      { id: 'bg_junkyard_clockwork', src: 'assets/backgrounds/junkyard_clockwork.jpg' },
+      { id: 'bg_jumi_starlight',     src: 'assets/backgrounds/jumi_starlight_core.jpg' },
+    ],
+    portraits: [
+      { id: 'portrait_hero',         src: 'assets/characters/hero_portrait.jpg' },
+      { id: 'portrait_sprout',       src: 'assets/characters/lil_sprout.jpg' },
+      { id: 'portrait_rabite',       src: 'assets/characters/pet_rabite.jpg' },
+      { id: 'portrait_brambelot',    src: 'assets/characters/boss_brambelot.jpg' },
+      { id: 'portrait_aurelion',     src: 'assets/characters/boss_aurelion.jpg' },
+      { id: 'portrait_jumi',         src: 'assets/characters/boss_jumi_knight.jpg' },
+    ],
+    sprites: [
+      { id: 'hero',                  src: 'assets/sprites/hero.png',                optional: true },
+      { id: 'enemy_bramble_slime',   src: 'assets/sprites/enemy_bramble_slime.png', optional: true },
+      { id: 'enemy_cinder_imp',      src: 'assets/sprites/enemy_cinder_imp.png',    optional: true },
+      { id: 'enemy_aegis_knight',    src: 'assets/sprites/enemy_aegis_knight.png',  optional: true },
+      { id: 'boss_lord_brambelot',   src: 'assets/sprites/boss_lord_brambelot.png', optional: true },
+    ],
+    audio: [
+      { id: 'bgm_overworld',         sources: ['assets/audio/bgm_overworld.ogg', 'assets/audio/bgm_overworld.mp3'], kind: 'bgm', optional: true },
+      { id: 'bgm_town',              sources: ['assets/audio/bgm_town.ogg', 'assets/audio/bgm_town.mp3'],           kind: 'bgm', optional: true },
+      { id: 'bgm_combat',            sources: ['assets/audio/bgm_combat.ogg', 'assets/audio/bgm_combat.mp3'],       kind: 'bgm', optional: true },
+      { id: 'bgm_boss',              sources: ['assets/audio/bgm_boss.ogg', 'assets/audio/bgm_boss.mp3'],           kind: 'bgm', optional: true },
+      { id: 'sfx_hit',               sources: ['assets/audio/sfx_hit.ogg', 'assets/audio/sfx_hit.mp3'],             kind: 'sfx', optional: true },
+      { id: 'sfx_parry',             sources: ['assets/audio/sfx_parry.ogg', 'assets/audio/sfx_parry.mp3'],         kind: 'sfx', optional: true },
+      { id: 'sfx_spark',             sources: ['assets/audio/sfx_spark.ogg', 'assets/audio/sfx_spark.mp3'],         kind: 'sfx', optional: true },
+      { id: 'sfx_victory',           sources: ['assets/audio/sfx_victory.ogg', 'assets/audio/sfx_victory.mp3'],     kind: 'sfx', optional: true },
+    ],
+  };
+
   /** Centralized Legend of Mana 2.5D Combat Tuning (Single Source of Truth) */
   const COMBAT_TUNING = {
     zLaneTolerance: 26, // Crisp 2.5D Z-depth lane alignment tolerance for melee hitboxes
@@ -1721,6 +1773,10 @@
   };
 
   const api = {
+    SAVE_SCHEMA_VERSION,
+    SAVE_STORAGE_KEY,
+    AUDIO_SETTINGS_KEY,
+    ASSET_MANIFEST,
     COMBAT_TUNING,
     EQUIPABLE_ABILITIES,
     SPECIAL_TECHNIQUES,

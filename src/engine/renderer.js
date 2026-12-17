@@ -16,7 +16,10 @@
     }
 
     _getBgImage(src) {
-      if (!src || typeof Image === 'undefined') return null;
+      if (!src) return null;
+      const preloaded = root.LOM && root.LOM.Assets && root.LOM.Assets.getImage(src);
+      if (preloaded) return preloaded;
+      if (typeof Image === 'undefined') return null;
       if (!this.bgCache[src]) {
         const img = new Image();
         img.src = src;
@@ -63,11 +66,12 @@
           ctx.fillStyle = combat.dominantSpiritMeta.ambientTint;
           ctx.fillRect(0, 0, this.w, this.h);
         }
-        this._drawAmbientMotes(ctx, combat.time, combat.artifact && combat.artifact.primaryElement);
       } else {
         this._drawWatercolorBackdrop(ctx, pal, combat.time);
         this._drawWalkableLane(ctx, pal);
       }
+      // Milestone 4: Zone-aware storybook ambient particles (golden mana motes, falling petals, or boss embers)
+      this._drawAmbientMotes(ctx, combat.time, combat.artifact && combat.artifact.primaryElement, combat);
       if (combat.synchroActive) {
         this._drawSynchroLink(ctx, combat);
       }
@@ -131,15 +135,26 @@
       this._drawParticles(ctx, combat.particles);
       this._drawFloatingTexts(ctx, combat.floatingTexts);
 
-      // Storybook vignette frame, hitstop impact flash, room transition fade (respecting reducedFlash!), combat HUD & Ring Menu
+      // Storybook vignette frame, hitstop impact flash, iris-wipe / parchment room transition (respecting reducedFlash!), combat HUD & Ring Menu
       const reducedFlash = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
       if ((combat.roomTransitionTimer || 0) > 0) {
+        const progress = Math.max(0, Math.min(1, combat.roomTransitionTimer / 0.45));
         ctx.save();
-        const maxAlpha = reducedFlash ? 0.28 : 0.85;
-        ctx.fillStyle = reducedFlash
-          ? `rgba(42, 31, 24, ${Math.min(maxAlpha, (combat.roomTransitionTimer / 0.45) * maxAlpha)})`
-          : `rgba(252, 245, 224, ${Math.min(maxAlpha, (combat.roomTransitionTimer / 0.45) * maxAlpha)})`;
-        ctx.fillRect(0, 0, this.w, this.h);
+        if (reducedFlash) {
+          ctx.fillStyle = `rgba(42, 31, 24, ${progress * 0.35})`;
+          ctx.fillRect(0, 0, this.w, this.h);
+        } else {
+          // Artistic Storybook Iris-Wipe with warm parchment veil
+          const cx = this.w * 0.5;
+          const cy = this.h * 0.52;
+          const maxR = Math.hypot(cx, cy) + 30;
+          const irisR = Math.max(20, maxR * (1 - progress * 0.88));
+          ctx.fillStyle = `rgba(247, 236, 206, ${Math.min(0.92, progress * 1.15)})`;
+          ctx.beginPath();
+          ctx.rect(0, 0, this.w, this.h);
+          ctx.arc(cx, cy, irisR, 0, Math.PI * 2, true);
+          ctx.fill('evenodd');
+        }
         ctx.restore();
       }
       if (!reducedFlash && (combat.hitstopFlash || 0) > 0) {
@@ -157,19 +172,29 @@
       ctx.restore();
     }
 
-    _drawAmbientMotes(ctx, t, primaryEl) {
-      // Gentle breathing dappled sunbeams & drifting element-tinted storybook mana pollen over painted art
+    _drawAmbientMotes(ctx, t, primaryEl, combat) {
+      // Milestone 4: Zone-aware storybook ambient particles (low-cost, 16-22 particles)
+      const artId = combat && combat.artifact && combat.artifact.id;
+      const isTownOrMeadow = artId === 'mailbox' || artId === 'amber_harp' || Boolean(combat && combat.encounter && combat.encounter.isDojo);
+      const isBossOrEmber =
+        Boolean(combat && combat.getActiveBoss && combat.getActiveBoss()) ||
+        primaryEl === 'fire' ||
+        artId === 'crown_of_thorns' ||
+        artId === 'flame_crystal';
+
       const moteColors = {
         earth: '#dff7b0',
-        fire: '#ffd285',
+        fire: '#ffb35c',
         water: '#a8e6ff',
         wind: '#c7ffe0',
-        light: '#fff8cf',
+        light: '#ffe896',
         dark: '#dec2ff',
       };
       ctx.save();
-      ctx.globalAlpha = 0.08 + Math.sin(t * 1.1) * 0.025;
-      ctx.fillStyle = '#fff5c2';
+
+      // Gentle breathing dappled sunbeams
+      ctx.globalAlpha = isBossOrEmber ? 0.05 : 0.08 + Math.sin(t * 1.1) * 0.025;
+      ctx.fillStyle = isBossOrEmber ? '#ffd0a6' : '#fff5c2';
       for (let i = 0; i < 3; i++) {
         const bx = 170 + i * 280;
         ctx.beginPath();
@@ -180,14 +205,46 @@
         ctx.closePath();
         ctx.fill();
       }
-      ctx.globalAlpha = 0.72;
-      ctx.fillStyle = moteColors[primaryEl] || '#fff8cf';
-      for (let i = 0; i < 16; i++) {
-        const mx = (i * 73 + t * (12 + (i % 4) * 5)) % this.w;
-        const my = 48 + ((i * 49 + Math.sin(t * 1.4 + i) * 26) % 260);
-        ctx.beginPath();
-        ctx.arc(mx, my, 1.8 + (i % 3) * 0.85, 0, Math.PI * 2);
-        ctx.fill();
+
+      if (isTownOrMeadow) {
+        // Falling soft storybook cherry/cream petals drifting diagonally
+        const petalColors = ['#ffd6e0', '#fff0d4', '#ffccd5', '#e8f7d4'];
+        for (let i = 0; i < 18; i++) {
+          const px = (i * 61 + t * (22 + (i % 3) * 8) + Math.sin(t * 1.6 + i) * 18) % (this.w + 40) - 20;
+          const py = (i * 37 + t * (26 + (i % 4) * 7)) % (this.h - 20);
+          const rot = t * (1.2 + (i % 3) * 0.4) + i;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(rot);
+          ctx.globalAlpha = 0.62;
+          ctx.fillStyle = petalColors[i % petalColors.length];
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 4.2, 2.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (isBossOrEmber) {
+        // Rising glowing embers & warm atmospheric dust in Boss / Fire / Thornspire arenas
+        for (let i = 0; i < 20; i++) {
+          const ex = (i * 53 + Math.sin(t * 1.8 + i) * 24 + t * 8) % this.w;
+          const ey = this.h - ((i * 31 + t * (34 + (i % 5) * 9)) % (this.h - 30));
+          ctx.globalAlpha = 0.35 + 0.45 * Math.abs(Math.sin(t * 3 + i));
+          ctx.fillStyle = i % 3 === 0 ? '#ffe066' : i % 2 === 0 ? '#ff7b54' : '#f2d0a7';
+          ctx.beginPath();
+          ctx.arc(ex, ey, 1.5 + (i % 3) * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        // Drifting golden mana motes & gentle pollen
+        ctx.fillStyle = moteColors[primaryEl] || '#ffe896';
+        for (let i = 0; i < 18; i++) {
+          const mx = (i * 73 + t * (12 + (i % 4) * 5)) % this.w;
+          const my = 44 + ((i * 49 + Math.sin(t * 1.4 + i) * 26) % 280);
+          ctx.globalAlpha = 0.45 + 0.35 * Math.sin(t * 2.2 + i);
+          ctx.beginPath();
+          ctx.arc(mx, my, 1.8 + (i % 3) * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
@@ -1859,15 +1916,18 @@
       for (const ft of texts) {
         ctx.save();
         const age = ft.maxLife - ft.life;
-        // Step 25: Snappy JRPG overshoot scale-pop (1.36x -> 1.0x over first 140ms) for big callouts!
-        const popScale = ft.big && age < 0.14 ? 1.0 + (1 - age / 0.14) * 0.36 : 1.0;
-        ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+        // Milestone 4: Crisp bouncing damage numbers with hitType scaling & storybook ink outline
+        const baseScale = ft.scale || (ft.big ? 1.12 : 1.0);
+        const popScale = age < 0.14 ? baseScale * (1.0 + (1 - age / 0.14) * (ft.big ? 0.36 : 0.18)) : baseScale;
+        ctx.globalAlpha = Math.max(0, Math.min(1, (ft.life / ft.maxLife) * 1.35));
         ctx.translate(ft.x, ft.y);
-        if (popScale > 1.001) ctx.scale(popScale, popScale);
-        ctx.font = ft.big ? 'bold 18px Georgia, serif' : 'bold 13px Georgia, serif';
+        if (Math.abs(popScale - 1) > 0.001) ctx.scale(popScale, popScale);
+        const fontPx = ft.hitType === 'weakness' ? 19 : ft.big ? 17 : ft.hitType === 'resisted' ? 12 : 14;
+        ctx.font = `bold ${fontPx}px Georgia, serif`;
         ctx.textAlign = 'center';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(34, 22, 16, 0.88)';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = ft.big ? 3.8 : 3.0;
+        ctx.strokeStyle = ft.hitType === 'resisted' ? 'rgba(26, 28, 34, 0.82)' : 'rgba(34, 22, 16, 0.92)';
         ctx.strokeText(ft.text, 0, 0);
         ctx.fillStyle = ft.color;
         ctx.fillText(ft.text, 0, 0);
@@ -1878,9 +1938,10 @@
     _drawVignette(ctx, combat) {
       const boss = combat && combat.getActiveBoss ? combat.getActiveBoss() : null;
       const bossEnraged = Boolean(boss && boss.phase >= 2);
-      const grad = ctx.createRadialGradient(this.w / 2, this.h / 2, 240, this.w / 2, this.h / 2, 560);
+      const grad = ctx.createRadialGradient(this.w / 2, this.h / 2, 230, this.w / 2, this.h / 2, 560);
       grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(1, bossEnraged ? 'rgba(92, 22, 48, 0.34)' : 'rgba(62, 42, 24, 0.24)');
+      grad.addColorStop(0.75, 'rgba(48, 32, 18, 0.08)');
+      grad.addColorStop(1, bossEnraged ? 'rgba(92, 22, 48, 0.38)' : 'rgba(54, 36, 20, 0.28)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, this.w, this.h);
     }

@@ -248,7 +248,14 @@
 
       this.synchroActive = false;
       this.synchroTarget = null; // 'pet' | 'golem' | 'p2' | null
-      this.allyStance = 'assault'; // Step 18: 'assault' | 'guard' | 'looter'
+      this.corral = opts.corral || null;
+      const savedStance = this.corral && this.corral.companionStance;
+      this.allyStance =
+        savedStance === 'guard' || savedStance === 'looter' || savedStance === 'assault'
+          ? savedStance
+          : savedStance === 'support'
+            ? 'looter'
+            : 'assault'; // Step 18 + Milestone 4 persisted stance!
       this.guardHealTimer = 4.0;
       this.petCheerCd = 0; // Step 28: Active Pet Cheer Surge ([G] key, 11s cooldown!)
       this.spiritSummonCharges = 1 + Math.min(2, opts.spiritCoins || 0); // Step 29: Elemental Spirit Call ([C] key!)
@@ -396,6 +403,7 @@
       };
       const next = order[(order.indexOf(this.allyStance) + 1) % order.length];
       this.allyStance = next;
+      if (this.corral) this.corral.companionStance = next;
       this._spawnFloatingText(this.companion.x, this.companion.z - 46, labels[next], '#ffe066', true);
       if (this.audio && this.audio.playSwap) this.audio.playSwap();
       return next;
@@ -406,6 +414,7 @@
       if (norm === 'aggressive' || norm === 'assault') this.allyStance = 'assault';
       else if (norm === 'defensive' || norm === 'guard') this.allyStance = 'guard';
       else if (norm === 'support' || norm === 'looter') this.allyStance = 'looter';
+      if (this.corral) this.corral.companionStance = this.allyStance;
       return this.allyStance;
     }
 
@@ -2909,9 +2918,9 @@
         const fromFront = (attackerX - e.x) * (e.facing || -1) >= -8;
         if (fromFront && !isHeavy && !isSpecial && !opts.breaksGuard) {
           e.hitFlash = 0.08;
-          this._spawnBurst(e.x + (e.facing || -1) * 18, e.z, 22, '#9be0ff', 10);
+          this._spawnBurst(e.x + (e.facing || -1) * 18, e.z, 22, '#b0b8c1', 10);
           if (this.audio && this.audio.playParry) this.audio.playParry();
-          this._spawnFloatingText(e.x, e.z - 48, '🛡 SHIELD BLOCK! Heavy / Flank!', '#9be0ff', true);
+          this._spawnFloatingText(e.x, e.z - 48, '🛡 RESIST! Heavy / Flank!', null, false, 'resisted');
           return { blocked: true };
         }
         if (isHeavy || isSpecial || opts.breaksGuard) {
@@ -2919,7 +2928,7 @@
           e.state = 'stun';
           e.stateTimer = Math.max(e.stateTimer || 0, 1.0);
           this._spawnBurst(e.x, e.z, 22, '#ffe066', 18);
-          this._spawnFloatingText(e.x, e.z - 62, '💥 SHIELD BROKEN!', '#ffe066', true);
+          this._spawnFloatingText(e.x, e.z - 62, '💥 SHIELD BROKEN!', '#ffe066', true, 'weakness');
         } else if (!fromFront) {
           this._spawnFloatingText(e.x, e.z - 58, '⚡ FLANK HIT!', '#72efdd', false);
         }
@@ -2940,7 +2949,9 @@
       let totalDmg = Math.round(dmg * styleMult * odDmgMult);
       if (el === 'light' && (e.element === 'dark' || e.isBoss)) totalDmg += 4;
       const isWeakness = Boolean(el && Schemas.ELEMENT_COUNTERS && Schemas.ELEMENT_COUNTERS[e.element] === el);
+      const isResisted = Boolean(!isWeakness && el && e.element && el === e.element && !e.isDummy);
       if (isWeakness) totalDmg = Math.round(totalDmg * 1.25);
+      else if (isResisted) totalDmg = Math.max(1, Math.round(totalDmg * 0.78));
       if (this.weather.id === 'fire' && isHeavy) totalDmg = Math.round(totalDmg * 1.1);
 
       // Step 15 & 21: Beat-'em-Up Air-Juggle Bonus (+25% DMG, +50% with Spear passive!) & +3 ST
@@ -3106,20 +3117,32 @@
       this._addDirectionalShake(isHeavy ? 8.5 : 3.5, dir, isHeavy ? 0.25 : 0.08);
       if (this.audio) this.audio.playHit(isHeavy || isCrit);
 
-      this._spawnBurst(e.x, e.z, 18 + e.y * 0.5, isAirJuggle ? '#72efdd' : isCrit || isHeavy ? '#ffd166' : '#ffffff', isAirJuggle ? 14 : isCrit ? 14 : isHeavy ? 11 : 6);
-      this._spawnFloatingText(
-        e.x, e.z - 36 - e.y,
-        isAirJuggle
-          ? `✦ ${totalDmg} AIR!`
+      this._spawnBurst(e.x, e.z, 18 + e.y * 0.5, isAirJuggle ? '#72efdd' : isWeakness || isCrit || isHeavy ? '#ffd166' : isResisted ? '#b0b8c1' : '#ffffff', isAirJuggle ? 14 : isCrit || isWeakness ? 14 : isHeavy ? 11 : 6);
+      const hitType = isWeakness
+        ? 'weakness'
+        : isCrit
+          ? 'crit'
+          : isResisted
+            ? 'resisted'
+            : 'normal';
+      const dmgLabel = isAirJuggle
+        ? `✦ ${totalDmg} AIR!`
+        : isWeakness
+          ? `✦ ${totalDmg} WEAK!`
           : isCrit
             ? `★ ${totalDmg} CRIT!`
-            : isWeakness
-              ? `✦ ${totalDmg} WEAK!`
+            : isResisted
+              ? `${totalDmg} RESIST`
               : isHeavy
                 ? `${totalDmg}!`
-                : `${totalDmg}`,
-        isAirJuggle ? '#72efdd' : isCrit ? '#fff275' : isWeakness ? '#72efdd' : isHeavy ? '#ffe066' : '#fffdf5',
-        isAirJuggle || isCrit || isWeakness || isHeavy
+                : `${totalDmg}`;
+      this._spawnFloatingText(
+        e.x,
+        e.z - 36 - e.y,
+        dmgLabel,
+        isAirJuggle ? '#72efdd' : null,
+        isAirJuggle || isCrit || isWeakness || isHeavy,
+        hitType
       );
 
       if (e.hp <= 0) this._onEnemyDefeated(e);
@@ -4201,8 +4224,44 @@
       }
     }
 
-    _spawnFloatingText(x, y, text, color, big) {
-      this.floatingTexts.push({ x, y, vy: big ? -92 : -66, text, color, big, life: 0.85, maxLife: 0.85 });
+    static getHitNumberStyle(hitType) {
+      const styles = {
+        normal:   { color: '#fffdf5', big: false, scale: 1.0 },
+        weakness: { color: '#ffd166', big: true,  scale: 1.26 },
+        crit:     { color: '#fff275', big: true,  scale: 1.20 },
+        resisted: { color: '#b0b8c1', big: false, scale: 0.92 },
+        heal:     { color: '#4ade80', big: true,  scale: 1.08 },
+      };
+      return styles[hitType] || styles.normal;
+    }
+
+    _spawnFloatingText(x, y, text, color, big, hitType) {
+      const inferredType =
+        hitType ||
+        (typeof text === 'string' && text.startsWith('+') && text.includes('HP')
+          ? 'heal'
+          : typeof text === 'string' && text.includes('WEAK')
+            ? 'weakness'
+            : typeof text === 'string' && text.includes('RESIST')
+              ? 'resisted'
+              : 'normal');
+      const style = Combat25D.getHitNumberStyle(inferredType);
+      const finalColor = color || style.color;
+      const finalBig = big !== undefined && big !== null ? Boolean(big || style.big) : style.big;
+      const jitterVx = (Math.random() - 0.5) * 34;
+      this.floatingTexts.push({
+        x,
+        y,
+        vx: jitterVx,
+        vy: finalBig ? -104 : -74,
+        text,
+        color: finalColor,
+        big: finalBig,
+        hitType: inferredType,
+        scale: style.scale,
+        life: finalBig ? 0.92 : 0.82,
+        maxLife: finalBig ? 0.92 : 0.82,
+      });
     }
 
     _updateParticlesAndText(dt) {
@@ -4214,8 +4273,10 @@
         return pt.life > 0;
       });
       this.floatingTexts = this.floatingTexts.filter((ft) => {
+        ft.x += (ft.vx || 0) * dt;
+        ft.vx = (ft.vx || 0) * Math.max(0, 1 - dt * 3.5);
         ft.y += ft.vy * dt;
-        ft.vy += 170 * dt;
+        ft.vy += 195 * dt;
         ft.life -= dt;
         return ft.life > 0;
       });

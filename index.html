@@ -359,9 +359,11 @@
       gap: 10px;
     }
     #combat-canvas {
-      width: 100%;
+      width: min(100%, calc((100vh - 155px) * 2), 960px);
       max-width: 960px;
+      aspect-ratio: 2 / 1;
       height: auto;
+      display: block;
       border-radius: 14px;
       border: 3px solid var(--gold);
       box-shadow: 0 10px 30px rgba(48, 30, 14, 0.25);
@@ -632,25 +634,163 @@
       flex-shrink: 0;
       line-height: 0;
     }
+
+    /* Milestone 4: Storybook Startup Preloader, Parchment Scene Transitions, Falling Petals & Pause Overlay */
+    #asset-loader-wrap {
+      margin: 0 auto 14px;
+      max-width: 360px;
+      text-align: center;
+    }
+    .loader-track {
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(68, 46, 22, 0.16);
+      border: 1.5px solid #cfae70;
+      overflow: hidden;
+      margin-bottom: 4px;
+    }
+    #asset-loader-fill {
+      height: 100%;
+      width: 12%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #558b64, #e0a526, #f8d97c);
+      transition: width 0.22s ease-out;
+    }
+    #asset-loader-label {
+      font-size: 0.74rem;
+      color: #6e5a47;
+      font-style: italic;
+    }
+    #scene-transition {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at 50% 50%, rgba(252, 245, 224, 0.94), rgba(226, 206, 165, 0.98));
+      transition: opacity 0.24s ease-in-out;
+    }
+    #scene-transition.active {
+      opacity: 1;
+    }
+    body.reduced-flash #scene-transition {
+      background: rgba(42, 31, 24, 0.45);
+      transition: opacity 0.16s ease-in-out;
+    }
+    #home-petals {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 2;
+    }
+    body.reduced-flash #home-petals { display: none !important; }
+    .home-petal {
+      position: absolute;
+      top: -16px;
+      width: 10px;
+      height: 6px;
+      border-radius: 60% 40% 60% 40%;
+      background: rgba(255, 214, 224, 0.72);
+      box-shadow: 0 1px 3px rgba(92, 54, 34, 0.15);
+      animation: petalFall linear infinite;
+    }
+    @keyframes petalFall {
+      0% { transform: translate3d(0, -10px, 0) rotate(0deg); opacity: 0; }
+      12% { opacity: 0.78; }
+      88% { opacity: 0.65; }
+      100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
+    }
+    #pause-settings-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(34, 24, 16, 0.68);
+      display: grid;
+      place-items: center;
+      z-index: 80;
+      padding: 12px 16px 60px;
+      overflow-y: auto;
+    }
+    .pause-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      text-align: left;
+      margin-top: 8px;
+    }
+    @media (max-width: 700px) {
+      .pause-grid { grid-template-columns: 1fr; }
+    }
+    .pause-section {
+      background: rgba(255, 253, 245, 0.88);
+      border: 1.5px solid #d5bd8a;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .pause-section h3 {
+      margin: 0 0 8px;
+      font-size: 0.92rem;
+      border-bottom: 1px dashed #d3b479;
+      padding-bottom: 4px;
+    }
+    .vol-row {
+      display: grid;
+      grid-template-columns: 78px 1fr 38px;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      margin-bottom: 7px;
+    }
+    .vol-row input[type="range"] {
+      width: 100%;
+      accent-color: #c8553d;
+    }
+    .ctrl-ref-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      padding: 3px 0;
+      border-bottom: 1px dotted rgba(176, 146, 94, 0.35);
+    }
+    .ctrl-ref-row:last-child { border-bottom: none; }
+    .ctrl-key {
+      font-family: monospace;
+      font-weight: bold;
+      background: #3d2c1e;
+      color: #fff5dc;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 0.73rem;
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
+  <!-- MILESTONE 4: SMOOTH PARCHMENT SCENE TRANSITION VEIL & HOME PETALS -->
+  <div id="scene-transition" aria-hidden="true"></div>
+  <div id="home-petals" class="hidden" aria-hidden="true"></div>
+
   <!-- ILLUSTRATED STORYBOOK COVER OVERLAY -->
   <div id="title-overlay">
     <div class="title-book">
       <img src="assets/map/castle_island.jpg" alt="Fa'Diel Floating Island Diorama" style="width:128px;height:128px;border-radius:16px;border:3px solid var(--gold);box-shadow:0 6px 16px rgba(52,32,14,0.22);margin-bottom:4px;" />
       <h2>Fa'Diel Chronicles</h2>
-      <p class="muted" style="font-size:0.95rem;font-style:italic;margin:4px 0 14px;">
+      <p class="muted" style="font-size:0.95rem;font-style:italic;margin:4px 0 12px;">
         A Hand-Painted Legend of Mana–Inspired 2.5D Action RPG
       </p>
-      <div style="font-size:0.84rem;line-height:1.55;margin-bottom:18px;color:#523c28;">
-        <b>12 Collectible Lands</b> · <b>6 Weapon Classes</b> · <b>4 Mana Instruments</b> ·
-        <b>Evolvable Monster Pets</b> · <b>Programmable Clockwork Golems</b> ·
-        <b>Drop-In 2P Co-Op</b> · <b>Gamepad &amp; Touch Ready</b>
+      <div id="asset-loader-wrap">
+        <div class="loader-track"><div id="asset-loader-fill"></div></div>
+        <div id="asset-loader-label">Preparing watercolor storybook...</div>
+      </div>
+      <div style="font-size:0.84rem;line-height:1.55;margin-bottom:16px;color:#523c28;">
+        <b>12 Collectible Lands</b> · <b>8-Spirit Blacksmithing</b> · <b>Ability &amp; ST Decks</b> ·
+        <b>Branching Dungeons</b> · <b>Evolvable Pets &amp; Golems</b> · <b>Gamepad &amp; Touch Ready</b>
       </div>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-        <button id="btn-title-new" class="btn btn-primary" style="font-size:1rem;padding:10px 20px;">📖 Begin New Storybook</button>
-        <button id="btn-title-continue" class="btn hidden" style="font-size:1rem;padding:10px 20px;">▶ Continue Saved Tale</button>
+        <button id="btn-title-continue" class="btn btn-primary hidden" style="font-size:1rem;padding:10px 20px;">▶ Continue Saved Tale</button>
+        <button id="btn-title-new" class="btn" style="font-size:1rem;padding:10px 20px;">📖 New Adventure</button>
         <button id="btn-title-return-voe" class="btn hidden" style="font-size:0.95rem;padding:10px 18px;">← Return to Vale of Embers</button>
       </div>
     </div>
@@ -661,6 +801,7 @@
     <div id="top-status"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;">
       <button id="btn-return-voe" class="btn hidden">← Vale of Embers</button>
+      <button id="btn-pause-settings" class="btn btn-primary" title="Pause, Audio, Controls &amp; Save Data (Esc / Start)">⚙ Pause</button>
       <button id="btn-save" class="btn">💾 Save</button>
       <button id="btn-load" class="btn">📖 Load</button>
       <button id="btn-share-code" class="btn">📋 Share Code</button>
@@ -951,16 +1092,70 @@
     </div>
   </div>
 
+  <!-- MILESTONE 4: PAUSE & SETTINGS OVERLAY (Esc / Gamepad Start) -->
+  <div id="pause-settings-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Pause and Settings">
+    <div class="modal-card" style="max-width:680px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+        <h2 style="margin:0;font-size:1.18rem;">⚙ Storybook Pause &amp; Settings</h2>
+        <button id="btn-pause-resume" class="btn btn-primary" style="padding:6px 14px;">▶ Resume Adventure</button>
+      </div>
+
+      <div class="pause-grid">
+        <div class="pause-section">
+          <h3>🔊 Audio Mix (Persisted)</h3>
+          <div class="vol-row">
+            <label for="slider-vol-master">Master</label>
+            <input id="slider-vol-master" type="range" min="0" max="1" step="0.05" value="0.9" />
+            <span id="lbl-vol-master">90%</span>
+          </div>
+          <div class="vol-row">
+            <label for="slider-vol-music">Music</label>
+            <input id="slider-vol-music" type="range" min="0" max="1" step="0.05" value="0.85" />
+            <span id="lbl-vol-music">85%</span>
+          </div>
+          <div class="vol-row">
+            <label for="slider-vol-sfx">SFX</label>
+            <input id="slider-vol-sfx" type="range" min="0" max="1" step="0.05" value="0.95" />
+            <span id="lbl-vol-sfx">95%</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+            <button id="btn-pause-mute" class="btn" style="font-size:0.78rem;padding:4px 10px;">🔊 Mute: OFF</button>
+            <button id="btn-pause-feel-shake" class="btn" style="font-size:0.78rem;padding:4px 10px;">📳 Shake: Normal</button>
+            <button id="btn-pause-feel-flash" class="btn" style="font-size:0.78rem;padding:4px 10px;">✨ Flash: Standard</button>
+          </div>
+        </div>
+
+        <div class="pause-section">
+          <h3 id="pause-controls-title">⌨ Keyboard Controls</h3>
+          <div id="pause-controls-list"></div>
+        </div>
+      </div>
+
+      <div class="pause-section" style="margin-top:10px;">
+        <h3>💾 Save Data (JSON Export / Import / Reset)</h3>
+        <div id="pause-save-meta" class="muted" style="font-size:0.76rem;margin-bottom:6px;"></div>
+        <textarea id="pause-save-json" rows="3" placeholder="Exported save JSON appears here, or paste a saved JSON payload to import..." style="width:100%;padding:6px 8px;border-radius:8px;border:1.5px solid #cfae70;background:#fffdf6;color:#33251a;font-family:monospace;font-size:0.74rem;resize:vertical;"></textarea>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;">
+          <button id="btn-pause-save-now" class="btn btn-primary" style="font-size:0.78rem;padding:5px 10px;">💾 Save Now</button>
+          <button id="btn-pause-export-json" class="btn" style="font-size:0.78rem;padding:5px 10px;">📤 Export JSON</button>
+          <button id="btn-pause-download-json" class="btn" style="font-size:0.78rem;padding:5px 10px;">⬇ Download .json</button>
+          <button id="btn-pause-import-json" class="btn" style="font-size:0.78rem;padding:5px 10px;">📥 Import JSON</button>
+          <button id="btn-pause-reset-save" class="btn" style="font-size:0.78rem;padding:5px 10px;border-color:#c8553d;color:#8a2717;">🗑 Reset Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
-  <script src="src/data/schemas.js?v=43"></script>
-  <script src="src/data/land_make.js?v=43"></script>
-  <script src="src/engine/audio.js?v=43"></script>
-  <script src="src/engine/combat_25d.js?v=43"></script>
-  <script src="src/engine/sprites_lom.js?v=43"></script>
-  <script src="src/engine/renderer.js?v=43"></script>
-  <script src="src/engine/gamepad_ui.js?v=43"></script>
-  <script src="src/main.js?v=43"></script>
+  <script src="src/data/schemas.js?v=44"></script>
+  <script src="src/data/land_make.js?v=44"></script>
+  <script src="src/engine/audio.js?v=44"></script>
+  <script src="src/engine/combat_25d.js?v=44"></script>
+  <script src="src/engine/sprites_lom.js?v=44"></script>
+  <script src="src/engine/renderer.js?v=44"></script>
+  <script src="src/engine/gamepad_ui.js?v=44"></script>
+  <script src="src/main.js?v=44"></script>
 </body>
 </html>

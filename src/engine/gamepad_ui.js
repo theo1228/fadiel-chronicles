@@ -280,6 +280,7 @@
       this.settings = loadSettings();
       this.connected = false;
       this.activeGamepadMode = false;
+      this.lastInputDevice = 'keyboard';
       this.family = 'xbox';
       this.headerFocusActive = false;
       this.captureCallback = null;
@@ -298,7 +299,18 @@
       this._onConnect = this._onConnect.bind(this);
       this._onDisconnect = this._onDisconnect.bind(this);
       this._onMouseDown = this._onMouseDown.bind(this);
+      this._onKeyDown = this._onKeyDown.bind(this);
       this._tick = this._tick.bind(this);
+    }
+
+    setLastInputDevice(device) {
+      const next = device === 'gamepad' ? 'gamepad' : 'keyboard';
+      if (this.lastInputDevice !== next) {
+        this.lastInputDevice = next;
+        if (this.opts.onInputDeviceChanged) {
+          this.opts.onInputDeviceChanged(next, this.family);
+        }
+      }
     }
 
     start() {
@@ -306,6 +318,7 @@
       window.addEventListener('gamepadconnected', this._onConnect);
       window.addEventListener('gamepaddisconnected', this._onDisconnect);
       window.addEventListener('mousedown', this._onMouseDown, { passive: true });
+      window.addEventListener('keydown', this._onKeyDown, { passive: true });
       this.lastTs = performance.now();
       this.rafId = requestAnimationFrame(this._tick);
     }
@@ -317,6 +330,7 @@
         window.removeEventListener('gamepadconnected', this._onConnect);
         window.removeEventListener('gamepaddisconnected', this._onDisconnect);
         window.removeEventListener('mousedown', this._onMouseDown);
+        window.removeEventListener('keydown', this._onKeyDown);
       }
     }
 
@@ -422,6 +436,7 @@
       this.connected = true;
       this.activeGamepadMode = true;
       this.family = this.getEffectiveFamily(gp && gp.id);
+      this.setLastInputDevice('gamepad');
       const layer = this.opts.getActiveLayer ? this.opts.getActiveLayer() : 'overworld';
       this._updateBar(layer);
       this.syncFocusAfterRender();
@@ -437,6 +452,7 @@
         this.activeGamepadMode = false;
         this.headerFocusActive = false;
         this.captureCallback = null;
+        this.setLastInputDevice('keyboard');
         this._clearDomFocus();
         this._updateBar(null);
       }
@@ -444,7 +460,12 @@
 
     _onMouseDown() {
       this.headerFocusActive = false;
+      this.setLastInputDevice('keyboard');
       this._clearDomFocus();
+    }
+
+    _onKeyDown() {
+      this.setLastInputDevice('keyboard');
     }
 
     _getActivePad() {
@@ -497,6 +518,7 @@
     }
 
     _getLayerContainer(layer) {
+      if (layer === 'pause') return document.getElementById('pause-settings-modal');
       if (layer === 'modal') return document.getElementById('story-modal');
       if (layer === 'title') return document.getElementById('title-overlay');
       if (layer === 'home') return document.getElementById('home-view');
@@ -668,7 +690,7 @@
               this.opts.onHomeEnterGamepad();
             }
             this._updateBar(layer);
-            if (layer === 'modal' || layer === 'title' || layer === 'home') {
+            if (layer === 'modal' || layer === 'pause' || layer === 'title' || layer === 'home') {
               // Extra lockout when transitioning from fast-paced combat into a Victory/Defeat modal!
               this.suppressBriefly(prevLayer === 'combat' && layer === 'modal' ? 420 : 180);
               const list = this._getLayerFocusable(layer);
@@ -683,7 +705,7 @@
                   if (activeRoomBtn && isElementVisible(activeRoomBtn)) initial = activeRoomBtn;
                   else if (restBtn && isElementVisible(restBtn)) initial = restBtn;
                 }
-                this._setFocus(initial, layer === 'modal');
+                this._setFocus(initial, layer === 'modal' || layer === 'pause');
               }
             } else {
               this._clearDomFocus();
@@ -716,6 +738,7 @@
             let fireDir = false;
             if (dx !== 0 || dy !== 0) {
               this.activeGamepadMode = true;
+              this.setLastInputDevice('gamepad');
               if (dx !== this.prevDir.dx || dy !== this.prevDir.dy) {
                 fireDir = true;
                 this.repeatTimer = 0.27;
@@ -735,9 +758,12 @@
               const anyBtn = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].some(edge);
               if (anyBtn) {
                 this.activeGamepadMode = true;
+                this.setLastInputDevice('gamepad');
                 this._updateBar(layer);
               }
-              if (layer === 'modal') {
+              if (layer === 'pause') {
+                this._handlePauseModal(dx, dy, fireDir, edge);
+              } else if (layer === 'modal') {
                 this._handleModal(dx, dy, fireDir, edge);
               } else if (layer === 'title') {
                 this._handleTitle(dx, dy, fireDir, edge);
@@ -861,6 +887,44 @@
       }
     }
 
+    _handlePauseModal(dx, dy, fireDir, edge) {
+      const list = this._getLayerFocusable('pause');
+      if (list.length === 0) return;
+      if (!this.focusedEl || !list.includes(this.focusedEl)) {
+        this._setFocus(list[0], false);
+      }
+      if (fireDir && this.focusedEl && this.focusedEl.tagName === 'INPUT' && this.focusedEl.type === 'range' && dx !== 0) {
+        const step = Number(this.focusedEl.step) || 0.05;
+        const cur = Number(this.focusedEl.value) || 0;
+        const nextVal = Math.max(Number(this.focusedEl.min) || 0, Math.min(Number(this.focusedEl.max) || 1, cur + dx * step));
+        this.focusedEl.value = String(Math.round(nextVal * 100) / 100);
+        this.focusedEl.dispatchEvent(new Event('input', { bubbles: true }));
+        if (this.opts.onNavSound) this.opts.onNavSound();
+        return;
+      }
+      if (fireDir && list.length > 1) {
+        const curRect = this.focusedEl.getBoundingClientRect();
+        const candidates = list.filter((e) => e !== this.focusedEl).map((e) => ({ el: e, rect: e.getBoundingClientRect() }));
+        let next = findSpatialNeighbor(curRect, candidates, dx, dy);
+        if (!next) {
+          const idx = list.indexOf(this.focusedEl);
+          const dir = dy !== 0 ? dy : dx;
+          next = list[(idx + (dir > 0 ? 1 : -1) + list.length) % list.length];
+        }
+        if (next) {
+          this._setFocus(next);
+          if (this.opts.onNavSound) this.opts.onNavSound();
+        }
+      }
+      if (edge(this.getConfirmButtonIdx())) {
+        this.suppressBriefly(220);
+        if (this.focusedEl && this.focusedEl.tagName === 'BUTTON') this.focusedEl.click();
+      } else if (edge(this.getCancelButtonIdx()) || edge(9)) {
+        this.suppressBriefly(220);
+        if (this.opts.onPauseClose) this.opts.onPauseClose();
+      }
+    }
+
     _handleOverworld(dx, dy, fireDir, edge) {
       if (fireDir && this.opts.onOverworldMove) {
         this.opts.onOverworldMove(dx, dy);
@@ -892,9 +956,10 @@
         this.opts.onOverworldRelocate();
       } else if (edge(7) && this.opts.onOverworldNextQuest) {
         this.opts.onOverworldNextQuest();
-      } else if (edge(9) && this.opts.onOpenSave) {
+      } else if (edge(9) && (this.opts.onOpenPause || this.opts.onOpenSave)) {
         this.suppressBriefly(220);
-        this.opts.onOpenSave();
+        if (this.opts.onOpenPause) this.opts.onOpenPause();
+        else this.opts.onOpenSave();
       } else if (edge(8) && this.opts.onOpenGuide) {
         this.suppressBriefly(220);
         this.opts.onOpenGuide();
@@ -1011,9 +1076,10 @@
           this._setFocus(target, true);
         }
         this._updateBar('home');
-      } else if (edge(9) && this.opts.onOpenSave) {
+      } else if (edge(9) && (this.opts.onOpenPause || this.opts.onOpenSave)) {
         this.suppressBriefly(220);
-        this.opts.onOpenSave();
+        if (this.opts.onOpenPause) this.opts.onOpenPause();
+        else this.opts.onOpenSave();
       } else if (edge(8)) {
         // Select toggles Top Header Bar right from Home Hub (Save, Load, Share, Gamepad, Guide, Audio!)
         const headerBtns = this._getLayerFocusable('header');
@@ -1044,6 +1110,49 @@
     };
   }
 
+  /**
+   * Milestone 4: Dynamic Controls Reference tailored to the last active input device
+   * ('keyboard' or 'gamepad' with Xbox / PlayStation / Nintendo controller glyphs).
+   */
+  function getControlsReference(device = 'keyboard', family = 'xbox', settings = null) {
+    if (device === 'gamepad') {
+      const fam = family || 'xbox';
+      const b = (settings && settings.bindings) || DEFAULT_BINDINGS;
+      const g = (idx) => getButtonLabel(fam, idx);
+      const famTitle = fam === 'playstation' ? 'PlayStation' : fam === 'nintendo' ? 'Nintendo' : 'Xbox / Standard';
+      return {
+        device: 'gamepad',
+        title: `🎮 Gamepad Controls (${famTitle})`,
+        rows: [
+          { action: 'Move / Navigate',     prompt: 'Left Stick / D-Pad' },
+          { action: 'Quick 3-Hit Combo',   prompt: g(b.light) },
+          { action: 'Heavy / Guard-Break', prompt: `${g(b.heavy)} (Hold to Charge)` },
+          { action: 'Special Technique',   prompt: g(b.special) },
+          { action: 'Lunge / Guard',       prompt: `${g(b.dash)} / ${g(b.guard)}` },
+          { action: 'Backflip / Jump',     prompt: `${g(b.guard)}+${g(b.dash)} / ${g(b.guard)}+${g(b.light)}` },
+          { action: 'Mana Instrument',     prompt: g(b.instrument) },
+          { action: 'Unite / Overdrive',   prompt: `${g(b.unite)} / ${g(b.overdrive)}` },
+          { action: 'Ring Menu / Pause',   prompt: g(b.ring) },
+        ],
+      };
+    }
+    return {
+      device: 'keyboard',
+      title: '⌨ Keyboard Controls',
+      rows: [
+        { action: 'Move (2.5D Lanes)',   prompt: 'W A S D' },
+        { action: 'Quick 3-Hit Combo',   prompt: 'J (or Z)' },
+        { action: 'Heavy / Guard-Break', prompt: 'K (or X · Hold to Charge)' },
+        { action: 'Special Technique',   prompt: 'U (Cycle Deck: C)' },
+        { action: 'Ability Slots 1–4',   prompt: '1 2 3 4 (or Space / N / L / M)' },
+        { action: 'Mana Instrument',     prompt: 'I' },
+        { action: 'Overdrive / Unite',   prompt: 'F / R' },
+        { action: 'Companion Stance',    prompt: 'T (Cheer: G · Heal: H)' },
+        { action: 'Ring Menu / Pause',   prompt: 'Tab / Esc' },
+      ],
+    };
+  }
+
   const api = {
     DEFAULT_BINDINGS,
     ACTION_LABELS,
@@ -1056,6 +1165,7 @@
     getButtonLabel,
     getGlyphs,
     getAbilityHudLabels,
+    getControlsReference,
     readGamepadButton,
     readGamepadDpad,
     snapshotButtons,
