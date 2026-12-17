@@ -72,13 +72,15 @@
         this._drawSynchroLink(ctx, combat);
       }
       this._drawManaWell(ctx, combat);
+      this._drawDungeonPuzzles(ctx, combat);
       this._drawGroundSigils(ctx, combat);
-      if (combat.roomCleared && combat.exitPortal) {
+      if (combat.roomCleared && (combat.exitPortal || (combat.roomExits && (combat.roomExits.east || combat.roomExits.north || combat.roomExits.west || combat.roomExits.south)))) {
         this._drawRoomExitPortal(ctx, combat);
       }
       if (combat.spiritSummonVisual) {
         this._drawSpiritSummon(ctx, combat);
       }
+      this._drawArenaHazards(ctx, combat);
       this._drawMeteorTelegraphs(ctx, combat);
       this._drawEnemyTelegraphs(ctx, combat);
       this._drawTargetReticle(ctx, combat);
@@ -129,14 +131,18 @@
       this._drawParticles(ctx, combat.particles);
       this._drawFloatingTexts(ctx, combat.floatingTexts);
 
-      // Storybook vignette frame, hitstop impact flash, room transition fade, combat HUD & Step 5 Ring Menu overlay
+      // Storybook vignette frame, hitstop impact flash, room transition fade (respecting reducedFlash!), combat HUD & Ring Menu
+      const reducedFlash = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
       if ((combat.roomTransitionTimer || 0) > 0) {
         ctx.save();
-        ctx.fillStyle = `rgba(252, 245, 224, ${Math.min(0.85, (combat.roomTransitionTimer / 0.45) * 0.85)})`;
+        const maxAlpha = reducedFlash ? 0.28 : 0.85;
+        ctx.fillStyle = reducedFlash
+          ? `rgba(42, 31, 24, ${Math.min(maxAlpha, (combat.roomTransitionTimer / 0.45) * maxAlpha)})`
+          : `rgba(252, 245, 224, ${Math.min(maxAlpha, (combat.roomTransitionTimer / 0.45) * maxAlpha)})`;
         ctx.fillRect(0, 0, this.w, this.h);
         ctx.restore();
       }
-      if ((combat.hitstopFlash || 0) > 0) {
+      if (!reducedFlash && (combat.hitstopFlash || 0) > 0) {
         ctx.save();
         ctx.fillStyle = `rgba(255, 250, 224, ${Math.min(0.22, combat.hitstopFlash * 1.6)})`;
         ctx.fillRect(0, 0, this.w, this.h);
@@ -625,24 +631,24 @@
       ctx.fillText('PAUSED', cx, cy + 14);
 
       const produceCnt = combat.orchard ? combat.orchard.produce : 0;
-      const stanceLbl = combat.allyStance === 'guard' ? '🛡 Guard' : combat.allyStance === 'looter' ? '✨ Loot' : '⚔ Assault';
+      const stanceLbl = combat.allyStance === 'guard' ? '🛡 Guard' : combat.allyStance === 'looter' ? '✨ Support' : '⚔ Assault';
+      const shakeLbl = (combat.feelSettings && combat.feelSettings.shakeIntensity) || 'normal';
+      const flashLbl = combat.feelSettings && combat.feelSettings.reducedFlash ? 'Calm' : 'Full';
       const nodes = [
-        { ang: -Math.PI / 2,       icon: combat.heroStats.weaponClass.icon, lbl: `[Q] ${combat.heroStats.weaponClass.name}` },
-        { ang: -Math.PI / 6,       icon: '🍇', lbl: `[H] Fruit +45 HP (×${produceCnt})` },
-        { ang: Math.PI / 6,        icon: '🐾', lbl: `[T] Stance: ${stanceLbl}` },
-        { ang: Math.PI / 2,        icon: '▶',  lbl: '[Tab] Resume Battle' },
-        { ang: (5 * Math.PI) / 6,  icon: '🗺', lbl: 'Retreat to Map' },
-        { ang: (-5 * Math.PI) / 6, icon: '🎵', lbl: '[E] Swap Instrument' },
+        { idx: 0, ang: -Math.PI / 2,        icon: combat.heroStats.weaponClass.icon, lbl: `[Q] ${combat.heroStats.weaponClass.name}` },
+        { idx: 1, ang: -Math.PI / 4,        icon: '🍇', lbl: `[H] Fruit (×${produceCnt})` },
+        { idx: 2, ang: 0,                   icon: '🐾', lbl: `[T] ${stanceLbl}` },
+        { idx: 6, ang: Math.PI / 4,         icon: '⚡', lbl: 'Ability/ST Deck' },
+        { idx: 5, ang: Math.PI / 2,         icon: '▶',  lbl: '[Tab] Resume' },
+        { idx: 7, ang: (3 * Math.PI) / 4,   icon: '⚙', lbl: `Feel: ${shakeLbl}/${flashLbl}` },
+        { idx: 4, ang: Math.PI,             icon: '🗺', lbl: 'Retreat to Map' },
+        { idx: 3, ang: (-3 * Math.PI) / 4,  icon: '🎵', lbl: '[E] Instrument' },
       ];
-      // Align 0..5 ringCursor visually: 0=Weapon, 1=Fruit, 2=Stance, 3=Instrument, 4=Retreat, 5=Resume
-      const drawOrder = [0, 1, 2, 5, 4, 3];
       const activeIdx = combat.ringCursor || 0;
-      for (let i = 0; i < nodes.length; i++) {
-        const nd = nodes[i];
-        const logicalIdx = drawOrder[i];
-        const isSel = logicalIdx === activeIdx;
-        const nx = cx + Math.cos(nd.ang) * 142;
-        const ny = cy + Math.sin(nd.ang) * 96 - 14;
+      for (const nd of nodes) {
+        const isSel = nd.idx === activeIdx;
+        const nx = cx + Math.cos(nd.ang) * 176;
+        const ny = cy + Math.sin(nd.ang) * 108 - 18;
         ctx.save();
         if (isSel) {
           ctx.shadowColor = 'rgba(255, 224, 102, 0.9)';
@@ -652,43 +658,45 @@
         ctx.strokeStyle = isSel ? '#c8553d' : '#d9a441';
         ctx.lineWidth = isSel ? 3.5 : 2.2;
         ctx.beginPath();
-        ctx.roundRect(nx - 88, ny - 21, 176, 42, 12);
+        ctx.roundRect(nx - 82, ny - 19, 164, 38, 12);
         ctx.fill();
         ctx.stroke();
         ctx.shadowBlur = 0;
         ctx.fillStyle = isSel ? '#6e1d0f' : '#2e2014';
-        ctx.font = isSel ? 'bold 12.5px Georgia, serif' : 'bold 11.5px Georgia, serif';
+        ctx.font = isSel ? 'bold 11.5px Georgia, serif' : 'bold 10.5px Georgia, serif';
         ctx.fillText(`${isSel ? '▸ ' : ''}${nd.icon} ${nd.lbl}`, nx, ny + 4);
         ctx.restore();
       }
 
-      // Step 22: Tactical Live Stat & Controls Card at bottom of Ring Menu Pause Overlay
+      // Live Forged Gear & Controls Card at bottom of Ring Menu Pause Overlay
       ctx.fillStyle = 'rgba(34, 24, 16, 0.92)';
       ctx.strokeStyle = '#e8c474';
       ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.roundRect(cx - 295, this.h - 92, 590, 74, 10);
+      ctx.roundRect(cx - 310, this.h - 92, 620, 74, 10);
       ctx.fill();
       ctx.stroke();
       const wc = combat.heroStats.weaponClass;
       const critPct = Math.round(((combat.heroStats.critChance || 0.12) + (wc.id === 'bow' ? 0.15 : 0)) * 100);
+      const defVal = combat.heroStats.totalDef || 0;
+      const auraLbl = combat.heroStats.bladeAura ? ` · ✨${combat.heroStats.bladeAura.label}` : '';
       ctx.fillStyle = '#ffe8a3';
       ctx.font = 'bold 12px Georgia, serif';
       ctx.fillText(
-        `${wc.icon} ${wc.name} (${combat.heroStats.totalAtk} ATK · ${critPct}% Crit) — ${wc.passive || ''}`,
+        `${wc.icon} ${wc.name} (${combat.heroStats.totalAtk} ATK · ${defVal} DEF · ${critPct}% Crit${auraLbl})`,
         cx,
         this.h - 68
       );
       ctx.fillStyle = '#dce8d5';
       ctx.font = '11px sans-serif';
       ctx.fillText(
-        'Ring Wheel: D-Pad / Stick Spin · A / Enter Activate · B / Start / Tab Resume',
+        'Ring Wheel: Spin Arrows / Stick · Enter / A Activate (incl. Deck & Feel!) · Tab / B Resume',
         cx,
         this.h - 48
       );
       ctx.fillStyle = '#ffd166';
       ctx.fillText(
-        'Gamepad Combat: A Light · X Hold-Charge · B Dash · Y Music · LB Parry · LT Unite · RB ST · RT Overdrive · R-Stick Swap',
+        'Abilities: [1-4] Equipped Slots · [J] Light · [K] Hold Heavy · [U] ST · [V] Cycle ST · [I] Music',
         cx,
         this.h - 30
       );
@@ -1938,25 +1946,36 @@
         ctx.fillText(`✦ ${wcPassive}`, 26 + ox, 76);
       }
 
-      // Milestone 1: Bottom-Left Legend of Mana 4-Slot Equipable Abilities HUD Strip (Live Cooldown + Spark Progress!)
+      // Milestone 1 & 3: Bottom-Left Legend of Mana 4-Slot Equipable Abilities HUD Strip (All 9 Abilities + Spark Chain Progress!)
       if (combat.abilitySlots && combat.abilitySlots.length > 0 && !combat.getActiveBoss()) {
         const schemas = root.LOM && root.LOM.Schemas;
         const abDefs = (schemas && schemas.EQUIPABLE_ABILITIES) || {};
         const stDefs = Object.values((schemas && schemas.SPECIAL_TECHNIQUES) || {});
-        const slotW = 86;
-        const slotH = 34;
+        const slotW = 92;
+        const slotH = 36;
         const startX = 14;
-        const startY = this.h - 46;
+        const startY = this.h - 48;
         for (let i = 0; i < Math.min(4, combat.abilitySlots.length); i++) {
           const abId = combat.abilitySlots[i];
           const ab = abDefs[abId];
           if (!ab) continue;
-          const sx = startX + i * (slotW + 6);
-          const cd = abId === 'lunge' ? (p.dashCd || 0) : abId === 'backflip' ? (p.backflipCd || 0) : abId === 'jump' ? (p.jumpCd || 0) : 0;
-          const reqST = stDefs.find((s) => s.unlockReq && s.unlockReq.abilityId === abId);
+          const sx = startX + i * (slotW + 5);
+          const cdMap = {
+            lunge: p.dashCd || 0,
+            backflip: p.backflipCd || 0,
+            jump: p.jumpCd || 0,
+            roll: p.rollCd || 0,
+            grapple: p.grappleCd || 0,
+            counter: p.counterCd || 0,
+            spin: p.spinCd || 0,
+            double_jump: 0,
+            guard: 0,
+          };
+          const cd = cdMap[abId] || 0;
+          const reqST = stDefs.find((s) => s.unlockReq && (s.unlockReq.abilityId === abId || (Array.isArray(s.unlockReq.abilities) && s.unlockReq.abilities.includes(abId))));
           const sparked = Boolean(reqST && (combat.unlockedSTs || []).includes(reqST.id));
           const uses = (combat.abilityUses && combat.abilityUses[abId]) || 0;
-          const reqN = (reqST && reqST.unlockReq && reqST.unlockReq.uses) || 3;
+          const reqN = (reqST && reqST.unlockReq && (reqST.unlockReq.uses || reqST.unlockReq.usesEach)) || 3;
 
           ctx.fillStyle = cd > 0 ? 'rgba(30, 22, 18, 0.72)' : 'rgba(42, 31, 24, 0.88)';
           ctx.strokeStyle = sparked ? '#ffe066' : cd > 0 ? '#7d6b58' : '#d9a441';
@@ -1967,13 +1986,63 @@
           ctx.stroke();
 
           ctx.fillStyle = cd > 0 ? '#a89a88' : '#fff5dc';
-          ctx.font = 'bold 10.5px Georgia, serif';
+          ctx.font = 'bold 10px Georgia, serif';
           ctx.fillText(`${ab.icon} ${ab.name}`, sx + 6, startY + 14);
           ctx.fillStyle = sparked ? '#ffe066' : '#a8e6cf';
-          ctx.font = 'bold 9px sans-serif';
-          const sparkTxt = sparked ? '💡ST' : `${Math.min(uses, reqN)}/${reqN}`;
-          ctx.fillText(`[${i + 1}] ${sparkTxt}`, sx + 6, startY + 28);
+          ctx.font = 'bold 8.5px sans-serif';
+          const sparkTxt = cd > 0 ? `${cd.toFixed(1)}s` : sparked ? '💡ST' : `${Math.min(uses, reqN)}/${reqN}`;
+          ctx.fillText(`[${i + 1}] ${sparkTxt}`, sx + 6, startY + 29);
         }
+      }
+
+      // Milestone 3: Compact Branching Dungeon Mini-Map HUD (Bottom-Right when in multiRoom!)
+      if (combat.dungeonBranch && !combat.getActiveBoss()) {
+        const db = combat.dungeonBranch;
+        const mx = this.w - 138;
+        const my = this.h - 74;
+        ctx.save();
+        ctx.fillStyle = 'rgba(34, 24, 16, 0.84)';
+        ctx.strokeStyle = '#e8c474';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(mx, my, 124, 62, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe8a3';
+        ctx.font = 'bold 8.5px sans-serif';
+        ctx.fillText('🗺 BRANCH MAP', mx + 8, my + 12);
+
+        const drawNode = (nx, ny, id, glyph, unlocked = true) => {
+          const cur = db.currentRoomId === id;
+          const clr = Boolean(db.cleared[id]);
+          ctx.fillStyle = cur ? '#ffe066' : clr ? '#6ad191' : unlocked ? 'rgba(255,245,220,0.32)' : 'rgba(120,100,90,0.22)';
+          ctx.strokeStyle = cur ? '#ffffff' : '#d9a441';
+          ctx.lineWidth = cur ? 2 : 1;
+          ctx.beginPath();
+          ctx.roundRect(nx - 8, ny - 6, 16, 12, 3);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = cur || clr ? '#24180e' : '#fff5dc';
+          ctx.font = 'bold 8px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(glyph, nx, ny + 3);
+          ctx.textAlign = 'left';
+        };
+        // West Shrine -> Main 0 -> Main 1..N + North Vault above Main 0
+        ctx.strokeStyle = 'rgba(232, 196, 116, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(mx + 22, my + 44);
+        ctx.lineTo(mx + 104, my + 44);
+        ctx.moveTo(mx + 46, my + 44);
+        ctx.lineTo(mx + 46, my + 24);
+        ctx.stroke();
+        drawNode(mx + 22, my + 44, 'spirit_shrine', '✦', db.westUnlocked);
+        drawNode(mx + 46, my + 24, 'secret_treasure', '💎', db.northUnlocked);
+        drawNode(mx + 46, my + 44, 'main_0', '1', true);
+        if (db.mainWaveCount >= 2) drawNode(mx + 74, my + 44, 'main_1', '2', true);
+        if (db.mainWaveCount >= 3) drawNode(mx + 102, my + 44, 'main_2', '👑', true);
+        ctx.restore();
       }
 
       // Step 4 & 17: Combo Counter, Style Rank Fever Multiplier & No Future Mode Indicator
@@ -2474,40 +2543,156 @@
       ctx.restore();
     }
 
-    /** Milestone 2: Glowing Directional Exit Portal & Chevron Arrows for Multi-Room Dungeons! */
-    _drawRoomExitPortal(ctx, combat) {
-      const ep = combat.exitPortal;
-      if (!ep) return;
-      const pulse = Math.sin(combat.time * 7);
-      ctx.save();
-      // Luminous floor gateway oval at right edge
-      const g = ctx.createRadialGradient(ep.x, ep.z, 6, ep.x, ep.z, 54);
-      g.addColorStop(0, 'rgba(255, 240, 150, 0.78)');
-      g.addColorStop(0.6, 'rgba(114, 239, 221, 0.36)');
-      g.addColorStop(1, 'rgba(114, 239, 221, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.ellipse(ep.x, ep.z, 46, 26, 0, 0, Math.PI * 2);
-      ctx.fill();
+    /** Milestone 3: Pressure Plates & Destructible Shortcut Walls */
+    _drawDungeonPuzzles(ctx, combat) {
+      // 1. Pressure Plates
+      for (const pl of combat.pressurePlates || []) {
+        ctx.save();
+        ctx.translate(pl.x, pl.z);
+        ctx.fillStyle = pl.pressed ? 'rgba(114, 239, 221, 0.34)' : 'rgba(255, 224, 102, 0.20)';
+        ctx.strokeStyle = pl.pressed ? '#72efdd' : '#ffe066';
+        ctx.lineWidth = pl.pressed ? 2.8 : 2.0;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, pl.radius || 30, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = pl.pressed ? '#72efdd' : '#fff3c4';
+        ctx.font = 'bold 9.5px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(pl.pressed ? '✦ SHRINE UNSEALED' : '⬇ STEP RUNE PLATE', 0, -15);
+        ctx.restore();
+      }
 
-      // Animated pulsing "GO ▶▶" Legend of Mana exit chevrons
-      const bounceX = pulse * 8;
-      ctx.translate(this.w - 86 + bounceX, 240);
-      ctx.fillStyle = 'rgba(42, 28, 16, 0.88)';
-      ctx.strokeStyle = '#ffe066';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.roundRect(-62, -26, 128, 52, 12);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffe066';
-      ctx.font = 'bold 17px Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('GO  ▶▶', 2, -2);
-      ctx.fillStyle = '#fff5dc';
-      ctx.font = 'bold 10.5px sans-serif';
-      ctx.fillText(`ROOM ${ep.nextRoom}/${ep.totalRooms}`, 2, 16);
-      ctx.restore();
+      // 2. Destructible Shortcut Walls (North Vault)
+      for (const wall of combat.shortcutWalls || []) {
+        ctx.save();
+        ctx.translate(wall.x, wall.z);
+        if (wall.broken) {
+          ctx.fillStyle = 'rgba(255, 224, 102, 0.24)';
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.roundRect(-42, -30, 84, 34, 18);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffe066';
+          ctx.font = 'bold 10px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('▲ SECRET ARCHWAY', 0, -34);
+        } else {
+          ctx.fillStyle = '#7d6b5a';
+          ctx.strokeStyle = '#332419';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.roundRect(-42, -34, 84, 36, 5);
+          ctx.fill();
+          ctx.stroke();
+          // Glowing fracture cracks
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-14, -30);
+          ctx.lineTo(-2, -16);
+          ctx.lineTo(12, -26);
+          ctx.lineTo(4, -6);
+          ctx.stroke();
+          ctx.fillStyle = '#fff5dc';
+          ctx.font = 'bold 9.5px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('💥 CRACKED WALL (HEAVY)', 0, -39);
+        }
+        ctx.restore();
+      }
+    }
+
+    /** Milestone 3: Telegraphed Boss Arena Set-Piece Zones & Detonations */
+    _drawArenaHazards(ctx, combat) {
+      for (const hz of combat.arenaHazards || []) {
+        const isTele = hz.telegraphTimer > 0;
+        const pct = isTele ? 1 - hz.telegraphTimer / Math.max(0.1, hz.maxTelegraph || 1.25) : 1;
+        ctx.save();
+        if (hz.pattern === 'cross_pillars' && Array.isArray(hz.pillars)) {
+          for (const pil of hz.pillars) {
+            ctx.fillStyle = isTele ? 'rgba(255, 107, 139, 0.18)' : hz.color;
+            ctx.globalAlpha = isTele ? 0.45 + pct * 0.35 : 0.72;
+            ctx.beginPath();
+            ctx.ellipse(pil.x, pil.z, pil.r, pil.r * 0.42, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = hz.color;
+            ctx.lineWidth = isTele ? 2.5 : 4;
+            ctx.stroke();
+            if (!isTele) {
+              ctx.fillRect(pil.x - pil.r * 0.4, 40, pil.r * 0.8, pil.z - 40);
+            }
+          }
+        } else {
+          // Horizontal lane sweep / beam corridor
+          const yTop = (hz.z || 360) - (hz.halfZ || 34);
+          const h = (hz.halfZ || 34) * 2;
+          ctx.fillStyle = hz.color;
+          ctx.globalAlpha = isTele ? 0.16 + pct * 0.24 : 0.65;
+          ctx.fillRect(40, yTop, this.w - 80, h);
+          ctx.globalAlpha = 0.9;
+          ctx.strokeStyle = isTele ? '#ffe066' : '#ffffff';
+          ctx.lineWidth = isTele ? 2 : 3.5;
+          ctx.strokeRect(40, yTop, this.w - 80, h);
+          if (isTele) {
+            ctx.fillStyle = '#fff5dc';
+            ctx.font = 'bold 11px Georgia, serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`⚠ ${hz.name.toUpperCase()} (${hz.telegraphTimer.toFixed(1)}s)`, this.w / 2, yTop + 16);
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    /** Milestone 2 & 3: Glowing Directional Exit Portals (North / East / West / South) for Branching Dungeons! */
+    _drawRoomExitPortal(ctx, combat) {
+      const pulse = Math.sin(combat.time * 7);
+      const exits = combat.roomExits || {};
+      const eastEx = exits.east || (combat.exitPortal ? { dir: 'east', x: combat.exitPortal.x, z: combat.exitPortal.z, unlocked: true, label: `ROOM ${combat.exitPortal.nextRoom}/${combat.exitPortal.totalRooms}` } : null);
+
+      const drawBadge = (x, y, title, sub, color, unlocked) => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = unlocked ? 'rgba(42, 28, 16, 0.88)' : 'rgba(34, 26, 22, 0.72)';
+        ctx.strokeStyle = unlocked ? color : '#8d7f70';
+        ctx.lineWidth = unlocked ? 2.4 : 1.5;
+        ctx.beginPath();
+        ctx.roundRect(-64, -22, 128, 44, 11);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = unlocked ? color : '#b8aa99';
+        ctx.font = 'bold 13px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(title, 0, -2);
+        ctx.fillStyle = '#fff5dc';
+        ctx.font = 'bold 9.5px sans-serif';
+        ctx.fillText(sub, 0, 14);
+        ctx.restore();
+      };
+
+      if (eastEx) {
+        const g = ctx.createRadialGradient(eastEx.x, eastEx.z, 6, eastEx.x, eastEx.z, 54);
+        g.addColorStop(0, 'rgba(255, 240, 150, 0.78)');
+        g.addColorStop(0.6, 'rgba(114, 239, 221, 0.36)');
+        g.addColorStop(1, 'rgba(114, 239, 221, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(eastEx.x, eastEx.z, 46, 26, 0, 0, Math.PI * 2);
+        ctx.fill();
+        drawBadge(this.w - 84 + pulse * 6, 246, 'GO  ▶▶', eastEx.label, '#ffe066', true);
+      }
+      if (exits.north) {
+        drawBadge(480, 224 + pulse * 4, exits.north.unlocked ? '▲ NORTH' : '🔒 NORTH', exits.north.label, '#ffe066', exits.north.unlocked);
+      }
+      if (exits.west) {
+        drawBadge(86 - pulse * 6, 246, exits.west.unlocked ? '◀◀ WEST' : '🔒 WEST', exits.west.label, '#72efdd', exits.west.unlocked);
+      }
+      if (exits.south) {
+        drawBadge(480, this.h - 76 - pulse * 4, '▼ SOUTH', exits.south.label, '#ffe066', true);
+      }
     }
 
     /** Milestone 2: Surface Dominant 8-Spirit Mana & Distance Level visually on Overworld Grid Tiles */

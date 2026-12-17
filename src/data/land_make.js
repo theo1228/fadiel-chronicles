@@ -100,6 +100,9 @@
         astral_gem: 0,
       },
       essences: { earth: 1, fire: 0, water: 0, wind: 1, light: 0, dark: 0 },
+      forgeMaterials: { iron: 2, dior_wood: 1, mythril: 0, lorimar_iron: 0, dragonbone: 0 },
+      spiritEssences: { wisp: 1, shade: 0, dryad: 1, aura: 0, sala: 1, gnome: 0, jinn: 0, undine: 0 },
+      feelSettings: { shakeIntensity: 'normal', reducedFlash: false },
       orchard: { ripeness: 100, produce: 2 },
       lastFestivalDay: -1,
       loadoutPresets: { A: null, B: null },
@@ -129,17 +132,35 @@
         relicId: null,
         outfitId: 'classic',
         abilitySlots: ['lunge', 'backflip', 'guard', 'jump'],
-        abilityUses: { lunge: 0, backflip: 0, guard: 0, jump: 0 },
+        abilityUses: {
+          lunge: 0, backflip: 0, guard: 0, jump: 0,
+          roll: 0, grapple: 0, counter: 0, double_jump: 0, spin: 0,
+        },
         unlockedSTs: [],
+        stSlots: [null, null, null, null],
+        activeSTSlot: 0,
         activeSTId: null,
         weapon: {
           classId: 'sword',
           name: 'Storybook Blade',
+          materialId: 'iron',
           baseAtk: 14,
           temperBonusAtk: 0,
           temperLevel: 0,
           infusedElement: null,
+          spiritInfusions: emptySpirits(),
           mysticCards: [], // Classic 3-slot push-shift Mystic Card queue!
+          history: [],
+        },
+        armor: {
+          name: 'Traveler Tunic',
+          materialId: 'iron',
+          baseDef: 2,
+          temperBonusDef: 0,
+          hpBonus: 0,
+          forgeLevel: 0,
+          spiritInfusions: emptySpirits(),
+          resistances: emptyMana(),
           history: [],
         },
       },
@@ -323,6 +344,10 @@
     else if (ware.kind === 'produce') state.orchard.produce += 2;
     else if (ware.kind === 'material') state.materials[ware.itemId] = (state.materials[ware.itemId] || 0) + 1;
     else if (ware.kind === 'essence') state.essences[ware.itemId] = (state.essences[ware.itemId] || 0) + 1;
+    else if (ware.kind === 'forgeMaterial') {
+      if (!state.forgeMaterials) state.forgeMaterials = { iron: 0, dior_wood: 0, mythril: 0, lorimar_iron: 0, dragonbone: 0 };
+      state.forgeMaterials[ware.itemId] = (state.forgeMaterials[ware.itemId] || 0) + 1;
+    }
     state.diary.push(`Bought ${ware.name} from Peddler Pip's Bazaar!`);
     return { ok: true, ware };
   }
@@ -380,7 +405,8 @@
     const relic = state.hero && state.hero.relicId ? Schemas.RELICS[state.hero.relicId] : null;
     const sb = summarizeSpiritBlessings(state);
     const lvBonusHp = Math.max(0, ((state.hero && state.hero.level) || 1) - 1) * 6;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus;
+    const armorHpBonus = (state.hero && state.hero.armor && state.hero.armor.hpBonus) || 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -754,15 +780,23 @@
     const masterySt = 1 + (masteryLv - 1) * 0.05;
     const heroLvAtk = Math.max(0, ((state.hero && state.hero.level) || 1) - 1);
     const bestiaryAtk = Array.isArray(state.claimedBestiary) ? state.claimedBestiary.length : 0;
+    const forged = summarizeForgedEquipment(state.hero);
+    const bladeAura = getWeaponBladeAura(w);
     return {
       weaponClass: wClass,
       masteryLv,
       relic,
       forgeSynergies: forgeSyns,
-      critChance: Number((0.12 + synCrit + con.critBonus).toFixed(2)),
+      weaponMaterial: forged.weaponMaterial,
+      armor: forged.armor,
+      bladeAura,
+      totalDef: forged.totalDef,
+      elementResistances: forged.resistances,
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus).toFixed(2)),
       totalAtk:
         wClass.baseAtk +
         (w.temperBonusAtk || 0) +
+        forged.weaponAtkBonus +
         cards.atkBonus +
         (day.atkBonus || 0) +
         res.atkBonus +
@@ -773,8 +807,21 @@
         synAtk +
         heroLvAtk +
         bestiaryAtk,
-      stMult: cards.stMult * (day.stBonus || 1.0) * res.stMult * (relic ? relic.stMult || 1.0 : 1.0) * masterySt * synSt * con.stMult,
-      speedMult: wClass.speedMult * cards.speedMult * (relic ? relic.speedMult || 1.0 : 1.0) * synSpd,
+      stMult:
+        cards.stMult *
+        (day.stBonus || 1.0) *
+        res.stMult *
+        (relic ? relic.stMult || 1.0 : 1.0) *
+        masterySt *
+        synSt *
+        con.stMult *
+        forged.weaponStMult,
+      speedMult:
+        wClass.speedMult *
+        cards.speedMult *
+        (relic ? relic.speedMult || 1.0 : 1.0) *
+        synSpd *
+        (1 + forged.weaponSpeedBonus),
       instBonus: cards.instBonus + synInst + con.instBonus,
       dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus,
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus,
@@ -784,6 +831,251 @@
       noFutureMode: Boolean(state.noFutureMode),
       challengeSeals: Array.isArray(state.challengeSeals) ? state.challengeSeals.slice() : [],
     };
+  }
+
+  /** Milestone 3: Derive evolving visual Blade Aura from forged Material + dominant 8-Spirit infusion + temperLevel */
+  function getWeaponBladeAura(weapon) {
+    const w = weapon || {};
+    const matDef = (Schemas.FORGE_MATERIALS && Schemas.FORGE_MATERIALS[w.materialId || 'iron']) || {
+      id: 'iron', name: 'Iron', tier: 1, color: '#9aa5b1', auraBase: '#c8d6e5',
+    };
+    const spMap = w.spiritInfusions || {};
+    let domSpId = null;
+    let domSpVal = 0;
+    let totalSp = 0;
+    for (const spId of Schemas.MANA_SPIRITS || []) {
+      const v = spMap[spId] || 0;
+      totalSp += v;
+      if (v > domSpVal) {
+        domSpVal = v;
+        domSpId = spId;
+      }
+    }
+    const recipe = domSpId && Schemas.SPIRIT_FORGE_RECIPES ? Schemas.SPIRIT_FORGE_RECIPES[domSpId] : null;
+    const temperLv = w.temperLevel || 0;
+    const baseTier = getWeaponAuraTier(temperLv);
+    const tier = Math.min(5, Math.max(baseTier.tier, matDef.tier, totalSp > 0 ? 2 + Math.min(3, totalSp) : 1));
+    const color = recipe ? recipe.color : matDef.tier >= 2 ? matDef.auraBase : baseTier.color;
+    const label = recipe
+      ? `${matDef.name} · ${recipe.auraName}`
+      : matDef.tier >= 2
+        ? `${matDef.name} Sheen`
+        : baseTier.label;
+    const glow = recipe ? Math.min(20, 8 + totalSp * 3 + matDef.tier) : matDef.tier >= 2 ? 6 + matDef.tier * 2 : baseTier.glow;
+    return {
+      tier,
+      label,
+      color,
+      glow,
+      materialId: matDef.id,
+      materialColor: matDef.color,
+      dominantSpirit: domSpId,
+      totalSpiritLevels: totalSp,
+    };
+  }
+
+  /** Milestone 3: Aggregate forged Weapon Material + 8-Spirit infusions + Armor DEF/HP/Elemental Resistances */
+  function summarizeForgedEquipment(hero) {
+    const w = (hero && hero.weapon) || {};
+    const ar = (hero && hero.armor) || {
+      name: 'Traveler Tunic',
+      materialId: 'iron',
+      baseDef: 2,
+      temperBonusDef: 0,
+      hpBonus: 0,
+      forgeLevel: 0,
+      spiritInfusions: emptySpirits(),
+      resistances: emptyMana(),
+    };
+    const wMat = (Schemas.FORGE_MATERIALS && Schemas.FORGE_MATERIALS[w.materialId || 'iron']) || {
+      id: 'iron', name: 'Iron', weaponAtkBonus: 0, critBonus: 0, stMultBonus: 0, color: '#9aa5b1',
+    };
+    const aMat = (Schemas.FORGE_MATERIALS && Schemas.FORGE_MATERIALS[ar.materialId || 'iron']) || {
+      id: 'iron', name: 'Iron', armorDefBonus: 2, armorHpBonus: 0, color: '#9aa5b1',
+    };
+
+    let weaponAtkBonus = wMat.weaponAtkBonus || 0;
+    let weaponCritBonus = wMat.critBonus || 0;
+    let weaponStMult = 1 + (wMat.stMultBonus || 0);
+    let weaponSpeedBonus = 0;
+
+    const wSpirits = w.spiritInfusions || {};
+    for (const spId of Schemas.MANA_SPIRITS || []) {
+      const lv = wSpirits[spId] || 0;
+      if (lv <= 0) continue;
+      const rec = Schemas.SPIRIT_FORGE_RECIPES && Schemas.SPIRIT_FORGE_RECIPES[spId];
+      if (!rec || !rec.weapon) continue;
+      weaponAtkBonus += (rec.weapon.atk || 0) * lv;
+      weaponCritBonus += (rec.weapon.crit || 0) * lv;
+      weaponStMult += (rec.weapon.stMult || 0) * lv;
+      weaponSpeedBonus += (rec.weapon.speed || 0) * lv;
+    }
+
+    let totalDef = (aMat.armorDefBonus || 2) + (ar.temperBonusDef || 0);
+    const resistances = emptyMana();
+    const aSpirits = ar.spiritInfusions || {};
+    for (const spId of Schemas.MANA_SPIRITS || []) {
+      const lv = aSpirits[spId] || 0;
+      if (lv <= 0) continue;
+      const rec = Schemas.SPIRIT_FORGE_RECIPES && Schemas.SPIRIT_FORGE_RECIPES[spId];
+      if (!rec || !rec.armor) continue;
+      if (rec.armor.resistAllPct) {
+        for (const elId of Schemas.ELEMENTS) {
+          resistances[elId] = Math.min(75, resistances[elId] + rec.armor.resistAllPct * lv);
+        }
+      }
+      if (rec.armor.resistEl && rec.armor.resistPct) {
+        resistances[rec.armor.resistEl] = Math.min(75, resistances[rec.armor.resistEl] + rec.armor.resistPct * lv);
+      }
+    }
+    return {
+      weaponMaterial: wMat,
+      armor: ar,
+      weaponAtkBonus,
+      weaponCritBonus,
+      weaponStMult,
+      weaponSpeedBonus,
+      totalDef,
+      resistances,
+    };
+  }
+
+  /** Milestone 3: Full 8-Spirit Blacksmithing & Equipment Forging (Weapons & Armor!) */
+  function forgeEquipment(state, slot, materialId, spiritId) {
+    if (slot !== 'weapon' && slot !== 'armor') return { ok: false, reason: 'Choose Weapon or Armor slot.' };
+    const mat = Schemas.FORGE_MATERIALS && Schemas.FORGE_MATERIALS[materialId];
+    if (!mat) return { ok: false, reason: 'Unknown forging material.' };
+    const rec = spiritId ? Schemas.SPIRIT_FORGE_RECIPES && Schemas.SPIRIT_FORGE_RECIPES[spiritId] : null;
+    if (spiritId && !rec) return { ok: false, reason: 'Unknown Mana Spirit.' };
+
+    if (!state.forgeMaterials) state.forgeMaterials = { iron: 2, dior_wood: 1, mythril: 0, lorimar_iron: 0, dragonbone: 0 };
+    if (!state.spiritEssences) state.spiritEssences = emptySpirits();
+    if ((state.forgeMaterials[materialId] || 0) < 1) {
+      return { ok: false, reason: `Need 1 ${mat.icon} ${mat.name} (buy at Pip's Bazaar or raid Secret Vaults!).` };
+    }
+    if (rec) {
+      const hasSp = (state.spiritEssences[spiritId] || 0) >= 1;
+      const hasEl = (state.essences && state.essences[rec.element] || 0) >= 1;
+      if (!hasSp && !hasEl) {
+        return { ok: false, reason: `Need 1 ${rec.icon} ${rec.name} Spirit Essence (or ${rec.element} Essence)!` };
+      }
+      if (hasSp) state.spiritEssences[spiritId] -= 1;
+      else state.essences[rec.element] -= 1;
+    }
+    state.forgeMaterials[materialId] -= 1;
+
+    if (slot === 'weapon') {
+      const w = state.hero.weapon;
+      const wc = Schemas.WEAPON_CLASSES[w.classId] || Schemas.WEAPON_CLASSES.sword;
+      w.materialId = materialId;
+      w.temperLevel = (w.temperLevel || 0) + 1;
+      if (!w.spiritInfusions) w.spiritInfusions = emptySpirits();
+      if (rec) {
+        w.spiritInfusions[spiritId] = (w.spiritInfusions[spiritId] || 0) + 1;
+        w.infusedElement = rec.element;
+      }
+      if (!Array.isArray(w.history)) w.history = [];
+      w.history.push(`${mat.name}${rec ? ` + ${rec.name}` : ''}`);
+      if (!w.customName) {
+        w.name = rec ? `${mat.name} ${wc.name} [${rec.name}]` : `${mat.name} ${wc.name}`;
+      }
+      recordErrandProgress(state, { craft: 1 });
+      const aura = getWeaponBladeAura(w);
+      state.diary.push(`⚒ Forged ${w.name} (${mat.name}${rec ? ` · ${rec.icon} ${rec.name}` : ''}) — Blade Aura: ${aura.label}!`);
+      return { ok: true, slot: 'weapon', weapon: w, aura, stats: getEffectiveHeroStats(state) };
+    }
+
+    // Armor Forging
+    if (!state.hero.armor) {
+      state.hero.armor = {
+        name: 'Traveler Tunic', materialId: 'iron', baseDef: 2, temperBonusDef: 0, hpBonus: 0,
+        forgeLevel: 0, spiritInfusions: emptySpirits(), resistances: emptyMana(), history: [],
+      };
+    }
+    const ar = state.hero.armor;
+    ar.materialId = materialId;
+    ar.baseDef = mat.armorDefBonus || 2;
+    ar.forgeLevel = (ar.forgeLevel || 0) + 1;
+    if (!ar.spiritInfusions) ar.spiritInfusions = emptySpirits();
+    let spiritHpTotal = 0;
+    let spiritDefTotal = 0;
+    if (rec) {
+      ar.spiritInfusions[spiritId] = (ar.spiritInfusions[spiritId] || 0) + 1;
+    }
+    for (const spId of Schemas.MANA_SPIRITS || []) {
+      const lv = ar.spiritInfusions[spId] || 0;
+      const spRec = Schemas.SPIRIT_FORGE_RECIPES && Schemas.SPIRIT_FORGE_RECIPES[spId];
+      if (lv > 0 && spRec && spRec.armor) {
+        spiritHpTotal += (spRec.armor.hp || 0) * lv;
+        spiritDefTotal += (spRec.armor.def || 0) * lv;
+      }
+    }
+    ar.temperBonusDef = spiritDefTotal;
+    ar.hpBonus = (mat.armorHpBonus || 0) + spiritHpTotal;
+    ar.name = rec ? `${mat.name} Mail [${rec.name}]` : `${mat.name} Mail`;
+    if (!Array.isArray(ar.history)) ar.history = [];
+    ar.history.push(`${mat.name}${rec ? ` + ${rec.name}` : ''}`);
+    const forgedSum = summarizeForgedEquipment(state.hero);
+    ar.resistances = forgedSum.resistances;
+    evaluateResonances(state);
+    recordErrandProgress(state, { craft: 1 });
+    state.diary.push(`🛡 Forged ${ar.name} (${forgedSum.totalDef} DEF, +${ar.hpBonus} HP)!`);
+    return { ok: true, slot: 'armor', armor: ar, stats: getEffectiveHeroStats(state) };
+  }
+
+  /** Milestone 3: Swap Equipable Ability into any of the 4 Ability Slots (auto-swaps duplicates) */
+  function equipAbilitySlot(state, slotIdx, abilityId) {
+    const idx = Number(slotIdx);
+    if (idx < 0 || idx > 3) return { ok: false, reason: 'Invalid ability slot (0..3).' };
+    const ab = Schemas.EQUIPABLE_ABILITIES && Schemas.EQUIPABLE_ABILITIES[abilityId];
+    if (!ab) return { ok: false, reason: 'Unknown ability.' };
+    if (!Array.isArray(state.hero.abilitySlots) || state.hero.abilitySlots.length !== 4) {
+      state.hero.abilitySlots = ['lunge', 'backflip', 'guard', 'jump'];
+    }
+    const existingIdx = state.hero.abilitySlots.indexOf(abilityId);
+    if (existingIdx >= 0 && existingIdx !== idx) {
+      const prev = state.hero.abilitySlots[idx];
+      state.hero.abilitySlots[idx] = abilityId;
+      state.hero.abilitySlots[existingIdx] = prev;
+    } else {
+      state.hero.abilitySlots[idx] = abilityId;
+    }
+    if (!state.hero.abilityUses) state.hero.abilityUses = {};
+    if (state.hero.abilityUses[abilityId] === undefined) state.hero.abilityUses[abilityId] = 0;
+    return { ok: true, abilitySlots: state.hero.abilitySlots.slice(), ability: ab };
+  }
+
+  /** Milestone 3: Equip any unlocked ST (or null for Weapon Default) into 4-Slot ST Deck */
+  function equipSTSlot(state, slotIdx, stId) {
+    const idx = Number(slotIdx);
+    if (idx < 0 || idx > 3) return { ok: false, reason: 'Invalid ST deck slot (0..3).' };
+    if (stId !== null) {
+      const stDef = Schemas.SPECIAL_TECHNIQUES && Schemas.SPECIAL_TECHNIQUES[stId];
+      if (!stDef) return { ok: false, reason: 'Unknown Special Technique.' };
+      if (stDef.unlockReq && !(state.hero.unlockedSTs || []).includes(stId)) {
+        return { ok: false, reason: `Spark ${stDef.name} in combat first!` };
+      }
+    }
+    if (!Array.isArray(state.hero.stSlots) || state.hero.stSlots.length !== 4) {
+      state.hero.stSlots = [null, null, null, null];
+    }
+    state.hero.stSlots[idx] = stId;
+    if ((state.hero.activeSTSlot || 0) === idx) {
+      state.hero.activeSTId = stId;
+    }
+    return { ok: true, stSlots: state.hero.stSlots.slice(), slotIdx: idx, stId };
+  }
+
+  /** Milestone 3: Accessibility & Feel Toggles (Screen Shake Intensity & Reduced Flash) */
+  function setFeelSettings(state, patch) {
+    if (!state.feelSettings) state.feelSettings = { shakeIntensity: 'normal', reducedFlash: false };
+    if (patch && ['off', 'low', 'normal'].includes(patch.shakeIntensity)) {
+      state.feelSettings.shakeIntensity = patch.shakeIntensity;
+    }
+    if (patch && typeof patch.reducedFlash === 'boolean') {
+      state.feelSettings.reducedFlash = patch.reducedFlash;
+    }
+    return { ...state.feelSettings };
   }
 
   function cycleWeaponClass(state) {
@@ -1005,6 +1297,14 @@
     for (const [eId, qty] of Object.entries(loot.essences || {})) {
       state.essences[eId] = (state.essences[eId] || 0) + qty + (state.noFutureMode ? 1 : 0);
     }
+    if (!state.forgeMaterials) state.forgeMaterials = { iron: 2, dior_wood: 1, mythril: 0, lorimar_iron: 0, dragonbone: 0 };
+    for (const [fmId, qty] of Object.entries(loot.forgeMaterials || {})) {
+      state.forgeMaterials[fmId] = (state.forgeMaterials[fmId] || 0) + qty;
+    }
+    if (!state.spiritEssences) state.spiritEssences = emptySpirits();
+    for (const [spId, qty] of Object.entries(loot.spiritEssences || {})) {
+      state.spiritEssences[spId] = (state.spiritEssences[spId] || 0) + qty;
+    }
 
     const quest = getActiveQuestForLand(state, artifactId);
     let awardedArtifact = null;
@@ -1113,9 +1413,30 @@
       if (!Array.isArray(parsed.claimedBestiary)) parsed.claimedBestiary = [];
       if (parsed.hero && parsed.hero.relicId === undefined) parsed.hero.relicId = null;
       if (parsed.hero && !Array.isArray(parsed.hero.abilitySlots)) parsed.hero.abilitySlots = ['lunge', 'backflip', 'guard', 'jump'];
-      if (parsed.hero && !parsed.hero.abilityUses) parsed.hero.abilityUses = { lunge: 0, backflip: 0, guard: 0, jump: 0 };
+      if (parsed.hero && !parsed.hero.abilityUses) {
+        parsed.hero.abilityUses = { lunge: 0, backflip: 0, guard: 0, jump: 0, roll: 0, grapple: 0, counter: 0, double_jump: 0, spin: 0 };
+      } else if (parsed.hero && parsed.hero.abilityUses) {
+        for (const abId of Object.keys(Schemas.EQUIPABLE_ABILITIES || {})) {
+          if (parsed.hero.abilityUses[abId] === undefined) parsed.hero.abilityUses[abId] = 0;
+        }
+      }
       if (parsed.hero && !Array.isArray(parsed.hero.unlockedSTs)) parsed.hero.unlockedSTs = [];
+      if (parsed.hero && !Array.isArray(parsed.hero.stSlots)) parsed.hero.stSlots = [null, null, null, null];
+      if (parsed.hero && parsed.hero.activeSTSlot === undefined) parsed.hero.activeSTSlot = 0;
       if (parsed.hero && parsed.hero.activeSTId === undefined) parsed.hero.activeSTId = null;
+      if (parsed.hero && parsed.hero.weapon) {
+        if (!parsed.hero.weapon.materialId) parsed.hero.weapon.materialId = 'iron';
+        if (!parsed.hero.weapon.spiritInfusions) parsed.hero.weapon.spiritInfusions = emptySpirits();
+      }
+      if (parsed.hero && !parsed.hero.armor) {
+        parsed.hero.armor = {
+          name: 'Traveler Tunic', materialId: 'iron', baseDef: 2, temperBonusDef: 0, hpBonus: 0,
+          forgeLevel: 0, spiritInfusions: emptySpirits(), resistances: emptyMana(), history: [],
+        };
+      }
+      if (!parsed.forgeMaterials) parsed.forgeMaterials = { iron: 2, dior_wood: 1, mythril: 0, lorimar_iron: 0, dragonbone: 0 };
+      if (!parsed.spiritEssences) parsed.spiritEssences = { wisp: 1, shade: 0, dryad: 1, aura: 0, sala: 1, gnome: 0, jinn: 0, undine: 0 };
+      if (!parsed.feelSettings) parsed.feelSettings = { shakeIntensity: 'normal', reducedFlash: false };
       recalculateMana(parsed);
       evaluateResonances(parsed);
       return parsed;
@@ -1540,6 +1861,12 @@
     completeEncounter,
     restAtHome,
     temperWeapon,
+    forgeEquipment,
+    getWeaponBladeAura,
+    summarizeForgedEquipment,
+    equipAbilitySlot,
+    equipSTSlot,
+    setFeelSettings,
     serializeState,
     deserializeState,
     exportSaveCode,

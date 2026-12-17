@@ -759,6 +759,7 @@
         <button id="btn-full-diary" class="btn">📖 Full Diary</button>
         <button id="btn-new-game-plus" class="btn">🔄 New Game+</button>
       </div>
+      <div id="home-feel-bar" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 10px;border-radius:9px;border:1px dashed #cfae70;background:rgba(255,248,224,0.68);font-size:0.8rem;"></div>
       </div>
       <hr class="home-district-sep" style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
       <div class="home-district" data-district="forge">
@@ -788,6 +789,28 @@
       <div class="muted" style="margin-top:6px;font-size:0.75rem;">
         <b>Elemental Counter Wheel (+25% WEAKNESS):</b> 🔥 Fire ↔ 💧 Water · ◆ Earth ↔ 🍃 Wind · ☀ Light ↔ ☾ Dark
       </div>
+      <hr style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
+      <h2>🔥 8-Spirit Blacksmithing &amp; Equipment Forge</h2>
+      <div id="forge-equip-summary" style="font-size:0.82rem;line-height:1.48;margin-bottom:8px;padding:7px 9px;border-radius:8px;border:1px solid #d5bd8a;background:#fffdf5;"></div>
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <button id="btn-forge-slot-weapon" class="btn btn-primary" style="font-size:0.8rem;padding:5px 10px;">⚔ Forge Weapon</button>
+        <button id="btn-forge-slot-armor" class="btn" style="font-size:0.8rem;padding:5px 10px;">🛡 Forge Armor</button>
+      </div>
+      <div class="muted">1. Choose Classic Legend of Mana Material:</div>
+      <div id="forge-8-materials" class="craft-grid" style="grid-template-columns:repeat(3,1fr);"></div>
+      <div class="muted">2. Infuse One of the 8 Mana Spirits (Wisp · Shade · Dryad · Aura · Sala · Gnome · Jinn · Undine):</div>
+      <div id="forge-8-spirits" class="craft-grid" style="grid-template-columns:repeat(4,1fr);"></div>
+      <div id="forge-8-preview" style="font-size:0.82rem;margin-bottom:8px;"></div>
+      <button id="btn-forge-8-now" class="btn btn-primary">🔥 Forge Equipment with Mana Spirit</button>
+
+      <hr style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
+      <h2>⚡ Ability &amp; ST Deck Customizer (4 + 4 Slots)</h2>
+      <div class="muted">Click an Ability Slot (Keys <b>1–4</b>), then choose any of the 9 Equipable Abilities:</div>
+      <div id="home-ability-deck" class="craft-grid" style="grid-template-columns:repeat(4,1fr);"></div>
+      <div id="home-ability-picker" class="craft-grid" style="grid-template-columns:repeat(3,1fr);"></div>
+      <div class="muted" style="margin-top:6px;">Click an ST Deck Slot (Cycle with <b>[C]</b>), then assign a Sparked Special Technique or Multi-Ability Spark Chain:</div>
+      <div id="home-st-deck" class="craft-grid" style="grid-template-columns:repeat(4,1fr);"></div>
+      <div id="home-st-picker" class="craft-grid" style="grid-template-columns:repeat(2,1fr);"></div>
       </div>
       <hr class="home-district-sep" style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
       <div class="home-district" data-district="relics">
@@ -861,13 +884,14 @@
     <canvas id="combat-canvas" width="960" height="480"></canvas>
     <div class="controls-strip">
       <div>
-        P1: <kbd>WASD</kbd> · Quick <kbd>J</kbd> / Heavy <kbd>K</kbd> (Hold Charge) · ST <kbd>U</kbd> (Cycle <kbd>C</kbd>) · Abilities: Lunge <kbd>Space</kbd>/<kbd>1</kbd> · Backflip <kbd>N</kbd>/<kbd>2</kbd> · Guard <kbd>L</kbd>/<kbd>3</kbd> · Jump <kbd>M</kbd>/<kbd>4</kbd> · Music <kbd>I</kbd> · Overdrive <kbd>F</kbd> · Unite <kbd>R</kbd> · Ring <kbd>Tab</kbd>
-        <span style="color:#6e5a47;">(Use Abilities 3× to 💡Spark new STs! · Collect bouncing XP Crystals &amp; Lucre! · P2: Arrows + <kbd>O</kbd>/<kbd>P</kbd>/<kbd>/</kbd>)</span>
+        P1: <kbd>WASD</kbd> · Quick <kbd>J</kbd> / Heavy <kbd>K</kbd> (Guard-Break &amp; Cracked Walls) · ST <kbd>U</kbd> (Cycle <kbd>C</kbd>) · Ability Slots <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> (or <kbd>Space</kbd>/<kbd>N</kbd>/<kbd>L</kbd>/<kbd>M</kbd>) · Music <kbd>I</kbd> · Overdrive <kbd>F</kbd> · Unite <kbd>R</kbd> · Ring <kbd>Tab</kbd>
+        <span style="color:#6e5a47;">(Combine Abilities to 💡Spark Chains like Lunge+Jump → Dragon Dive! · Step on Pressure Plates &amp; break Cracked Walls for Secret Rooms! · P2: Arrows + <kbd>O</kbd>/<kbd>P</kbd>/<kbd>/</kbd>)</span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button id="btn-ability-backflip" class="btn">🌀 Backflip [N/2]</button>
-        <button id="btn-ability-jump" class="btn">⬆ Jump [M/4]</button>
+        <button id="btn-ability-backflip" class="btn">🌀 Slot 2 [2]</button>
+        <button id="btn-ability-jump" class="btn">⬆ Slot 4 [4]</button>
         <button id="btn-cycle-st" class="btn btn-primary">★ Cycle ST [C]</button>
+        <button id="btn-combat-deck" class="btn">⚡ Deck &amp; Feel</button>
         <button id="btn-spirit-call" class="btn btn-primary">✨ Spirit Call [B]</button>
         <button id="btn-combat-overdrive" class="btn btn-primary">🔥 Overdrive [F]</button>
         <button id="btn-combat-unite" class="btn btn-primary">🌟 Unite [R]</button>
@@ -910,16 +934,33 @@
     </div>
   </div>
 
+  <!-- MID-COMBAT RING MENU DECK & ACCESSIBILITY MODAL -->
+  <div id="ring-deck-modal" class="hidden" style="position:fixed;inset:0;background:rgba(34,24,16,0.68);display:grid;place-items:center;z-index:60;padding:12px 16px 60px;overflow-y:auto;">
+    <div class="modal-card" style="max-width:640px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h2 style="margin:0;font-size:1.15rem;">⚡ Ring Menu — Ability/ST Deck &amp; Feel Settings</h2>
+        <button id="btn-ring-deck-close" class="btn btn-primary" style="padding:5px 12px;">▶ Resume Battle</button>
+      </div>
+      <div class="muted" style="margin-bottom:4px;">4 Ability Slots (click slot, then choose ability):</div>
+      <div id="ring-ability-deck" class="craft-grid" style="grid-template-columns:repeat(4,1fr);"></div>
+      <div id="ring-ability-picker" class="craft-grid" style="grid-template-columns:repeat(3,1fr);"></div>
+      <div class="muted" style="margin-top:6px;margin-bottom:4px;">4 ST Deck Slots (click slot, then choose unlocked ST):</div>
+      <div id="ring-st-deck" class="craft-grid" style="grid-template-columns:repeat(4,1fr);"></div>
+      <div id="ring-st-picker" class="craft-grid" style="grid-template-columns:repeat(2,1fr);"></div>
+      <div id="ring-feel-bar" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding:8px 10px;border-radius:8px;border:1px dashed #cfae70;background:#fffdf5;font-size:0.8rem;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
-  <script src="src/data/schemas.js?v=42"></script>
-  <script src="src/data/land_make.js?v=42"></script>
-  <script src="src/engine/audio.js?v=42"></script>
-  <script src="src/engine/combat_25d.js?v=42"></script>
-  <script src="src/engine/sprites_lom.js?v=42"></script>
-  <script src="src/engine/renderer.js?v=42"></script>
-  <script src="src/engine/gamepad_ui.js?v=42"></script>
-  <script src="src/main.js?v=42"></script>
+  <script src="src/data/schemas.js?v=43"></script>
+  <script src="src/data/land_make.js?v=43"></script>
+  <script src="src/engine/audio.js?v=43"></script>
+  <script src="src/engine/combat_25d.js?v=43"></script>
+  <script src="src/engine/sprites_lom.js?v=43"></script>
+  <script src="src/engine/renderer.js?v=43"></script>
+  <script src="src/engine/gamepad_ui.js?v=43"></script>
+  <script src="src/main.js?v=43"></script>
 </body>
 </html>

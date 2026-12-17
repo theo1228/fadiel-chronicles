@@ -103,6 +103,69 @@
       gravity: 940,
       desc: 'Vertical leap to evade low strikes & plunge-attack',
     },
+    roll: {
+      id: 'roll',
+      name: 'Roll',
+      icon: '🌀',
+      slotDefault: -1,
+      keyHint: '1-4',
+      padHint: 'Slot',
+      cooldownSec: 0.42,
+      invulnSec: 0.42,
+      speed: 440,
+      durationSec: 0.28,
+      desc: 'Low invulnerable tumble through foes—flanks Shielded Knights!',
+    },
+    grapple: {
+      id: 'grapple',
+      name: 'Grapple',
+      icon: '🤼',
+      slotDefault: -1,
+      keyHint: '1-4',
+      padHint: 'Slot',
+      cooldownSec: 0.65,
+      range: 92,
+      dmgMult: 1.25,
+      desc: 'Grab nearby foe, shatter Shields & hurl into enemies!',
+    },
+    counter: {
+      id: 'counter',
+      name: 'Counter',
+      icon: '⚡',
+      slotDefault: -1,
+      keyHint: '1-4',
+      padHint: 'Slot',
+      cooldownSec: 0.72,
+      durationSec: 0.48,
+      windowSec: 0.50,
+      desc: '0.50s Riposte Stance — deflects incoming hits into a stunning counter!',
+    },
+    double_jump: {
+      id: 'double_jump',
+      name: 'Double Jump',
+      icon: '🪽',
+      slotDefault: -1,
+      keyHint: '1-4',
+      padHint: 'Slot',
+      cooldownSec: 0.28,
+      jumpVy: 360,
+      airJumpVy: 335,
+      gravity: 920,
+      desc: 'Leap & soar with a mid-air wind boost to dodge arena hazards!',
+    },
+    spin: {
+      id: 'spin',
+      name: 'Spin',
+      icon: '🌪',
+      slotDefault: -1,
+      keyHint: '1-4',
+      padHint: 'Slot',
+      cooldownSec: 0.58,
+      range: 96,
+      dmgMult: 1.15,
+      durationSec: 0.30,
+      desc: '360° whirlwind cleave striking all foes around your Z-lane!',
+    },
   };
 
   /** Legend of Mana Special Techniques (ST) — Weapon Defaults + 4 Mid-Combat Sparkable STs! */
@@ -220,6 +283,54 @@
       color: '#ff9f43',
       unlockReq: { abilityId: 'jump', uses: 3 },
       desc: 'Sparked via Jump (3×): Soaring meteor dive with massive Boss Guard-Break!',
+    },
+    dragon_dive: {
+      id: 'dragon_dive',
+      name: 'Dragon Dive',
+      banner: '★ SPARK CHAIN: DRAGON DIVE ★',
+      icon: '🐉',
+      weaponClass: 'any',
+      dmgMult: 3.15,
+      hits: 2,
+      color: '#ff6b4a',
+      unlockReq: { abilities: ['lunge', 'jump'], usesEach: 2 },
+      desc: 'Multi-Spark (Lunge + Jump 2× each): Blazing aerial lance dive that shatters shields!',
+    },
+    cyclone_tempest: {
+      id: 'cyclone_tempest',
+      name: 'Cyclone Tempest',
+      banner: '★ SPARK CHAIN: CYCLONE TEMPEST ★',
+      icon: '🌪',
+      weaponClass: 'any',
+      dmgMult: 1.22,
+      hits: 3,
+      color: '#7ee8b7',
+      unlockReq: { abilities: ['roll', 'spin'], usesEach: 2 },
+      desc: 'Multi-Spark (Roll + Spin 2× each): 3-hit emerald vortex pulling all nearby foes!',
+    },
+    radiant_riposte: {
+      id: 'radiant_riposte',
+      name: 'Radiant Riposte',
+      banner: '★ SPARK CHAIN: RADIANT RIPOSTE ★',
+      icon: '⚡',
+      weaponClass: 'any',
+      dmgMult: 3.0,
+      hits: 1,
+      color: '#fff099',
+      unlockReq: { abilities: ['guard', 'counter'], usesEach: 2 },
+      desc: 'Multi-Spark (Guard + Counter 2× each): Blinding golden parry-nova + Stun & +24 HP!',
+    },
+    titan_suplex: {
+      id: 'titan_suplex',
+      name: 'Titan Suplex',
+      banner: '★ SPARK CHAIN: TITAN SUPLEX ★',
+      icon: '💥',
+      weaponClass: 'any',
+      dmgMult: 3.35,
+      hits: 1,
+      color: '#ffd166',
+      unlockReq: { abilities: ['grapple', 'spin'], usesEach: 2 },
+      desc: 'Multi-Spark (Grapple + Spin 2× each): Seismic guard-crushing slam with huge stagger!',
     },
   };
 
@@ -728,12 +839,104 @@
       radius: 34, windupSec: 0.44, lungeSpeed: 370,
       drops: { material: 'astral_gem', essence: 'light', gold: 260 },
     },
+    aegis_knight: {
+      id: 'aegis_knight', name: 'Aegis Rose Knight', element: 'earth',
+      role: 'shielded_knight', shieldFront: true,
+      maxHp: 78, atk: 14, speed: 78, color: '#6b7b8c', accent: '#ffd166',
+      radius: 25, windupSec: 0.50, lungeSpeed: 245,
+      drops: { material: 'dragon_scale', forgeMaterial: 'lorimar_iron', essence: 'earth', gold: 42 },
+    },
+    astral_mage: {
+      id: 'astral_mage', name: 'Astral Kiting Mage', element: 'light',
+      role: 'kiting_mage', preferredRange: 230,
+      maxHp: 58, atk: 13, speed: 102, color: '#6b5ce7', accent: '#72efdd',
+      radius: 21, windupSec: 0.55, lungeSpeed: 0,
+      drops: { material: 'moon_dew', forgeMaterial: 'mythril', essence: 'light', gold: 38 },
+    },
+    dryad_cleric: {
+      id: 'dryad_cleric', name: 'Dryad Cleric Sprite', element: 'earth',
+      role: 'healer_summoner', preferredRange: 245,
+      maxHp: 54, atk: 10, speed: 94, color: '#55b884', accent: '#ffe896',
+      radius: 20, windupSec: 0.72, lungeSpeed: 0,
+      drops: { material: 'moss_fiber', forgeMaterial: 'dior_wood', essence: 'earth', gold: 36 },
+    },
+    thorn_wisp_add: {
+      id: 'thorn_wisp_add', name: 'Briar Wisp', element: 'earth',
+      isSummoned: true,
+      maxHp: 28, atk: 8, speed: 112, color: '#78c982', accent: '#fff099',
+      radius: 15, windupSec: 0.44, lungeSpeed: 250,
+      drops: { material: 'moss_fiber', essence: 'earth', gold: 10 },
+    },
     straw_dummy: {
       id: 'straw_dummy', name: 'Sir Strawsworth (Training Dummy)', element: 'earth',
       isDummy: true,
       maxHp: 9999, atk: 0, speed: 0, color: '#d9a441', accent: '#7cc47f',
       radius: 26, windupSec: 99, lungeSpeed: 0,
       drops: { material: 'moss_fiber', essence: 'earth', gold: 0 },
+    },
+  };
+
+  /** Milestone 3: Telegraphed Boss Arena Set-Pieces (Dodgeable / Jumpable / Counterable Hazards!) */
+  const BOSS_SET_PIECES = {
+    lord_brambelot: {
+      id: 'thorn_corridor',
+      name: 'ROSE THORN CORRIDOR',
+      icon: '🌹',
+      color: '#ff5c8a',
+      element: 'dark',
+      telegraphSec: 1.15,
+      pattern: 'lane_sweep',
+      desc: 'Crimson bramble lanes erupt across top & bottom Z-lanes!',
+    },
+    arch_dragon_aurelion: {
+      id: 'solar_lane_sweep',
+      name: 'SOLAR MANA BEAM',
+      icon: '☀',
+      color: '#ffe066',
+      element: 'light',
+      telegraphSec: 1.2,
+      pattern: 'center_beam',
+      desc: 'Blazing golden laser beam sweeps across the central Z-lane!',
+    },
+    jumi_guardian: {
+      id: 'prism_cross_pillars',
+      name: 'PRISMATIC CROSS PILLARS',
+      icon: '💎',
+      color: '#72efdd',
+      element: 'light',
+      telegraphSec: 1.05,
+      pattern: 'cross_pillars',
+      desc: 'Twin vertical starlight pillars + horizontal prism beam lock onto Hero!',
+    },
+  };
+
+  /** Milestone 3: Branching Multi-Room Dungeon Templates (North Secret Treasure + West Mana Spirit Shrine) */
+  const DUNGEON_BRANCH_TEMPLATES = {
+    secret_treasure: {
+      id: 'secret_treasure',
+      direction: 'north',
+      title: 'Secret Treasure Vault',
+      icon: '🗝',
+      accent: '#ffe066',
+      enemies: [
+        { type: 'aegis_knight', x: 650, z: 360 },
+        { type: 'dryad_cleric', x: 800, z: 325 },
+      ],
+      rewardForgeMaterials: ['mythril', 'dior_wood', 'lorimar_iron', 'dragonbone'],
+      bonusGold: 55,
+    },
+    spirit_shrine: {
+      id: 'spirit_shrine',
+      direction: 'west',
+      title: 'Mana Spirit Shrine',
+      icon: '✨',
+      accent: '#72efdd',
+      enemies: [
+        { type: 'astral_mage', x: 300, z: 350 },
+      ],
+      healPct: 0.45,
+      stGain: 45,
+      guaranteedSpirit: true,
     },
   };
 
@@ -748,22 +951,22 @@
     cinder_market_plaza: {
       id: 'cinder_market_plaza', title: 'Cinder Market — Spice Courtyard', artifactId: 'flame_crystal',
       waves: [
-        [{ type: 'cinder_imp', x: 660, z: 340 }, { type: 'bramble_slime', x: 780, z: 400 }],
-        [{ type: 'cinder_imp', x: 650, z: 315 }, { type: 'cinder_imp', x: 790, z: 385 }],
+        [{ type: 'cinder_imp', x: 660, z: 340 }, { type: 'dryad_cleric', x: 790, z: 395 }],
+        [{ type: 'aegis_knight', x: 645, z: 350 }, { type: 'cinder_imp', x: 785, z: 390 }],
       ],
     },
     moonlit_marsh_bank: {
       id: 'moonlit_marsh_bank', title: 'Moonlit Marsh — Willow Pier', artifactId: 'sunken_bell',
       waves: [
-        [{ type: 'marsh_wisp', x: 660, z: 335 }, { type: 'cinder_imp', x: 775, z: 405 }],
-        [{ type: 'marsh_wisp', x: 640, z: 320 }, { type: 'marsh_wisp', x: 780, z: 375 }, { type: 'bramble_slime', x: 710, z: 420 }],
+        [{ type: 'marsh_wisp', x: 660, z: 335 }, { type: 'astral_mage', x: 790, z: 400 }],
+        [{ type: 'marsh_wisp', x: 640, z: 320 }, { type: 'dryad_cleric', x: 790, z: 375 }, { type: 'bramble_slime', x: 710, z: 420 }],
       ],
     },
     singing_meadow_hill: {
       id: 'singing_meadow_hill', title: 'Singing Meadow — Dandelion Ridge', artifactId: 'amber_harp',
       waves: [
-        [{ type: 'zephyr_sprite', x: 640, z: 325 }, { type: 'zephyr_sprite', x: 785, z: 395 }],
-        [{ type: 'zephyr_sprite', x: 650, z: 310 }, { type: 'marsh_wisp', x: 770, z: 365 }, { type: 'zephyr_sprite', x: 690, z: 420 }],
+        [{ type: 'zephyr_sprite', x: 640, z: 325 }, { type: 'dryad_cleric', x: 790, z: 390 }],
+        [{ type: 'zephyr_sprite', x: 650, z: 310 }, { type: 'astral_mage', x: 780, z: 365 }, { type: 'zephyr_sprite', x: 690, z: 420 }],
       ],
     },
     thornspire_boss_hall: {
@@ -775,15 +978,15 @@
     lumina_sanctuary_nave: {
       id: 'lumina_sanctuary_nave', title: 'Lumina Sanctuary — Rainbow Nave', artifactId: 'glass_prism',
       waves: [
-        [{ type: 'prism_golem', x: 645, z: 330 }, { type: 'prism_golem', x: 785, z: 395 }],
-        [{ type: 'prism_golem', x: 635, z: 315 }, { type: 'marsh_wisp', x: 760, z: 365 }, { type: 'prism_golem', x: 715, z: 420 }],
+        [{ type: 'aegis_knight', x: 645, z: 335 }, { type: 'astral_mage', x: 795, z: 390 }],
+        [{ type: 'prism_golem', x: 635, z: 315 }, { type: 'dryad_cleric', x: 785, z: 365 }, { type: 'prism_golem', x: 715, z: 420 }],
       ],
     },
     duma_dunes_oasis: {
       id: 'duma_dunes_oasis', title: 'Duma Dunes — Mirage Oasis', artifactId: 'sand_hourglass',
       waves: [
-        [{ type: 'sand_scorpion', x: 650, z: 335 }, { type: 'cinder_imp', x: 780, z: 400 }],
-        [{ type: 'sand_scorpion', x: 640, z: 315 }, { type: 'sand_scorpion', x: 790, z: 375 }, { type: 'zephyr_sprite', x: 705, z: 420 }],
+        [{ type: 'sand_scorpion', x: 650, z: 335 }, { type: 'astral_mage', x: 790, z: 400 }],
+        [{ type: 'aegis_knight', x: 640, z: 325 }, { type: 'sand_scorpion', x: 790, z: 375 }, { type: 'dryad_cleric', x: 720, z: 420 }],
       ],
     },
     mana_tree_sanctuary: {
@@ -903,6 +1106,105 @@
     astral_gem:     { id: 'astral_gem',     name: 'Astral Gem',     atkBonus: 15, desc: 'Jumi Knight starlight core (+15 ATK)' },
   };
 
+  /** Milestone 3: Classic Legend of Mana Blacksmithing Materials (Weapons & Armor!) */
+  const FORGE_MATERIALS = {
+    iron: {
+      id: 'iron', name: 'Iron', icon: '⛏', tier: 1, costGold: 20,
+      weaponAtkBonus: 0, critBonus: 0, stMultBonus: 0,
+      armorDefBonus: 2, armorHpBonus: 0,
+      color: '#9aa5b1', auraBase: '#c8d6e5',
+      desc: 'Sturdy traveler iron (Base Weapon · 2 DEF Armor)',
+    },
+    dior_wood: {
+      id: 'dior_wood', name: 'Dior Wood', icon: '🪵', tier: 2, costGold: 45,
+      weaponAtkBonus: 4, critBonus: 0.02, stMultBonus: 0.12,
+      armorDefBonus: 4, armorHpBonus: 12,
+      color: '#74b87e', auraBase: '#98f5c1',
+      desc: 'Sacred spiritwood (+4 ATK / +12% ST · Armor +4 DEF, +12 HP)',
+    },
+    mythril: {
+      id: 'mythril', name: 'Mythril', icon: '🔷', tier: 3, costGold: 65,
+      weaponAtkBonus: 6, critBonus: 0.05, stMultBonus: 0.06,
+      armorDefBonus: 6, armorHpBonus: 18,
+      color: '#8fd8ff', auraBase: '#72efdd',
+      desc: 'Silvery mana alloy (+6 ATK / +5% Crit · Armor +6 DEF, +18 HP)',
+    },
+    lorimar_iron: {
+      id: 'lorimar_iron', name: 'Lorimar Iron', icon: '🧊', tier: 4, costGold: 85,
+      weaponAtkBonus: 8, critBonus: 0.04, stMultBonus: 0.08,
+      armorDefBonus: 9, armorHpBonus: 26,
+      color: '#6b94c7', auraBase: '#5cc8ff',
+      desc: 'Frost-forged glacial iron (+8 ATK · Armor +9 DEF, +26 HP)',
+    },
+    dragonbone: {
+      id: 'dragonbone', name: 'Dragonbone', icon: '🦴', tier: 5, costGold: 115,
+      weaponAtkBonus: 12, critBonus: 0.08, stMultBonus: 0.15,
+      armorDefBonus: 12, armorHpBonus: 36,
+      color: '#f4a261', auraBase: '#ffd166',
+      desc: 'Legendary wyrm ivory (+12 ATK / +8% Crit · Armor +12 DEF, +36 HP)',
+    },
+  };
+
+  /** Milestone 3: Full 8-Spirit Blacksmithing Infusion Recipes (Wisp..Undine) */
+  const SPIRIT_FORGE_RECIPES = {
+    wisp: {
+      id: 'wisp', name: 'Wisp', icon: '☀', element: 'light', color: '#fff099',
+      auraName: 'Solar Dawn',
+      weapon: { atk: 3, crit: 0.03, stMult: 0.05, speed: 0 },
+      armor:  { def: 2, hp: 4, resistEl: 'light', resistPct: 20 },
+      desc: 'Radiant Light (+3 ATK/+3% Crit · Armor +2 DEF, +20% Light Res)',
+    },
+    shade: {
+      id: 'shade', name: 'Shade', icon: '☾', element: 'dark', color: '#9b7bff',
+      auraName: 'Umbral Eclipse',
+      weapon: { atk: 4, crit: 0.05, stMult: 0, speed: 0 },
+      armor:  { def: 2, hp: 4, resistEl: 'dark', resistPct: 20 },
+      desc: 'Twilight Edge (+4 ATK/+5% Crit · Armor +2 DEF, +20% Dark Res)',
+    },
+    dryad: {
+      id: 'dryad', name: 'Dryad', icon: '🌿', element: 'earth', color: '#6ad191',
+      auraName: 'Verdant Bloom',
+      weapon: { atk: 2, crit: 0.01, stMult: 0.10, speed: 0 },
+      armor:  { def: 3, hp: 10, resistEl: 'earth', resistPct: 20 },
+      desc: 'Living Mana (+2 ATK/+10% ST · Armor +3 DEF, +10 HP, +20% Earth Res)',
+    },
+    aura: {
+      id: 'aura', name: 'Aura', icon: '✨', element: 'light', color: '#ffd166',
+      auraName: 'Gilded Radiance',
+      weapon: { atk: 3, crit: 0.06, stMult: 0.04, speed: 0 },
+      armor:  { def: 4, hp: 6, resistAllPct: 10 },
+      desc: 'Gold Spirit (+3 ATK/+6% Crit · Armor +4 DEF, +10% All Res)',
+    },
+    sala: {
+      id: 'sala', name: 'Sala', icon: '🔥', element: 'fire', color: '#ff6b4a',
+      auraName: 'Crimson Blaze',
+      weapon: { atk: 5, crit: 0.02, stMult: 0, speed: 0 },
+      armor:  { def: 2, hp: 4, resistEl: 'fire', resistPct: 22 },
+      desc: 'Salamander Flame (+5 ATK · Armor +2 DEF, +22% Fire Res)',
+    },
+    gnome: {
+      id: 'gnome', name: 'Gnome', icon: '🪨', element: 'earth', color: '#d49b4b',
+      auraName: 'Titan Amber',
+      weapon: { atk: 4, crit: 0, stMult: 0.04, speed: 0 },
+      armor:  { def: 5, hp: 8, resistEl: 'earth', resistPct: 22 },
+      desc: 'Earth Bulwark (+4 ATK · Armor +5 DEF, +8 HP, +22% Earth Res)',
+    },
+    jinn: {
+      id: 'jinn', name: 'Jinn', icon: '🍃', element: 'wind', color: '#7ee8b7',
+      auraName: 'Zephyr Gale',
+      weapon: { atk: 2, crit: 0.04, stMult: 0.04, speed: 0.07 },
+      armor:  { def: 2, hp: 4, resistEl: 'wind', resistPct: 22 },
+      desc: 'Tempest Speed (+2 ATK/+7% Spd · Armor +2 DEF, +22% Wind Res)',
+    },
+    undine: {
+      id: 'undine', name: 'Undine', icon: '💧', element: 'water', color: '#5cc8ff',
+      auraName: 'Tidal Prism',
+      weapon: { atk: 3, crit: 0.02, stMult: 0.12, speed: 0 },
+      armor:  { def: 3, hp: 8, resistEl: 'water', resistPct: 22 },
+      desc: 'Flowing Grace (+3 ATK/+12% ST · Armor +3 DEF, +8 HP, +22% Water Res)',
+    },
+  };
+
   /** Step 3 & 6: 3 Hatchable Monster Corral Pet Species + Lv.5+ Ascended Evolutions! */
   const PET_SPECIES = {
     rabite: {
@@ -942,6 +1244,10 @@
     { id: 'buy_quartz',   name: 'Star Quartz',         icon: '💎', cost: 110,kind: 'material', itemId: 'star_quartz',  desc: '+12 ATK Mana Tree Shard' },
     { id: 'buy_light_es', name: 'Light Essence',       icon: '☀',  cost: 30, kind: 'essence',  itemId: 'light', desc: 'Lumina Essence for Boss-slaying Temper' },
     { id: 'buy_dark_es',  name: 'Dark Essence',        icon: '☾',  cost: 30, kind: 'essence',  itemId: 'dark',  desc: 'Shade Essence for Life-Leech Temper' },
+    { id: 'buy_dior',     name: 'Dior Wood Plank',     icon: '🪵', cost: 40, kind: 'forgeMaterial', itemId: 'dior_wood',    desc: 'Classic LoM Wood for Weapon/Armor Forging' },
+    { id: 'buy_mythril',  name: 'Mythril Ingot',       icon: '🔷', cost: 60, kind: 'forgeMaterial', itemId: 'mythril',      desc: 'Silvery Alloy for High-Crit Forging' },
+    { id: 'buy_lorimar',  name: 'Lorimar Iron Bar',    icon: '🧊', cost: 80, kind: 'forgeMaterial', itemId: 'lorimar_iron', desc: 'Glacial Iron for Heavy Armor & Blades' },
+    { id: 'buy_dragbone', name: 'Dragonbone Fossil',   icon: '🦴', cost: 110,kind: 'forgeMaterial', itemId: 'dragonbone',   desc: 'Legendary Wyrm Bone for Mythic Forging' },
   ];
 
   const NPC_BANTER = [
@@ -1432,8 +1738,12 @@
     ARTIFACTS,
     WORLD_RESONANCES,
     ENEMIES,
+    BOSS_SET_PIECES,
+    DUNGEON_BRANCH_TEMPLATES,
     ENCOUNTERS,
     MATERIALS,
+    FORGE_MATERIALS,
+    SPIRIT_FORGE_RECIPES,
     RELICS,
     HERO_OUTFITS,
     PET_SPECIES,

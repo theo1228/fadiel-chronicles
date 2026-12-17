@@ -162,15 +162,18 @@
 
   /** Draw one of the 6 iconic Legend of Mana weapons in hand (local space: hilt at 0,0 pointing +X/-Y) */
   function drawHeroWeapon(ctx, wcId, opts) {
-    const elCol = opts.elColor || null;
+    const aura = opts.bladeAura || null;
+    const elCol = (aura && aura.tier >= 1 ? aura.primaryColor : null) || opts.elColor || null;
     const tLv = opts.temperLevel || 0;
     const chargeGlow = opts.chargePct || 0;
-    const auraCol = chargeGlow >= 1 ? '#ffe066' : elCol || (tLv >= 9 ? '#72efdd' : tLv >= 6 ? '#ffe066' : tLv >= 3 ? '#f4a261' : null);
+    const auraCol = chargeGlow >= 1
+      ? '#ffe066'
+      : (aura && aura.tier >= 1 ? aura.primaryColor : null) || elCol || (tLv >= 9 ? '#72efdd' : tLv >= 6 ? '#ffe066' : tLv >= 3 ? '#f4a261' : null);
 
     ctx.save();
-    if (auraCol && (tLv >= 3 || elCol || chargeGlow > 0.2)) {
+    if (auraCol && (tLv >= 3 || elCol || chargeGlow > 0.2 || (aura && aura.tier >= 1))) {
       ctx.shadowColor = auraCol;
-      ctx.shadowBlur = chargeGlow >= 1 ? 16 : tLv >= 6 ? 11 : 7;
+      ctx.shadowBlur = chargeGlow >= 1 ? 16 : (aura && aura.glowStrength ? Math.round(aura.glowStrength * 1.1) : tLv >= 6 ? 11 : 7);
     }
 
     if (wcId === 'spear') {
@@ -398,6 +401,9 @@
 
     const moving = p.state === 'move';
     const dashing = p.state === 'dash';
+    const rolling = p.state === 'roll';
+    const spinning = p.state === 'spin';
+    const counterStance = p.state === 'counter_stance';
     const backflipping = p.state === 'backflip';
     const jumping = (p.y || 0) > 8 && !backflipping;
     const attacking = p.state === 'attack' || p.state === 'heavy';
@@ -406,6 +412,7 @@
     const hurt = p.state === 'hurt';
     const special = p.state === 'special';
     const chargePct = Math.min(1, (p.chargeTime || 0) / 0.45);
+    const bladeAura = combat && combat.heroStats && combat.heroStats.bladeAura;
 
     const walkCycle = moving ? p.animPhase : 0;
     const stride = moving ? Math.sin(walkCycle) : 0;
@@ -415,20 +422,30 @@
     ctx.save();
     ctx.translate(p.x, py);
 
-    if (p.invuln > 0 && Math.floor(p.invuln * 24) % 2 === 0 && !dashing) {
+    if (p.invuln > 0 && Math.floor(p.invuln * 24) % 2 === 0 && !dashing && !rolling) {
       ctx.globalAlpha = 0.58;
     }
 
-    // Tempered Aura (+3/+6/+9)
-    if (tLv >= 3) {
-      const auraColor = tLv >= 9 ? '#72efdd' : tLv >= 6 ? '#ffe066' : '#f4a261';
+    // 8-Spirit Forged Blade Aura & Tempered Aura
+    if ((bladeAura && bladeAura.tier >= 1) || tLv >= 3) {
+      const auraColor = (bladeAura && bladeAura.tier >= 1 ? bladeAura.primaryColor : null) || (tLv >= 9 ? '#72efdd' : tLv >= 6 ? '#ffe066' : '#f4a261');
       ctx.save();
       ctx.globalAlpha = 0.24 + Math.sin(t * 4.5) * 0.08;
       ctx.strokeStyle = auraColor;
-      ctx.lineWidth = tLv >= 9 ? 3.2 : 2.2;
+      ctx.lineWidth = (bladeAura && bladeAura.tier >= 3) || tLv >= 9 ? 3.2 : 2.2;
       ctx.beginPath();
       ctx.ellipse(0, -28, 25, 36, 0, 0, Math.PI * 2);
       ctx.stroke();
+      if (bladeAura && bladeAura.tier >= 2) {
+        const orbs = Math.min(4, bladeAura.tier);
+        for (let oi = 0; oi < orbs; oi++) {
+          const oa = t * 3.2 + (oi * Math.PI * 2) / orbs;
+          ctx.fillStyle = oi % 2 === 0 ? bladeAura.primaryColor : bladeAura.secondaryColor;
+          ctx.beginPath();
+          ctx.arc(Math.cos(oa) * 26, -28 + Math.sin(oa) * 12, 3.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
       ctx.restore();
     }
 
@@ -481,8 +498,12 @@
     // Dynamic body lean & scale (flip along X by facing so all parts mirror cleanly!)
     ctx.save();
     ctx.scale(p.facing || 1, 1);
-    const flipRot = backflipping ? -(1 - Math.max(0, (p.stateTimer || 0) / 0.30)) * Math.PI * 2 : 0;
-    const lean = backflipping
+    const flipRot = backflipping
+      ? -(1 - Math.max(0, (p.stateTimer || 0) / 0.30)) * Math.PI * 2
+      : rolling
+        ? (1 - Math.max(0, (p.stateTimer || 0) / 0.28)) * Math.PI * 2
+        : 0;
+    const lean = backflipping || rolling
       ? 0
       : dashing
         ? 0.24
@@ -490,7 +511,7 @@
           ? -0.22
           : isHeavyWindup
             ? -0.24
-            : guarding
+            : guarding || counterStance
               ? -0.08
               : attacking
                 ? 0.16
@@ -499,12 +520,12 @@
                   : moving
                     ? 0.08
                     : 0;
-    const crouchY = guarding ? 4 : dashing ? 3 : isHeavyWindup ? 3 : 0;
+    const crouchY = guarding || counterStance ? 4 : dashing || rolling ? 5 : isHeavyWindup ? 3 : 0;
     ctx.translate(0, crouchY);
-    if (backflipping) {
-      ctx.translate(0, -28);
+    if (backflipping || rolling) {
+      ctx.translate(0, -26);
       ctx.rotate(flipRot);
-      ctx.translate(0, 28);
+      ctx.translate(0, 26);
     } else {
       ctx.rotate(lean);
     }
@@ -817,6 +838,7 @@
     }
     drawHeroWeapon(ctx, wcId, {
       elColor,
+      bladeAura,
       temperLevel: tLv,
       chargePct,
       isDrawing: attacking || chargePct > 0.1,
@@ -826,6 +848,36 @@
     ctx.restore(); // end front arm
 
     ctx.restore(); // end flipped body
+
+    // Milestone 3: Counter Stance Radiant Parry Ring & Whirlwind Spin Ring!
+    if (counterStance) {
+      ctx.save();
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, -32, 32 + Math.sin(t * 20) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffe066';
+      ctx.font = 'bold 10px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚡ COUNTER', 0, -72);
+      ctx.restore();
+    }
+    if (spinning) {
+      ctx.save();
+      ctx.strokeStyle = '#72efdd';
+      ctx.lineWidth = 5;
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.ellipse(0, -22, 68, 22, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, -26, 52, 16, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // 9. CELEBRATORY LEGEND-OF-MANA SPARK LIGHTBULB BURST ABOVE HERO!
     if (combat && (combat.sparkBannerTimer || 0) > 1.2) {
@@ -1723,6 +1775,14 @@
       _drawPhantomCorsair(ctx, e, t, isHit, isChill, isWindup);
     } else if (e.type === 'clockwork_doll') {
       _drawClockworkDoll(ctx, e, t, isHit, isChill, isWindup);
+    } else if (e.type === 'aegis_knight') {
+      _drawAegisKnight(ctx, e, t, isHit, isChill, isWindup);
+    } else if (e.type === 'astral_mage') {
+      _drawAstralMage(ctx, e, t, isHit, isChill, isWindup);
+    } else if (e.type === 'dryad_cleric') {
+      _drawDryadCleric(ctx, e, t, isHit, isChill, isWindup);
+    } else if (e.type === 'thorn_wisp_add') {
+      _drawThornWispAdd(ctx, e, t, isHit, isChill);
     } else {
       _drawBrambleSlime(ctx, e, t, isHit, isChill, isWindup);
     }
@@ -2982,6 +3042,181 @@
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+    ctx.restore();
+  }
+
+  /** Milestone 3 Tactical Archetype: Shielded Aegis Knight with Tower Kite Shield! */
+  function _drawAegisKnight(ctx, e, t, isHit, isChill, isWindup) {
+    const shieldUp = e.shieldFront && (e.guardBrokenTimer || 0) <= 0;
+    ctx.save();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.0;
+    // Armored cobalt cape
+    ctx.fillStyle = '#334d73';
+    ctx.beginPath();
+    ctx.moveTo(-8, -44);
+    ctx.lineTo(-26, -6);
+    ctx.lineTo(-4, -8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Steel breastplate & greaves
+    ctx.fillStyle = isHit ? '#ffffff' : isChill ? '#8fd8ff' : vGrad(ctx, -14, -44, 14, -4, '#92b4d4', '#557599', '#324863');
+    ctx.beginPath();
+    ctx.roundRect(-14, -42, 28, 36, 7);
+    ctx.fill();
+    ctx.stroke();
+    // Visored knight helm + plume
+    ctx.fillStyle = '#d4e6f5';
+    ctx.beginPath();
+    ctx.arc(0, -52, 12.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#e8b931';
+    ctx.fillRect(2, -55, 10, 4);
+    // Towering Front Aegis Shield (glows blue while intact!)
+    if (shieldUp) {
+      ctx.save();
+      ctx.shadowColor = '#72efdd';
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = vGrad(ctx, 10, -46, 26, -4, '#e6f5ff', '#7cb3de', '#3d638a');
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(11, -46);
+      ctx.lineTo(25, -42);
+      ctx.lineTo(25, -14);
+      ctx.lineTo(17, -2);
+      ctx.lineTo(11, -14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.fillStyle = '#ffe066';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('💥OPEN', 0, -68);
+    }
+    ctx.restore();
+  }
+
+  /** Milestone 3 Tactical Archetype: Z-Lane Kiting Astral Mage */
+  function _drawAstralMage(ctx, e, t, isHit, isChill, isWindup) {
+    const hover = Math.sin(t * 4.5) * 4.5;
+    ctx.save();
+    ctx.translate(0, -6 + hover);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.8;
+    // Starry violet robes
+    ctx.fillStyle = isHit ? '#ffffff' : isChill ? '#8fd8ff' : vGrad(ctx, 0, -40, 0, 2, '#9a7bd6', '#5e439c', '#362366');
+    ctx.beginPath();
+    ctx.moveTo(-10, -34);
+    ctx.lineTo(10, -34);
+    ctx.lineTo(16, 2);
+    ctx.lineTo(-16, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Pointed Storybook Sorcerer Hat + glowing eyes
+    ctx.fillStyle = '#241a38';
+    ctx.beginPath();
+    ctx.arc(0, -42, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffe066';
+    ctx.beginPath();
+    ctx.arc(4, -42, 2.3, 0, Math.PI * 2);
+    ctx.arc(-2, -42, 2.0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#4f3585';
+    ctx.beginPath();
+    ctx.moveTo(-18, -46);
+    ctx.lineTo(18, -46);
+    ctx.lineTo(2, -70);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Floating Arcane Orb Staff
+    ctx.strokeStyle = '#d9a441';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(15, -4);
+    ctx.lineTo(18, -46);
+    ctx.stroke();
+    ctx.fillStyle = isWindup ? '#ffe066' : '#a8d8ff';
+    ctx.beginPath();
+    ctx.arc(18, -50, isWindup ? 7.5 : 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Milestone 3 Tactical Archetype: Healing / Summoner Dryad Cleric */
+  function _drawDryadCleric(ctx, e, t, isHit, isChill, isWindup) {
+    const hover = Math.sin(t * 5.2) * 5;
+    const channeling = e.state === 'channel_heal';
+    ctx.save();
+    ctx.translate(0, -10 + hover);
+    if (channeling) {
+      ctx.save();
+      ctx.strokeStyle = '#80ed99';
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(0, -24, 30 + Math.sin(t * 16) * 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.7;
+    // Blossom leaf wings
+    ctx.fillStyle = 'rgba(144, 245, 178, 0.78)';
+    ctx.beginPath();
+    ctx.ellipse(-14, -24, 12, 6, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(14, -24, 12, 6, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Emerald cleric robe
+    ctx.fillStyle = isHit ? '#ffffff' : isChill ? '#8fd8ff' : vGrad(ctx, 0, -34, 0, 2, '#95f2b3', '#3fa364', '#266b40');
+    ctx.beginPath();
+    ctx.moveTo(-8, -32);
+    ctx.lineTo(8, -32);
+    ctx.lineTo(14, 2);
+    ctx.lineTo(-14, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Head + Golden Blossom Halo
+    ctx.fillStyle = '#fce5cf';
+    ctx.beginPath();
+    ctx.arc(0, -40, 9.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#ffe066';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, -53, 11, 3.8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    drawManaEye(ctx, 4, -40, 2.2, 2.6, '#2d936c', 'normal', 1);
+    ctx.restore();
+  }
+
+  function _drawThornWispAdd(ctx, e, t, isHit, isChill) {
+    const hover = Math.sin(t * 7) * 4;
+    ctx.save();
+    ctx.translate(0, -16 + hover);
+    ctx.fillStyle = isHit ? '#ffffff' : isChill ? '#8fd8ff' : '#80b918';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffe066';
+    ctx.beginPath();
+    ctx.arc(4, -2, 2.3, 0, Math.PI * 2);
+    ctx.arc(-2, -2, 2.0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 

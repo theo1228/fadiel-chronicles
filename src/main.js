@@ -35,7 +35,7 @@
 
   // Live Keyboard, Gamepad & Touch Input State for 2.5D Combat (P1 + Optional P2 Co-Op!)
   const keysDown = new Set();
-  const edgeActions = { light: false, heavy: false, heavyRelease: false, dash: false, backflip: false, jump: false, special: false, instrument: false, unite: false, overdrive: false, cheer: false, spiritCall: false };
+  const edgeActions = { light: false, heavy: false, heavyRelease: false, dash: false, backflip: false, jump: false, ability0: false, ability1: false, ability2: false, ability3: false, special: false, instrument: false, unite: false, overdrive: false, cheer: false, spiritCall: false };
   const p2EdgeActions = { light: false, heavy: false, dash: false };
   const touchState = { left: false, right: false, up: false, down: false, guard: false };
   let prevPadButtons = [];
@@ -144,6 +144,26 @@
     temperEssences: document.getElementById('temper-essences'),
     temperPreview: document.getElementById('temper-preview'),
     temperBtn: document.getElementById('btn-temper-now'),
+    homeFeelBar: document.getElementById('home-feel-bar'),
+    forgeEquipSummary: document.getElementById('forge-equip-summary'),
+    btnForgeSlotWeapon: document.getElementById('btn-forge-slot-weapon'),
+    btnForgeSlotArmor: document.getElementById('btn-forge-slot-armor'),
+    forge8Materials: document.getElementById('forge-8-materials'),
+    forge8Spirits: document.getElementById('forge-8-spirits'),
+    forge8Preview: document.getElementById('forge-8-preview'),
+    btnForge8Now: document.getElementById('btn-forge-8-now'),
+    homeAbilityDeck: document.getElementById('home-ability-deck'),
+    homeAbilityPicker: document.getElementById('home-ability-picker'),
+    homeStDeck: document.getElementById('home-st-deck'),
+    homeStPicker: document.getElementById('home-st-picker'),
+    btnCombatDeck: document.getElementById('btn-combat-deck'),
+    ringDeckModal: document.getElementById('ring-deck-modal'),
+    btnRingDeckClose: document.getElementById('btn-ring-deck-close'),
+    ringAbilityDeck: document.getElementById('ring-ability-deck'),
+    ringAbilityPicker: document.getElementById('ring-ability-picker'),
+    ringStDeck: document.getElementById('ring-st-deck'),
+    ringStPicker: document.getElementById('ring-st-picker'),
+    ringFeelBar: document.getElementById('ring-feel-bar'),
     canvas: document.getElementById('combat-canvas'),
     muteBtn: document.getElementById('btn-mute'),
     saveBtn: document.getElementById('btn-save'),
@@ -153,6 +173,11 @@
 
   let chosenMaterial = 'moss_fiber';
   let chosenEssence = 'earth';
+  let chosenForgeSlot = 'weapon';
+  let chosenForgeMat = 'iron';
+  let chosenForgeSpirit = 'sala';
+  let activeAbilityEditSlot = 0;
+  let activeStEditSlot = 0;
   let toastTimer = null;
   let activeModalOnCancel = null;
 
@@ -893,9 +918,17 @@
       : '';
     const nextXp = LandMake.getXpForNextLevel(state.hero.level || 1);
     const aura = LandMake.getWeaponAuraTier(w.temperLevel || 0);
-    const auraTag = aura.tier >= 2 ? ` · <span style="color:${aura.color};background:#2c2119;padding:1px 6px;border-radius:6px;font-size:0.78rem;">✦ ${aura.label} Aura</span>` : '';
+    const bladeAura = LandMake.getWeaponBladeAura ? LandMake.getWeaponBladeAura(w) : null;
+    const auraLabel = bladeAura && bladeAura.label ? `${bladeAura.icon || '✦'} ${bladeAura.label}` : (aura.tier >= 2 ? `✦ ${aura.label} Aura` : '');
+    const auraColor = (bladeAura && bladeAura.color) || aura.color || '#ffe066';
+    const auraTag = auraLabel ? ` · <span style="color:${auraColor};background:#2c2119;padding:1px 6px;border-radius:6px;font-size:0.78rem;">${auraLabel}</span>` : '';
+    const armorDefVal = eff.totalDef || 0;
+    const resEntries = Object.entries(eff.elementResistances || {}).filter(([, v]) => v > 0);
+    const resTag = resEntries.length > 0
+      ? ` · Res: ${resEntries.map(([k, v]) => `${(Schemas.ELEMENT_META[k] && Schemas.ELEMENT_META[k].icon) || k}${v}%`).join(' ')}`
+      : '';
     el.homeHeroStats.innerHTML = `
-      <div><b>Hero:</b> ${state.hero.name} (<b>Lv.${state.hero.level || 1}</b> · XP ${state.hero.xp || 0}/${nextXp}) · <b>HP:</b> ${state.hero.hp}/${state.hero.maxHp} · <b>Gold:</b> ${state.gold}g · <b>${day.icon} ${day.name}</b></div>
+      <div><b>Hero:</b> ${state.hero.name} (<b>Lv.${state.hero.level || 1}</b> · XP ${state.hero.xp || 0}/${nextXp}) · <b>HP:</b> ${state.hero.hp}/${state.hero.maxHp} · <b>DEF:</b> ${armorDefVal}${resTag} · <b>Gold:</b> ${state.gold}g · <b>${day.icon} ${day.name}</b></div>
       <div><b>Active Weapon:</b> ${eff.weaponClass.icon} ${w.name} — <b>${eff.totalAtk} ATK</b> · Crit ${Math.round((eff.critChance || 0.12) * 100)}% · ST ${Math.round(eff.stMult * 100)}% ${inf ? `(${inf.icon} ${inf.label})` : ''}${auraTag}</div>
       <div><b>AI Companion:</b> ${petDef.icon} ${petDef.name} (Lv.${state.corral.petLevel})${golemStr} · <b>ST Art:</b> ${eff.weaponClass.stName}</div>
     `;
@@ -1249,8 +1282,289 @@
     const matDef = Schemas.MATERIALS[chosenMaterial];
     const essDef = Schemas.ELEMENT_META[chosenEssence];
     el.temperPreview.innerHTML = `Preview: <b>+${matDef.atkBonus} ATK</b> & infuse <b>${essDef.icon} ${essDef.label}</b> (${essDef.effect})`;
+
+    // Milestone 3: Accessibility & Feel Toggles (Home Hearth)
+    renderFeelBar(el.homeFeelBar);
+
+    // Milestone 3: 8-Spirit Blacksmithing & Equipment Forging
+    renderEightSpiritForge();
+
+    // Milestone 3: 4+4 Ability & ST Deck Customizer (Home Hub)
+    renderAbilityAndStDeck(el.homeAbilityDeck, el.homeAbilityPicker, el.homeStDeck, el.homeStPicker, false);
+
     updateHomeXHintLabel();
     if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function renderFeelBar(container) {
+    if (!container) return;
+    const feel = state.feelSettings || { shakeIntensity: 'normal', reducedFlash: false };
+    const shakeBtns = [
+      { id: 'off', label: 'Off' },
+      { id: 'low', label: 'Low' },
+      { id: 'normal', label: 'Normal' },
+    ].map((opt) => `<button class="btn ${feel.shakeIntensity === opt.id ? 'btn-primary' : ''}" data-feel-shake="${opt.id}" style="padding:3px 8px;font-size:0.75rem;">${opt.label}</button>`).join('');
+    container.innerHTML = `
+      <span><b>🎛 Accessibility &amp; Feel:</b> Screen Shake</span>
+      ${shakeBtns}
+      <button class="btn ${feel.reducedFlash ? 'btn-primary' : ''}" data-feel-flash="toggle" style="padding:3px 9px;font-size:0.75rem;">
+        ${feel.reducedFlash ? '✓ Reduced Flash: ON' : '⚡ Reduced Flash: OFF'}
+      </button>
+    `;
+    container.querySelectorAll('[data-feel-shake]').forEach((b) => {
+      b.onclick = () => {
+        const next = LandMake.setFeelSettings(state, { shakeIntensity: b.dataset.feelShake });
+        if (activeCombat && activeCombat.setFeelSettings) activeCombat.setFeelSettings(next);
+        audio.playCard();
+        showToast(`🎛 Screen Shake set to ${next.shakeIntensity.toUpperCase()}.`);
+        renderFeelBar(el.homeFeelBar);
+        renderFeelBar(el.ringFeelBar);
+        autoSave();
+      };
+    });
+    const flashBtn = container.querySelector('[data-feel-flash]');
+    if (flashBtn) {
+      flashBtn.onclick = () => {
+        const cur = (state.feelSettings && state.feelSettings.reducedFlash) || false;
+        const next = LandMake.setFeelSettings(state, { reducedFlash: !cur });
+        if (activeCombat && activeCombat.setFeelSettings) activeCombat.setFeelSettings(next);
+        audio.playCard();
+        showToast(next.reducedFlash ? '✓ Reduced Flash ON (gentle visual hits).' : '⚡ Reduced Flash OFF (full impact flashes).');
+        renderFeelBar(el.homeFeelBar);
+        renderFeelBar(el.ringFeelBar);
+        autoSave();
+      };
+    }
+  }
+
+  function renderEightSpiritForge() {
+    if (!el.forgeEquipSummary || !el.forge8Materials || !el.forge8Spirits || !el.forge8Preview) return;
+    const w = state.hero.weapon || {};
+    const summary = LandMake.summarizeForgedEquipment(state.hero);
+    const wAura = LandMake.getWeaponBladeAura(w);
+    const wSpiritTags = (Schemas.MANA_SPIRITS || [])
+      .filter((id) => ((w.spiritInfusions && w.spiritInfusions[id]) || 0) > 0)
+      .map((id) => `${(Schemas.SPIRIT_FORGE_RECIPES[id] && Schemas.SPIRIT_FORGE_RECIPES[id].icon) || id}×${w.spiritInfusions[id]}`);
+    const resList = Object.entries(summary.resistances || {})
+      .filter(([, v]) => v > 0)
+      .map(([k, v]) => `${(Schemas.ELEMENT_META[k] && Schemas.ELEMENT_META[k].icon) || k} ${v}%`)
+      .join(' · ');
+    const aMatName = (Schemas.FORGE_MATERIALS && Schemas.FORGE_MATERIALS[summary.armor.materialId || 'iron'] && Schemas.FORGE_MATERIALS[summary.armor.materialId || 'iron'].name) || 'Iron';
+    el.forgeEquipSummary.innerHTML = `
+      <div><b>⚔ Forged Weapon:</b> ${w.name || 'Blade'} (${summary.weaponMaterial.name}) · Spirits: <b>${wSpiritTags.length > 0 ? wSpiritTags.join(' ') : 'None'}</b> · Aura: <span style="color:${wAura.color};background:#2c2119;padding:1px 6px;border-radius:6px;">✦ ${wAura.label}</span></div>
+      <div><b>🛡 Forged Armor:</b> ${summary.armor.name} (${aMatName}) · <b>${summary.totalDef} DEF</b> · <b>+${summary.armor.hpBonus || 0} Max HP</b>${resList ? ` · Resist: ${resList}` : ''}</div>
+    `;
+    if (el.btnForgeSlotWeapon && el.btnForgeSlotArmor) {
+      el.btnForgeSlotWeapon.classList.toggle('btn-primary', chosenForgeSlot === 'weapon');
+      el.btnForgeSlotArmor.classList.toggle('btn-primary', chosenForgeSlot === 'armor');
+    }
+
+    const matInv = state.forgeMaterials || {};
+    el.forge8Materials.innerHTML = Object.values(Schemas.FORGE_MATERIALS || {}).map((m) => {
+      const cnt = matInv[m.id] || 0;
+      return `<button class="craft-opt ${chosenForgeMat === m.id ? 'selected' : ''}" data-fmat="${m.id}">
+        <b>${m.icon} ${m.name}</b> (×${cnt})<br><small>${chosenForgeSlot === 'weapon' ? `+${m.weaponAtkBonus || 0} ATK` : `+${m.armorDefBonus || 0} DEF · +${m.armorHpBonus || 0} HP`}</small>
+      </button>`;
+    }).join('');
+    el.forge8Materials.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        chosenForgeMat = b.dataset.fmat;
+        renderEightSpiritForge();
+      };
+    });
+
+    const spInv = state.spiritEssences || {};
+    el.forge8Spirits.innerHTML = Object.values(Schemas.SPIRIT_FORGE_RECIPES || {}).map((sp) => {
+      const cnt = spInv[sp.id] || 0;
+      const elCnt = (state.essences && state.essences[sp.element]) || 0;
+      return `<button class="craft-opt ${chosenForgeSpirit === sp.id ? 'selected' : ''}" data-fspirit="${sp.id}" style="border-color:${chosenForgeSpirit === sp.id ? sp.color : '#d5bd8a'}">
+        <b style="color:${sp.color}">${sp.icon} ${sp.name}</b><br><small>Ess ×${cnt} · El ×${elCnt}</small>
+      </button>`;
+    }).join('');
+    el.forge8Spirits.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        chosenForgeSpirit = b.dataset.fspirit;
+        renderEightSpiritForge();
+      };
+    });
+
+    const fMat = (Schemas.FORGE_MATERIALS || {})[chosenForgeMat];
+    const fSp = (Schemas.SPIRIT_FORGE_RECIPES || {})[chosenForgeSpirit];
+    if (fMat && fSp) {
+      const wAtk = (fMat.weaponAtkBonus || 0) + ((fSp.weapon && fSp.weapon.atk) || 0);
+      const wCrit = Math.round(((fMat.critBonus || 0) + ((fSp.weapon && fSp.weapon.crit) || 0)) * 100);
+      const aDef = (fMat.armorDefBonus || 0) + ((fSp.armor && fSp.armor.def) || 0);
+      const aHp = (fMat.armorHpBonus || 0) + ((fSp.armor && fSp.armor.hp) || 0);
+      const resTxt = fSp.armor && fSp.armor.resistAllPct
+        ? `+${fSp.armor.resistAllPct}% ALL Resist`
+        : `+${(fSp.armor && fSp.armor.resistPct) || 0}% ${((fSp.armor && fSp.armor.resistEl) || fSp.element).toUpperCase()} Resist`;
+      el.forge8Preview.innerHTML = chosenForgeSlot === 'weapon'
+        ? `Recipe: <b>${fMat.icon} ${fMat.name}</b> + <b style="color:${fSp.color}">${fSp.icon} ${fSp.name}</b> → <b>+${wAtk} ATK</b> · +${wCrit}% Crit · Aura: <b>${fSp.auraName}</b>`
+        : `Recipe: <b>${fMat.icon} ${fMat.name}</b> + <b style="color:${fSp.color}">${fSp.icon} ${fSp.name}</b> → <b>${aDef} DEF</b> · <b>+${aHp} Max HP</b> · <b>${resTxt}</b>`;
+    }
+  }
+
+  function renderAbilityAndStDeck(abDeckEl, abPickerEl, stDeckEl, stPickerEl, inCombat) {
+    if (!abDeckEl || !abPickerEl || !stDeckEl || !stPickerEl) return;
+    const abSlots = (state.hero.abilitySlots && state.hero.abilitySlots.length === 4)
+      ? state.hero.abilitySlots
+      : ['lunge', 'backflip', 'guard', 'jump'];
+    const stSlots = (state.hero.stSlots && state.hero.stSlots.length === 4)
+      ? state.hero.stSlots
+      : [null, null, null, null];
+    const unlocked = state.hero.unlockedSTs || [];
+    const uses = state.hero.abilityUses || {};
+
+    abDeckEl.innerHTML = abSlots.map((abId, idx) => {
+      const def = Schemas.EQUIPABLE_ABILITIES[abId] || Schemas.EQUIPABLE_ABILITIES.lunge;
+      return `<button class="craft-opt ${activeAbilityEditSlot === idx ? 'selected' : ''}" data-ab-slot="${idx}">
+        <small>Slot ${idx + 1} [${idx + 1}]</small><br><b>${def.icon} ${def.name}</b>
+      </button>`;
+    }).join('');
+    abDeckEl.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        activeAbilityEditSlot = Number(b.dataset.abSlot) || 0;
+        renderAbilityAndStDeck(abDeckEl, abPickerEl, stDeckEl, stPickerEl, inCombat);
+      };
+    });
+
+    abPickerEl.innerHTML = Object.values(Schemas.EQUIPABLE_ABILITIES).map((ab) => {
+      const equippedIdx = abSlots.indexOf(ab.id);
+      const cnt = uses[ab.id] || 0;
+      return `<button class="craft-opt ${equippedIdx === activeAbilityEditSlot ? 'selected' : ''}" data-pick-ab="${ab.id}">
+        <b>${ab.icon} ${ab.name}</b> ${equippedIdx >= 0 ? `<small>(S${equippedIdx + 1})</small>` : ''}<br>
+        <small>${ab.desc} · Uses: ${cnt}</small>
+      </button>`;
+    }).join('');
+    abPickerEl.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        const res = LandMake.equipAbilitySlot(state, activeAbilityEditSlot, b.dataset.pickAb);
+        if (res.ok) {
+          if (activeCombat && activeCombat.setAbilitySlot) activeCombat.setAbilitySlot(activeAbilityEditSlot, b.dataset.pickAb);
+          audio.playSwap();
+          showToast(`⚡ Slot ${activeAbilityEditSlot + 1} → ${res.ability.icon} ${res.ability.name}!`);
+          renderAbilityAndStDeck(abDeckEl, abPickerEl, stDeckEl, stPickerEl, inCombat);
+          if (!inCombat) renderHomeHub();
+          autoSave();
+        }
+      };
+    });
+
+    const stCatalog = Schemas.SPECIAL_TECHNIQUES || {};
+    stDeckEl.innerHTML = stSlots.map((stId, idx) => {
+      const def = stId ? stCatalog[stId] : null;
+      const isUnlocked = !stId || !def || !def.unlockReq || unlocked.includes(stId);
+      const label = def ? `${def.icon} ${def.name}${isUnlocked ? '' : ' 🔒'}` : '★ Weapon Default';
+      return `<button class="craft-opt ${activeStEditSlot === idx ? 'selected' : ''}" data-st-slot="${idx}">
+        <small>ST Deck ${idx + 1}</small><br><b>${label}</b>
+      </button>`;
+    }).join('');
+    stDeckEl.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        activeStEditSlot = Number(b.dataset.stSlot) || 0;
+        if (inCombat && activeCombat && activeCombat.selectSTSlot) activeCombat.selectSTSlot(activeStEditSlot);
+        renderAbilityAndStDeck(abDeckEl, abPickerEl, stDeckEl, stPickerEl, inCombat);
+      };
+    });
+
+    const defaultCard = `<button class="craft-opt ${stSlots[activeStEditSlot] === null ? 'selected' : ''}" data-pick-st="__default__">
+      <b>★ Weapon Default</b> <small>Always Ready</small><br>
+      <small>Use your equipped weapon class's signature Special Technique.</small>
+    </button>`;
+    stPickerEl.innerHTML = defaultCard + Object.values(stCatalog).map((st) => {
+      const isUnlocked = !st.unlockReq || unlocked.includes(st.id);
+      const inSlot = stSlots.indexOf(st.id);
+      let hint = st.desc;
+      if (!isUnlocked && st.unlockReq) {
+        if (Array.isArray(st.unlockReq.combo)) {
+          const req = st.unlockReq.combo.map((aid) => {
+            const ad = Schemas.EQUIPABLE_ABILITIES[aid];
+            return `${ad ? ad.name : aid} (${uses[aid] || 0}/${st.unlockReq.usesEach || 2})`;
+          }).join(' + ');
+          hint = `🔒 Spark Chain: ${req}`;
+        } else if (st.unlockReq.ability) {
+          const ad = Schemas.EQUIPABLE_ABILITIES[st.unlockReq.ability];
+          hint = `🔒 Use ${ad ? ad.name : st.unlockReq.ability} (${uses[st.unlockReq.ability] || 0}/${st.unlockReq.uses || 3})`;
+        }
+      }
+      return `<button class="craft-opt ${inSlot === activeStEditSlot ? 'selected' : ''}" data-pick-st="${st.id}" style="opacity:${isUnlocked ? 1 : 0.62};">
+        <b>${st.icon} ${st.name}</b> ${isUnlocked ? (inSlot >= 0 ? `<small>(ST${inSlot + 1})</small>` : '<small>★ Ready</small>') : '<small>🔒</small>'}<br>
+        <small>${hint}</small>
+      </button>`;
+    }).join('');
+    stPickerEl.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        const picked = b.dataset.pickSt === '__default__' ? null : b.dataset.pickSt;
+        const res = LandMake.equipSTSlot(state, activeStEditSlot, picked);
+        if (res.ok) {
+          if (activeCombat && activeCombat.setSTSlot) activeCombat.setSTSlot(activeStEditSlot, picked);
+          audio.playSwap();
+          const stDef = picked ? stCatalog[picked] : null;
+          showToast(`★ ST Slot ${activeStEditSlot + 1} → ${stDef ? `${stDef.icon} ${stDef.name}` : 'Weapon Default'}!`);
+          renderAbilityAndStDeck(abDeckEl, abPickerEl, stDeckEl, stPickerEl, inCombat);
+          if (!inCombat) renderHomeHub();
+          autoSave();
+        } else {
+          showToast(res.reason);
+        }
+      };
+    });
+  }
+
+  function openCombatDeckModal() {
+    if (!el.ringDeckModal) return;
+    if (activeCombat && !activeCombat.ringMenuOpen) activeCombat.toggleRingMenu();
+    renderAbilityAndStDeck(el.ringAbilityDeck, el.ringAbilityPicker, el.ringStDeck, el.ringStPicker, true);
+    renderFeelBar(el.ringFeelBar);
+    el.ringDeckModal.classList.remove('hidden');
+  }
+
+  function closeCombatDeckModal() {
+    if (!el.ringDeckModal) return;
+    el.ringDeckModal.classList.add('hidden');
+    if (activeCombat && activeCombat.ringMenuOpen) activeCombat.toggleRingMenu();
+  }
+
+  if (el.btnForgeSlotWeapon) {
+    el.btnForgeSlotWeapon.onclick = () => {
+      chosenForgeSlot = 'weapon';
+      renderEightSpiritForge();
+    };
+  }
+  if (el.btnForgeSlotArmor) {
+    el.btnForgeSlotArmor.onclick = () => {
+      chosenForgeSlot = 'armor';
+      renderEightSpiritForge();
+    };
+  }
+  if (el.btnForge8Now) {
+    el.btnForge8Now.onclick = () => {
+      const res = LandMake.forgeEquipment(state, chosenForgeSlot, chosenForgeMat, chosenForgeSpirit);
+      if (res.ok) {
+        audio.playTemper();
+        const fMat = Schemas.FORGE_MATERIALS[chosenForgeMat];
+        const fSp = Schemas.SPIRIT_FORGE_RECIPES[chosenForgeSpirit];
+        showToast(
+          res.slot === 'weapon'
+            ? `🔥 Forged ${res.weapon.name} (${fMat.name} + ${fSp.icon} ${fSp.name}) · Aura: ${res.aura.label}!`
+            : `🛡 Forged ${res.armor.name} (${res.stats.totalDef} DEF · +${res.armor.hpBonus} Max HP · ${fSp.icon} ${fSp.name} Resist)!`
+        );
+        checkAchievements();
+        renderHomeHub();
+        renderTopStatus();
+        autoSave();
+      } else {
+        showToast(res.reason);
+      }
+    };
+  }
+  if (el.btnCombatDeck) {
+    el.btnCombatDeck.onclick = () => {
+      if (activeCombat) openCombatDeckModal();
+    };
+  }
+  if (el.btnRingDeckClose) {
+    el.btnRingDeckClose.onclick = () => closeCombatDeckModal();
   }
 
   document.getElementById('btn-rest').onclick = () => {
@@ -1745,6 +2059,7 @@
       orchard: state.orchard,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
       onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
       audio,
     });
@@ -1766,6 +2081,7 @@
       orchard: state.orchard,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
       onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
       audio,
     });
@@ -1787,6 +2103,7 @@
       orchard: state.orchard,
       spiritCoins: Math.max(2, state.spiritCoins || 0),
       coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
       onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
       audio,
     });
@@ -2177,6 +2494,7 @@
       orchard: state.orchard,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
       storyBoon: storyBoon || null,
       multiRoom: true,
       questTitle: activeQuest ? activeQuest.title : art.landName,
@@ -2208,6 +2526,17 @@
       if (!res.ok) showToast(res.reason);
     } else if (act === 'stance') {
       activeCombat.cycleAllyStance();
+    } else if (act === 'deck') {
+      openCombatDeckModal();
+    } else if (act === 'feel') {
+      const cur = state.feelSettings || { shakeIntensity: 'normal', reducedFlash: false };
+      const order = ['normal', 'low', 'off'];
+      const nextShake = order[(order.indexOf(cur.shakeIntensity) + 1) % order.length];
+      const nextReduced = nextShake === 'off' ? true : (nextShake === 'normal' ? false : cur.reducedFlash);
+      const updated = LandMake.setFeelSettings(state, { shakeIntensity: nextShake, reducedFlash: nextReduced });
+      activeCombat.setFeelSettings(updated);
+      audio.playCard();
+      showToast(`🎛 Feel: Shake ${updated.shakeIntensity.toUpperCase()} · Reduced Flash ${updated.reducedFlash ? 'ON' : 'OFF'}`);
     } else if (act === 'retreat') {
       activeCombat.toggleRingMenu();
       switchScreen('overworld');
@@ -2372,6 +2701,10 @@
           dash: edgeActions.dash,
           backflip: edgeActions.backflip,
           jump: edgeActions.jump,
+          ability0: edgeActions.ability0,
+          ability1: edgeActions.ability1,
+          ability2: edgeActions.ability2,
+          ability3: edgeActions.ability3,
           special: edgeActions.special,
           instrument: edgeActions.instrument,
           unite: edgeActions.unite,
@@ -2380,7 +2713,7 @@
           spiritCall: edgeActions.spiritCall,
           p2: p2Input,
         });
-        edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
+        edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
         p2EdgeActions.light = p2EdgeActions.heavy = p2EdgeActions.dash = false;
 
         renderer.render(activeCombat);
@@ -2874,12 +3207,12 @@
 
   if (el.btnAbilityBackflip) {
     el.btnAbilityBackflip.onclick = () => {
-      if (activeCombat) activeCombat.triggerBackflip();
+      if (activeCombat) activeCombat.triggerAbilitySlot(1, 0, 0);
     };
   }
   if (el.btnAbilityJump) {
     el.btnAbilityJump.onclick = () => {
-      if (activeCombat) activeCombat.triggerJump();
+      if (activeCombat) activeCombat.triggerAbilitySlot(3, 0, 0);
     };
   }
   if (el.btnCycleSt) {
@@ -2893,6 +3226,10 @@
 
   // Global Keyboard Wiring (+ Step 18: Esc closes modal, H opens Home, M returns to Map, T cycles Companion Stance!)
   window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && el.ringDeckModal && !el.ringDeckModal.classList.contains('hidden')) {
+      closeCombatDeckModal();
+      return;
+    }
     if (e.code === 'Escape' && !el.modal.classList.contains('hidden')) {
       closeActiveModalSafely();
       return;
@@ -2942,9 +3279,13 @@
       }
       if (e.code === 'KeyJ' || e.code === 'KeyZ') edgeActions.light = true;
       if (e.code === 'KeyK' || e.code === 'KeyX') edgeActions.heavy = true;
-      if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'Digit1') edgeActions.dash = true;
-      if (e.code === 'KeyN' || e.code === 'Digit2') edgeActions.backflip = true;
-      if (e.code === 'KeyM' || e.code === 'Digit4') edgeActions.jump = true;
+      if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') edgeActions.dash = true;
+      if (e.code === 'Digit1') edgeActions.ability0 = true;
+      if (e.code === 'Digit2') edgeActions.ability1 = true;
+      if (e.code === 'Digit3') edgeActions.ability2 = true;
+      if (e.code === 'Digit4') edgeActions.ability3 = true;
+      if (e.code === 'KeyN') edgeActions.backflip = true;
+      if (e.code === 'KeyM') edgeActions.jump = true;
       if (e.code === 'KeyC' && activeCombat) activeCombat.cycleActiveST();
       if (e.code === 'KeyU' || e.code === 'KeyV') edgeActions.special = true;
       if (e.code === 'KeyI') edgeActions.instrument = true;

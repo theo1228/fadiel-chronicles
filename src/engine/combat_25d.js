@@ -72,6 +72,27 @@
       this.roomCleared = false;
       this.roomTransitionTimer = 0;
       this.exitPortal = null;
+      this.roomExits = { east: null, north: null, west: null, south: null };
+      this.pressurePlates = [];
+      this.shortcutWalls = [];
+      this.arenaHazards = [];
+      this.dungeonBranch = this.multiRoom
+        ? {
+            currentRoomId: 'main_0',
+            mainWaveCount: (this.encounter.waves || []).length,
+            mainWaveIdx: 0,
+            visited: { main_0: true },
+            cleared: {},
+            northUnlocked: false,
+            westUnlocked: false,
+            shrineUsed: false,
+            secretLooted: false,
+          }
+        : null;
+      this.feelSettings = {
+        shakeIntensity: (opts.feelSettings && opts.feelSettings.shakeIntensity) || 'normal',
+        reducedFlash: Boolean(opts.feelSettings && opts.feelSettings.reducedFlash),
+      };
       this.questStartBanner = opts.questTitle
         ? {
             title: opts.questTitle,
@@ -108,16 +129,21 @@
       this.crystalPitchStep = 0;
       this.crystalPitchTimer = 0;
 
-      // Milestone 1: Equipable Abilities & Mid-Combat Ability-to-ST Spark State (synced with heroState!)
+      // Milestone 1 & 3: Equipable Abilities (9 total), 4-Slot ST Deck & Multi-Ability Spark Chains
+      const defaultUses = { lunge: 0, backflip: 0, guard: 0, jump: 0, roll: 0, grapple: 0, counter: 0, double_jump: 0, spin: 0 };
       if (this.heroState) {
         if (!Array.isArray(this.heroState.abilitySlots)) this.heroState.abilitySlots = ['lunge', 'backflip', 'guard', 'jump'];
-        if (!this.heroState.abilityUses) this.heroState.abilityUses = { lunge: 0, backflip: 0, guard: 0, jump: 0 };
+        this.heroState.abilityUses = Object.assign({}, defaultUses, this.heroState.abilityUses || {});
         if (!Array.isArray(this.heroState.unlockedSTs)) this.heroState.unlockedSTs = [];
+        if (!Array.isArray(this.heroState.stSlots)) this.heroState.stSlots = [null, null, null, null];
+        if (typeof this.heroState.activeSTSlot !== 'number') this.heroState.activeSTSlot = 0;
         if (this.heroState.activeSTId === undefined) this.heroState.activeSTId = null;
       }
       this.abilitySlots = (this.heroState && this.heroState.abilitySlots) || ['lunge', 'backflip', 'guard', 'jump'];
-      this.abilityUses = (this.heroState && this.heroState.abilityUses) || { lunge: 0, backflip: 0, guard: 0, jump: 0 };
+      this.abilityUses = (this.heroState && this.heroState.abilityUses) || Object.assign({}, defaultUses);
       this.unlockedSTs = (this.heroState && this.heroState.unlockedSTs) || [];
+      this.stSlots = (this.heroState && this.heroState.stSlots) || [null, null, null, null];
+      this.activeSTSlot = (this.heroState && this.heroState.activeSTSlot) || 0;
       this.activeSTId = (this.heroState && this.heroState.activeSTId) || null;
 
       const boonHeal = this.storyBoon && this.storyBoon.healPct
@@ -149,6 +175,14 @@
         dashCd: 0,
         backflipCd: 0,
         jumpCd: 0,
+        rollCd: 0,
+        grappleCd: 0,
+        counterCd: 0,
+        spinCd: 0,
+        airJumpsUsed: 0,
+        counterStanceTimer: 0,
+        rollVx: 0,
+        rollVz: 0,
         instCd: 0,
         invuln: 0,
         guardTime: 0,
@@ -268,7 +302,7 @@
       this.dissolves = [];
       this.floatingTexts = [];
       this.defeatedCounts = {};
-      this.collectedLoot = { gold: 0, xp: 0, spiritCoins: 0, materials: {}, essences: {} };
+      this.collectedLoot = { gold: 0, xp: 0, spiritCoins: 0, materials: {}, essences: {}, forgeMaterials: {}, spiritEssences: {} };
 
       // Step 7: Hovering Elemental Mana Spirit (charmable with [I] Mana Instrument!)
       const domEl = this.tileModifiers.dominantElement || 'light';
@@ -411,14 +445,22 @@
       return true;
     }
 
-    /** Milestone 2: Advance across glowing room exit portal into the next linked dungeon room */
+    /** Milestone 2 & 3: Advance across glowing East room exit portal into the next Main Path dungeon room */
     advanceToNextRoom() {
-      if (!this.roomCleared || this.waveIdx + 1 >= this.encounter.waves.length) return false;
+      if (!this.roomCleared) return false;
+      if (this.dungeonBranch && this.dungeonBranch.currentRoomId !== `main_${this.waveIdx}`) {
+        return this.enterRoomExit('east');
+      }
+      if (this.waveIdx + 1 >= this.encounter.waves.length) return false;
       for (const cr of this.crystals) this._collectCrystal(cr);
       this.crystals = [];
       for (const ch of this.treasureChests) this._openTreasureChest(ch);
       this.roomCleared = false;
       this.exitPortal = null;
+      this.roomExits = { east: null, north: null, west: null, south: null };
+      this.pressurePlates = [];
+      this.shortcutWalls = [];
+      this.arenaHazards = [];
       this.roomTransitionTimer = 0.45;
       this.projectiles = [];
       this.meteorStrikes = [];
@@ -438,9 +480,206 @@
         this.player2.x = 112;
         this.player2.z = 335;
       }
+      if (this.dungeonBranch) {
+        this.dungeonBranch.mainWaveIdx = this.waveIdx + 1;
+        this.dungeonBranch.currentRoomId = `main_${this.waveIdx + 1}`;
+        this.dungeonBranch.visited[this.dungeonBranch.currentRoomId] = true;
+      }
       if (this.audio && this.audio.playFloorClear) this.audio.playFloorClear();
       this._spawnWave(this.waveIdx + 1);
       return true;
+    }
+
+    /** Milestone 3: Populate directional North / East / West / South exits for the current room */
+    _refreshRoomExits() {
+      this.roomExits = { east: null, north: null, west: null, south: null };
+      if (!this.multiRoom || !this.roomCleared) return;
+      const db = this.dungeonBranch;
+      if (!db || db.currentRoomId.startsWith('main_')) {
+        if (this.waveIdx + 1 < this.encounter.waves.length) {
+          this.roomExits.east = {
+            dir: 'east',
+            x: 865,
+            z: 360,
+            unlocked: true,
+            label: `Room ${this.waveIdx + 2} ▶`,
+            targetRoom: `main_${this.waveIdx + 1}`,
+          };
+          this.exitPortal = { x: 865, z: 360, nextRoom: this.waveIdx + 2, totalRooms: this.encounter.waves.length };
+        }
+        if (db && db.currentRoomId === 'main_0') {
+          this.roomExits.north = {
+            dir: 'north',
+            x: 480,
+            z: 274,
+            unlocked: Boolean(db.northUnlocked),
+            visited: Boolean(db.cleared.secret_treasure),
+            label: db.northUnlocked ? '▲ Secret Vault' : '🔒 Cracked Wall (Heavy)',
+            targetRoom: 'secret_treasure',
+          };
+          this.roomExits.west = {
+            dir: 'west',
+            x: 76,
+            z: 360,
+            unlocked: Boolean(db.westUnlocked),
+            visited: Boolean(db.cleared.spirit_shrine),
+            label: db.westUnlocked ? '◀ Spirit Shrine' : '🔒 Step on Rune Plate',
+            targetRoom: 'spirit_shrine',
+          };
+        }
+      } else if (db.currentRoomId === 'secret_treasure') {
+        this.roomExits.south = {
+          dir: 'south',
+          x: 480,
+          z: 448,
+          unlocked: true,
+          label: '▼ Return to Main Hall',
+          targetRoom: 'main_0',
+        };
+      } else if (db.currentRoomId === 'spirit_shrine') {
+        this.roomExits.east = {
+          dir: 'east',
+          x: 865,
+          z: 360,
+          unlocked: true,
+          label: 'Return to Main Hall ▶',
+          targetRoom: 'main_0',
+        };
+      }
+    }
+
+    /** Milestone 3: Travel through a directional North / East / West / South dungeon room exit */
+    enterRoomExit(dir) {
+      if (!this.multiRoom || !this.dungeonBranch || !this.roomCleared) return false;
+      const ex = this.roomExits && this.roomExits[dir];
+      if (!ex || !ex.unlocked) return false;
+      if (dir === 'east' && this.dungeonBranch.currentRoomId.startsWith('main_')) {
+        return this.advanceToNextRoom();
+      }
+      for (const cr of this.crystals) this._collectCrystal(cr);
+      this.crystals = [];
+      for (const ch of this.treasureChests) this._openTreasureChest(ch);
+      this.projectiles = [];
+      this.meteorStrikes = [];
+      this.arenaHazards = [];
+      this.pressurePlates = [];
+      this.shortcutWalls = [];
+      this.roomTransitionTimer = 0.45;
+      this.exitPortal = null;
+      this.roomExits = { east: null, north: null, west: null, south: null };
+      if (this.audio && this.audio.playFloorClear) this.audio.playFloorClear();
+
+      const db = this.dungeonBranch;
+      const target = ex.targetRoom;
+      db.currentRoomId = target;
+      db.visited[target] = true;
+
+      if (target === 'main_0') {
+        // Return to cleared Main Hall 0
+        this.enemies = [];
+        this.roomCleared = true;
+        this.waveBannerTimer = 1.1;
+        this.player.x = dir === 'south' ? 480 : 140;
+        this.player.z = dir === 'south' ? 316 : 360;
+        this.player.facing = 1;
+        if (this.companion) { this.companion.x = this.player.x - 36; this.companion.z = Math.min(ARENA.maxZ, this.player.z + 24); }
+        this._spawnRoomPuzzlesIfNeeded();
+        this._refreshRoomExits();
+        this._spawnFloatingText(this.player.x, this.player.z - 54, '🏛 RETURNED TO MAIN HALL', '#ffe066', true);
+        return true;
+      }
+
+      const tpl = (Schemas.DUNGEON_BRANCH_TEMPLATES && Schemas.DUNGEON_BRANCH_TEMPLATES[target]) || null;
+      this.enemies = [];
+      this.arenaProps = [];
+      this.player.x = target === 'secret_treasure' ? 480 : 790;
+      this.player.z = target === 'secret_treasure' ? 416 : 360;
+      this.player.facing = target === 'secret_treasure' ? 1 : -1;
+      if (this.companion) {
+        this.companion.x = clamp(this.player.x - this.player.facing * 40, ARENA.minX, ARENA.maxX);
+        this.companion.z = clamp(this.player.z + 18, ARENA.minZ, ARENA.maxZ);
+      }
+
+      if (target === 'spirit_shrine') {
+        // Guaranteed Mana Spirit + Sanctuary Heal!
+        const spiritList = Schemas.MANA_SPIRITS || ['wisp', 'shade', 'dryad', 'aura', 'sala', 'gnome', 'jinn', 'undine'];
+        const spId = spiritList[(this.waveIdx + (this.tileModifiers.totalMana || 0)) % spiritList.length];
+        const spMeta = (Schemas.MANA_SPIRIT_META && Schemas.MANA_SPIRIT_META[spId]) || this.dominantSpiritMeta;
+        if (!db.shrineUsed) {
+          db.shrineUsed = true;
+          const heal = Math.round(this.player.maxHp * 0.45);
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
+          this.player.st = Math.min(100, this.player.st + 50);
+          this.collectedLoot.spiritEssences[spId] = (this.collectedLoot.spiritEssences[spId] || 0) + 1;
+          this._spawnGroundSigil(480, 345, spMeta.color);
+          this._spawnBurst(480, 345, 24, spMeta.color, 26);
+          this._spawnFloatingText(480, 290, `✦ MANA SHRINE! +${heal} HP · +1 ${spMeta.name} Essence!`, spMeta.color, true);
+        }
+        this.manaSpirit = {
+          element: this.tileModifiers.dominantElement || 'light',
+          spiritId: spId,
+          name: spMeta.name,
+          icon: spMeta.icon,
+          color: spMeta.color,
+          x: 475,
+          z: 312,
+          bobPhase: 0,
+          charmed: false,
+        };
+      }
+
+      if (db.cleared[target]) {
+        this.roomCleared = true;
+        this._refreshRoomExits();
+        return true;
+      }
+
+      // Spawn branch encounter enemies
+      this.roomCleared = false;
+      this.waveBannerTimer = 1.5;
+      const specs = (tpl && tpl.enemies) || [{ type: 'aegis_knight', x: 580, z: 345 }];
+      specs.forEach((sp, i) => {
+        const def = Schemas.ENEMIES[sp.type] || Schemas.ENEMIES.aegis_knight || Schemas.ENEMIES.bramble_slime;
+        const scaledHp = Math.round(def.maxHp * (this.tileModifiers.enemyHpMult || 1));
+        const scaledAtk = Math.round(def.atk * (this.tileModifiers.enemyAtkMult || 1));
+        this.enemies.push(this._makeEnemyInstance(`br_${target}_${i}`, def, scaledHp, scaledAtk, sp.x, sp.z, i));
+      });
+      if (target === 'secret_treasure' && !db.secretLooted) {
+        this._spawnFloatingText(480, 290, '💎 SECRET TREASURE VAULT! DEFEAT GUARDIANS!', '#ffe066', true);
+      }
+      return true;
+    }
+
+    _spawnRoomPuzzlesIfNeeded() {
+      const db = this.dungeonBranch;
+      if (!db || db.currentRoomId !== 'main_0') {
+        this.pressurePlates = [];
+        this.shortcutWalls = [];
+        return;
+      }
+      this.pressurePlates = [
+        {
+          id: 'plate_west',
+          x: 305,
+          z: 312,
+          radius: 30,
+          pressed: Boolean(db.westUnlocked),
+          unlocks: 'west',
+          label: 'Shrine Rune Plate',
+        },
+      ];
+      this.shortcutWalls = [
+        {
+          id: 'wall_north',
+          x: 480,
+          z: 280,
+          hp: db.northUnlocked ? 0 : 32,
+          maxHp: 32,
+          broken: Boolean(db.northUnlocked),
+          unlocks: 'north',
+          label: 'Cracked Vault Wall',
+        },
+      ];
     }
 
     /** Step 28: Active Companion Pet Cheer Command ([G] key — 11s CD, triggers species signature surge!) */
@@ -552,14 +791,46 @@
     spinRingMenu(dir) {
       if (!this.ringMenuOpen) return this.ringCursor;
       const step = dir < 0 ? -1 : 1;
-      this.ringCursor = ((this.ringCursor || 0) + step + 6) % 6;
+      this.ringCursor = ((this.ringCursor || 0) + step + 8) % 8;
       if (this.audio && this.audio.playSwap) this.audio.playSwap();
       return this.ringCursor;
     }
 
     getRingMenuAction() {
-      const actions = ['weapon', 'fruit', 'stance', 'instrument', 'retreat', 'resume'];
+      const actions = ['weapon', 'fruit', 'stance', 'instrument', 'retreat', 'resume', 'deck', 'feel'];
       return actions[(this.ringCursor || 0) % actions.length];
+    }
+
+    /** Milestone 3: Accessibility & Feel Toggles (shake intensity & reduced flash) */
+    setFeelSettings(patch) {
+      if (!patch) return this.feelSettings;
+      if (patch.shakeIntensity && ['off', 'low', 'normal'].includes(patch.shakeIntensity)) {
+        this.feelSettings.shakeIntensity = patch.shakeIntensity;
+        if (patch.shakeIntensity === 'off') this.shake = 0;
+      }
+      if (typeof patch.reducedFlash === 'boolean') {
+        this.feelSettings.reducedFlash = patch.reducedFlash;
+        if (patch.reducedFlash) this.hitstopFlash = 0;
+      }
+      return this.feelSettings;
+    }
+
+    getShakeMultiplier() {
+      const mode = (this.feelSettings && this.feelSettings.shakeIntensity) || 'normal';
+      if (mode === 'off') return 0;
+      if (mode === 'low') return 0.45;
+      return 1.0;
+    }
+
+    _triggerFlash(duration) {
+      if (this.feelSettings && this.feelSettings.reducedFlash) return;
+      this.hitstopFlash = Math.max(this.hitstopFlash || 0, duration);
+    }
+
+    _triggerRumble(ms, weak, strong) {
+      const mult = this.getShakeMultiplier();
+      if (mult <= 0 || !this.onRumble) return;
+      this.onRumble(ms, weak * mult, strong * mult);
     }
 
     /** Step 5: Consume 1 Orchard Produce to heal Hero (+45 HP) & Co-Op Buddy in battle! */
@@ -588,10 +859,12 @@
     _spawnWave(idx) {
       this.waveIdx = idx;
       this.waveBannerTimer = 1.5;
+      this.arenaHazards = [];
       this.arenaPickups = [
         { x: 420 + (idx % 2) * 120, z: 365 + (idx % 2 === 0 ? 22 : -22), bob: 0, kind: 'mana_berry' },
       ];
       this._spawnArenaProps(idx);
+      this._spawnRoomPuzzlesIfNeeded();
       if (this.encounter.isEndless) {
         this._spawnEndlessFloor(this.endlessFloor);
         return;
@@ -746,6 +1019,14 @@
         type: def.id,
         name: def.name,
         portrait: def.portrait || null,
+        role: def.role || 'melee',
+        shieldFront: Boolean(def.shieldFront),
+        guardBrokenTimer: 0,
+        preferredRange: def.preferredRange || 98,
+        castCd: 1.8 + i * 0.45,
+        channelTargetId: null,
+        summonedCount: 0,
+        setPieceCd: def.isBoss ? 4.4 : 999,
         isBoss: Boolean(def.isBoss),
         isFinale: Boolean(def.isFinale),
         isSuperboss: Boolean(def.isSuperboss),
@@ -820,59 +1101,130 @@
     }
 
     _addDirectionalShake(amount, dirX = 0, dirY = 0) {
-      if (amount >= this.shake) {
-        this.shake = amount;
+      const mult = this.getShakeMultiplier();
+      if (mult <= 0) {
+        this.shake = 0;
+        return;
+      }
+      const scaled = amount * mult;
+      if (scaled >= this.shake) {
+        this.shake = scaled;
         this.shakeDirX = dirX;
         this.shakeDirY = dirY;
       } else {
-        this.shake = Math.min(18, this.shake + amount * 0.35);
+        this.shake = Math.min(18 * mult, this.shake + scaled * 0.35);
       }
     }
 
-    /** Record usage of an Equipable Ability and trigger mid-combat Legend of Mana "Spark!" ST Unlock! */
+    /** Record usage of an Equipable Ability and trigger single-ability OR Multi-Ability Spark Chain ST Unlock! */
     recordAbilityUse(abilityId) {
       if (!abilityId) return null;
       this.abilityUses[abilityId] = (this.abilityUses[abilityId] || 0) + 1;
       const uses = this.abilityUses[abilityId];
       const allSTs = Object.values(Schemas.SPECIAL_TECHNIQUES || {});
       for (const st of allSTs) {
-        if (!st.unlockReq || st.unlockReq.abilityId !== abilityId) continue;
-        const reqUses = st.unlockReq.uses || TUNING.abilitySpark.defaultThreshold || 3;
-        if (uses >= reqUses && !this.unlockedSTs.includes(st.id)) {
+        if (!st.unlockReq || this.unlockedSTs.includes(st.id)) continue;
+        let matched = false;
+        let isChain = false;
+        if (st.unlockReq.abilityId === abilityId) {
+          const reqUses = st.unlockReq.uses || TUNING.abilitySpark.defaultThreshold || 3;
+          matched = uses >= reqUses;
+        } else if (Array.isArray(st.unlockReq.abilities) && st.unlockReq.abilities.includes(abilityId)) {
+          const reqEach = st.unlockReq.usesEach || 2;
+          matched = st.unlockReq.abilities.every((ab) => (this.abilityUses[ab] || 0) >= reqEach);
+          isChain = true;
+        }
+        if (matched) {
           this.unlockedSTs.push(st.id);
+          // Auto-slot into the first open ST deck slot if available
+          if (Array.isArray(this.stSlots)) {
+            const openIdx = this.stSlots.indexOf(null);
+            if (openIdx >= 0 && !this.stSlots.includes(st.id)) {
+              this.stSlots[openIdx] = st.id;
+              this.activeSTSlot = openIdx;
+              if (this.heroState) this.heroState.activeSTSlot = openIdx;
+            }
+          }
           this.activeSTId = st.id;
           if (this.heroState) this.heroState.activeSTId = st.id;
           this.stats.stSparksUnlocked = (this.stats.stSparksUnlocked || 0) + 1;
           this.player.st = Math.min(100, this.player.st + 35);
           this.sparkBannerTimer = 2.4;
-          this.sparkBannerText = `💡 SPARK! LEARNED ${st.name.toUpperCase()}!`;
+          this.sparkBannerText = isChain
+            ? `⚡ SPARK CHAIN! LEARNED ${st.name.toUpperCase()}!`
+            : `💡 SPARK! LEARNED ${st.name.toUpperCase()}!`;
           this.sparkBannerSub = st.desc;
           this.hitstop = Math.max(this.hitstop, 0.065);
-          this.hitstopFlash = 0.14;
-          this.zoomPulse = Math.max(this.zoomPulse, 0.06);
+          this._triggerFlash(0.14);
+          this.zoomPulse = Math.max(this.zoomPulse, 0.06 * (this.feelSettings.reducedFlash ? 0.4 : 1));
           if (this.audio && this.audio.playSpark) this.audio.playSpark();
-          if (this.onRumble) this.onRumble(120, 0.45, 0.65);
-          this._spawnGroundSigil(this.player.x, this.player.z, '#ffe066');
-          this._spawnBurst(this.player.x, this.player.z, 34, '#ffe066', 24);
-          this._spawnFloatingText(this.player.x, this.player.z - 68, `💡 SPARK! ${st.name}!`, '#ffe066', true);
+          this._triggerRumble(120, 0.45, 0.65);
+          this._spawnGroundSigil(this.player.x, this.player.z, st.color || '#ffe066');
+          this._spawnBurst(this.player.x, this.player.z, 34, st.color || '#ffe066', 24);
+          this._spawnFloatingText(this.player.x, this.player.z - 68, isChain ? `⚡ SPARK CHAIN! ${st.name}!` : `💡 SPARK! ${st.name}!`, '#ffe066', true);
           return st;
         }
       }
       return null;
     }
 
-    /** Return currently active Special Technique metadata (Sparked ST if selected, else Weapon default ST) */
+    /** Return currently active Special Technique metadata (Active ST Deck slot or Sparked ST, else Weapon default ST) */
     getActiveSTDef() {
       const sts = Schemas.SPECIAL_TECHNIQUES || {};
       if (this.activeSTId && sts[this.activeSTId]) return sts[this.activeSTId];
+      const slottedId = Array.isArray(this.stSlots) ? this.stSlots[this.activeSTSlot || 0] : null;
+      if (slottedId && sts[slottedId]) return sts[slottedId];
       const wc = this.heroStats && this.heroStats.weaponClass;
       const byWeapon = Object.values(sts).find((s) => s.weaponClass === (wc && wc.id));
       return byWeapon || sts.solar_cyclone || { id: 'solar_cyclone', name: 'Solar Cyclone', banner: (wc && wc.stName) || '★ SOLAR CYCLONE ★', icon: '☀', dmgMult: 2.4, hits: 1 };
     }
 
-    /** Cycle active ST between Weapon Default ST and any mid-combat Sparked STs */
+    /** Select one of the 4 ST Deck Slots (0..3) directly */
+    selectSTSlot(slotIdx) {
+      if (slotIdx < 0 || slotIdx > 3) return this.getActiveSTDef();
+      this.activeSTSlot = slotIdx;
+      const stId = (Array.isArray(this.stSlots) && this.stSlots[slotIdx]) || null;
+      this.activeSTId = stId;
+      if (this.heroState) {
+        this.heroState.activeSTSlot = slotIdx;
+        this.heroState.activeSTId = stId;
+      }
+      const def = this.getActiveSTDef();
+      this._spawnFloatingText(this.player.x, this.player.z - 58, `★ ST SLOT ${slotIdx + 1}: ${def.name}`, '#ffe066', false);
+      if (this.audio && this.audio.playSwap) this.audio.playSwap();
+      return def;
+    }
+
+    /** Swap an Ability Slot mid-combat (e.g. from the Ring Menu Deck Customizer) */
+    setAbilitySlot(slotIdx, abilityId) {
+      if (slotIdx < 0 || slotIdx > 3 || !Schemas.EQUIPABLE_ABILITIES[abilityId]) return false;
+      const existing = this.abilitySlots.indexOf(abilityId);
+      if (existing >= 0 && existing !== slotIdx) {
+        this.abilitySlots[existing] = this.abilitySlots[slotIdx];
+      }
+      this.abilitySlots[slotIdx] = abilityId;
+      if (this.heroState) this.heroState.abilitySlots = this.abilitySlots;
+      return true;
+    }
+
+    /** Swap an ST Deck Slot mid-combat */
+    setSTSlot(slotIdx, stId) {
+      if (slotIdx < 0 || slotIdx > 3) return false;
+      if (stId && !this.unlockedSTs.includes(stId)) return false;
+      this.stSlots[slotIdx] = stId || null;
+      if (this.activeSTSlot === slotIdx) this.activeSTId = stId || null;
+      if (this.heroState) {
+        this.heroState.stSlots = this.stSlots;
+        this.heroState.activeSTId = this.activeSTId;
+      }
+      return true;
+    }
+
+    /** Cycle active ST between Weapon Default ST and any slotted/Sparked STs */
     cycleActiveST() {
-      const options = [null].concat(this.unlockedSTs || []);
+      const deckIds = (this.stSlots || []).filter(Boolean);
+      const merged = Array.from(new Set(deckIds.concat(this.unlockedSTs || [])));
+      const options = [null].concat(merged);
       if (options.length <= 1) return this.getActiveSTDef();
       const idx = Math.max(0, options.indexOf(this.activeSTId));
       this.activeSTId = options[(idx + 1) % options.length];
@@ -883,12 +1235,17 @@
       return def;
     }
 
-    /** Execute an equipped Ability Slot (0..3 -> Lunge / Backflip / Guard / Jump) */
+    /** Execute an equipped Ability Slot (0..3 -> any of the 9 Equipable Abilities!) */
     triggerAbilitySlot(slotIdx, moveX = 0, moveZ = 0) {
       const abId = this.abilitySlots[slotIdx];
       if (abId === 'lunge') return this.triggerDash(moveX, moveZ);
       if (abId === 'backflip') return this.triggerBackflip();
       if (abId === 'jump') return this.triggerJump();
+      if (abId === 'roll') return this.triggerRoll(moveX, moveZ);
+      if (abId === 'grapple') return this.triggerGrapple();
+      if (abId === 'counter') return this.triggerCounter();
+      if (abId === 'double_jump') return this.triggerDoubleJump();
+      if (abId === 'spin') return this.triggerSpin();
       if (abId === 'guard') {
         if (this.status !== 'fighting') return false;
         const p = this.player;
@@ -951,10 +1308,167 @@
       if (p.jumpCd > 0 || p.y > 4 || p.state === 'special' || p.state === 'hurt') return false;
       p.vy = ab.jumpVy;
       p.jumpCd = ab.cooldownSec;
+      p.airJumpsUsed = 0;
       p.invuln = Math.max(p.invuln, 0.14);
       if (this.audio && this.audio.playJump) this.audio.playJump();
       this._spawnBurst(p.x, p.z, 2, '#f5e6c4', 7);
       this.recordAbilityUse('jump');
+      return true;
+    }
+
+    /** Milestone 3 Ability: Roll — low invulnerable tumble through foes to flank Shielded Knights! */
+    triggerRoll(moveX = 0, moveZ = 0) {
+      if (this.status !== 'fighting') return false;
+      const p = this.player;
+      const ab = (Schemas.EQUIPABLE_ABILITIES && Schemas.EQUIPABLE_ABILITIES.roll) || {
+        cooldownSec: 0.58, invulnSec: 0.42, speed: 390, durationSec: 0.28,
+      };
+      if (p.rollCd > 0 || p.state === 'special' || p.state === 'roll') return false;
+      if (moveX !== 0) p.facing = moveX > 0 ? 1 : -1;
+      const len = Math.hypot(moveX, moveZ);
+      const spd = ab.speed * this.heroStats.speedMult;
+      p.state = 'roll';
+      p.attackPhase = 'none';
+      p.stateTimer = ab.durationSec;
+      p.rollCd = ab.cooldownSec;
+      p.invuln = Math.max(p.invuln, ab.invulnSec);
+      p.rollVx = len > 0 ? (moveX / len) * spd : p.facing * spd;
+      p.rollVz = len > 0 ? (moveZ / len) * 185 : 0;
+      if (this.audio && this.audio.playDash) this.audio.playDash();
+      this._spawnBurst(p.x, p.z, 4, '#a8e6ff', 10);
+      this.recordAbilityUse('roll');
+      return true;
+    }
+
+    /** Milestone 3 Ability: Grapple — grab nearest foe, shatter Shielded Knight guard & hurl across lane! */
+    triggerGrapple() {
+      if (this.status !== 'fighting') return false;
+      const p = this.player;
+      const ab = (Schemas.EQUIPABLE_ABILITIES && Schemas.EQUIPABLE_ABILITIES.grapple) || {
+        cooldownSec: 1.15, range: 92, dmgMult: 1.25,
+      };
+      if (p.grappleCd > 0 || p.state === 'special' || p.state === 'hurt') return false;
+      p.grappleCd = ab.cooldownSec;
+      p.state = 'attack';
+      p.stateTimer = 0.24;
+      p.attackPhase = 'recovery';
+      this._checkShortcutWallHit(true, false, p.x + p.facing * 45, p.z, ab.range, 56);
+
+      let target = null;
+      let bestD = Infinity;
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        const d = Math.hypot(e.x - p.x, (e.z - p.z) * 1.4);
+        if (d <= ab.range + 16 && d < bestD) { bestD = d; target = e; }
+      }
+      if (target) {
+        const dmg = Math.round(this.heroStats.totalAtk * ab.dmgMult);
+        this._damageEnemy(target, dmg, p.facing, true, false, { breaksGuard: true, attackerX: p.x });
+        if (!target.isBoss && target.hp > 0) {
+          target.vx = p.facing * 420;
+          target.vy = 185;
+          target.state = 'stun';
+          target.stateTimer = Math.max(target.stateTimer, 0.95);
+          // Bowling collision against other foes in throw path
+          for (const other of this.enemies) {
+            if (other.id === target.id || other.hp <= 0) continue;
+            const dx = (other.x - target.x) * p.facing;
+            if (dx >= 0 && dx <= 165 && Math.abs(other.z - target.z) <= 48) {
+              this._damageEnemy(other, Math.round(dmg * 0.75), p.facing, true, false, { breaksGuard: true, attackerX: target.x });
+            }
+          }
+        }
+        this._spawnBurst(target.x, target.z, 22, '#ffb703', 16);
+        this._spawnFloatingText(target.x, target.z - 52, '🤼 GRAPPLE THROW!', '#ffb703', true);
+      } else {
+        this._spawnFloatingText(p.x, p.z - 46, '🤼 GRAPPLE!', '#ffd166', false);
+      }
+      if (this.audio && this.audio.playHit) this.audio.playHit(true);
+      this.recordAbilityUse('grapple');
+      return true;
+    }
+
+    /** Milestone 3 Ability: Counter — enter radiant Counter Stance (0.50s); incoming attacks trigger Riposte! */
+    triggerCounter() {
+      if (this.status !== 'fighting') return false;
+      const p = this.player;
+      const ab = (Schemas.EQUIPABLE_ABILITIES && Schemas.EQUIPABLE_ABILITIES.counter) || {
+        cooldownSec: 0.95, windowSec: 0.50,
+      };
+      if (p.counterCd > 0 || p.state === 'special' || p.state === 'hurt') return false;
+      p.state = 'counter_stance';
+      p.attackPhase = 'none';
+      p.counterStanceTimer = ab.windowSec;
+      p.stateTimer = ab.windowSec;
+      p.counterCd = ab.cooldownSec;
+      this._spawnGroundSigil(p.x, p.z, '#ffe066');
+      this._spawnFloatingText(p.x, p.z - 48, '⚡ COUNTER STANCE!', '#ffe066', false);
+      if (this.audio && this.audio.playSwap) this.audio.playSwap();
+      this.recordAbilityUse('counter');
+      return true;
+    }
+
+    /** Milestone 3 Ability: Double Jump — spring off the ground OR burst mid-air for a 2nd aerial leap! */
+    triggerDoubleJump() {
+      if (this.status !== 'fighting') return false;
+      const p = this.player;
+      const ab = (Schemas.EQUIPABLE_ABILITIES && Schemas.EQUIPABLE_ABILITIES.double_jump) || {
+        cooldownSec: 0.25, jumpVy: 345, airJumpVy: 325,
+      };
+      if (p.state === 'special' || p.state === 'hurt') return false;
+      if ((p.y || 0) <= 4) {
+        p.vy = ab.jumpVy;
+        p.airJumpsUsed = 0;
+        p.invuln = Math.max(p.invuln, 0.14);
+        if (this.audio && this.audio.playJump) this.audio.playJump();
+        this._spawnBurst(p.x, p.z, 2, '#f5e6c4', 7);
+        this.recordAbilityUse('double_jump');
+        return true;
+      }
+      if ((p.airJumpsUsed || 0) < 1) {
+        p.vy = ab.airJumpVy;
+        p.airJumpsUsed = 1;
+        p.invuln = Math.max(p.invuln, 0.22);
+        if (this.audio && this.audio.playJump) this.audio.playJump();
+        this._spawnBurst(p.x, p.z, p.y, '#72efdd', 14);
+        this._spawnFloatingText(p.x, p.z - 48 - p.y, '🪽 DOUBLE JUMP!', '#72efdd', false);
+        this.recordAbilityUse('double_jump');
+        return true;
+      }
+      return false;
+    }
+
+    /** Milestone 3 Ability: Spin — 360° whirlwind cleave hitting foes on both sides! */
+    triggerSpin() {
+      if (this.status !== 'fighting') return false;
+      const p = this.player;
+      const ab = (Schemas.EQUIPABLE_ABILITIES && Schemas.EQUIPABLE_ABILITIES.spin) || {
+        cooldownSec: 0.90, range: 96, dmgMult: 1.15, durationSec: 0.34,
+      };
+      if (p.spinCd > 0 || p.state === 'special' || p.state === 'hurt') return false;
+      p.state = 'spin';
+      p.attackPhase = 'active';
+      p.stateTimer = ab.durationSec;
+      p.spinCd = ab.cooldownSec;
+      p.invuln = Math.max(p.invuln, 0.16);
+      const dmg = Math.round(this.heroStats.totalAtk * ab.dmgMult);
+      for (const prop of this.arenaProps || []) {
+        if (prop.intact && Math.abs(prop.x - p.x) <= ab.range + 10 && Math.abs(prop.z - p.z) <= 58) {
+          this._smashProp(prop);
+        }
+      }
+      this._checkShortcutWallHit(true, false, p.x, p.z, ab.range, 62);
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        if (Math.abs(e.x - p.x) <= ab.range && Math.abs(e.z - p.z) <= 58) {
+          const dir = e.x >= p.x ? 1 : -1;
+          this._damageEnemy(e, dmg, dir, false, false, { attackerX: p.x });
+        }
+      }
+      this._spawnBurst(p.x, p.z, 18, '#72efdd', 18);
+      this._spawnFloatingText(p.x, p.z - 52, '🌪 WHIRLWIND SPIN!', '#72efdd', false);
+      if (this.audio && this.audio.playSlash) this.audio.playSlash(true);
+      this.recordAbilityUse('spin');
       return true;
     }
 
@@ -1369,9 +1883,9 @@
       p.invuln = stTune.invulnSec;
       p.hitIds.clear();
       this.hitstop = stTune.hitstopSec;
-      this.hitstopFlash = 0.14;
+      this._triggerFlash(0.14);
       this._addDirectionalShake(12, p.facing, 0.35);
-      this.zoomPulse = 0.075;
+      this.zoomPulse = 0.075 * (this.feelSettings.reducedFlash ? 0.4 : 1);
       this.specialBannerTimer = 1.35;
       this.specialBannerText = stDef.banner || wc.stName;
       this._spawnGroundSigil(p.x, p.z, stDef.color || this._getWeaponColor());
@@ -1379,9 +1893,65 @@
       for (const prop of this.arenaProps || []) {
         if (prop.intact && Math.hypot(prop.x - p.x, prop.z - p.z) <= 230) this._smashProp(prop, true);
       }
+      this._checkShortcutWallHit(true, true, p.x, p.z, 230, 140);
 
       const dmg = Math.round(this.heroStats.totalAtk * (stDef.dmgMult || (wc.id === 'hammer' ? 2.7 : 2.4)));
-      if (stDef.id === 'rising_crush') {
+      if (stDef.id === 'dragon_dive') {
+        // Spark Chain (Lunge + Jump): Soaring draconic plunge shockwave + Burn + Boss Guard-Break!
+        p.vy = 260;
+        p.x = clamp(p.x + p.facing * 120, ARENA.minX, ARENA.maxX);
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 260 && Math.abs(e.z - p.z) <= 115) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true, { breaksGuard: true });
+            e.burnTimer = 3.5;
+            e.burnTick = 0.5;
+            if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
+              e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + 46);
+              if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
+            }
+          }
+        }
+      } else if (stDef.id === 'cyclone_tempest') {
+        // Spark Chain (Roll + Spin): Dual-hit vacuum gale pulling foes in & launching!
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 265 && Math.abs(e.z - p.z) <= 120) {
+            e.x = clamp(e.x + (p.x - e.x) * 0.45, ARENA.minX, ARENA.maxX);
+            for (let h = 0; h < 2; h++) {
+              if (e.hp > 0) this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, h === 1, true, { breaksGuard: true });
+            }
+            if (!e.isBoss && e.hp > 0) e.vy = Math.max(e.vy || 0, 290);
+          }
+        }
+      } else if (stDef.id === 'radiant_riposte') {
+        // Spark Chain (Guard + Counter): Radiant starlight burst + +24 HP + Stun + clears enemy orbs!
+        p.hp = Math.min(p.maxHp, p.hp + 24);
+        this.projectiles = this.projectiles.filter((pr) => pr.fromPlayer);
+        this._spawnFloatingText(p.x, p.z - 36, '+24 HP ✦', '#ffe066', false);
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 265 && Math.abs(e.z - p.z) <= 120) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true, { breaksGuard: true });
+            e.state = 'stun';
+            e.stateTimer = Math.max(e.stateTimer, 2.0);
+          }
+        }
+      } else if (stDef.id === 'titan_suplex') {
+        // Spark Chain (Grapple + Spin): Seismic suplex shockwave + massive Boss Guard-Break!
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 250 && Math.abs(e.z - p.z) <= 115) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true, { breaksGuard: true });
+            e.state = 'stun';
+            e.stateTimer = Math.max(e.stateTimer, 1.8);
+            if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
+              e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + 52);
+              if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
+            }
+          }
+        }
+      } else if (stDef.id === 'rising_crush') {
         // Sparked Lunge ST: Invulnerable dashing 3-hit cyclone rush + launch!
         p.x = clamp(p.x + p.facing * 110, ARENA.minX, ARENA.maxX);
         for (const e of this.enemies) {
@@ -1801,6 +2371,10 @@
       if (inp.unite) this._bufferAction('unite');
       if (inp.special) this._bufferAction('special');
       if (inp.instrument) this._bufferAction('instrument');
+      if (inp.ability0) this._bufferAction('ability0');
+      if (inp.ability1) this._bufferAction('ability1');
+      if (inp.ability2) this._bufferAction('ability2');
+      if (inp.ability3) this._bufferAction('ability3');
       if (inp.backflip) this._bufferAction('backflip');
       if (inp.jump) this._bufferAction('jump');
       if (inp.dash) this._bufferAction('dash');
@@ -1821,6 +2395,10 @@
       if (this._hasBuffered('unite') && this.triggerUniteArt()) this._consumeBuffered('unite');
       if (this._hasBuffered('special') && this.triggerSpecialTechnique()) this._consumeBuffered('special');
       if (this._hasBuffered('instrument') && this.triggerInstrument()) this._consumeBuffered('instrument');
+      if (this._hasBuffered('ability0') && this.triggerAbilitySlot(0, inp.moveX || 0, inp.moveZ || 0)) this._consumeBuffered('ability0');
+      if (this._hasBuffered('ability1') && this.triggerAbilitySlot(1, inp.moveX || 0, inp.moveZ || 0)) this._consumeBuffered('ability1');
+      if (this._hasBuffered('ability2') && this.triggerAbilitySlot(2, inp.moveX || 0, inp.moveZ || 0)) this._consumeBuffered('ability2');
+      if (this._hasBuffered('ability3') && this.triggerAbilitySlot(3, inp.moveX || 0, inp.moveZ || 0)) this._consumeBuffered('ability3');
       if (this._hasBuffered('backflip') && this.triggerBackflip()) this._consumeBuffered('backflip');
       if (this._hasBuffered('jump') && this.triggerJump()) this._consumeBuffered('jump');
       if (this._hasBuffered('dash') && this.triggerDash(inp.moveX || 0, inp.moveZ || 0)) this._consumeBuffered('dash');
@@ -1841,6 +2419,7 @@
       this._updateCrystals(step);
       this._updateArenaPickups(step);
       this._updateChestsAndSigils(step);
+      this._updateDungeonPuzzlesAndHazards(step);
       this._updateParticlesAndText(step);
 
       const living = this.enemies.filter((e) => e.hp > 0);
@@ -1862,16 +2441,50 @@
           this._spawnFloatingText(this.player.x, this.player.z - 54, `FLOOR ${this.endlessFloor} CLEAR! +${healAmt} HP`, '#ffe066', true);
           if (this.audio && this.audio.playFloorClear) this.audio.playFloorClear();
           this._spawnEndlessFloor(this.endlessFloor + 1);
+        } else if (this.dungeonBranch && !this.dungeonBranch.currentRoomId.startsWith('main_')) {
+          const roomId = this.dungeonBranch.currentRoomId;
+          if (!this.roomCleared) {
+            this.roomCleared = true;
+            this.dungeonBranch.cleared[roomId] = true;
+            if (roomId === 'secret_treasure' && !this.dungeonBranch.secretLooted) {
+              this.dungeonBranch.secretLooted = true;
+              const rarePool = ['mythril', 'lorimar_iron', 'dragonbone'];
+              const pickedMat = rarePool[(this.tileModifiers.totalMana || 0) % rarePool.length];
+              this.collectedLoot.forgeMaterials[pickedMat] = (this.collectedLoot.forgeMaterials[pickedMat] || 0) + 1;
+              this.collectedLoot.gold += 75;
+              this._spawnTreasureChest(480, 355);
+              const matMeta = (Schemas.FORGE_MATERIALS && Schemas.FORGE_MATERIALS[pickedMat]) || { name: pickedMat, icon: '💎' };
+              this._spawnFloatingText(480, 300, `💎 VAULT CLEARED! +1 ${matMeta.name} & +75g!`, '#ffe066', true);
+            } else if (roomId === 'spirit_shrine') {
+              this._spawnFloatingText(480, 300, '✦ SHRINE SANCTIFIED! HEAD EAST ▶', '#72efdd', true);
+            }
+            this._refreshRoomExits();
+            if (this.audio && this.audio.playFloorClear) this.audio.playFloorClear();
+          } else {
+            // Auto-return through branch exit
+            if (roomId === 'secret_treasure' && this.player.z >= ARENA.maxZ - 10 && Math.abs(this.player.x - 480) <= 76) {
+              this.enterRoomExit('south');
+            } else if (roomId === 'spirit_shrine' && this.player.x >= 835) {
+              this.enterRoomExit('east');
+            }
+          }
         } else if (this.waveIdx + 1 < this.encounter.waves.length) {
           if (this.multiRoom) {
             if (!this.roomCleared) {
               this.roomCleared = true;
-              this.exitPortal = { x: 865, z: 360, nextRoom: this.waveIdx + 2, totalRooms: this.encounter.waves.length };
+              if (this.dungeonBranch) this.dungeonBranch.cleared[this.dungeonBranch.currentRoomId] = true;
+              this._refreshRoomExits();
               this._spawnTreasureChest(480, 360);
-              this._spawnFloatingText(this.player.x, this.player.z - 62, '✨ ROOM CLEAR! HEAD RIGHT ▶', '#ffe066', true);
+              this._spawnFloatingText(this.player.x, this.player.z - 62, '✨ ROOM CLEAR! CHOOSE AN EXIT ▶', '#ffe066', true);
               if (this.audio && this.audio.playFloorClear) this.audio.playFloorClear();
-            } else if (this.player.x >= 835) {
-              this.advanceToNextRoom();
+            } else {
+              if (this.player.x >= 835) {
+                this.advanceToNextRoom();
+              } else if (this.roomExits.north && this.roomExits.north.unlocked && this.player.z <= ARENA.minZ + 12 && Math.abs(this.player.x - 480) <= 68) {
+                this.enterRoomExit('north');
+              } else if (this.roomExits.west && this.roomExits.west.unlocked && this.player.x <= ARENA.minX + 18) {
+                this.enterRoomExit('west');
+              }
             }
           } else {
             this._spawnTreasureChest(480, 360);
@@ -1889,6 +2502,87 @@
           if (this.audio) this.audio.playVictory();
         }
       }
+    }
+
+    /** Milestone 3: Pressure Plates, Destructible Shortcut Walls & Telegraphed Boss Arena Set-Pieces */
+    _checkShortcutWallHit(isHeavy, isSpecial, cx, cz, rangeX, rangeZ) {
+      if (!this.shortcutWalls || this.shortcutWalls.length === 0) return;
+      for (const wall of this.shortcutWalls) {
+        if (wall.broken) continue;
+        if (Math.abs(wall.x - cx) <= rangeX + 34 && Math.abs(wall.z - cz) <= rangeZ + 26) {
+          const dmg = isHeavy || isSpecial ? 32 : 6;
+          wall.hp = Math.max(0, wall.hp - dmg);
+          this._spawnBurst(wall.x, wall.z, 18, '#e8cfa6', isHeavy || isSpecial ? 18 : 6);
+          if (wall.hp <= 0) {
+            wall.broken = true;
+            if (this.dungeonBranch) this.dungeonBranch.northUnlocked = true;
+            this._addDirectionalShake(9, 0, -0.4);
+            if (this.audio && this.audio.playHit) this.audio.playHit(true);
+            this._spawnFloatingText(wall.x, wall.z - 42, '💥 SHORTCUT OPENED! ▲ NORTH VAULT!', '#ffe066', true);
+            if (this.roomCleared) this._refreshRoomExits();
+          } else {
+            this._spawnFloatingText(wall.x, wall.z - 34, isHeavy ? `CRACK! (${wall.hp} HP)` : 'Use Heavy / Special!', '#e8cfa6', false);
+          }
+        }
+      }
+    }
+
+    _updateDungeonPuzzlesAndHazards(dt) {
+      const p = this.player;
+      // 1. Pressure Plates (stepped on by Hero, Companion, or Golem)
+      for (const pl of this.pressurePlates || []) {
+        if (pl.pressed) continue;
+        const movers = [p, this.companion, this.golem].filter(Boolean);
+        const stepped = movers.some((m) => Math.hypot(m.x - pl.x, (m.z - pl.z) * 1.2) <= (pl.radius || 30) + 12);
+        if (stepped) {
+          pl.pressed = true;
+          if (this.dungeonBranch && pl.unlocks === 'west') this.dungeonBranch.westUnlocked = true;
+          this._spawnGroundSigil(pl.x, pl.z, '#72efdd');
+          this._spawnBurst(pl.x, pl.z, 14, '#72efdd', 18);
+          if (this.audio && this.audio.playSpiritCharm) this.audio.playSpiritCharm();
+          this._spawnFloatingText(pl.x, pl.z - 46, '✦ RUNE PLATE! ◀ WEST SHRINE UNSEALED!', '#72efdd', true);
+          if (this.roomCleared) this._refreshRoomExits();
+        }
+      }
+
+      // 2. Telegraphed Boss Arena Set-Pieces
+      const keptHazards = [];
+      for (const hz of this.arenaHazards || []) {
+        if (hz.telegraphTimer > 0) {
+          hz.telegraphTimer -= dt;
+          if (hz.telegraphTimer <= 0) {
+            hz.activeTimer = 0.42;
+            hz.didHit = false;
+            this._addDirectionalShake(8, 0, 0.3);
+            if (this.audio && this.audio.playHit) this.audio.playHit(true);
+            if (hz.pattern === 'cross_pillars' && Array.isArray(hz.pillars)) {
+              for (const pil of hz.pillars) {
+                this._spawnGroundSigil(pil.x, pil.z, hz.color);
+                this._spawnBurst(pil.x, pil.z, 24, hz.color, 16);
+              }
+            } else {
+              this._spawnBurst(480, hz.z || 360, 22, hz.color, 22);
+            }
+          }
+          keptHazards.push(hz);
+        } else {
+          hz.activeTimer -= dt;
+          if (!hz.didHit) {
+            let hitHero = false;
+            if (hz.pattern === 'cross_pillars' && Array.isArray(hz.pillars)) {
+              hitHero = hz.pillars.some((pil) => Math.hypot(p.x - pil.x, (p.z - pil.z) * 1.35) <= (pil.r || 54));
+            } else {
+              hitHero = Math.abs(p.z - (hz.z || 360)) <= (hz.halfZ || 34) && (p.y || 0) < 28;
+            }
+            if (hitHero) {
+              hz.didHit = true;
+              this._hitPlayer(hz.dmg, null, hz.element);
+            }
+          }
+          if (hz.activeTimer > 0) keptHazards.push(hz);
+        }
+      }
+      this.arenaHazards = keptHazards;
     }
 
     _updateChestsAndSigils(dt) {
@@ -1994,6 +2688,10 @@
       p.dashCd = Math.max(0, p.dashCd - dt);
       p.backflipCd = Math.max(0, (p.backflipCd || 0) - dt);
       p.jumpCd = Math.max(0, (p.jumpCd || 0) - dt);
+      p.rollCd = Math.max(0, (p.rollCd || 0) - dt);
+      p.grappleCd = Math.max(0, (p.grappleCd || 0) - dt);
+      p.counterCd = Math.max(0, (p.counterCd || 0) - dt);
+      p.spinCd = Math.max(0, (p.spinCd || 0) - dt);
       p.instCd = Math.max(0, p.instCd - dt);
       // Vertical Jump & Backflip arc gravity
       if ((p.y || 0) > 0 || (p.vy || 0) > 0) {
@@ -2003,6 +2701,7 @@
         if (p.y <= 0) {
           p.y = 0;
           p.vy = 0;
+          p.airJumpsUsed = 0;
         }
       }
       p.invuln = Math.max(0, p.invuln - dt);
@@ -2035,6 +2734,29 @@
         a.alpha -= dt * 3.8;
         return a.alpha > 0;
       });
+
+      if (p.state === 'roll') {
+        p.stateTimer -= dt;
+        p.x = clamp(p.x + (p.rollVx || 0) * dt, ARENA.minX, ARENA.maxX);
+        p.z = clamp(p.z + (p.rollVz || 0) * dt, ARENA.minZ, ARENA.maxZ);
+        p.afterimages.push({ x: p.x, z: p.z, facing: p.facing, alpha: 0.36 });
+        if (p.stateTimer <= 0) p.state = 'idle';
+        return;
+      }
+
+      if (p.state === 'counter_stance') {
+        p.counterStanceTimer = Math.max(0, (p.counterStanceTimer || 0) - dt);
+        p.stateTimer = p.counterStanceTimer;
+        if (p.counterStanceTimer <= 0) p.state = 'idle';
+        return;
+      }
+
+      if (p.state === 'spin') {
+        p.stateTimer -= dt;
+        p.animPhase += dt * 22;
+        if (p.stateTimer <= 0) { p.state = 'idle'; p.attackPhase = 'none'; }
+        return;
+      }
 
       if (p.state === 'backflip') {
         p.stateTimer -= dt;
@@ -2163,6 +2885,7 @@
           this._smashProp(prop);
         }
       }
+      this._checkShortcutWallHit(isHeavy, false, p.x + p.facing * (effRange * 0.5), p.z, effRange * 0.7, ARENA.depthHitTol + 14);
 
       for (const e of this.enemies) {
         if (e.hp <= 0 || p.hitIds.has(e.id)) continue;
@@ -2173,12 +2896,43 @@
           if (isFinisher || p.isDashStrike) {
             this._spawnBurst(e.x, e.z, 22, this._getWeaponColor(), 12);
           }
-          this._damageEnemy(e, dmg, p.facing, isHeavy || isFinisher || p.isDashStrike, false);
+          this._damageEnemy(e, dmg, p.facing, isHeavy || isFinisher || p.isDashStrike, false, { attackerX: p.x, breaksGuard: isHeavy });
         }
       }
     }
 
-    _damageEnemy(e, dmg, dir, isHeavy, isSpecial) {
+    _damageEnemy(e, dmg, dir, isHeavy, isSpecial, extraOpts) {
+      const opts = extraOpts || {};
+      // Milestone 3: Shielded Knight frontal block check (requires Heavy Guard-Break, Grapple, Special, or Flanking from behind!)
+      if (e.shieldFront && (e.guardBrokenTimer || 0) <= 0) {
+        const attackerX = opts.attackerX !== undefined ? opts.attackerX : this.player.x;
+        const fromFront = (attackerX - e.x) * (e.facing || -1) >= -8;
+        if (fromFront && !isHeavy && !isSpecial && !opts.breaksGuard) {
+          e.hitFlash = 0.08;
+          this._spawnBurst(e.x + (e.facing || -1) * 18, e.z, 22, '#9be0ff', 10);
+          if (this.audio && this.audio.playParry) this.audio.playParry();
+          this._spawnFloatingText(e.x, e.z - 48, '🛡 SHIELD BLOCK! Heavy / Flank!', '#9be0ff', true);
+          return { blocked: true };
+        }
+        if (isHeavy || isSpecial || opts.breaksGuard) {
+          e.guardBrokenTimer = 3.4;
+          e.state = 'stun';
+          e.stateTimer = Math.max(e.stateTimer || 0, 1.0);
+          this._spawnBurst(e.x, e.z, 22, '#ffe066', 18);
+          this._spawnFloatingText(e.x, e.z - 62, '💥 SHIELD BROKEN!', '#ffe066', true);
+        } else if (!fromFront) {
+          this._spawnFloatingText(e.x, e.z - 58, '⚡ FLANK HIT!', '#72efdd', false);
+        }
+      }
+
+      // Milestone 3: Interrupt Healer/Summoner Sprite channel on hit!
+      if (e.state === 'channel_heal') {
+        e.state = 'stun';
+        e.stateTimer = 0.85;
+        e.castCd = 3.2;
+        this._spawnFloatingText(e.x, e.z - 56, '⚡ HEAL INTERRUPTED!', '#72efdd', true);
+      }
+
       const el = this.heroState.weapon.infusedElement;
       const wc = this.heroStats.weaponClass;
       const styleMult = this.getStyleRankBonus ? this.getStyleRankBonus() : 1.0;
@@ -2348,7 +3102,7 @@
 
       const hitstopAmt = isHeavy ? TUNING.heavyAttack.hitstopSec : TUNING.quickCombo.hitstopSec;
       this.hitstop = Math.max(this.hitstop, hitstopAmt);
-      if (isHeavy || isCrit || isSpecial) this.hitstopFlash = Math.max(this.hitstopFlash || 0, 0.09);
+      if (isHeavy || isCrit || isSpecial) this._triggerFlash(0.09);
       this._addDirectionalShake(isHeavy ? 8.5 : 3.5, dir, isHeavy ? 0.25 : 0.08);
       if (this.audio) this.audio.playHit(isHeavy || isCrit);
 
@@ -2610,7 +3364,7 @@
             c.lungeTimer = 0.24;
             c.facing = target.x >= c.x ? 1 : -1;
             const finalDmg = isKnockbackCombo ? Math.round(petDmg * 1.35) : petDmg;
-            this._damageEnemy(target, finalDmg, c.facing, c.evolved || isKnockbackCombo, false);
+            this._damageEnemy(target, finalDmg, c.facing, c.evolved || isKnockbackCombo, false, { attackerX: c.x });
             if (isKnockbackCombo) {
               this._spawnFloatingText(c.x, c.z - 48, '★ ALLY FOLLOW-UP!', '#72efdd', true);
             }
@@ -2866,6 +3620,7 @@
           e.displayHp = Math.max(e.hp, e.displayHp - e.maxHp * dt * 1.1);
         }
         if (e.breakTimer > 0) e.breakTimer = Math.max(0, e.breakTimer - dt);
+        if (e.guardBrokenTimer > 0) e.guardBrokenTimer = Math.max(0, e.guardBrokenTimer - dt);
 
         if (e.burnTimer > 0) {
           e.burnTimer -= dt;
@@ -2902,8 +3657,37 @@
           continue;
         }
 
-        // Boss Special Attack: Rose-Orb Volley, Star-Orb Tempest, or Jumi Prismatic Blink Starburst!
+        // Boss Special Attack & Telegraphed Arena Set-Pieces
         if (e.isBoss) {
+          e.setPieceCd = (e.setPieceCd !== undefined ? e.setPieceCd : 4.4) - dt;
+          const spSpec = Schemas.BOSS_SET_PIECES && Schemas.BOSS_SET_PIECES[e.type];
+          if (spSpec && e.setPieceCd <= 0 && e.breakTimer <= 0) {
+            e.setPieceCd = e.phase >= 2 ? 4.2 : 5.6;
+            const hz = {
+              id: `hz_${Math.round(this.time * 100)}_${e.id}`,
+              bossId: e.id,
+              name: spSpec.name,
+              pattern: spSpec.pattern,
+              color: spSpec.color,
+              element: spSpec.element || e.element,
+              telegraphTimer: spSpec.telegraphSec || 1.25,
+              maxTelegraph: spSpec.telegraphSec || 1.25,
+              activeTimer: 0,
+              z: clamp(p.z, ARENA.minZ + 16, ARENA.maxZ - 16),
+              halfZ: 34,
+              dmg: Math.round(e.atk * 1.1),
+              pillars: spSpec.pattern === 'cross_pillars'
+                ? [
+                    { x: clamp(p.x, ARENA.minX + 60, ARENA.maxX - 60), z: clamp(p.z, ARENA.minZ + 18, ARENA.maxZ - 18), r: 54 },
+                    { x: clamp(p.x - 165, ARENA.minX + 60, ARENA.maxX - 60), z: 322, r: 50 },
+                    { x: clamp(p.x + 165, ARENA.minX + 60, ARENA.maxX - 60), z: 405, r: 50 },
+                  ]
+                : null,
+            };
+            this.arenaHazards.push(hz);
+            this._spawnFloatingText(e.x, e.z - 76, `⚠ ${spSpec.name.toUpperCase()}!`, spSpec.color, true);
+          }
+
           e.orbCd -= dt;
           if (e.orbCd <= 0 && e.state === 'chase') {
             if (e.isSuperboss) {
@@ -2917,6 +3701,7 @@
                 const ang = (Math.PI * 2 * k) / orbCount;
                 this.projectiles.push({
                   fromPlayer: false,
+                  element: e.element,
                   x: e.x,
                   z: e.z,
                   vx: Math.cos(ang) * 245,
@@ -2942,6 +3727,7 @@
               for (const ang of spread) {
                 this.projectiles.push({
                   fromPlayer: false,
+                  element: e.element,
                   x: e.x + dirX * 26,
                   z: e.z,
                   vx: dirX * Math.cos(ang) * (e.phase >= 2 ? 255 : 210),
@@ -2964,6 +3750,118 @@
         const dx = p.x - e.x;
         const dz = p.z - e.z;
         const dist = Math.hypot(dx, dz);
+
+        // Milestone 3 Archetype: Z-Lane Kiting Mage
+        if (e.role === 'kiting_mage') {
+          e.facing = dx >= 0 ? 1 : -1;
+          e.castCd = (e.castCd || 1.8) - dt;
+          if (e.state === 'windup') {
+            e.stateTimer -= dt;
+            if (e.stateTimer <= 0) {
+              const dirX = p.x >= e.x ? 1 : -1;
+              for (const off of [-0.14, 0, 0.14]) {
+                this.projectiles.push({
+                  fromPlayer: false,
+                  element: e.element || 'light',
+                  x: e.x + dirX * 20,
+                  z: e.z,
+                  vx: dirX * Math.cos(off) * 265,
+                  vz: Math.sin(off) * 105,
+                  dmg: e.atk,
+                  color: e.accent || '#a8d8ff',
+                  glyph: '✧',
+                  life: 2.2,
+                });
+              }
+              this._spawnFloatingText(e.x, e.z - 48, '✧ ARCANE VOLLEY!', '#a8d8ff', false);
+              e.castCd = 2.3;
+              e.state = 'recover';
+              e.stateTimer = 0.55;
+            }
+          } else if (e.state === 'recover') {
+            e.stateTimer -= dt;
+            if (e.stateTimer <= 0) e.state = 'chase';
+          } else {
+            // Kite horizontally to ~230px while lining up Z-lane
+            const absX = Math.abs(dx);
+            if (absX < 165) {
+              e.x = clamp(e.x - e.facing * e.speed * 1.15 * chillMult * dt, ARENA.minX + 20, ARENA.maxX - 20);
+            } else if (absX > 310) {
+              e.x = clamp(e.x + e.facing * e.speed * 0.9 * chillMult * dt, ARENA.minX + 20, ARENA.maxX - 20);
+            }
+            if (Math.abs(dz) > 12) {
+              e.z = clamp(e.z + Math.sign(dz) * e.speed * 0.85 * chillMult * dt, ARENA.minZ, ARENA.maxZ);
+            }
+            if (e.castCd <= 0 && Math.abs(dz) <= 44) {
+              e.state = 'windup';
+              e.stateTimer = e.windupSec || 0.55;
+            }
+          }
+          continue;
+        }
+
+        // Milestone 3 Archetype: Healing / Summoner Sprite
+        if (e.role === 'healer_summoner') {
+          e.facing = dx >= 0 ? 1 : -1;
+          e.castCd = (e.castCd || 2.0) - dt;
+          if (e.state === 'channel_heal') {
+            e.stateTimer -= dt;
+            if (e.stateTimer <= 0) {
+              const target = this.enemies.find((a) => a.id === e.channelTargetId && a.hp > 0) ||
+                this.enemies.find((a) => a.hp > 0 && a.hp < a.maxHp);
+              if (target) {
+                const healAmt = 26;
+                target.hp = Math.min(target.maxHp, target.hp + healAmt);
+                this._spawnBurst(target.x, target.z, 20, '#80ed99', 16);
+                this._spawnFloatingText(target.x, target.z - 46, `+${healAmt} HP 🌿`, '#80ed99', true);
+              }
+              e.castCd = 3.2;
+              e.state = 'chase';
+            }
+            continue;
+          }
+          // Hover near backline
+          if (Math.abs(dx) < 185) {
+            e.x = clamp(e.x - e.facing * e.speed * chillMult * dt, ARENA.minX + 24, ARENA.maxX - 24);
+          }
+          e.z = clamp(e.z + Math.sin(this.time * 2 + e.animPhase) * 35 * dt, ARENA.minZ + 10, ARENA.maxZ - 10);
+          if (e.castCd <= 0) {
+            const wounded = this.enemies
+              .filter((a) => a.hp > 0 && a.hp < a.maxHp * 0.88)
+              .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+            if (wounded) {
+              e.state = 'channel_heal';
+              e.stateTimer = 0.85;
+              e.channelTargetId = wounded.id;
+              this._spawnFloatingText(e.x, e.z - 52, '🌿 HEALING PULSE... (INTERRUPT!)', '#80ed99', true);
+            } else if (this.enemies.filter((a) => a.hp > 0).length < 4 && (e.summonedCount || 0) < 1) {
+              e.summonedCount = (e.summonedCount || 0) + 1;
+              e.castCd = 3.8;
+              const addDef = (Schemas.ENEMIES && Schemas.ENEMIES.thorn_wisp_add) || Schemas.ENEMIES.bramble_slime;
+              const addX = clamp(e.x + e.facing * 55, ARENA.minX + 30, ARENA.maxX - 30);
+              const addInst = this._makeEnemyInstance(`sum_${e.id}_${e.summonedCount}`, addDef, addDef.maxHp, addDef.atk, addX, e.z, 2);
+              this.enemies.push(addInst);
+              this._spawnBurst(addX, e.z, 20, '#b5e48c', 16);
+              this._spawnFloatingText(e.x, e.z - 52, '✨ SUMMONED THORN WISP!', '#b5e48c', true);
+            } else {
+              // Gentle defensive bolt if everyone is full HP and already summoned
+              e.castCd = 2.4;
+              this.projectiles.push({
+                fromPlayer: false,
+                element: 'earth',
+                x: e.x + e.facing * 18,
+                z: e.z,
+                vx: e.facing * 230,
+                vz: 0,
+                dmg: e.atk,
+                color: '#80ed99',
+                glyph: '✿',
+                life: 2.0,
+              });
+            }
+          }
+          continue;
+        }
 
         if (e.state === 'chase') {
           e.facing = dx >= 0 ? 1 : -1;
@@ -2989,7 +3887,7 @@
           const hitR = e.isBoss ? 56 : 44;
           if (!e.didHitThisLunge && Math.abs(e.x - p.x) <= hitR && Math.abs(e.z - p.z) <= ARENA.depthHitTol) {
             e.didHitThisLunge = true;
-            this._hitPlayer(e.atk, e);
+            this._hitPlayer(e.atk, e, e.element);
           } else if (
             !e.didHitThisLunge &&
             this.companion &&
@@ -3061,7 +3959,7 @@
               if (this.audio) this.audio.playParry();
               this._spawnFloatingText(p.x, p.z - 52, '★ DEFLECT!', '#ffe66d', true);
             } else {
-              this._hitPlayer(pr.dmg, null);
+              this._hitPlayer(pr.dmg, null, pr.element);
               consumed = true;
             }
           }
@@ -3071,11 +3969,39 @@
       this.projectiles = kept;
     }
 
-    _hitPlayer(atkAmt, attackerEnemy) {
+    _hitPlayer(atkAmt, attackerEnemy, damageElement) {
       const p = this.player;
       if (p.invuln > 0) return;
       // Jump ability dodges low melee lunges from grounded regular enemies!
       if (attackerEnemy && !attackerEnemy.isBoss && (p.y || 0) > 26) return;
+
+      // Milestone 3: Active Counter Stance Riposte!
+      if (p.state === 'counter_stance' && (p.counterStanceTimer || 0) > 0) {
+        p.state = 'idle';
+        p.counterStanceTimer = 0;
+        p.invuln = 0.65;
+        p.st = Math.min(100, p.st + 25);
+        this.stats.parriesLanded += 1;
+        const riposteDmg = Math.round((this.heroStats.totalAtk || 14) * 1.85);
+        if (attackerEnemy && attackerEnemy.hp > 0) {
+          this._damageEnemy(attackerEnemy, riposteDmg, p.facing, true, true, { breaksGuard: true, attackerX: p.x });
+          attackerEnemy.state = 'stun';
+          attackerEnemy.stateTimer = attackerEnemy.isBoss ? 1.0 : 1.4;
+        } else {
+          for (const e of this.enemies) {
+            if (e.hp > 0 && Math.abs(e.x - p.x) <= 170 && Math.abs(e.z - p.z) <= 80) {
+              this._damageEnemy(e, riposteDmg, e.x >= p.x ? 1 : -1, true, true, { breaksGuard: true });
+            }
+          }
+        }
+        this.hitstop = 0.08;
+        this._addDirectionalShake(8, p.facing, 0.25);
+        this._spawnGroundSigil(p.x, p.z, '#ffe066');
+        this._spawnBurst(p.x, p.z, 22, '#ffe066', 22);
+        if (this.audio && this.audio.playParry) this.audio.playParry();
+        this._spawnFloatingText(p.x, p.z - 56, '⚡ COUNTER RIPOSTE! +25 ST!', '#ffe066', true);
+        return;
+      }
 
       if (p.state === 'guard') {
         if (!p.guardSessionCounted) {
@@ -3094,7 +4020,7 @@
             attackerEnemy.vx = -attackerEnemy.facing * 200;
             // Step 25: Elemental Parry Counter-Wave deals 1.4x Weapon ATK directly back to the attacker!
             const counterDmg = Math.round((this.heroStats.totalAtk || 14) * 1.4);
-            this._damageEnemy(attackerEnemy, counterDmg, p.facing, true, true);
+            this._damageEnemy(attackerEnemy, counterDmg, p.facing, true, true, { breaksGuard: true });
             if (attackerEnemy.isBoss && attackerEnemy.maxStagger > 0 && attackerEnemy.breakTimer <= 0 && attackerEnemy.hp > 0) {
               attackerEnemy.stagger = Math.min(attackerEnemy.maxStagger, (attackerEnemy.stagger || 0) + 38);
               if (attackerEnemy.stagger >= attackerEnemy.maxStagger) {
@@ -3103,9 +4029,9 @@
             }
           }
           this.hitstop = 0.075;
-          this.shake = 7;
-          this.zoomPulse = 0.055;
-          if (this.onRumble) this.onRumble(110, 0.55, 0.70);
+          this._addDirectionalShake(7, p.facing, 0.2);
+          this.zoomPulse = 0.055 * (this.feelSettings.reducedFlash ? 0.4 : 1);
+          this._triggerRumble(110, 0.55, 0.70);
           this._spawnGroundSigil(p.x, p.z, '#ffe066');
           if (this.audio) this.audio.playParry();
           this._spawnBurst(p.x + p.facing * 20, p.z, 22, '#ffe66d', 18);
@@ -3122,7 +4048,15 @@
         return;
       }
 
-      p.hp = Math.max(0, p.hp - atkAmt);
+      // Milestone 3: Forged Armor DEF & 8-Spirit Elemental Resistance mitigation
+      const totalDef = (this.heroStats && this.heroStats.totalDef) || 0;
+      const hitEl = damageElement || (attackerEnemy && attackerEnemy.element) || null;
+      const resistPct = (hitEl && this.heroStats && this.heroStats.elementResistances && this.heroStats.elementResistances[hitEl]) || 0;
+      const defReduction = Math.floor(totalDef * 0.35);
+      const afterDef = Math.max(1, atkAmt - defReduction);
+      const finalDmg = Math.max(1, Math.round(afterDef * (1 - Math.min(60, resistPct) / 100)));
+
+      p.hp = Math.max(0, p.hp - finalDmg);
       // Step 30: Miracle Second Wind — survive 1 fatal blow per battle if ST >= 50!
       if (p.hp <= 0 && !this.secondWindUsed && p.st >= 50) {
         this.secondWindUsed = true;
@@ -3131,8 +4065,8 @@
         p.invuln = 1.45;
         p.state = 'idle';
         this.hitstop = 0.095;
-        this.shake = 10;
-        this.zoomPulse = 0.07;
+        this._addDirectionalShake(10, 0, 0.3);
+        this.zoomPulse = 0.07 * (this.feelSettings.reducedFlash ? 0.4 : 1);
         for (const e of this.enemies) {
           if (e.hp > 0 && Math.hypot(e.x - p.x, e.z - p.z) <= 170) {
             e.vx = (e.x >= p.x ? 1 : -1) * (e.isBoss ? 120 : 280);
@@ -3154,9 +4088,10 @@
       p.stateTimer = 0.20;
       const knockDir = attackerEnemy ? (p.x >= attackerEnemy.x ? 1 : -1) : -p.facing;
       this._addDirectionalShake(7.5, knockDir, 0.2);
-      if (this.onRumble) this.onRumble(100, 0.50, 0.35);
+      this._triggerRumble(100, 0.50, 0.35);
       if (this.audio) this.audio.playHit(false);
-      this._spawnFloatingText(p.x, p.z - 46, `-${atkAmt}`, '#ff6b6b', true);
+      const dmgTxt = resistPct > 0 ? `-${finalDmg} 🛡RESIST` : `-${finalDmg}`;
+      this._spawnFloatingText(p.x, p.z - 46, dmgTxt, resistPct > 0 ? '#72efdd' : '#ff6b6b', true);
       if (p.hp <= 0) this.status = 'defeat';
     }
 
