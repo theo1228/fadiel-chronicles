@@ -1,0 +1,3397 @@
+/**
+ * Main Application Controller for the Legend of Mana–inspired Vertical Slice.
+ * Orchestrates:
+ *   1. 6x6 Overworld "Land Make" Grid & Mana Propagation Inspector
+ *   2. Home Treehouse Hub (Rest, Quest Journal, Weapon Tempering)
+ *   3. Storybook Dialogue / Victory Modals (eccentric NPC folktales)
+ *   4. 2.5D Side-Scrolling Beat-'em-Up Combat Loop
+ */
+(function () {
+  'use strict';
+
+  const Schemas = window.LOM.Schemas;
+  const LandMake = window.LOM.LandMake;
+  const Combat25D = window.LOM.Combat25D;
+  const WatercolorRenderer = window.LOM.WatercolorRenderer;
+  const StorybookAudio = window.LOM.StorybookAudio;
+  const GamepadUI = window.LOM.GamepadUI;
+  let gamepadUI = null;
+
+  const SAVE_KEY = 'fadiel_chronicles_save_v8';
+  const LEGACY_SAVE_KEYS = ['fadiel_chronicles_save_v7', 'fadiel_chronicles_save_v6', 'fadiel_chronicles_save_v5', 'fadiel_chronicles_save_v4', 'fadiel_chronicles_save_v3', 'fadiel_chronicles_save_v2'];
+  const audio = new StorybookAudio();
+  let state = LandMake.createInitialGameState();
+
+  let screen = 'overworld'; // 'overworld' | 'home' | 'combat'
+  let selectedArtifactId = 'mailbox';
+  let inspectedCoord = { col: 2, row: 2 };
+  let activeManaLens = null; // Step 23: null (All) or 'earth' | 'fire' | 'water' | 'wind' | 'light' | 'dark'
+  let activeCombat = null;
+  let activeEncounterArtifactId = null;
+  let renderer = null;
+  let rafId = null;
+  let lastTs = 0;
+  let banterIdx = 0;
+
+  // Live Keyboard, Gamepad & Touch Input State for 2.5D Combat (P1 + Optional P2 Co-Op!)
+  const keysDown = new Set();
+  const edgeActions = { light: false, heavy: false, heavyRelease: false, dash: false, backflip: false, jump: false, special: false, instrument: false, unite: false, overdrive: false, cheer: false, spiritCall: false };
+  const p2EdgeActions = { light: false, heavy: false, dash: false };
+  const touchState = { left: false, right: false, up: false, down: false, guard: false };
+  let prevPadButtons = [];
+  let prevPad2Buttons = [];
+  let prevRingDir = 0;
+  let prevRStickDir = '';
+
+  const el = {
+    overworldView: document.getElementById('overworld-view'),
+    homeView: document.getElementById('home-view'),
+    combatView: document.getElementById('combat-view'),
+    gridContainer: document.getElementById('land-grid'),
+    leylineOverlay: document.getElementById('leyline-overlay'),
+    manaDayBanner: document.getElementById('mana-day-banner'),
+    manaLensBar: document.getElementById('mana-lens-bar'),
+    quickTravelBar: document.getElementById('quick-travel-bar'),
+    satchelList: document.getElementById('satchel-list'),
+    inspectorBox: document.getElementById('tile-inspector'),
+    worldCompletion: document.getElementById('world-completion'),
+    overworldResonances: document.getElementById('overworld-resonances'),
+    questSidebar: document.getElementById('overworld-quests'),
+    statusBar: document.getElementById('top-status'),
+    toast: document.getElementById('toast-banner'),
+    modal: document.getElementById('story-modal'),
+    modalIcon: document.getElementById('modal-icon'),
+    modalTitle: document.getElementById('modal-title'),
+    modalSpeaker: document.getElementById('modal-speaker'),
+    modalBody: document.getElementById('modal-body'),
+    modalRewards: document.getElementById('modal-rewards'),
+    modalChoices: document.getElementById('modal-choices'),
+    modalPrimaryBtn: document.getElementById('modal-primary-btn'),
+    homeHeroPortrait: document.getElementById('home-hero-portrait'),
+    btnHeroPortrait: document.getElementById('btn-hero-portrait'),
+    homeSectionTabs: document.getElementById('home-section-tabs'),
+    homeXHint: document.getElementById('home-x-hint'),
+    homePanelLeft: document.getElementById('home-panel-left'),
+    homePanelRight: document.getElementById('home-panel-right'),
+    homeHeroStats: document.getElementById('home-hero-stats'),
+    homeQuests: document.getElementById('home-quests'),
+    homeDiary: document.getElementById('home-diary'),
+    btnCactusTale: document.getElementById('btn-cactus-tale'),
+    homeWeapons: document.getElementById('home-weapons'),
+    homeInstruments: document.getElementById('home-instruments'),
+    homeLoadoutPresets: document.getElementById('home-loadout-presets'),
+    homeCardsQueue: document.getElementById('home-cards-queue'),
+    homeForgeSynergies: document.getElementById('home-forge-synergies'),
+    homeCardsPool: document.getElementById('home-cards-pool'),
+    homeCorralInfo: document.getElementById('home-corral-info'),
+    btnHarvest: document.getElementById('btn-harvest'),
+    btnFeedPet: document.getElementById('btn-feed-pet'),
+    btnHatchPet: document.getElementById('btn-hatch-pet'),
+    btnEvolvePet: document.getElementById('btn-evolve-pet'),
+    btnRenamePet: document.getElementById('btn-rename-pet'),
+    btnBrewElixir: document.getElementById('btn-brew-elixir'),
+    btnBrewCharm: document.getElementById('btn-brew-charm'),
+    homeGolemInfo: document.getElementById('home-golem-info'),
+    btnBuildGolem: document.getElementById('btn-build-golem'),
+    btnGolemLogic: document.getElementById('btn-golem-logic'),
+    btnRenameGolem: document.getElementById('btn-rename-golem'),
+    homeShopList: document.getElementById('home-shop-list'),
+    homeNpcBanter: document.getElementById('home-npc-banter'),
+    btnNpcChat: document.getElementById('btn-npc-chat'),
+    btnNoFuture: document.getElementById('btn-no-future'),
+    btnChallengeSeals: document.getElementById('btn-challenge-seals'),
+    btnCoop: document.getElementById('btn-coop'),
+    btnBossRush: document.getElementById('btn-boss-rush'),
+    btnEndlessSpire: document.getElementById('btn-endless-spire'),
+    btnSparringDojo: document.getElementById('btn-sparring-dojo'),
+    btnConstellation: document.getElementById('btn-constellation'),
+    btnRenameHero: document.getElementById('btn-rename-hero'),
+    btnWardrobe: document.getElementById('btn-wardrobe'),
+    btnJukebox: document.getElementById('btn-jukebox'),
+    btnBestiary: document.getElementById('btn-bestiary'),
+    btnTrophies: document.getElementById('btn-trophies'),
+    btnGallery: document.getElementById('btn-gallery'),
+    btnFullDiary: document.getElementById('btn-full-diary'),
+    btnNewGamePlus: document.getElementById('btn-new-game-plus'),
+    btnGuide: document.getElementById('btn-guide'),
+    btnGamepadSettings: document.getElementById('btn-gamepad-settings'),
+    homeRelics: document.getElementById('home-relics'),
+    homeSpiritInfo: document.getElementById('home-spirit-info'),
+    homeSpiritBlessings: document.getElementById('home-spirit-blessings'),
+    homeErrands: document.getElementById('home-errands'),
+    btnClaimAllErrands: document.getElementById('btn-claim-all-errands'),
+    btnRenameWeapon: document.getElementById('btn-rename-weapon'),
+    btnSmartLoadout: document.getElementById('btn-smart-loadout'),
+    btnForgeCodex: document.getElementById('btn-forge-codex'),
+    btnCombatOverdrive: document.getElementById('btn-combat-overdrive'),
+    btnSpiritCall: document.getElementById('btn-spirit-call'),
+    btnCombatUnite: document.getElementById('btn-combat-unite'),
+    btnPetCheer: document.getElementById('btn-pet-cheer'),
+    btnAllyStance: document.getElementById('btn-ally-stance'),
+    btnAbilityBackflip: document.getElementById('btn-ability-backflip'),
+    btnAbilityJump: document.getElementById('btn-ability-jump'),
+    btnCycleSt: document.getElementById('btn-cycle-st'),
+    btnFestivalGift: document.getElementById('btn-festival-gift'),
+    btnRingMenu: document.getElementById('btn-ring-menu'),
+    btnCombatFruit: document.getElementById('btn-combat-fruit'),
+    btnSnapshot: document.getElementById('btn-snapshot'),
+    btnTouchToggle: document.getElementById('btn-touch-toggle'),
+    touchPad: document.getElementById('touch-pad'),
+    titleOverlay: document.getElementById('title-overlay'),
+    btnTitleNew: document.getElementById('btn-title-new'),
+    btnTitleContinue: document.getElementById('btn-title-continue'),
+    temperMaterials: document.getElementById('temper-materials'),
+    temperEssences: document.getElementById('temper-essences'),
+    temperPreview: document.getElementById('temper-preview'),
+    temperBtn: document.getElementById('btn-temper-now'),
+    canvas: document.getElementById('combat-canvas'),
+    muteBtn: document.getElementById('btn-mute'),
+    saveBtn: document.getElementById('btn-save'),
+    loadBtn: document.getElementById('btn-load'),
+    shareCodeBtn: document.getElementById('btn-share-code'),
+  };
+
+  let chosenMaterial = 'moss_fiber';
+  let chosenEssence = 'earth';
+  let toastTimer = null;
+  let activeModalOnCancel = null;
+
+  function showToast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add('visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.toast.classList.remove('visible'), 3200);
+  }
+
+  function autoSave() {
+    try {
+      localStorage.setItem(SAVE_KEY, LandMake.serializeState(state));
+    } catch {
+      // Ignore storage quota / private-mode restrictions silently
+    }
+  }
+
+  function checkAchievements() {
+    const unlocked = LandMake.evaluateAchievements(state);
+    if (unlocked.length > 0) {
+      audio.playTrophy();
+      const first = unlocked[0];
+      showToast(`🏅 Trophy Unlocked: ${first.icon} ${first.title}!`);
+    }
+    autoSave();
+  }
+
+  function showStoryModal({ icon, portraitSrc, title, speaker, body, rewardsHtml, choices, btnLabel, onConfirm, onCancel, noDuck }) {
+    activeModalOnCancel = typeof onCancel === 'function' ? onCancel : null;
+    if (portraitSrc) {
+      el.modalIcon.innerHTML = `<img src="${portraitSrc}" alt="" class="modal-portrait" style="width:96px;height:96px;border-radius:14px;border:3px solid #d9a441;box-shadow:0 4px 12px rgba(48,30,14,0.2);background:#fcfaf5;" />`;
+    } else {
+      el.modalIcon.textContent = icon || '✨';
+    }
+    el.modalTitle.textContent = title;
+    el.modalSpeaker.textContent = speaker || '';
+    el.modalBody.textContent = body;
+    el.modalRewards.innerHTML = rewardsHtml || '';
+
+    if (Array.isArray(choices) && choices.length > 0) {
+      el.modalChoices.classList.remove('hidden');
+      el.modalChoices.innerHTML = choices
+        .map(
+          (ch, idx) =>
+            `<button class="btn ${idx === 0 ? 'btn-primary' : ''}" data-choice="${idx}" style="text-align:left;padding:9px 12px;line-height:1.35;">
+              <div><b>${ch.label}</b></div>
+              <small style="opacity:0.86;">${ch.sub || ''}</small>
+            </button>`
+        )
+        .join('');
+      el.modalChoices.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          const picked = choices[Number(btn.dataset.choice)];
+          activeModalOnCancel = null;
+          el.modal.classList.add('hidden');
+          audio.duckMusic(false);
+          if (picked && picked.onSelect) picked.onSelect();
+          if (gamepadUI) gamepadUI.syncFocusAfterRender();
+        };
+      });
+      if (btnLabel) {
+        el.modalPrimaryBtn.classList.remove('hidden');
+        el.modalPrimaryBtn.textContent = btnLabel;
+      } else {
+        el.modalPrimaryBtn.classList.add('hidden');
+      }
+    } else {
+      el.modalChoices.classList.add('hidden');
+      el.modalChoices.innerHTML = '';
+      el.modalPrimaryBtn.classList.remove('hidden');
+      el.modalPrimaryBtn.textContent = btnLabel || 'Continue';
+    }
+
+    el.modal.classList.remove('hidden');
+    const card = el.modal.querySelector('.modal-card');
+    if (card) card.scrollTop = 0;
+    if (!noDuck) audio.duckMusic(true);
+    el.modalPrimaryBtn.onclick = () => {
+      activeModalOnCancel = null;
+      el.modal.classList.add('hidden');
+      audio.duckMusic(false);
+      if (onConfirm) onConfirm();
+      if (gamepadUI) gamepadUI.syncFocusAfterRender();
+    };
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeActiveModalSafely() {
+    if (el.modal.classList.contains('hidden')) return;
+    if (!el.modalPrimaryBtn.classList.contains('hidden')) {
+      el.modalPrimaryBtn.click();
+      return;
+    }
+    if (typeof activeModalOnCancel === 'function') {
+      const fn = activeModalOnCancel;
+      activeModalOnCancel = null;
+      el.modal.classList.add('hidden');
+      audio.duckMusic(false);
+      fn();
+      if (gamepadUI) gamepadUI.syncFocusAfterRender();
+      return;
+    }
+    // Never dismiss a post-battle modal onto a stopped combat screen!
+    if (screen === 'combat' && activeCombat && activeCombat.status !== 'fighting') {
+      el.modal.classList.add('hidden');
+      audio.duckMusic(false);
+      switchScreen('overworld');
+      return;
+    }
+    el.modal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function switchScreen(next) {
+    screen = next;
+    el.overworldView.classList.toggle('hidden', next !== 'overworld');
+    el.homeView.classList.toggle('hidden', next !== 'home');
+    el.combatView.classList.toggle('hidden', next !== 'combat');
+    if (gamepadUI) gamepadUI.suppressBriefly(220);
+    if (next === 'overworld') {
+      stopCombatLoop();
+      audio.startBgm('overworld');
+      renderOverworld();
+    } else if (next === 'home') {
+      stopCombatLoop();
+      audio.startBgm('town');
+      renderHomeHub();
+    } else if (next === 'combat') {
+      // Snapshot currently held gamepad buttons so pressing A to enter a dungeon never fires a frame-1 attack!
+      if (GamepadUI && GamepadUI.safeGetGamepads) {
+        const res = GamepadUI.safeGetGamepads();
+        if (res.pads[0]) prevPadButtons = GamepadUI.snapshotButtons(res.pads[0]);
+        if (res.pads[1]) prevPad2Buttons = GamepadUI.snapshotButtons(res.pads[1]);
+      }
+      const bgmTrack =
+        activeEncounterArtifactId === 'home_sparring_dojo'
+          ? 'town'
+          : activeEncounterArtifactId === 'astral_tear' || activeEncounterArtifactId === 'endless_mana_spire'
+            ? 'superboss'
+            : activeEncounterArtifactId === 'mana_seed' || activeEncounterArtifactId === 'boss_rush_coliseum'
+              ? 'finale'
+              : activeEncounterArtifactId === 'crown_of_thorns'
+                ? 'boss'
+                : 'combat';
+      audio.startBgm(bgmTrack);
+      startCombatLoop();
+    }
+    renderTopStatus();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function renderTopStatus() {
+    const w = state.hero.weapon;
+    const eff = LandMake.getEffectiveHeroStats(state);
+    const day = LandMake.getManaDay(state);
+    const inst = Schemas.INSTRUMENTS[state.hero.activeInstrument];
+    const petDef = Schemas.PET_SPECIES[state.corral.activeSpecies] || Schemas.PET_SPECIES.rabite;
+    const petIcon = state.corral.evolved ? petDef.evolvedIcon : petDef.icon;
+    const golemTag = state.golem.built ? `<span>⚙ T${state.golem.tier} ${state.golem.logic.toUpperCase()}</span>` : '';
+    const nfTag = state.noFutureMode ? '<span style="color:#b52b3b;font-weight:bold;">☠ NF</span>' : '';
+    const sealSum = LandMake.summarizeChallengeSeals(state);
+    const sealTag = sealSum.count > 0 ? `<span style="color:#7b2cbf;font-weight:bold;">🔱 ${sealSum.count}</span>` : '';
+    const ngTag = (state.prestigeLoop || 0) > 0 ? `<span style="color:#845ec2;font-weight:bold;">🔄 NG+${state.prestigeLoop}</span>` : '';
+    const crownTag = state.superbossCleared
+      ? '<span style="color:#6b5ce7;font-weight:bold;">🌟 MASTER</span>'
+      : state.finaleCleared
+        ? '<span style="color:#b87b00;font-weight:bold;">🌳 CLEAR</span>'
+        : '';
+    const totalLands = Object.keys(Schemas.ARTIFACTS).length;
+    const elTag = w.infusedElement ? ` · ${Schemas.ELEMENT_META[w.infusedElement].label}` : '';
+    el.statusBar.innerHTML =
+      `<span><b>${state.hero.name}</b> Lv.${state.hero.level || 1}</span>` +
+      `<span>♥ ${state.hero.hp}/${state.hero.maxHp}</span>` +
+      `<span>${eff.weaponClass.icon} ${w.name} (${eff.totalAtk} ATK${elTag})</span>` +
+      `<span>${inst.icon} ${inst.name}</span>` +
+      `<span>${petIcon} Lv.${state.corral.petLevel}</span>` +
+      golemTag +
+      nfTag +
+      sealTag +
+      ngTag +
+      crownTag +
+      `<span>${day.icon} ${day.name}</span>` +
+      `<span>🪙 ${state.gold}g</span>` +
+      `<span>✨ ${state.spiritCoins || 0}</span>` +
+      `<span>🗺 ${Object.keys(state.placedArtifacts).length}/${totalLands}</span>`;
+  }
+
+  // ==================== OVERWORLD (6x6 LAND MAKE) ====================
+
+  function renderOverworld() {
+    if (el.manaDayBanner) {
+      const day = LandMake.getManaDay(state);
+      const em = Schemas.ELEMENT_META[day.element] || Schemas.ELEMENT_META.light;
+      el.manaDayBanner.style.borderColor = em.color;
+      el.manaDayBanner.innerHTML = `<span><b>${day.icon} ${day.name}</b> — Worldwide Blessing: <b>${day.bonus}</b></span><span class="muted">Shortcuts: <b>[H]</b> Home · <b>[Esc]</b> Close</span>`;
+      if (el.gridContainer) {
+        el.gridContainer.style.borderColor = em.color;
+        el.gridContainer.style.boxShadow = `inset 0 0 18px ${em.color}33`;
+      }
+    }
+    if (el.manaLensBar) {
+      const lensBtns = [{ id: '', label: '✦ All' }].concat(
+        Schemas.ELEMENTS.map((eId) => ({ id: eId, label: `${Schemas.ELEMENT_META[eId].icon} ${Schemas.ELEMENT_META[eId].label}` }))
+      );
+      el.manaLensBar.innerHTML =
+        '<span class="muted" style="font-size:0.74rem;font-weight:bold;margin-right:2px;">Mana Lens:</span>' +
+        lensBtns
+          .map(
+            (b) =>
+              `<button class="btn ${(activeManaLens || '') === b.id ? 'btn-primary' : ''}" data-lens="${b.id}" style="padding:2px 7px;font-size:0.72rem;">${b.label}</button>`
+          )
+          .join('');
+      el.manaLensBar.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          activeManaLens = btn.dataset.lens || null;
+          renderOverworld();
+        };
+      });
+    }
+    // Auto-select first remaining Artifact in satchel if current selection was placed
+    if (!state.inventoryArtifacts.includes(selectedArtifactId)) {
+      selectedArtifactId = state.inventoryArtifacts[0] || null;
+    }
+
+    // 1. Artifact Satchel (+ Step 22 1-Click Starter Realm Quick-Place when fresh!)
+    el.satchelList.innerHTML = '';
+    if (
+      state.inventoryArtifacts.includes('mailbox') &&
+      state.inventoryArtifacts.includes('mossy_stone') &&
+      Object.keys(state.placedArtifacts).length === 0
+    ) {
+      const quickBtn = document.createElement('button');
+      quickBtn.className = 'btn btn-primary';
+      quickBtn.style.cssText = 'width:100%;margin-bottom:8px;font-size:0.82rem;';
+      quickBtn.textContent = '✨ Quick-Place Starter Realm (Resonant!)';
+      quickBtn.onclick = () => {
+        LandMake.placeArtifact(state, 'mailbox', 2, 2);
+        const r2 = LandMake.placeArtifact(state, 'mossy_stone', 3, 2);
+        audio.playResonance();
+        showToast('🌿 Starter Realm manifested with Hearth & Meadow Golden Ley-Line!');
+        checkAchievements();
+        renderOverworld();
+        renderTopStatus();
+        if (r2.unlockedQuests && r2.unlockedQuests[0]) {
+          const q = r2.unlockedQuests[0];
+          showStoryModal({
+            icon: q.npcIcon,
+            portraitSrc: q.npcPortrait,
+            title: `Quest Awakened: ${q.title}`,
+            speaker: `${q.npcName} — ${q.npcRole}`,
+            body: `"${q.introLine}"`,
+            rewardsHtml: '<b>Click Whispering Woods on the map</b> to begin your first 2.5D battle!',
+            btnLabel: 'To the Map!',
+          });
+        }
+      };
+      el.satchelList.appendChild(quickBtn);
+    }
+    if (state.inventoryArtifacts.length === 0) {
+      el.satchelList.innerHTML =
+        '<p class="muted">No unplaced Artifacts. Enter a Dungeon Land to win new Artifacts!</p>';
+    } else {
+      for (const artId of state.inventoryArtifacts) {
+        const art = Schemas.ARTIFACTS[artId];
+        const btn = document.createElement('button');
+        btn.className = 'artifact-pill' + (selectedArtifactId === artId ? ' selected' : '');
+        const iconHtml = art.iconImg
+          ? `<img class="art-thumb" src="${art.iconImg}" alt="${art.name}" />`
+          : `<span class="art-ico" style="font-size:1.5rem;">${art.icon}</span>`;
+        btn.innerHTML = `
+          <div class="art-row">
+            ${iconHtml}
+            <div>
+              <div class="art-head"><b>${art.name}</b></div>
+              <div class="art-sub">Manifests: ${art.landName} (${art.landType})</div>
+              <div class="art-flavor">${art.flavor}</div>
+            </div>
+          </div>
+        `;
+        btn.onclick = () => {
+          selectedArtifactId = artId;
+          renderOverworld();
+        };
+        el.satchelList.appendChild(btn);
+      }
+    }
+
+    // 2. 6x6 World Map Grid (+ Glowing Golden Borders on Resonant Lands!)
+    const resonantArtIds = new Set();
+    for (const rid of state.activeResonances || []) {
+      const r = Schemas.WORLD_RESONANCES.find((x) => x.id === rid);
+      if (r) {
+        resonantArtIds.add(r.anchor);
+        for (const pId of r.partners) {
+          if (state.placedArtifacts[pId]) resonantArtIds.add(pId);
+        }
+      }
+    }
+    el.gridContainer.innerHTML = '';
+    for (let r = 0; r < LandMake.GRID_SIZE; r++) {
+      for (let c = 0; c < LandMake.GRID_SIZE; c++) {
+        const tile = state.grid[r][c];
+        const cell = document.createElement('button');
+        cell.className = 'grid-cell';
+        cell.dataset.col = String(c);
+        cell.dataset.row = String(r);
+        if (inspectedCoord.col === c && inspectedCoord.row === r) {
+          cell.classList.add('inspected');
+          if (gamepadUI && gamepadUI.activeGamepadMode) cell.classList.add('gp-focus');
+        }
+
+        if (tile.artifactId) {
+          const art = Schemas.ARTIFACTS[tile.artifactId];
+          const activeQ = LandMake.getActiveQuestForLand(state, tile.artifactId);
+          cell.classList.add('placed', `land-${art.landType}`);
+          if (resonantArtIds.has(tile.artifactId)) cell.classList.add('resonant');
+          if (art.mapIcon) {
+            cell.classList.add('has-diorama');
+            cell.style.backgroundImage = `url("${art.mapIcon}")`;
+            cell.innerHTML = `
+              <span class="cell-name">${art.landName}</span>
+              ${activeQ ? '<span class="quest-pip" title="Active Quest!">!</span>' : ''}
+              ${tile.cleared ? '<span class="clear-pip" title="Cleared">★</span>' : ''}
+            `;
+          } else {
+            cell.style.background = `radial-gradient(circle at 30% 25%, ${art.palette.washB}66, ${art.palette.washA}aa)`;
+            const tileIcon = art.iconImg
+              ? `<img class="cell-thumb" src="${art.iconImg}" alt="${art.name}" />`
+              : `<span class="cell-icon">${art.icon}</span>`;
+            cell.innerHTML = `
+              ${tileIcon}
+              <span class="cell-name">${art.landName}</span>
+              ${activeQ ? '<span class="quest-pip" title="Active Quest!">!</span>' : ''}
+              ${tile.cleared ? '<span class="clear-pip" title="Cleared">★</span>' : ''}
+            `;
+          }
+          if (WatercolorRenderer && WatercolorRenderer.applyOverworldManaVisual) {
+            WatercolorRenderer.applyOverworldManaVisual(cell, tile);
+          }
+          cell.onclick = () => {
+            inspectedCoord = { col: c, row: r };
+            if (art.landType === 'hub') {
+              switchScreen('home');
+            } else {
+              promptEnterDungeon(tile);
+            }
+          };
+        } else {
+          const preview = selectedArtifactId
+            ? LandMake.previewArtifactPlacement(state, selectedArtifactId, c, r)
+            : { ok: false, resonances: [] };
+          if (preview.ok) {
+            cell.classList.add('placeable');
+            if (preview.resonances && preview.resonances.length > 0) {
+              cell.classList.add('placeable-resonant');
+            }
+          }
+          if (activeManaLens) {
+            const lm = Schemas.ELEMENT_META[activeManaLens];
+            const lv = tile.mana[activeManaLens] || 0;
+            if (lv > 0) {
+              const alphaHex = lv >= 4 ? 'aa' : lv >= 2 ? '66' : '38';
+              cell.style.boxShadow = `inset 0 0 22px ${lm.color}${alphaHex}`;
+            }
+          } else if (tile.modifiers.totalMana > 0) {
+            const domColor = Schemas.ELEMENT_META[tile.modifiers.dominantElement].color;
+            cell.style.boxShadow = `inset 0 0 14px ${domColor}55`;
+          }
+          const resHint =
+            preview.ok && preview.resonances && preview.resonances.length > 0
+              ? '<span class="res-hint-pip">★ RES</span>'
+              : '';
+          const lensVal = activeManaLens ? tile.mana[activeManaLens] || 0 : 0;
+          cell.innerHTML =
+            (activeManaLens
+              ? lensVal > 0
+                ? `<span class="cell-mana-dot" style="color:${Schemas.ELEMENT_META[activeManaLens].color}">${Schemas.ELEMENT_META[activeManaLens].icon} ${lensVal}</span>`
+                : `<span class="cell-coord">0</span>`
+              : tile.modifiers.totalMana > 0
+                ? `<span class="cell-mana-dot">${Schemas.ELEMENT_META[tile.modifiers.dominantElement].icon} ${tile.modifiers.totalMana}</span>`
+                : `<span class="cell-coord">${c + 1},${r + 1}</span>`) + resHint;
+          cell.onclick = () => {
+            inspectedCoord = { col: c, row: r };
+            if (selectedArtifactId) {
+              const res = LandMake.placeArtifact(state, selectedArtifactId, c, r);
+              if (res.ok) {
+                if (res.unlockedResonances && res.unlockedResonances.length > 0) {
+                  audio.playResonance();
+                  if (gamepadUI) gamepadUI.rumble(110, 0.45, 0.55);
+                  const rNames = res.unlockedResonances.map((r) => `${r.icon} ${r.name}`).join(', ');
+                  showToast(`🌳 World Resonance Awakened: ${rNames}!`);
+                } else {
+                  audio.playArtifactPlace();
+                  if (gamepadUI) gamepadUI.rumble(65, 0.20, 0.38);
+                  const art = Schemas.ARTIFACTS[tile.artifactId];
+                  showToast(`✨ ${art.landName} manifested! Elemental Mana radiated to nearby tiles.`);
+                }
+                if (res.unlockedQuests.length > 0) {
+                  const q = res.unlockedQuests[0];
+                  showStoryModal({
+                    icon: q.npcIcon,
+                    portraitSrc: q.npcPortrait,
+                    title: `Quest Awakened: ${q.title}`,
+                    speaker: `${q.npcName} — ${q.npcRole}`,
+                    body: `"${q.introLine}"`,
+                    rewardsHtml: `<b>Click ${Schemas.ARTIFACTS[q.targetArtifactId].landName} on the map</b> to begin this episode!`,
+                    btnLabel: 'To the Map!',
+                  });
+                }
+                checkAchievements();
+                renderOverworld();
+                renderTopStatus();
+              } else {
+                showToast(res.reason);
+                renderTileInspector();
+              }
+            } else {
+              renderTileInspector();
+            }
+          };
+        }
+
+        cell.onmouseenter = () => {
+          inspectedCoord = { col: c, row: r };
+          renderTileInspector();
+        };
+
+        el.gridContainer.appendChild(cell);
+      }
+    }
+
+    renderLeyLines();
+    renderTileInspector();
+    renderOverworldQuests();
+    renderWorldResonances();
+    renderQuickTravel();
+    requestAnimationFrame(fitOverworldGridToViewport);
+  }
+
+  /** Dynamically size the 6x6 World Parchment square to fit 100% between top chrome and bottom gamepad bar! */
+  function fitOverworldGridToViewport() {
+    if (screen !== 'overworld') return;
+    const wrap = document.getElementById('land-grid-wrap');
+    if (!wrap || !wrap.parentElement) return;
+    const rect = wrap.getBoundingClientRect();
+    const gpBar = document.getElementById('gamepad-bar');
+    const gpReserve = gpBar && !gpBar.classList.contains('hidden') ? gpBar.getBoundingClientRect().height + 16 : 16;
+    const qtBar = el.quickTravelBar;
+    const qtReserve = qtBar ? qtBar.getBoundingClientRect().height + 12 : 0;
+    const availH = window.innerHeight - rect.top - gpReserve - qtReserve - 10;
+    const availW = wrap.parentElement.clientWidth - 20;
+    const target = Math.max(220, Math.min(500, Math.floor(Math.min(availW, availH))));
+    wrap.style.width = `${target}px`;
+    wrap.style.height = `${target}px`;
+  }
+  window.addEventListener('resize', () => fitOverworldGridToViewport());
+  window.addEventListener('gamepadconnected', () => setTimeout(fitOverworldGridToViewport, 80));
+  window.addEventListener('gamepaddisconnected', () => setTimeout(fitOverworldGridToViewport, 80));
+
+  /** Step 17: Draw glowing animated SVG Golden Ley-Lines connecting resonant adjacent Lands! */
+  function renderLeyLines() {
+    if (!el.leylineOverlay) return;
+    const pairs = LandMake.getActiveResonancePairs(state);
+    if (pairs.length === 0) {
+      el.leylineOverlay.innerHTML = '';
+      return;
+    }
+    const cellCenter = (idx) => idx * 100 + 50;
+    el.leylineOverlay.innerHTML = pairs
+      .map(({ from, to }) => {
+        const x1 = cellCenter(from.col);
+        const y1 = cellCenter(from.row);
+        const x2 = cellCenter(to.col);
+        const y2 = cellCenter(to.row);
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        return `
+          <line class="ley-line" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />
+          <circle cx="${mx}" cy="${my}" r="8" fill="#ffe066" stroke="#805315" stroke-width="2.5" />
+        `;
+      })
+      .join('');
+  }
+
+  function renderQuickTravel() {
+    const placedIds = Object.keys(state.placedArtifacts || {});
+    if (placedIds.length === 0) {
+      el.quickTravelBar.innerHTML = '<span class="muted">Place your Mailbox on the parchment to unlock Quick-Travel.</span>';
+      return;
+    }
+    el.quickTravelBar.innerHTML =
+      '<span class="muted" style="align-self:center;font-weight:bold;">🧭 Quick-Travel:</span>' +
+      placedIds
+        .map((artId) => {
+          const art = Schemas.ARTIFACTS[artId];
+          const hasQ = Boolean(LandMake.getActiveQuestForLand(state, artId));
+          return `<button class="btn" data-qt="${artId}" style="padding:4px 9px;font-size:0.78rem;">${art.icon} ${art.landName}${hasQ ? ' (!)' : ''}</button>`;
+        })
+        .join('');
+    el.quickTravelBar.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        const artId = b.dataset.qt;
+        const pos = state.placedArtifacts[artId];
+        if (!pos) return;
+        inspectedCoord = { col: pos.col, row: pos.row };
+        const tile = state.grid[pos.row][pos.col];
+        if (Schemas.ARTIFACTS[artId].landType === 'hub') switchScreen('home');
+        else promptEnterDungeon(tile);
+      };
+    });
+  }
+
+  function renderWorldResonances() {
+    const comp = LandMake.getWorldCompletion(state);
+    const allResOn = (state.activeResonances || []).length >= Schemas.WORLD_RESONANCES.length;
+    el.worldCompletion.innerHTML = `
+      <div><b>Realm Mastery:</b> ${comp.pct}% ${state.finaleCleared ? '🌳✨' : ''}${allResOn ? ' · <span style="color:#427a48;font-weight:bold;">👑 ALL 5 LEY-LINES LIT!</span>' : ''}</div>
+      <div class="mana-track" style="margin:4px 0 6px;"><div class="mana-fill" style="width:${comp.pct}%;background:#558b64"></div></div>
+      <div class="muted">Lands ${comp.placed}/${comp.totalLands} · Quests ${comp.questsDone}/${comp.totalQuests} · Pets ${comp.petsUnlocked}/${comp.totalPets} · Golem T${comp.golemTier}/3</div>
+    `;
+    el.overworldResonances.innerHTML = Schemas.WORLD_RESONANCES.map((r) => {
+      const on = (state.activeResonances || []).includes(r.id);
+      return `<div class="quest-chip ${on ? 'done' : ''}" data-res-id="${r.id}" style="cursor:pointer;" title="Click for placement hint">
+        <b>${r.icon} ${r.name}</b> ${on ? '★ ACTIVE' : '<span class="muted">(Dormant · Click for Tip)</span>'}<br>
+        <small>${r.desc}</small>
+      </div>`;
+    }).join('');
+    el.overworldResonances.querySelectorAll('.quest-chip').forEach((chip) => {
+      chip.onclick = () => {
+        const res = Schemas.WORLD_RESONANCES.find((x) => x.id === chip.dataset.resId);
+        if (!res) return;
+        const aName = Schemas.ARTIFACTS[res.anchor]?.landName || res.anchor;
+        const pNames = res.partners.map((pid) => Schemas.ARTIFACTS[pid]?.landName || pid).join(' or ');
+        showToast(`${res.icon} ${res.name}: Place ${pNames} directly adjacent (N/S/E/W) to ${aName}!`);
+      };
+    });
+  }
+
+  function renderTileInspector() {
+    const tile = state.grid[inspectedCoord.row][inspectedCoord.col];
+    const art = tile.artifactId ? Schemas.ARTIFACTS[tile.artifactId] : null;
+    const manaBars = Schemas.ELEMENTS.map((elId) => {
+      const m = Schemas.ELEMENT_META[elId];
+      const val = tile.mana[elId];
+      return `
+        <div class="mana-row">
+          <span class="mana-lbl">${m.icon} ${m.label}</span>
+          <div class="mana-track"><div class="mana-fill" style="width:${(val / 5) * 100}%;background:${m.color}"></div></div>
+          <span class="mana-val">${val}</span>
+        </div>
+      `;
+    }).join('');
+
+    const previewSrc = art ? art.mapIcon || art.bgImage : null;
+    const previewHtml = previewSrc
+      ? `<img class="insp-preview ${art.mapIcon ? 'diorama' : ''}" src="${previewSrc}" alt="${art.landName}" />`
+      : '';
+
+    // Step 15: Live Land-Make Placement Preview when hovering an empty tile with a selected Artifact
+    let placementPreviewHtml = '';
+    if (!art && selectedArtifactId) {
+      const pv = LandMake.previewArtifactPlacement(state, selectedArtifactId, tile.col, tile.row);
+      if (pv.ok) {
+        const resBadges =
+          pv.resonances.length > 0
+            ? `<div style="color:#427a48;font-weight:bold;margin-top:3px;">★ Awakens Resonance: ${pv.resonances.map((r) => `${r.icon} ${r.name}`).join(', ')}!</div>`
+            : '';
+        placementPreviewHtml = `
+          <div style="background:#eef7e8;border:1px solid #7ab378;border-radius:8px;padding:7px 9px;margin:7px 0;font-size:0.78rem;">
+            <div><b>✨ Click to place ${pv.artifact.icon} ${pv.artifact.landName}</b></div>
+            <div class="muted">Radiates: ${pv.radiationSummary || 'Gentle Mana'}</div>
+            ${resBadges}
+          </div>
+        `;
+      }
+    }
+
+    const relocateBtnHtml =
+      art && art.id !== 'mailbox'
+        ? `<button id="btn-relocate-land" class="btn" style="margin-top:8px;width:100%;font-size:0.78rem;">🗺 Reshape Land — Lift to Satchel (30g)</button>`
+        : '';
+
+    const spiritIds = Schemas.MANA_SPIRITS || [];
+    const spiritChips = spiritIds.map((spId) => {
+      const sm = Schemas.MANA_SPIRIT_META && Schemas.MANA_SPIRIT_META[spId];
+      const v = (tile.spirits && tile.spirits[spId]) || 0;
+      if (!sm) return '';
+      return `<span style="display:inline-flex;align-items:center;gap:2px;padding:2px 5px;border-radius:6px;font-size:0.70rem;border:1px solid ${v > 0 ? sm.color : '#d7c49e'};background:${v > 0 ? '#fffaf0' : 'rgba(240,228,200,0.45)'};opacity:${v > 0 ? 1 : 0.65};">${sm.icon} <b>${sm.name}</b> ${v}</span>`;
+    }).join('');
+    const domSp = Schemas.MANA_SPIRIT_META && Schemas.MANA_SPIRIT_META[tile.modifiers.dominantSpirit || 'wisp'];
+    const distTag = (tile.modifiers.distanceFromHome || 0) > 0
+      ? ` · Dist ${tile.modifiers.distanceFromHome} (Lv.${tile.modifiers.enemyLevel || 1} · Rare +${tile.modifiers.rareDropBonusPct || 0}%)`
+      : '';
+
+    el.inspectorBox.innerHTML = `
+      ${previewHtml}
+      <div class="insp-title">${art ? `${art.icon} ${art.landName}` : `Empty Tile (${tile.col + 1}, ${tile.row + 1})`}</div>
+      <div class="insp-sub">${
+        art
+          ? art.landType === 'hub'
+            ? 'Safe Hub — Click tile to Rest, check Journal & Temper Weapons.'
+            : `Dungeon — Enemy Lv.${tile.modifiers.enemyLevel || 1} (HP ${tile.modifiers.enemyHpMult}× · Aggro ${tile.modifiers.aggressionMult || 1}× · Rare +${tile.modifiers.rareDropBonusPct || 0}%)`
+          : tile.modifiers.totalMana > 0
+            ? `Radiated Mana: ${tile.modifiers.totalMana} · Dominant Spirit: ${domSp ? `${domSp.icon} ${domSp.name}` : 'Wisp'}${distTag}`
+            : 'Uncharted parchment. Place an adjacent Artifact here.'
+      }</div>
+      ${placementPreviewHtml}
+      <div style="display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;">${spiritChips}</div>
+      <div class="mana-grid">${manaBars}</div>
+      ${relocateBtnHtml}
+    `;
+
+    const relBtn = document.getElementById('btn-relocate-land');
+    if (relBtn && art) {
+      relBtn.onclick = () => {
+        const res = LandMake.relocateArtifact(state, art.id);
+        if (res.ok) {
+          selectedArtifactId = art.id;
+          audio.playCard();
+          showToast(`🗺 Lifted ${res.artifact.landName} back to Satchel! Click a ★ RES tile to awaken a Resonance!`);
+          renderOverworld();
+          renderTopStatus();
+          autoSave();
+        } else {
+          showToast(res.reason);
+        }
+      };
+    }
+  }
+
+  function renderOverworldQuests() {
+    if (state.activeQuests.length === 0 && state.completedQuests.length === 0) {
+      el.questSidebar.innerHTML =
+        '<p class="muted">Place <b>Mailbox (Home)</b> and <b>Mossy Stone (Whispering Woods)</b> side-by-side to awaken your first fairytale!</p>';
+      return;
+    }
+    const items = [];
+    for (const qId of state.activeQuests) {
+      const q = Schemas.QUESTS.find((x) => x.id === qId);
+      items.push(
+        `<div class="quest-chip active" data-q-art="${q.targetArtifactId}" style="cursor:pointer;" title="Click to travel directly to ${Schemas.ARTIFACTS[q.targetArtifactId].landName}!"><b>${q.npcIcon} ${q.title}</b><br><small>▶ Click to Visit ${Schemas.ARTIFACTS[q.targetArtifactId].landName}</small></div>`
+      );
+    }
+    for (const qId of state.completedQuests) {
+      const q = Schemas.QUESTS.find((x) => x.id === qId);
+      items.push(`<div class="quest-chip done">★ ${q.title} (Clear)</div>`);
+    }
+    el.questSidebar.innerHTML = items.join('');
+    el.questSidebar.querySelectorAll('[data-q-art]').forEach((card) => {
+      card.onclick = () => {
+        const artId = card.dataset.qArt;
+        const pos = state.placedArtifacts && state.placedArtifacts[artId];
+        if (!pos) return;
+        inspectedCoord = { col: pos.col, row: pos.row };
+        promptEnterDungeon(state.grid[pos.row][pos.col]);
+      };
+    });
+  }
+
+  function promptEnterDungeon(tile) {
+    const art = Schemas.ARTIFACTS[tile.artifactId];
+    const quest = LandMake.getActiveQuestForLand(state, tile.artifactId);
+    const ev = Schemas.STORYBOOK_EVENTS && Schemas.STORYBOOK_EVENTS[tile.artifactId];
+
+    // Step 15: Branching Fairytale Crossroads before entering any Land!
+    if (ev) {
+      const questBanner = quest
+        ? `<div style="background:#f9eed0;border:1px solid #d9a441;border-radius:8px;padding:7px 9px;margin-bottom:8px;text-align:left;font-size:0.82rem;"><b>📜 Active Episode — ${quest.title}:</b> "${quest.introLine}"</div>`
+        : '';
+      const choices = ev.choices.map((ch) => ({
+        label: ch.label,
+        sub: ch.sub,
+        onSelect: () => {
+          if (ch.costGold) {
+            if (state.gold < ch.costGold) {
+              showToast(`Need ${ch.costGold}g for ${ch.label} — entering without boon!`);
+              startDungeonCombat(tile, null);
+              return;
+            }
+            state.gold -= ch.costGold;
+          }
+          if (ch.grant) {
+            if (ch.grant.gold) state.gold += ch.grant.gold;
+            if (ch.grant.material) {
+              state.materials[ch.grant.material] = (state.materials[ch.grant.material] || 0) + 1;
+            }
+          }
+          if (ch.diary) state.diary.push(ch.diary);
+          audio.playCard();
+          renderTopStatus();
+          startDungeonCombat(tile, ch.boon || null);
+        },
+      }));
+      showStoryModal({
+        icon: quest ? quest.npcIcon : ev.npcIcon,
+        portraitSrc: (quest && quest.npcPortrait) || ev.portrait,
+        title: quest ? `${art.landName} — ${quest.title}` : `${art.landName} — Fairytale Crossroads`,
+        speaker: `${ev.npcName} — ${ev.npcRole}`,
+        body: ev.prompt,
+        rewardsHtml: `${questBanner}<b>Tile Mana Modifiers:</b> Enemy HP ${tile.modifiers.enemyHpMult}× · Loot Bonus +${tile.modifiers.lootBonusPct}%`,
+        choices,
+        btnLabel: `Skip Crossroads & Enter ${art.landName} ⚔`,
+        onConfirm: () => startDungeonCombat(tile, null),
+      });
+      return;
+    }
+
+    if (quest) {
+      showStoryModal({
+        icon: quest.npcIcon,
+        portraitSrc: quest.npcPortrait,
+        title: quest.title,
+        speaker: `${quest.npcName} — ${quest.npcRole}`,
+        body: `"${quest.introLine}"`,
+        rewardsHtml: `<b>Tile Mana Modifiers:</b> Enemy HP ${tile.modifiers.enemyHpMult}× · Loot Bonus +${tile.modifiers.lootBonusPct}%`,
+        btnLabel: `Enter ${art.landName} ⚔`,
+        onConfirm: () => startDungeonCombat(tile, null),
+      });
+    } else {
+      startDungeonCombat(tile, null);
+    }
+  }
+
+  // ==================== HOME TREEHOUSE HUB ====================
+
+  function renderHomeHub() {
+    const w = state.hero.weapon;
+    const eff = LandMake.getEffectiveHeroStats(state);
+    const day = LandMake.getManaDay(state);
+    const inf = w.infusedElement ? Schemas.ELEMENT_META[w.infusedElement] : null;
+    const petDef = Schemas.PET_SPECIES[state.corral.activeSpecies] || Schemas.PET_SPECIES.rabite;
+    const golemNames = ['Brass Golem', 'Mythril Golem', 'Adamant Golem'];
+    const gDisplayName = state.golem.customGolemName || golemNames[state.golem.tier - 1];
+    const golemStr = state.golem.built
+      ? ` · <b>Golem:</b> ⚙ ${gDisplayName} (${state.golem.logic.toUpperCase()})`
+      : '';
+    const nextXp = LandMake.getXpForNextLevel(state.hero.level || 1);
+    const aura = LandMake.getWeaponAuraTier(w.temperLevel || 0);
+    const auraTag = aura.tier >= 2 ? ` · <span style="color:${aura.color};background:#2c2119;padding:1px 6px;border-radius:6px;font-size:0.78rem;">✦ ${aura.label} Aura</span>` : '';
+    el.homeHeroStats.innerHTML = `
+      <div><b>Hero:</b> ${state.hero.name} (<b>Lv.${state.hero.level || 1}</b> · XP ${state.hero.xp || 0}/${nextXp}) · <b>HP:</b> ${state.hero.hp}/${state.hero.maxHp} · <b>Gold:</b> ${state.gold}g · <b>${day.icon} ${day.name}</b></div>
+      <div><b>Active Weapon:</b> ${eff.weaponClass.icon} ${w.name} — <b>${eff.totalAtk} ATK</b> · Crit ${Math.round((eff.critChance || 0.12) * 100)}% · ST ${Math.round(eff.stMult * 100)}% ${inf ? `(${inf.icon} ${inf.label})` : ''}${auraTag}</div>
+      <div><b>AI Companion:</b> ${petDef.icon} ${petDef.name} (Lv.${state.corral.petLevel})${golemStr} · <b>ST Art:</b> ${eff.weaponClass.stName}</div>
+    `;
+
+    // Step 3 & 6: Trent's Orchard & Monster Corral (+ Lv.5+ Evolution!)
+    const c = state.corral;
+    const o = state.orchard;
+    const lockedLeft = Object.keys(Schemas.PET_SPECIES).filter((id) => !c.unlockedSpecies.includes(id)).length;
+    const curPetName = c.customPetName || (c.evolved ? petDef.evolvedName : petDef.name);
+    const curPetIcon = c.evolved ? petDef.evolvedIcon : petDef.icon;
+    const curPetDesc = c.evolved ? petDef.evolvedDesc : petDef.desc;
+    const hearts = '♥'.repeat(c.petBond || 1) + '♡'.repeat(Math.max(0, 5 - (c.petBond || 1)));
+    const petPortraitSrc =
+      c.activeSpecies === 'polter_box'
+        ? 'assets/characters/pet_polter_box.jpg'
+        : c.activeSpecies === 'land_dragon'
+          ? 'assets/characters/pet_land_dragon.jpg'
+          : 'assets/characters/pet_rabite.jpg';
+    el.homeCorralInfo.innerHTML = `
+      <div style="display:flex;gap:10px;align-items:center;">
+        <img src="${petPortraitSrc}" alt="${curPetName}" style="width:58px;height:58px;border-radius:10px;border:2px solid var(--gold);flex-shrink:0;" />
+        <div>
+          <div><b>Orchard Ripeness:</b> ${Math.floor(o.ripeness)}% · <b>Basket:</b> ${o.produce} Produce · <b>Eggs:</b> ${c.eggs}</div>
+          <div><b>Active Pet:</b> ${curPetIcon} <b>${curPetName}</b> (Lv.${c.petLevel} · <span style="color:#c84b4b;">${hearts}</span> Bond) — ${curPetDesc}</div>
+          <div class="muted">Unlocked: ${c.unlockedSpecies.map((id) => (c.evolved ? Schemas.PET_SPECIES[id].evolvedIcon : Schemas.PET_SPECIES[id].icon) + ' ' + (c.evolved ? Schemas.PET_SPECIES[id].evolvedName : Schemas.PET_SPECIES[id].name)).join(' · ')}</div>
+        </div>
+      </div>
+    `;
+    el.btnHatchPet.textContent = c.eggs > 0 && lockedLeft > 0 ? `🥚 Hatch Egg (${c.eggs})` : '🔄 Swap Active Pet';
+    el.btnEvolvePet.textContent = c.evolved ? '★ Ascended MAX' : `✨ Evolve (Lv.5 · 80g)`;
+
+    // Step 3, 12 & 28: Clockwork Golem Workshop (+ Overdrive, Custom Name & Painted Portrait!)
+    const g = state.golem;
+    const logicDef = Schemas.GOLEM_LOGIC[g.logic] || Schemas.GOLEM_LOGIC.striker;
+    const golemImg = '<img src="assets/characters/ally_clockwork_golem.jpg" alt="Clockwork Golem" style="width:54px;height:54px;border-radius:10px;border:2px solid var(--gold);flex-shrink:0;" />';
+    el.homeGolemInfo.innerHTML = g.built
+      ? `<div style="display:flex;gap:10px;align-items:center;">${golemImg}<div><div><b>Active Chassis:</b> ⚙ <b>${gDisplayName}</b> (Tier ${g.tier}/3${g.tier >= 3 ? ' · ⚡ OVERDRIVE +25% Speed!' : ''})</div>
+         <div><b>Logic Block:</b> ${logicDef.icon} <b>${logicDef.name}</b> — ${logicDef.desc}</div></div></div>`
+      : `<div style="display:flex;gap:10px;align-items:center;">${golemImg}<div><div><b>Workshop Status:</b> Empty Pedestal — assemble a Clockwork Mana Golem (60g) to fight alongside your Pet!</div>
+         <div class="muted">Pre-loaded Logic Block: ${logicDef.icon} ${logicDef.name} (${logicDef.desc})</div></div></div>`;
+    el.btnBuildGolem.textContent = !g.built
+      ? '⚙ Build Brass Golem (60g)'
+      : g.tier < 3
+        ? `⚙ Upgrade to ${golemNames[g.tier]} (60g)`
+        : '★ Adamant Golem MAX';
+
+    // Step 3: Peddler Pip's Traveling Bazaar & Eccentric NPC Chatter
+    el.homeShopList.innerHTML = Schemas.SHOP_WARES.map((ware) => `
+      <button class="craft-opt" data-ware="${ware.id}">
+        <b>${ware.icon} ${ware.name}</b> (${ware.cost}g)<br><small>${ware.desc}</small>
+      </button>
+    `).join('');
+    el.homeShopList.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        const res = LandMake.buyShopItem(state, b.dataset.ware);
+        if (res.ok) {
+          audio.playBuy();
+          showToast(`🪙 Purchased ${res.ware.icon} ${res.ware.name}!`);
+          checkAchievements();
+          renderHomeHub();
+          renderTopStatus();
+        } else {
+          showToast(res.reason);
+        }
+      };
+    });
+
+    // Step 7: Elemental Spirit Altar Blessings
+    el.homeSpiritInfo.innerHTML = `Spirit Coins: <b>✨ ${state.spiritCoins || 0}</b> — Charm hovering Mana Spirits in battle with <b>[I]</b> to earn Coins!`;
+    el.homeSpiritBlessings.innerHTML = Schemas.SPIRIT_BLESSINGS.map((b) => {
+      const rank = (state.spiritBlessings && state.spiritBlessings[b.id]) || 0;
+      return `<button class="craft-opt ${rank >= 3 ? 'selected' : ''}" data-bless="${b.id}">
+        <b>${b.icon} ${b.name} (${rank}/3)</b><br><small>${rank >= 3 ? 'MAX RANK' : `${b.costCoins} Coins · ${b.desc}`}</small>
+      </button>`;
+    }).join('');
+    el.homeSpiritBlessings.querySelectorAll('button').forEach((btn) => {
+      btn.onclick = () => {
+        const res = LandMake.claimSpiritBlessing(state, btn.dataset.bless);
+        if (res.ok) {
+          audio.playSpiritCharm();
+          showToast(`✦ ${res.blessing.icon} ${res.blessing.name} raised to Rank ${res.rank}/3!`);
+          renderHomeHub();
+          renderTopStatus();
+        } else {
+          showToast(res.reason);
+        }
+      };
+    });
+    el.btnTrophies.textContent = `🏅 Trophies (${(state.achievements || []).length}/${Schemas.ACHIEVEMENTS.length})`;
+
+    // Step 10 & Step 30: Sir Kettleton's Town Noticeboard Errands (+ 1-Click Claim All!)
+    const eStats = state.errandStats || { kills: 0, combo: 0, craft: 0, spirits: 0, reactions: 0, spiritCalls: 0 };
+    const claimed = state.claimedErrands || [];
+    let readyErrandCount = 0;
+    el.homeErrands.innerHTML = Schemas.TOWN_ERRANDS.map((er) => {
+      const done = claimed.includes(er.id);
+      const cur = Math.min(er.target, eStats[er.kind] || 0);
+      const ready = !done && cur >= er.target;
+      if (ready) readyErrandCount += 1;
+      const badge = done ? '✓ CLAIMED' : ready ? '★ CLICK TO CLAIM!' : `${cur}/${er.target}`;
+      return `<button class="craft-opt ${ready ? 'selected' : ''}" data-errand="${er.id}" style="opacity:${done ? 0.6 : 1};">
+        <b>${er.icon} ${er.title}</b> <small>(${badge})</small><br>
+        <small>${er.desc} · <b>${er.rewardLabel}</b></small>
+      </button>`;
+    }).join('');
+    if (el.btnClaimAllErrands) {
+      el.btnClaimAllErrands.classList.toggle('hidden', readyErrandCount === 0);
+      el.btnClaimAllErrands.classList.toggle('btn-primary', readyErrandCount > 0);
+      el.btnClaimAllErrands.textContent = `📌 Claim All (${readyErrandCount})`;
+    }
+    el.homeErrands.querySelectorAll('button').forEach((btn) => {
+      btn.onclick = () => {
+        const res = LandMake.claimErrand(state, btn.dataset.errand);
+        if (res.ok) {
+          audio.playTrophy();
+          showToast(`📌 Claimed "${res.errand.title}": ${res.errand.rewardLabel}!`);
+          checkAchievements();
+          renderHomeHub();
+          renderTopStatus();
+        } else {
+          showToast(res.reason);
+        }
+      };
+    });
+    const npcLine = Schemas.NPC_BANTER[banterIdx % Schemas.NPC_BANTER.length];
+    const npcImg = npcLine.portrait
+      ? `<img src="${npcLine.portrait}" alt="${npcLine.name}" style="width:42px;height:42px;border-radius:8px;border:2px solid #d9a441;vertical-align:middle;margin-right:8px;float:left;" />`
+      : '';
+    el.homeNpcBanter.innerHTML = `${npcImg}<b>${npcLine.icon} ${npcLine.name}:</b> ${npcLine.line}`;
+    el.btnNoFuture.textContent = state.noFutureMode ? '☠ No Future: ON (2× Gold!)' : '☠ No Future: OFF';
+    const sealInfo = LandMake.summarizeChallengeSeals(state);
+    el.btnChallengeSeals.textContent =
+      sealInfo.count > 0
+        ? `🔱 Seals: ${sealInfo.count} (+${sealInfo.goldBonusPct}%g)`
+        : '🔱 Challenge Seals';
+    el.btnCoop.textContent = state.coopEnabled ? '👥 2P Co-Op: ON (Lumi)' : '👥 2P Co-Op: OFF';
+    el.btnBossRush.textContent =
+      state.bossRushBestTime !== null
+        ? `🏆 Boss Rush (Best: ${state.bossRushBestTime}s)`
+        : '🏆 Boss Rush Coliseum';
+    el.btnEndlessSpire.textContent =
+      (state.endlessBestFloor || 0) > 0
+        ? `🗼 Endless Spire (Best F${state.endlessBestFloor})`
+        : '🗼 Endless Spire';
+    const starPts = LandMake.getAvailableStarPoints(state);
+    el.btnConstellation.textContent =
+      starPts.available > 0 ? `🌌 Constellation (${starPts.available} ★!)` : `🌌 Constellation (${starPts.spent}★)`;
+    const curOutfit = Schemas.HERO_OUTFITS[state.hero.outfitId] || Schemas.HERO_OUTFITS.classic;
+    el.btnWardrobe.textContent = `👗 ${curOutfit.name}`;
+    const nextDay = Schemas.MANA_DAYS[((state.manaDayIdx || 0) + 1) % Schemas.MANA_DAYS.length];
+    const restBtn = document.getElementById('btn-rest');
+    if (restBtn) restBtn.textContent = `☕ Rest → ${nextDay.icon} ${nextDay.name}`;
+    if (el.btnFestivalGift) {
+      const isHoly = day.id === 'mana_holy' && state.lastFestivalDay !== (state.daysPassed || 0);
+      el.btnFestivalGift.textContent = isHoly ? '🎉 Festival Gift READY!' : '🎉 Festival (Mana Holy)';
+      el.btnFestivalGift.classList.toggle('btn-primary', isHoly);
+    }
+
+    // Step 29: 1-Click Build Loadout Presets (Slot A / Slot B)
+    if (el.homeLoadoutPresets) {
+      const presets = state.loadoutPresets || { A: null, B: null };
+      el.homeLoadoutPresets.innerHTML = ['A', 'B'].map((slot) => {
+        const p = presets[slot];
+        const loadLbl = p ? `⚡ Load ${slot} (${p.label})` : `⚡ Load ${slot} (Empty)`;
+        return `<button class="btn" data-save-preset="${slot}" style="font-size:0.78rem;padding:5px 9px;">💾 Save ${slot}</button>` +
+          `<button class="btn ${p ? 'btn-primary' : ''}" data-load-preset="${slot}" style="font-size:0.78rem;padding:5px 9px;">${loadLbl}</button>`;
+      }).join('');
+      el.homeLoadoutPresets.querySelectorAll('[data-save-preset]').forEach((b) => {
+        b.onclick = () => {
+          const res = LandMake.saveLoadoutPreset(state, b.dataset.savePreset);
+          if (res.ok) {
+            audio.playCard();
+            showToast(`💾 Saved Loadout ${res.slotId} (${res.preset.label})!`);
+            renderHomeHub();
+            autoSave();
+          }
+        };
+      });
+      el.homeLoadoutPresets.querySelectorAll('[data-load-preset]').forEach((b) => {
+        b.onclick = () => {
+          const res = LandMake.applyLoadoutPreset(state, b.dataset.loadPreset);
+          if (res.ok) {
+            audio.playSwap();
+            showToast(`⚡ Equipped Loadout ${res.slotId}: ${res.preset.label} (${res.stats.totalAtk} ATK)!`);
+            renderHomeHub();
+            renderTopStatus();
+            autoSave();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+    }
+
+    // Step 5: Relic & Accessory Forge
+    el.homeRelics.innerHTML = Object.values(Schemas.RELICS).map((r) => {
+      const unlocked = (state.unlockedRelics || []).includes(r.id);
+      const equipped = state.hero.relicId === r.id;
+      const mat = Schemas.MATERIALS[r.materialId];
+      const statusTxt = equipped
+        ? '★ EQUIPPED'
+        : unlocked
+          ? 'Owned · Click to Equip'
+          : `${r.costGold}g + 1 ${mat ? mat.name : r.materialId}`;
+      return `<button class="craft-opt ${equipped ? 'selected' : ''}" data-relic="${r.id}">
+        <b>${r.icon} ${r.name}</b> <small>(${statusTxt})</small><br><small>${r.desc}</small>
+      </button>`;
+    }).join('');
+    el.homeRelics.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        const res = LandMake.craftOrEquipRelic(state, b.dataset.relic);
+        if (res.ok) {
+          if (res.crafted) audio.playTemper();
+          else audio.playSwap();
+          showToast(
+            res.crafted
+              ? `💍 Forged & equipped ${res.relic.icon} ${res.relic.name}!`
+              : res.equipped
+                ? `Equipped ${res.relic.icon} ${res.relic.name}!`
+                : `Unequipped ${res.relic.name}.`
+          );
+          checkAchievements();
+          renderHomeHub();
+          renderTopStatus();
+        } else {
+          showToast(res.reason);
+        }
+      };
+    });
+
+    // 6 Weapon Classes Rack (+ Step 8 Weapon Mastery Lv.1-5!)
+    el.homeWeapons.innerHTML = Object.values(Schemas.WEAPON_CLASSES).map((wc) => {
+      const mLv = LandMake.getWeaponMasteryLevel(state, wc.id);
+      return `
+      <button class="craft-opt ${w.classId === wc.id ? 'selected' : ''}" data-wc="${wc.id}" title="${wc.passive || ''}">
+        <b>${wc.icon} ${wc.name}</b> <small>Lv.${mLv}${mLv >= 5 ? '★' : ''}</small><br><small>${wc.passive || wc.stName}</small>
+      </button>`;
+    }).join('');
+    el.homeWeapons.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        LandMake.switchWeaponClass(state, b.dataset.wc);
+        audio.playCard();
+        renderHomeHub();
+        renderTopStatus();
+      };
+    });
+
+    // 4 Playable Mana Instruments Shelf
+    el.homeInstruments.innerHTML = Object.values(Schemas.INSTRUMENTS).map((inst) => `
+      <button class="craft-opt ${state.hero.activeInstrument === inst.id ? 'selected' : ''}" data-inst="${inst.id}">
+        <b style="color:${inst.color}">${inst.icon} ${inst.name}</b><br><small>${inst.desc}</small>
+      </button>
+    `).join('');
+    el.homeInstruments.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        LandMake.selectInstrument(state, b.dataset.inst);
+        audio.playInstrument(b.dataset.inst);
+        renderHomeHub();
+        renderTopStatus();
+      };
+    });
+
+    // 3-Slot Mystic Card Tempering Queue (+ Step 12 Secret Forge Synergies!)
+    const q = w.mysticCards || [];
+    el.homeCardsQueue.innerHTML = [0, 1, 2].map((idx) => {
+      const cid = q[idx];
+      if (!cid) return '<span class="card-slot empty">Empty Slot</span>';
+      const c = Schemas.MYSTIC_CARDS[cid];
+      return `<span class="card-slot" style="border-color:${c.color}">${c.icon} ${c.name}</span>`;
+    }).join('');
+    const activeSyns = LandMake.getActiveForgeSynergies(q);
+    el.homeForgeSynergies.innerHTML =
+      activeSyns.length > 0
+        ? activeSyns.map((s) => `<b>★ Forge Synergy Active: ${s.icon} ${s.name}</b> (${s.desc})`).join(' · ')
+        : '<i>Tip: Combine Pixie+World Tree, Thorns+Sacred Beast, or Sorcerer+World Tree for Secret Forge Synergies!</i>';
+    el.homeCardsPool.innerHTML = Object.values(Schemas.MYSTIC_CARDS).map((c) => `
+      <button class="craft-opt" data-card="${c.id}">
+        <b style="color:${c.color}">${c.icon} ${c.name}</b> (25g)<br><small>${c.desc}</small>
+      </button>
+    `).join('');
+    el.homeCardsPool.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        const res = LandMake.slotMysticCard(state, b.dataset.card, 25);
+        if (res.ok) {
+          audio.playCard();
+          showToast(`♠ Slotted ${res.card.name}!${res.evicted ? ' (Oldest card slid out)' : ''}`);
+          checkAchievements();
+          renderHomeHub();
+          renderTopStatus();
+        } else {
+          showToast(res.reason);
+        }
+      };
+    });
+
+    // Journal
+    el.homeQuests.innerHTML = Schemas.QUESTS.map((q) => {
+      const done = state.completedQuests.includes(q.id);
+      const act = state.activeQuests.includes(q.id);
+      const tag = done ? '★ CLEAR' : act ? '! ACTIVE' : '◇ DORMANT';
+      return `<div class="journal-row ${done ? 'done' : act ? 'active' : ''}">
+        <div><b>${q.npcIcon} ${q.title}</b> <span class="tag">${tag}</span></div>
+        <div class="muted">${q.npcName}: "${done ? q.outroLine : q.introLine}"</div>
+      </div>`;
+    }).join('');
+
+    const untoldCount = (state.completedQuests || []).filter(
+      (qId) => !(state.cactusTalesTold || []).includes(qId)
+    ).length;
+    el.btnCactusTale.textContent =
+      untoldCount > 0
+        ? `🌵 Tell Lil' Sprout (${untoldCount} New!)`
+        : `🌵 Lil' Sprout (${(state.cactusTalesTold || []).length}/${Object.keys(Schemas.CACTUS_POEMS || {}).length})`;
+
+    el.homeDiary.innerHTML = state.diary
+      .slice(-5)
+      .reverse()
+      .map((line) => `<li>${line}</li>`)
+      .join('');
+
+    // Tempering Picker
+    el.temperMaterials.innerHTML = Object.values(Schemas.MATERIALS)
+      .map((m) => {
+        const cnt = state.materials[m.id] || 0;
+        return `<button class="craft-opt ${chosenMaterial === m.id ? 'selected' : ''}" data-mat="${m.id}">
+          <b>${m.name}</b> (×${cnt})<br><small>${m.desc}</small>
+        </button>`;
+      })
+      .join('');
+    el.temperMaterials.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        chosenMaterial = b.dataset.mat;
+        renderHomeHub();
+      };
+    });
+
+    el.temperEssences.innerHTML = Schemas.ELEMENTS.map((elId) => {
+      const m = Schemas.ELEMENT_META[elId];
+      const cnt = state.essences[elId] || 0;
+      return `<button class="craft-opt ${chosenEssence === elId ? 'selected' : ''}" data-ess="${elId}">
+        <span style="color:${m.color}">${m.icon} <b>${m.label}</b></span> (×${cnt})
+      </button>`;
+    }).join('');
+    el.temperEssences.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        chosenEssence = b.dataset.ess;
+        renderHomeHub();
+      };
+    });
+
+    const matDef = Schemas.MATERIALS[chosenMaterial];
+    const essDef = Schemas.ELEMENT_META[chosenEssence];
+    el.temperPreview.innerHTML = `Preview: <b>+${matDef.atkBonus} ATK</b> & infuse <b>${essDef.icon} ${essDef.label}</b> (${essDef.effect})`;
+    updateHomeXHintLabel();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  document.getElementById('btn-rest').onclick = () => {
+    LandMake.restAtHome(state);
+    audio.playArtifactPlace();
+    showToast('☕ Rested by the hearth! HP fully restored.');
+    renderHomeHub();
+    renderTopStatus();
+  };
+
+  document.getElementById('btn-home-back').onclick = () => switchScreen('overworld');
+
+  el.temperBtn.onclick = () => {
+    const res = LandMake.temperWeapon(state, chosenMaterial, chosenEssence);
+    if (res.ok) {
+      audio.playTemper();
+      showToast(`⚒ Forged ${res.weapon.name} (${res.weapon.baseAtk + (res.weapon.temperBonusAtk || 0)} ATK)!`);
+      checkAchievements();
+      renderHomeHub();
+      renderTopStatus();
+    } else {
+      showToast(res.reason);
+    }
+  };
+
+  /** Controller-friendly Storybook Name Picker (uses D-Pad/A choices, plus inline custom entry) */
+  function openNamePickerModal({ icon, portraitSrc, title, currentName, presets, promptText, onApply }) {
+    const choices = presets.map((nm) => ({
+      label: `${icon} ${nm}${nm === currentName ? ' (Current)' : ''}`,
+      sub: 'Select with Gamepad or Click',
+      onSelect: () => onApply(nm),
+    }));
+    choices.push({
+      label: '⌨ Type Custom Name...',
+      sub: 'Enter a custom name below',
+      onSelect: () => {
+        showStoryModal({
+          icon,
+          portraitSrc,
+          title,
+          speaker: promptText || `Current: ${currentName}`,
+          body: 'Type a custom name and confirm:',
+          rewardsHtml:
+            '<div style="display:flex;gap:8px;justify-content:center;align-items:center;margin-top:6px;">' +
+            '<input id="inline-name-input" type="text" maxlength="24" style="flex:1;max-width:280px;padding:8px 10px;border-radius:8px;border:2px solid #cfae70;background:#fffdf6;color:#33251a;font-family:inherit;font-size:0.95rem;" />' +
+            '<button id="inline-name-apply" type="button" class="btn btn-primary">Apply</button>' +
+            '</div>',
+          btnLabel: 'Cancel',
+        });
+        const inp = document.getElementById('inline-name-input');
+        const applyBtn = document.getElementById('inline-name-apply');
+        if (inp) {
+          inp.value = currentName || '';
+          inp.focus();
+          inp.select();
+          inp.onkeydown = (ev) => {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              if (applyBtn) applyBtn.click();
+            }
+          };
+        }
+        if (applyBtn) {
+          applyBtn.onclick = () => {
+            const entered = inp ? inp.value.trim() : '';
+            el.modal.classList.add('hidden');
+            if (entered) onApply(entered);
+          };
+        }
+      },
+    });
+    showStoryModal({
+      icon,
+      portraitSrc,
+      title,
+      speaker: `Current: ${currentName}`,
+      body: 'Choose a fairytale name below (100% controller-friendly) or type your own:',
+      choices,
+      btnLabel: 'Cancel',
+    });
+  }
+
+  el.btnRenameWeapon.onclick = () => {
+    openNamePickerModal({
+      icon: '⚔',
+      title: 'Engrave Legendary Blade Name',
+      currentName: state.hero.weapon.name,
+      presets: ['Storybook Blade', 'Dawnpetal Edge', 'Starlight Fang', 'Fa\'Diel Crescent', 'Ember Song', 'World Tree Brand'],
+      promptText: 'Engrave a custom legendary name for your forged weapon:',
+      onApply: (entered) => {
+        const res = LandMake.renameWeapon(state, entered);
+        if (res.ok) {
+          audio.playTemper();
+          showToast(`✍ Engraved blade as "${res.name}"!`);
+          renderHomeHub();
+          renderTopStatus();
+        } else {
+          showToast(res.reason);
+        }
+      },
+    });
+  };
+
+  el.btnSmartLoadout.onclick = () => {
+    const res = LandMake.optimizeHeroLoadout(state);
+    if (res.ok) {
+      audio.playCard();
+      const relStr = res.relic ? ` + ${res.relic.icon} ${res.relic.name}` : '';
+      showToast(`✨ Optimized Loadout: ${res.weaponClass.icon} ${res.weaponClass.name}${relStr} (${res.totalAtk} ATK)!`);
+      renderHomeHub();
+      renderTopStatus();
+      autoSave();
+    }
+  };
+
+  el.btnForgeCodex.onclick = () => {
+    const synHtml = Schemas.FORGE_SYNERGIES.map(
+      (s) => `<div><b>${s.icon} ${s.name}:</b> ${s.desc}</div>`
+    ).join('');
+    const elHtml = Schemas.ELEMENTS.map((id) => {
+      const m = Schemas.ELEMENT_META[id];
+      return `<div><b style="color:${m.color}">${m.icon} ${m.label} (${m.spirit}):</b> ${m.effect}</div>`;
+    }).join('');
+    showStoryModal({
+      icon: '⚒',
+      title: 'Master Blacksmith\'s Forge Codex',
+      speaker: 'Mystic Card Synergies · Elemental Tempering · Weapon Auras',
+      body: 'Combine Monster Materials, Elemental Essences, and 3-Slot Mystic Cards to forge legendary Storybook weapons!',
+      rewardsHtml:
+        `<div style="text-align:left;font-size:0.80rem;line-height:1.5;max-height:240px;overflow:auto;">` +
+        `<div style="margin-bottom:6px;"><b>★ Secret 2-Card Mystic Synergies:</b>${synHtml}</div>` +
+        `<div style="margin-bottom:6px;"><b>✦ Elemental Infusion &amp; 3rd-Hit Finishers:</b>${elHtml}</div>` +
+        `<div><b>✨ Tempered Weapon Aura Tiers:</b> +3 <b>Runed Gold</b> · +6 <b>Mythril</b> · +9 <b>Celestial Cyan</b></div>` +
+        `</div>`,
+      btnLabel: 'Back to Anvil',
+    });
+  };
+
+  // Step 3 Home Hub Action Handlers
+  el.btnHarvest.onclick = () => {
+    const res = LandMake.harvestOrchard(state);
+    if (res.ok) {
+      audio.playHarvest();
+      showToast(`✿ Harvested +2 ${res.fruit} from Trent's Orchard!`);
+      renderHomeHub();
+    } else {
+      showToast(res.reason);
+    }
+  };
+
+  el.btnFeedPet.onclick = () => {
+    const res = LandMake.feedPet(state);
+    if (res.ok) {
+      audio.playCard();
+      showToast(res.leveled ? `★ Pet grew to Lv.${res.petLevel}! (+15 HP)` : '♪ Fed Pet fresh fruit! (+15 HP)');
+      renderHomeHub();
+      renderTopStatus();
+    } else {
+      showToast(res.reason);
+    }
+  };
+
+  el.btnHatchPet.onclick = () => {
+    const res = LandMake.hatchOrSwapPet(state);
+    if (res.ok) {
+      if (res.hatched) audio.playEggHatch();
+      else audio.playCard();
+      showToast(res.hatched ? `🥚 Hatched ${res.species.icon} ${res.species.name}!` : `Swapped active Pet to ${res.species.icon} ${res.species.name}!`);
+      renderHomeHub();
+      renderTopStatus();
+    }
+  };
+
+  el.btnEvolvePet.onclick = () => {
+    const res = LandMake.evolvePet(state, 80);
+    if (res.ok) {
+      audio.playEvolve();
+      showToast(`✨ ASCENDED! Your Corral Pets evolved into ${res.species.evolvedIcon} ${res.species.evolvedName}!`);
+      checkAchievements();
+      renderHomeHub();
+      renderTopStatus();
+    } else {
+      showToast(res.reason);
+    }
+  };
+
+  el.btnRenamePet.onclick = () => {
+    const cur = state.corral.customPetName || Schemas.PET_SPECIES[state.corral.activeSpecies].name;
+    openNamePickerModal({
+      icon: '🐾',
+      title: 'Name Your Corral Companion',
+      currentName: cur,
+      presets: ['Mochi', 'Bramble', 'Pippin', 'Ember', 'Cinnamon', 'Starlight'],
+      promptText: 'Choose a nickname for your faithful Monster Corral companion:',
+      onApply: (entered) => {
+        const res = LandMake.renamePet(state, entered);
+        if (res.ok) {
+          audio.playCard();
+          showToast(`♥ Named companion "${res.name}"!`);
+          renderHomeHub();
+        } else {
+          showToast(res.reason);
+        }
+      },
+    });
+  };
+
+  el.btnBrewElixir.onclick = () => {
+    const res = LandMake.brewEssenceAlchemy(state, 'elixir_fruit');
+    if (res.ok) {
+      audio.playHeal();
+      showToast(res.label);
+      renderHomeHub();
+      renderTopStatus();
+      autoSave();
+    } else {
+      showToast(res.reason);
+    }
+  };
+
+  el.btnBrewCharm.onclick = () => {
+    const res = LandMake.brewEssenceAlchemy(state, 'spirit_charm');
+    if (res.ok) {
+      audio.playSpiritCharm();
+      showToast(res.label);
+      renderHomeHub();
+      renderTopStatus();
+      autoSave();
+    } else {
+      showToast(res.reason);
+    }
+  };
+
+  el.btnNewGamePlus.onclick = () => {
+    showStoryModal({
+      icon: '🔄',
+      portraitSrc: 'assets/characters/lil_sprout.jpg',
+      title: 'Begin a NEW GAME+ Storybook Cycle?',
+      speaker: 'Keeper of the World Parchment',
+      body: 'You KEEP your Tempered Blade, Weapon Mastery, Relics, Pets, Golem, Spirit Blessings, Bestiary & Trophies — and start a fresh 6×6 World Map with +100g & +2 Spirit Coins!',
+      choices: [
+        {
+          label: '🔄 Yes, Begin New Game+ Cycle!',
+          sub: 'Weave a brand-new 6×6 realm with all gear & companions intact',
+          onSelect: () => {
+            const res = LandMake.startNewGamePlus(state);
+            audio.playResonance();
+            if (gamepadUI) gamepadUI.rumble(120, 0.5, 0.5);
+            selectedArtifactId = 'mailbox';
+            showToast(`🔄 Started New Game+ Cycle ${res.prestigeLoop}! Place your Mailbox to weave a new realm!`);
+            switchScreen('overworld');
+          },
+        },
+        {
+          label: 'Cancel — Keep Current Realm',
+          sub: 'Return to Home Treehouse',
+          onSelect: () => {},
+        },
+      ],
+      btnLabel: 'Cancel',
+    });
+  };
+
+  function openGamepadSettingsModal(capturingActionId = null) {
+    if (!GamepadUI || !gamepadUI) return;
+    const s = gamepadUI.settings;
+    const fam = s.glyphOverride && s.glyphOverride !== 'auto' ? s.glyphOverride : (gamepadUI.family || 'xbox');
+    const ovLbl = s.glyphOverride === 'xbox' ? 'Xbox' : s.glyphOverride === 'playstation' ? 'PlayStation' : s.glyphOverride === 'nintendo' ? 'Nintendo' : `Auto (${fam.toUpperCase()})`;
+    const rebindGrid = GamepadUI.ACTION_LABELS.map((a) => {
+      const isCap = capturingActionId === a.id;
+      const btnLbl = isCap ? '⏳ PRESS BUTTON...' : GamepadUI.getButtonLabel(fam, s.bindings[a.id]);
+      return `<button class="btn ${isCap ? 'btn-primary' : ''}" data-rebind="${a.id}" style="font-size:0.76rem;padding:5px 8px;display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <span>${a.label}</span><b>[${btnLbl}]</b>
+      </button>`;
+    }).join('');
+    showStoryModal({
+      icon: '🎮',
+      title: 'Gamepad Settings & Button Remapping',
+      speaker: 'Auto-Glyphs · Stick Deadzone · Rumble · Custom Combat Bindings',
+      body: 'Customize deadzone, Switch/PS confirm swap, haptic rumble, or select any action to rebind it (conflicts swap automatically):',
+      rewardsHtml:
+        `<div id="gp-live-diag" style="background:#f9eed0;border:1px solid #d9a441;border-radius:8px;padding:6px 9px;margin-bottom:8px;font-size:0.76rem;text-align:left;">Checking controller...</div>` +
+        `<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin-bottom:8px;font-size:0.80rem;">` +
+        `<label style="display:flex;align-items:center;gap:6px;"><b>Deadzone (<span id="gp-dz-val">${Math.round(s.deadzone * 100)}%</span>):</b> <input id="gp-dz-slider" type="range" min="0.10" max="0.50" step="0.02" value="${s.deadzone}" /></label>` +
+        `<button id="gp-toggle-glyph" class="btn btn-primary" style="font-size:0.76rem;padding:5px 9px;">🎮 Layout: ${ovLbl}</button>` +
+        `<button id="gp-toggle-swap" class="btn ${s.swapAB ? 'btn-primary' : ''}" style="font-size:0.76rem;padding:5px 9px;">🔄 Swap Confirm/Cancel (A↔B): ${s.swapAB ? 'ON' : 'OFF'}</button>` +
+        `<button id="gp-toggle-rumble" class="btn ${s.rumbleEnabled ? 'btn-primary' : ''}" style="font-size:0.76rem;padding:5px 9px;">📳 Rumble: ${s.rumbleEnabled ? 'ON' : 'OFF'}</button>` +
+        `<button id="gp-test-rumble" class="btn" style="font-size:0.76rem;padding:5px 9px;">📳 Test</button>` +
+        `<button id="gp-rescan" class="btn" style="font-size:0.76rem;padding:5px 9px;">🔄 Re-Scan</button>` +
+        `<button id="gp-reset-binds" class="btn" style="font-size:0.76rem;padding:5px 9px;">↺ Reset Defaults</button>` +
+        `</div>` +
+        `<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;max-height:190px;overflow:auto;padding-right:4px;">${rebindGrid}</div>`,
+      btnLabel: 'Done',
+      onConfirm: () => {
+        gamepadUI.cancelCapture();
+        gamepadUI._updateBar(gamepadUI.opts.getActiveLayer());
+      },
+      noDuck: true,
+    });
+
+    // Populate live diagnostic synchronously on open (never stuck on "Checking controller...")!
+    gamepadUI.refreshLiveDiagnostic();
+    const rescanBtn = el.modalRewards.querySelector('#gp-rescan');
+    if (rescanBtn) {
+      rescanBtn.onclick = () => {
+        const snap = gamepadUI.refreshLiveDiagnostic();
+        audio.playSwap();
+        showToast(snap ? `🎮 Detected ${snap.family.toUpperCase()} controller!` : '🔄 Re-scanned! Press A or Start on your controller to wake it.');
+      };
+    }
+
+    const dzSlider = el.modalRewards.querySelector('#gp-dz-slider');
+    const dzVal = el.modalRewards.querySelector('#gp-dz-val');
+    if (dzSlider) {
+      dzSlider.oninput = () => {
+        s.deadzone = Number(dzSlider.value);
+        if (dzVal) dzVal.textContent = `${Math.round(s.deadzone * 100)}%`;
+        GamepadUI.saveSettings(s);
+      };
+    }
+    const glyphBtn = el.modalRewards.querySelector('#gp-toggle-glyph');
+    if (glyphBtn) {
+      glyphBtn.onclick = () => {
+        const order = ['auto', 'xbox', 'playstation', 'nintendo'];
+        const next = order[(order.indexOf(s.glyphOverride || 'auto') + 1) % order.length];
+        s.glyphOverride = next;
+        GamepadUI.saveSettings(s);
+        gamepadUI.family = next === 'auto' ? GamepadUI.detectControllerFamily((gamepadUI._getActivePad() || {}).id) : next;
+        gamepadUI._updateBar(gamepadUI.opts.getActiveLayer());
+        audio.playSwap();
+        showToast(`🎮 Controller Button Prompts: ${next.toUpperCase()}!`);
+        openGamepadSettingsModal();
+      };
+    }
+    const swapBtn = el.modalRewards.querySelector('#gp-toggle-swap');
+    if (swapBtn) {
+      swapBtn.onclick = () => {
+        s.swapAB = !s.swapAB;
+        GamepadUI.saveSettings(s);
+        audio.playSwap();
+        showToast(s.swapAB ? '🔄 Swapped Confirm/Cancel (East=Confirm, South=Cancel)!' : 'Restored Standard Confirm/Cancel!');
+        openGamepadSettingsModal();
+      };
+    }
+    const rumBtn = el.modalRewards.querySelector('#gp-toggle-rumble');
+    if (rumBtn) {
+      rumBtn.onclick = () => {
+        s.rumbleEnabled = !s.rumbleEnabled;
+        GamepadUI.saveSettings(s);
+        audio.playSwap();
+        if (s.rumbleEnabled) gamepadUI.rumble(80, 0.35, 0.45);
+        openGamepadSettingsModal();
+      };
+    }
+    const testBtn = el.modalRewards.querySelector('#gp-test-rumble');
+    if (testBtn) {
+      testBtn.onclick = () => {
+        audio.playParry();
+        gamepadUI.rumble(140, 0.65, 0.65);
+        showToast('📳 Sent dual-rumble test pulse to connected controller!');
+      };
+    }
+    const resetBtn = el.modalRewards.querySelector('#gp-reset-binds');
+    if (resetBtn) {
+      resetBtn.onclick = () => {
+        gamepadUI.cancelCapture();
+        gamepadUI.settings = GamepadUI.createDefaultSettings();
+        GamepadUI.saveSettings(gamepadUI.settings);
+        audio.playCard();
+        showToast('↺ Restored default Gamepad bindings & deadzone!');
+        openGamepadSettingsModal();
+      };
+    }
+    el.modalRewards.querySelectorAll('[data-rebind]').forEach((btn) => {
+      btn.onclick = () => {
+        const actionId = btn.dataset.rebind;
+        openGamepadSettingsModal(actionId);
+        gamepadUI.captureNextButton((btnIdx) => {
+          const res = GamepadUI.rebindAction(gamepadUI.settings, actionId, btnIdx);
+          if (res.ok) {
+            audio.playCard();
+            const lbl = GamepadUI.getButtonLabel(gamepadUI.family, btnIdx);
+            showToast(res.swappedWith ? `🎮 Bound ${actionId} -> [${lbl}] (swapped with ${res.swappedWith})!` : `🎮 Bound ${actionId} -> [${lbl}]!`);
+            openGamepadSettingsModal();
+          }
+        });
+      };
+    });
+  }
+
+  if (el.btnGamepadSettings) {
+    el.btnGamepadSettings.onclick = () => openGamepadSettingsModal();
+  }
+
+  el.btnGuide.onclick = () => {
+    showStoryModal({
+      icon: '❓',
+      portraitSrc: 'assets/characters/hero_portrait.jpg',
+      title: "Fa'Diel Chronicles — Adventurer's Guide",
+      speaker: 'Legend of Mana–Inspired Systems Reference',
+      body: 'Place Artifacts on the 6×6 map to radiate Elemental Mana, awaken World Resonances, and unlock 11 nonlinear fairytale episodes!',
+      rewardsHtml:
+        '<div style="text-align:left;font-size:0.82rem;line-height:1.55;">' +
+        '<b>🗺 Land Make:</b> Adjacent Lands radiate Mana (boosting Loot &amp; shifting Combat Weather) and glow gold when activating a World Resonance.<br>' +
+        '<b>⚔ Combat:</b> <kbd>WASD</kbd> Move · <kbd>J</kbd> 3-Hit Light · <kbd>K</kbd> Heavy (Hold to Charge!) · <kbd>Space</kbd> Dash · <kbd>L</kbd> Guard/Golden Parry · <kbd>I</kbd> Mana Instrument (charms floating Spirits!) · <kbd>U</kbd> Special (100% ST) · <kbd>B</kbd> Spirit Call · <kbd>F</kbd> Overdrive · <kbd>R</kbd> Synchro Unite · <kbd>G</kbd> Pet Cheer · <kbd>Q</kbd>/<kbd>E</kbd> Hot-Swap · <kbd>Tab</kbd> Ring Menu · <kbd>H</kbd> Orchard Fruit.<br>' +
+        '<b>🎮 Full Gamepad Support (Menus + World Map + Battles):</b> ' +
+        '<b>World Map:</b> Stick/D-Pad Move Cursor · <b>A</b> Place/Enter · <b>LB/RB</b> Cycle Artifact · <b>X</b> Mana Lens/Quick-Place · <b>Y</b> Home · <b>RT</b> Next Quest · <b>LT</b> Reshape · <b>Start</b> Save.<br>' +
+        '<b>Home Hub &amp; Modals:</b> Stick/D-Pad Navigate · <b>A</b> Select · <b>B</b> Back/Map · <b>LB/RB</b> Switch Column · <b>Y</b> Rest.<br>' +
+        '<b>Combat:</b> Stick/D-Pad Move · <b>A</b> Light · <b>X</b> Heavy (Hold Charge) · <b>B</b> Dash · <b>Y</b> Music · <b>LB/LT</b> Parry · <b>RB</b> Special · <b>RT</b> Overdrive · <b>L3</b> Pet Cheer · <b>R3</b> Spirit Call · <b>Start</b> Ring · <b>Select</b> Fruit.<br>' +
+        '<b>👥 2P Co-Op:</b> Toggle 2P Co-Op at Home so P2 (Lumi) joins with Arrow Keys + <kbd>O</kbd>/<kbd>P</kbd>/<kbd>/</kbd>!' +
+        '</div>',
+      btnLabel: 'Back to Adventure',
+    });
+  };
+
+  el.btnBuildGolem.onclick = () => {
+    const res = LandMake.buildOrUpgradeGolem(state, 60);
+    if (res.ok) {
+      audio.playGolemPunch();
+      showToast(`⚙ Assembled ${res.golemName} (Tier ${res.tier})!`);
+      checkAchievements();
+      renderHomeHub();
+      renderTopStatus();
+    } else {
+      showToast(res.reason);
+    }
+  };
+
+  el.btnGolemLogic.onclick = () => {
+    const logic = LandMake.cycleGolemLogic(state);
+    audio.playCard();
+    autoSave();
+    showToast(`◈ Golem programmed: ${logic.icon} ${logic.name} — ${logic.desc}`);
+    renderHomeHub();
+    renderTopStatus();
+  };
+
+  el.btnRenameGolem.onclick = () => {
+    const cur = state.golem.customGolemName || 'Brass Golem';
+    openNamePickerModal({
+      icon: '⚙',
+      portraitSrc: 'assets/characters/ally_clockwork_golem.jpg',
+      title: 'Stamp Clockwork Golem Nameplate',
+      currentName: cur,
+      presets: ['Cogsworth Jr.', 'Tin Knight', 'Brass Titan', 'Aegis VII', 'Pendulum', 'Clockwork Rex'],
+      promptText: 'Stamp a custom nameplate onto your Clockwork Golem:',
+      onApply: (entered) => {
+        const res = LandMake.renameGolem(state, entered);
+        if (res.ok) {
+          audio.playTemper();
+          autoSave();
+          showToast(`⚙ Named Golem "${res.name}"!`);
+          renderHomeHub();
+        } else {
+          showToast(res.reason);
+        }
+      },
+    });
+  };
+
+  el.btnNpcChat.onclick = () => {
+    banterIdx = (banterIdx + 1) % Schemas.NPC_BANTER.length;
+    audio.playCrystal();
+    renderHomeHub();
+  };
+
+  el.btnNoFuture.onclick = () => {
+    const on = LandMake.toggleNoFutureMode(state);
+    audio.playCard();
+    showToast(on ? '☠ NO FUTURE MODE ON — 1.6× Foes, 2× Gold & Bonus Essences!' : 'Classic Storybook difficulty restored.');
+    renderHomeHub();
+    renderTopStatus();
+  };
+
+  el.btnCoop.onclick = () => {
+    const on = LandMake.toggleCoopMode(state);
+    audio.playSwap();
+    showToast(on ? '👥 2P Co-Op Enabled! P1 uses WASD, P2 Lumi uses Arrows + O/P/Slash!' : 'Solo Adventure mode restored.');
+    renderHomeHub();
+  };
+
+  el.btnBossRush.onclick = () => {
+    audio.playColiseumStart();
+    activeEncounterArtifactId = 'boss_rush_coliseum';
+    activeCombat = new Combat25D({
+      encounterId: 'boss_rush_coliseum',
+      tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 40, dominantElement: 'light' },
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      orchard: state.orchard,
+      spiritCoins: state.spiritCoins || 0,
+      coopEnabled: state.coopEnabled,
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      audio,
+    });
+    if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+    keysDown.clear();
+    switchScreen('combat');
+  };
+
+  el.btnEndlessSpire.onclick = () => {
+    audio.playColiseumStart();
+    activeEncounterArtifactId = 'endless_mana_spire';
+    activeCombat = new Combat25D({
+      encounterId: 'endless_mana_spire',
+      tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 35, totalMana: 6, dominantElement: 'light' },
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      orchard: state.orchard,
+      spiritCoins: state.spiritCoins || 0,
+      coopEnabled: state.coopEnabled,
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      audio,
+    });
+    if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+    keysDown.clear();
+    switchScreen('combat');
+  };
+
+  el.btnSparringDojo.onclick = () => {
+    audio.playSwap();
+    activeEncounterArtifactId = 'home_sparring_dojo';
+    activeCombat = new Combat25D({
+      encounterId: 'home_sparring_dojo',
+      tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, totalMana: 4, dominantElement: 'light' },
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      orchard: state.orchard,
+      spiritCoins: Math.max(2, state.spiritCoins || 0),
+      coopEnabled: state.coopEnabled,
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      audio,
+    });
+    if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+    keysDown.clear();
+    switchScreen('combat');
+  };
+
+  function openConstellationModal() {
+    const pts = LandMake.getAvailableStarPoints(state);
+    const starChoices = Schemas.CONSTELLATION_STARS.map((star) => {
+      const rank = (state.constellation && state.constellation[star.id]) || 0;
+      const maxed = rank >= star.maxRank;
+      return {
+        label: `${star.icon} ${star.name} (${rank}/${star.maxRank})${maxed ? ' ★ MAX' : pts.available > 0 ? ' — Click to Awaken (+1 ★)' : ''}`,
+        sub: star.desc,
+        onSelect: () => {
+          const res = LandMake.allocateConstellationStar(state, star.id);
+          if (res.ok) {
+            audio.playResonance();
+            showToast(`🌌 Awakened ${res.star.icon} ${res.star.name} Rank ${res.rank}/${res.star.maxRank}!`);
+            renderHomeHub();
+            renderTopStatus();
+            autoSave();
+            openConstellationModal();
+          } else {
+            showToast(res.reason);
+            openConstellationModal();
+          }
+        },
+      };
+    });
+    if (pts.spent > 0) {
+      starChoices.push({
+        label: `🔄 Respec All ${pts.spent} Starlight Points (Free)`,
+        sub: 'Refund all allocated Constellation Stars to try a new build!',
+        onSelect: () => {
+          LandMake.respecConstellation(state);
+          audio.playCard();
+          showToast('🔄 Starlight Points refunded! Re-weave your Constellation freely.');
+          renderHomeHub();
+          renderTopStatus();
+          autoSave();
+          openConstellationModal();
+        },
+      });
+    }
+    showStoryModal({
+      icon: '🌌',
+      portraitSrc: 'assets/characters/hero_portrait.jpg',
+      title: `Hero Mana Constellation (${pts.available} ★ Available)`,
+      speaker: `${state.hero.name} Lv.${state.hero.level || 1} — Earn 1 Starlight Point per Level!`,
+      body: 'Weave Starlight Points into 6 fairytale constellations to customize your build (Crit, Parry, Music, Pet/Golem Taming, Loot, or Overdrive):',
+      choices: starChoices,
+      btnLabel: 'Done',
+    });
+  }
+
+  function openChallengeSealsModal() {
+    const sum = LandMake.summarizeChallengeSeals(state);
+    const choices = Schemas.CHALLENGE_SEALS.map((s) => {
+      const on = sum.active.includes(s.id);
+      return {
+        label: `${on ? '✓ [ACTIVE]' : '○ [OFF]'} ${s.icon} ${s.name}`,
+        sub: s.desc,
+        onSelect: () => {
+          const res = LandMake.toggleChallengeSeal(state, s.id);
+          if (res.ok) {
+            audio.playSwap();
+            showToast(`${res.seal.icon} ${res.seal.name} ${res.enabled ? 'ACTIVATED!' : 'disabled.'}`);
+            renderHomeHub();
+            renderTopStatus();
+            autoSave();
+            openChallengeSealsModal();
+          }
+        },
+      };
+    });
+    showStoryModal({
+      icon: '🔱',
+      title: `Storybook Challenge Seals (${sum.count} Active)`,
+      speaker: `Bonus: +${sum.goldBonusPct}% Gold & +${sum.xpBonusPct}% XP across all Lands!`,
+      body: 'Toggle optional fairytale challenge seals to heighten danger and multiply your spoils:',
+      choices,
+      btnLabel: 'Done',
+    });
+  }
+
+  el.btnChallengeSeals.onclick = () => openChallengeSealsModal();
+
+  el.btnConstellation.onclick = () => openConstellationModal();
+
+  el.btnRenameHero.onclick = () => {
+    openNamePickerModal({
+      icon: '✍',
+      portraitSrc: 'assets/characters/hero_portrait.jpg',
+      title: 'Sign Your Storybook Chronicle',
+      currentName: state.hero.name,
+      presets: ['Aurelia', 'Elazul', 'Randi', 'Primm', 'Larc', 'Serafina'],
+      promptText: 'Sign your Storybook Chronicle with a custom Hero name:',
+      onApply: (entered) => {
+        const res = LandMake.renameHero(state, entered);
+        if (res.ok) {
+          audio.playCard();
+          showToast(`✍ Chronicle signed as "${res.name}"!`);
+          renderHomeHub();
+          renderTopStatus();
+          autoSave();
+        } else {
+          showToast(res.reason);
+        }
+      },
+    });
+  };
+
+  el.btnWardrobe.onclick = () => {
+    const outfit = LandMake.cycleHeroOutfit(state);
+    audio.playSwap();
+    showToast(`${outfit.icon} Dressed in ${outfit.name}!`);
+    renderHomeHub();
+  };
+
+  const openHeroConceptSheet = () => {
+    showStoryModal({
+      icon: '🎨',
+      title: `${state.hero.name} — 1990s JRPG Concept Sheet`,
+      speaker: 'Front & Side Turnaround · Warm Ink & Watercolor',
+      body: 'Click Wardrobe at Home to switch between 5 hand-painted traveler palettes in 2.5D combat!',
+      rewardsHtml: '<img src="assets/characters/hero_concept_sheet.jpg" alt="Hero Concept Sheet" style="width:100%;border-radius:10px;border:2px solid #d9a441;" />',
+      btnLabel: 'Close Concept Sheet',
+    });
+  };
+  if (el.btnHeroPortrait) el.btnHeroPortrait.onclick = openHeroConceptSheet;
+  else el.homeHeroPortrait.onclick = openHeroConceptSheet;
+
+  el.btnJukebox.onclick = () => {
+    const tracks = [
+      ['town', '🪗 Hillside Village 3/4 Waltz (Chamber Folk)'],
+      ['overworld', '🗺 Overworld Orchestra (Oboe, Horn & Harp)'],
+      ['combat', '🌿 Fairytale Forest Dungeon (Marimba, Clarinet & Bassoon)'],
+      ['boss', '👑 Baroque-Folk Boss (155 BPM Violin & Harpsichord)'],
+      ['finale', '🌳 Sanctuary of Mana Finale'],
+      ['superboss', '🌟 Jumi Starlight Superboss'],
+      ['ending', '🎹 Storybook Ending Ballad (Music Box, Piano & Violin)'],
+    ];
+    const btns = tracks
+      .map(([id, lbl]) => `<button class="btn" data-bgm="${id}" style="margin:3px;">${lbl}</button>`)
+      .join('');
+    showStoryModal({
+      icon: '🎵',
+      portraitSrc: 'assets/characters/teacup_spirit.jpg',
+      title: "Sir Kettleton's Musical Jukebox",
+      speaker: 'Procedural WebAudio Chamber Folk Synthesizer',
+      body: 'Click any melody below to listen at full volume while relaxing in your Home Treehouse!',
+      rewardsHtml:
+        `<div id="jukebox-controls" style="display:flex;flex-wrap:wrap;justify-content:center;gap:4px;">${btns}</div>` +
+        `<div style="margin-top:10px;display:flex;justify-content:center;gap:14px;font-size:0.82rem;flex-wrap:wrap;">` +
+        `<label>🎵 Music <input id="vol-music" type="range" min="0" max="1" step="0.05" value="${audio.musicVolume}" /></label>` +
+        `<label>⚔ SFX <input id="vol-sfx" type="range" min="0" max="1" step="0.05" value="${audio.sfxVolume}" /></label>` +
+        `</div>`,
+      btnLabel: 'Close Jukebox',
+      noDuck: true,
+    });
+    const box = el.modalRewards.querySelector('#jukebox-controls');
+    if (box) {
+      box.querySelectorAll('button').forEach((b) => {
+        b.onclick = () => {
+          audio.setMuted(false);
+          el.muteBtn.textContent = '🔊 Audio: ON';
+          audio.startBgm(b.dataset.bgm);
+          showToast(`🎵 Now Playing: ${b.textContent}`);
+        };
+      });
+    }
+    const vm = el.modalRewards.querySelector('#vol-music');
+    if (vm) vm.oninput = () => audio.setMusicVolume(vm.value);
+    const vs = el.modalRewards.querySelector('#vol-sfx');
+    if (vs) vs.oninput = () => audio.setSfxVolume(vs.value);
+  };
+
+  function openBestiaryModal() {
+    const best = state.bestiary || {};
+    const claimed = state.claimedBestiary || [];
+    const rows = Object.values(Schemas.ENEMIES)
+      .filter((en) => !en.isDummy)
+      .map((en) => {
+        const count = best[en.id] || 0;
+        const req = en.isBoss ? 1 : 5;
+        const isDone = claimed.includes(en.id);
+        const canClaim = !isDone && count >= req;
+        const elMeta = Schemas.ELEMENT_META[en.element];
+        const mat = Schemas.MATERIALS[en.drops.material];
+        const imgHtml = en.portrait
+          ? `<img src="${en.portrait}" alt="${en.name}" style="width:46px;height:46px;border-radius:8px;border:2px solid #d9a441;background:#fcfaf5;flex-shrink:0;" />`
+          : '';
+        const actionHtml = isDone
+          ? '<span style="color:#427a48;font-weight:bold;font-size:0.74rem;">★ MASTERED (+1 ATK)</span>'
+          : canClaim
+            ? `<button class="btn btn-primary" data-best-claim="${en.id}" style="padding:3px 7px;font-size:0.72rem;">★ Claim +40g/+1 ATK</button>`
+            : `<span class="muted" style="font-size:0.72rem;">Mastery: ${Math.min(count, req)}/${req}</span>`;
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:5px 0;border-bottom:1px dashed #d5bd8a;">
+          <div style="display:flex;align-items:center;gap:9px;">
+            ${imgHtml}
+            <div>
+              <b>${en.isFinale ? '🌳' : en.isBoss ? '👑' : elMeta.icon} ${en.name}</b> — Defeated: <b>${count}</b><br>
+              <small style="color:#6e5a47;">HP ${en.maxHp} · ATK ${en.atk} · Drops: ${mat ? mat.name : ''} &amp; ${elMeta.label}</small>
+            </div>
+          </div>
+          <div style="flex-shrink:0;">${actionHtml}</div>
+        </div>`;
+      })
+      .join('');
+    showStoryModal({
+      icon: '📘',
+      title: `Fa'Diel Illustrated Bestiary (+${claimed.length} Mastery ATK)`,
+      speaker: `Boss Rush Clears: ${state.bossRushClears || 0}${state.bossRushBestTime !== null ? ` · Best: ${state.bossRushBestTime}s` : ''}`,
+      body: 'Defeat 5 of any foe (or 1 Boss) to claim a permanent +1 ATK & +40g Bestiary Scholar Bounty!',
+      rewardsHtml: `<div style="max-height:240px;overflow:auto;padding-right:4px;">${rows}</div>`,
+      btnLabel: 'Close Bestiary',
+    });
+    el.modalRewards.querySelectorAll('[data-best-claim]').forEach((btn) => {
+      btn.onclick = () => {
+        const res = LandMake.claimBestiaryBounty(state, btn.dataset.bestClaim);
+        if (res.ok) {
+          audio.playTrophy();
+          showToast(`📘 Mastered ${res.enemy.name}! +40g & Permanent +1 ATK!`);
+          renderHomeHub();
+          renderTopStatus();
+          autoSave();
+          openBestiaryModal();
+        }
+      };
+    });
+  }
+
+  el.btnBestiary.onclick = () => openBestiaryModal();
+
+  el.btnTrophies.onclick = () => {
+    const unlocked = state.achievements || [];
+    const rows = Schemas.ACHIEVEMENTS.map((a) => {
+      const done = unlocked.includes(a.id);
+      return `<div style="text-align:left;padding:5px 0;border-bottom:1px dashed #d5bd8a;opacity:${done ? 1 : 0.55};">
+        <b>${done ? a.icon : '🔒'} ${a.title}</b> ${done ? '<span style="color:#558b64;font-weight:bold;">★ UNLOCKED</span>' : ''}<br>
+        <small style="color:#6e5a47;">${a.desc}</small>
+      </div>`;
+    }).join('');
+    showStoryModal({
+      icon: '🏅',
+      title: `Storybook Trophy Shelf (${unlocked.length}/${Schemas.ACHIEVEMENTS.length})`,
+      speaker: `Best Combo Ever: ${state.bestComboEver || 0} Hits · Spirit Coins: ✨ ${state.spiritCoins || 0}`,
+      body: 'Collect every fairytale honor across your 6×6 realm to become Fa\'Diel\'s True Storybook Master.',
+      rewardsHtml: `<div style="max-height:230px;overflow:auto;padding-right:4px;">${rows}</div>`,
+      btnLabel: 'Close Trophies',
+    });
+  };
+
+  el.btnGallery.onclick = () => {
+    const galleryItems = [
+      ['assets/backgrounds/home_village.jpg', 'Home Treehouse & Hillside Village'],
+      ['assets/backgrounds/whispering_woods.jpg', 'Whispering Woods — Sunlit Glade'],
+      ['assets/backgrounds/ancient_ruins.jpg', 'Singing Meadow — Ancient Forest Ruins'],
+      ['assets/backgrounds/cinder_market.jpg', 'Cinder Market — Spice Courtyard'],
+      ['assets/backgrounds/moonlit_marsh.jpg', 'Moonlit Marsh — Willow Pier'],
+      ['assets/backgrounds/thornspire_keep.jpg', 'Thornspire Keep — Crimson Courtyard'],
+      ['assets/backgrounds/lumina_sanctuary.jpg', 'Lumina Sanctuary — Crystal Cathedral'],
+      ['assets/backgrounds/duma_dunes.jpg', 'Duma Dunes — Twilight Desert Oasis'],
+      ['assets/backgrounds/ss_buccaneer.jpg', 'S.S. Buccaneer — Moonlit Quarterdeck'],
+      ['assets/backgrounds/junkyard_clockwork.jpg', 'Junkyard of Echoes — Clockwork Courtyard'],
+      ['assets/backgrounds/jumi_starlight_core.jpg', 'Jumi Starlight Core — Astral Sanctum'],
+      ['assets/backgrounds/mana_sanctuary.jpg', 'Sanctuary of Mana — World Tree'],
+      ['assets/map/castle_island.jpg', 'Land-Make Floating Castle Diorama'],
+      ['assets/characters/hero_concept_sheet.jpg', 'Aurelia — 1990s JRPG Concept Sheet'],
+      ['assets/characters/teacup_spirit.jpg', 'Mossy Teacup Spirit (Monster Manual)'],
+      ['assets/characters/boss_brambelot.jpg', 'Lord Brambelot, Rose Knight'],
+      ['assets/characters/boss_aurelion.jpg', "Arch-Dragon Aurelion, Mana's Echo"],
+      ['assets/characters/boss_jumi_knight.jpg', "Elazul's Shadow, Jumi Knight"],
+      ['assets/characters/lil_sprout.jpg', "Lil' Sprout, Diary Chronicler"],
+      ['assets/characters/npc_peddler_pip.jpg', 'Peddler Pip, Traveling Cat Merchant'],
+      ['assets/characters/npc_baron_ribbit.jpg', 'Baron Ribbit, Marsh Frog Poet'],
+      ['assets/characters/npc_pippin_faerie.jpg', 'Pippin, Wind Faerie Bard'],
+      ['assets/characters/npc_sister_prism.jpg', 'Sister Prism, Crystal Choir Keeper'],
+      ['assets/characters/npc_captain_dune.jpg', 'Captain Dune, Sandship Navigator'],
+      ['assets/characters/npc_first_mate_bones.jpg', 'First Mate Bones, Polite Buccaneer'],
+      ['assets/characters/npc_prof_cogsworth.jpg', 'Professor Cogsworth, Clockmaker'],
+      ['assets/characters/pet_rabite.jpg', 'Mochi the Rabite (Corral Companion)'],
+      ['assets/characters/pet_polter_box.jpg', 'Polter Box (Corral Companion)'],
+      ['assets/characters/pet_land_dragon.jpg', 'Ember the Land Dragon (Corral Companion)'],
+      ['assets/characters/ally_clockwork_golem.jpg', 'Clockwork Mana Golem (Workshop Ally)'],
+      ['assets/icons/artifact_mailbox.jpg', 'Artifact: Winged Brass Mailbox'],
+      ['assets/icons/artifact_mossy_stone.jpg', 'Artifact: Mossy Stone Tablet'],
+      ['assets/icons/artifact_flame_crystal.jpg', 'Artifact: Ruby Flame Crystal'],
+      ['assets/icons/artifact_sunken_bell.jpg', 'Artifact: Water-Lily Sunken Bell'],
+      ['assets/icons/artifact_amber_harp.jpg', 'Artifact: Golden Amber Harp'],
+      ['assets/icons/artifact_crown_of_thorns.jpg', 'Artifact: Crown of Thorns'],
+      ['assets/icons/artifact_glass_prism.jpg', 'Artifact: Cathedral Glass Prism'],
+      ['assets/icons/artifact_pocket_watch.jpg', 'Artifact: Vine Silver Pocket Watch'],
+      ['assets/icons/artifact_sand_hourglass.jpg', 'Artifact: Winged Sand Hourglass'],
+      ['assets/icons/artifact_mana_seed.jpg', 'Artifact: Luminous Seed of Mana'],
+      ['assets/icons/artifact_ghost_compass.jpg', 'Artifact: Spectral Ghostly Compass'],
+      ['assets/icons/artifact_astral_tear.jpg', 'Artifact: Jumi Astral Tear'],
+    ];
+    const gridHtml = galleryItems
+      .map(
+        ([src, title]) => `<figure style="margin:0;text-align:center;">
+          <img src="${src}" alt="${title}" style="width:100%;height:86px;object-fit:cover;border-radius:8px;border:2px solid #d9a441;background:#2c2017;" />
+          <figcaption style="font-size:0.72rem;color:#4a3520;margin-top:2px;">${title}</figcaption>
+        </figure>`
+      )
+      .join('');
+    showStoryModal({
+      icon: '🎨',
+      title: `Fa'Diel Storybook Art Gallery (${galleryItems.length} Paintings)`,
+      speaker: '1990s JRPG Traditional Gouache & Watercolor Collection',
+      body: 'Every background, floating diorama, boss illustration, and artifact medallion painted for the realm.',
+      rewardsHtml: `<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:260px;overflow:auto;padding-right:4px;">${gridHtml}</div>`,
+      btnLabel: 'Close Gallery',
+    });
+  };
+
+  el.btnCactusTale.onclick = () => {
+    const res = LandMake.tellCactusTale(state);
+    if (res.ok) {
+      audio.playSpiritCharm();
+      showStoryModal({
+        icon: '🌵',
+        portraitSrc: 'assets/characters/lil_sprout.jpg',
+        title: `Lil' Sprout Penned ${res.poem.title}!`,
+        speaker: `Lil' Sprout — Treehouse Window Chronicler (${res.count}/${res.total} Leaves)`,
+        body: `"${res.poem.lines}"`,
+        rewardsHtml: '<b>Lil\' Sprout\'s Gift:</b> +20 Gold & +1 Orchard Produce! 🍇',
+        btnLabel: 'Aw, Thanks Lil\' Sprout!',
+        onConfirm: () => {
+          renderHomeHub();
+          renderTopStatus();
+          autoSave();
+        },
+      });
+    } else {
+      showToast(res.reason);
+    }
+  };
+
+  el.btnFullDiary.onclick = () => {
+    const comp = LandMake.getWorldCompletion(state);
+    const cf = state.combatFeats || { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
+    const recordsHtml = `
+      <div style="background:#f9eed0;border:1px solid #d9a441;border-radius:8px;padding:7px 9px;margin-bottom:8px;font-size:0.78rem;text-align:left;">
+        <b>🏆 Lifetime Storybook Records:</b>
+        Best Combo <b>${state.bestComboEver || 0}</b> ·
+        Air Juggles <b>${cf.airJuggles || 0}</b> ·
+        Shadowsteps <b>${cf.shadowsteps || 0}</b> ·
+        Props Smashed <b>${cf.propsSmashed || 0}</b> ·
+        Spire Best <b>F${state.endlessBestFloor || 0}</b> ·
+        Boss Rush <b>${state.bossRushBestTime !== null ? state.bossRushBestTime + 's' : '—'}</b>
+      </div>`;
+    const entriesHtml = state.diary
+      .slice()
+      .reverse()
+      .map((line) => `<div style="text-align:left;padding:4px 0;border-bottom:1px dashed #d5bd8a;">🌵 ${line}</div>`)
+      .join('');
+    showStoryModal({
+      icon: '📖',
+      portraitSrc: 'assets/characters/lil_sprout.jpg',
+      title: `Lil' Sprout's Complete Storybook (${comp.pct}% Mastery)`,
+      speaker: `${comp.placed}/${comp.totalLands} Lands · ${comp.questsDone}/${comp.totalQuests} Episodes Cleared`,
+      body: 'Every Artifact placed, pet hatched, blade tempered, and fairytale lived is inked forever upon these pages.',
+      rewardsHtml: `${recordsHtml}<div style="max-height:200px;overflow:auto;padding-right:4px;">${entriesHtml}</div>`,
+      btnLabel: 'Close Storybook',
+      noDuck: true,
+      onConfirm: () => audio.startBgm('town'),
+    });
+    audio.startBgm('ending');
+  };
+
+  // ==================== 2.5D REAL-TIME COMBAT LOOP ====================
+
+  function startDungeonCombat(tile, storyBoon) {
+    const art = Schemas.ARTIFACTS[tile.artifactId];
+    const activeQuest = LandMake.getActiveQuestForLand(state, tile.artifactId);
+    activeEncounterArtifactId = tile.artifactId;
+    activeCombat = new Combat25D({
+      encounterId: art.encounterId,
+      tileModifiers: tile.modifiers,
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      orchard: state.orchard,
+      spiritCoins: state.spiritCoins || 0,
+      coopEnabled: state.coopEnabled,
+      storyBoon: storyBoon || null,
+      multiRoom: true,
+      questTitle: activeQuest ? activeQuest.title : art.landName,
+      questNpc: activeQuest ? `${activeQuest.npcName} — ${activeQuest.npcRole}` : `${art.icon} Frontier Expedition (Lv.${tile.modifiers.enemyLevel || 1})`,
+      questPortrait: activeQuest ? activeQuest.npcPortrait : null,
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      audio,
+    });
+    if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+    keysDown.clear();
+    switchScreen('combat');
+  }
+
+  function executeRingMenuSelection() {
+    if (!activeCombat || !activeCombat.ringMenuOpen) return;
+    const act = activeCombat.getRingMenuAction();
+    if (act === 'weapon') {
+      const wc = LandMake.cycleWeaponClass(state);
+      activeCombat.updateHeroStats(LandMake.getEffectiveHeroStats(state), `${wc.icon} ${wc.name}!`);
+      audio.playSwap();
+      renderTopStatus();
+    } else if (act === 'instrument') {
+      const inst = LandMake.cycleInstrument(state);
+      activeCombat.updateHeroStats(null, `${inst.icon} ${inst.name}!`);
+      audio.playSwap();
+      renderTopStatus();
+    } else if (act === 'fruit') {
+      const res = activeCombat.useOrchardFruit();
+      if (!res.ok) showToast(res.reason);
+    } else if (act === 'stance') {
+      activeCombat.cycleAllyStance();
+    } else if (act === 'retreat') {
+      activeCombat.toggleRingMenu();
+      switchScreen('overworld');
+    } else {
+      activeCombat.toggleRingMenu();
+    }
+  }
+
+  function pollGamepad() {
+    const empty = { moveX: 0, moveZ: 0, guard: false, heavyHold: false, p2: null };
+    if (!GamepadUI || !GamepadUI.safeGetGamepads) return empty;
+    const connectedPads = GamepadUI.safeGetGamepads().pads;
+    const gp = connectedPads[0];
+    if (!gp) return empty;
+
+    const readBtn = (pad, idx) => (GamepadUI ? GamepadUI.readGamepadButton(pad, idx) : Boolean(pad.buttons[idx]?.pressed));
+    const dz = (gamepadUI && gamepadUI.settings && gamepadUI.settings.deadzone) || 0.24;
+    const binds = (gamepadUI && gamepadUI.settings && gamepadUI.settings.bindings) || (GamepadUI && GamepadUI.DEFAULT_BINDINGS) || {
+      light: 0, dash: 1, heavy: 2, instrument: 3, guard: 4, special: 5, unite: 6, overdrive: 7, fruit: 8, ring: 9, cheer: 10, spiritCall: 11,
+    };
+    const okIdx = gamepadUI ? gamepadUI.getConfirmButtonIdx() : 0;
+    const backIdx = gamepadUI ? gamepadUI.getCancelButtonIdx() : 1;
+    const stick = GamepadUI
+      ? GamepadUI.applyRadialDeadzone(gp.axes[0] || 0, gp.axes[1] || 0, dz, 1.0)
+      : { x: Math.abs(gp.axes[0] || 0) > dz ? gp.axes[0] : 0, y: Math.abs(gp.axes[1] || 0) > dz ? gp.axes[1] : 0 };
+    const rStick = GamepadUI
+      ? GamepadUI.applyRadialDeadzone(gp.axes[2] || 0, gp.axes[3] || 0, Math.max(0.35, dz), 1.0)
+      : { x: 0, y: 0 };
+    const dpad = GamepadUI ? GamepadUI.readGamepadDpad(gp) : { x: 0, y: 0 };
+
+    const pressed = (idx) => readBtn(gp, idx);
+    const edge = (idx) => pressed(idx) && !prevPadButtons[idx];
+    const released = (idx) => !pressed(idx) && Boolean(prevPadButtons[idx]);
+
+    // Interactive 6-slot Combat Ring Menu navigation when paused!
+    if (activeCombat && activeCombat.ringMenuOpen) {
+      const spinDir = dpad.x || (Math.abs(stick.x) > 0.45 ? Math.sign(stick.x) : 0) || dpad.y || (Math.abs(stick.y) > 0.45 ? Math.sign(stick.y) : 0);
+      if (spinDir !== 0 && spinDir !== prevRingDir) {
+        activeCombat.spinRingMenu(spinDir);
+      }
+      prevRingDir = spinDir;
+      if (edge(okIdx)) executeRingMenuSelection();
+      else if (edge(backIdx) || edge(binds.ring)) activeCombat.toggleRingMenu();
+      prevPadButtons = GamepadUI.snapshotButtons(gp);
+      return empty;
+    }
+    prevRingDir = 0;
+
+    const guardHeld = pressed(binds.guard);
+    if (guardHeld && edge(binds.dash)) {
+      edgeActions.backflip = true;
+    } else if (guardHeld && edge(binds.light)) {
+      edgeActions.jump = true;
+    } else {
+      if (edge(binds.light)) edgeActions.light = true;
+      if (edge(binds.dash)) edgeActions.dash = true;
+    }
+    if (edge(binds.heavy)) edgeActions.heavy = true;
+    if (released(binds.heavy)) edgeActions.heavyRelease = true;
+    if (edge(binds.instrument)) edgeActions.instrument = true;
+    if (edge(binds.unite)) edgeActions.unite = true;
+    if (edge(binds.special)) edgeActions.special = true;
+    if (edge(binds.overdrive)) edgeActions.overdrive = true;
+    if (edge(binds.cheer)) edgeActions.cheer = true;
+    if (edge(binds.spiritCall)) edgeActions.spiritCall = true;
+    if (edge(binds.ring) && activeCombat) activeCombat.toggleRingMenu();
+    if (edge(binds.fruit) && activeCombat) {
+      const res = activeCombat.useOrchardFruit();
+      if (!res.ok) showToast(res.reason);
+    }
+
+    // Right-Stick 4-Way Combat Quick-Wheel (Left: Swap Weapon, Right: Swap Music, Up: Unite, Down: Stance!)
+    let rDir = '';
+    if (Math.hypot(rStick.x, rStick.y) > 0.55) {
+      if (Math.abs(rStick.x) >= Math.abs(rStick.y)) rDir = rStick.x < 0 ? 'left' : 'right';
+      else rDir = rStick.y < 0 ? 'up' : 'down';
+    }
+    if (rDir && rDir !== prevRStickDir && activeCombat) {
+      if (rDir === 'left') {
+        const wc = LandMake.cycleWeaponClass(state);
+        activeCombat.updateHeroStats(LandMake.getEffectiveHeroStats(state), `${wc.icon} ${wc.name}!`);
+        audio.playSwap();
+        renderTopStatus();
+      } else if (rDir === 'right') {
+        const inst = LandMake.cycleInstrument(state);
+        activeCombat.updateHeroStats(null, `${inst.icon} ${inst.name}!`);
+        audio.playSwap();
+        renderTopStatus();
+      } else if (rDir === 'up') {
+        edgeActions.unite = true;
+      } else if (rDir === 'down') {
+        activeCombat.cycleAllyStance();
+      }
+    }
+    prevRStickDir = rDir;
+
+    // Optional 2nd Controller for Drop-In 2P Co-Op (Lumi)!
+    let p2Pad = null;
+    const gp2 = connectedPads[1];
+    if (gp2 && state.coopEnabled) {
+      const st2 = GamepadUI ? GamepadUI.applyRadialDeadzone(gp2.axes[0] || 0, gp2.axes[1] || 0, 0.24, 1.0) : { x: 0, y: 0 };
+      const dp2 = GamepadUI ? GamepadUI.readGamepadDpad(gp2) : { x: 0, y: 0 };
+      const p2Edge = (idx) => readBtn(gp2, idx) && !prevPad2Buttons[idx];
+      p2Pad = {
+        moveX: dp2.x || st2.x,
+        moveZ: dp2.y || st2.y,
+        light: p2Edge(0),
+        heavy: p2Edge(2),
+        dash: p2Edge(1),
+      };
+      prevPad2Buttons = GamepadUI.snapshotButtons(gp2);
+    }
+
+    prevPadButtons = GamepadUI.snapshotButtons(gp);
+    return {
+      moveX: dpad.x || stick.x,
+      moveZ: dpad.y || stick.y,
+      guard: pressed(binds.guard),
+      heavyHold: pressed(binds.heavy),
+      p2: p2Pad,
+    };
+  }
+
+  function startCombatLoop() {
+    lastTs = performance.now();
+    const tick = (ts) => {
+      if (screen !== 'combat' || !activeCombat) return;
+      try {
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+
+        const gp = pollGamepad();
+        const coop = state.coopEnabled;
+        const kbMoveX =
+          (keysDown.has('KeyD') || (!coop && keysDown.has('ArrowRight')) || touchState.right ? 1 : 0) -
+          (keysDown.has('KeyA') || (!coop && keysDown.has('ArrowLeft')) || touchState.left ? 1 : 0);
+        const kbMoveZ =
+          (keysDown.has('KeyS') || (!coop && keysDown.has('ArrowDown')) || touchState.down ? 1 : 0) -
+          (keysDown.has('KeyW') || (!coop && keysDown.has('ArrowUp')) || touchState.up ? 1 : 0);
+        const moveX = kbMoveX || gp.moveX;
+        const moveZ = kbMoveZ || gp.moveZ;
+        const guard = keysDown.has('KeyL') || keysDown.has('Digit3') || touchState.guard || gp.guard;
+
+        const p2Input = coop
+          ? {
+              moveX: ((keysDown.has('ArrowRight') ? 1 : 0) - (keysDown.has('ArrowLeft') ? 1 : 0)) || (gp.p2 ? gp.p2.moveX : 0),
+              moveZ: ((keysDown.has('ArrowDown') ? 1 : 0) - (keysDown.has('ArrowUp') ? 1 : 0)) || (gp.p2 ? gp.p2.moveZ : 0),
+              light: p2EdgeActions.light || Boolean(gp.p2 && gp.p2.light),
+              heavy: p2EdgeActions.heavy || Boolean(gp.p2 && gp.p2.heavy),
+              dash: p2EdgeActions.dash || Boolean(gp.p2 && gp.p2.dash),
+            }
+          : null;
+
+        activeCombat.update(dt, {
+          moveX,
+          moveZ,
+          guard,
+          light: edgeActions.light,
+          heavy: edgeActions.heavy,
+          heavyHold: keysDown.has('KeyK') || keysDown.has('KeyX') || Boolean(gp.heavyHold),
+          heavyRelease: edgeActions.heavyRelease,
+          dash: edgeActions.dash,
+          backflip: edgeActions.backflip,
+          jump: edgeActions.jump,
+          special: edgeActions.special,
+          instrument: edgeActions.instrument,
+          unite: edgeActions.unite,
+          overdrive: edgeActions.overdrive,
+          cheer: edgeActions.cheer,
+          spiritCall: edgeActions.spiritCall,
+          p2: p2Input,
+        });
+        edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
+        p2EdgeActions.light = p2EdgeActions.heavy = p2EdgeActions.dash = false;
+
+        renderer.render(activeCombat);
+
+        if (activeCombat.status === 'victory') {
+          handleCombatVictory();
+          return;
+        }
+        if (activeCombat.status === 'defeat') {
+          handleCombatDefeat();
+          return;
+        }
+
+        rafId = requestAnimationFrame(tick);
+      } catch (err) {
+        console.error('Combat loop recovery:', err);
+        stopCombatLoop();
+        showToast('Returned safely to the World Map after a battle hiccup.');
+        switchScreen('overworld');
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function stopCombatLoop() {
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+
+  function handleCombatVictory() {
+    stopCombatLoop();
+    const loot = activeCombat.collectedLoot;
+    const st = activeCombat.stats || { damageDealt: 0, parriesLanded: 0, spiritsCharmed: 0, totalKills: 0 };
+    state.bestComboEver = Math.max(state.bestComboEver || 0, activeCombat.maxCombo || 0);
+    LandMake.recordErrandProgress(state, {
+      kills: st.totalKills || 0,
+      combo: activeCombat.maxCombo || 0,
+      spirits: st.spiritsCharmed || 0,
+      reactions: st.reactionsTriggered || 0,
+      spiritCalls: st.spiritCallsUsed || 0,
+    });
+    LandMake.recordCombatFeats(state, {
+      shadowsteps: st.shadowsteps || 0,
+      airJuggles: st.airJuggles || 0,
+      propsSmashed: st.propsSmashed || 0,
+    });
+    if (activeEncounterArtifactId === 'boss_rush_coliseum') {
+      const rush = LandMake.completeBossRush(state, activeCombat.time, loot, activeCombat.defeatedCounts);
+      if (loot.spiritCoins) state.spiritCoins = (state.spiritCoins || 0) + loot.spiritCoins;
+      checkAchievements();
+      showStoryModal({
+        icon: '🏆',
+        portraitSrc: 'assets/characters/teacup_spirit.jpg',
+        title: `Boss Rush Coliseum Clear! (${rush.elapsedSec}s)`,
+        speaker: `Sir Kettleton — ${rush.isNewRecord ? '★ NEW SPEEDRUN RECORD!' : `Best: ${state.bossRushBestTime}s`}`,
+        body: '"Splendid choreography! Tea and scones for the reigning champions of Fa\'Diel!"',
+        rewardsHtml: `<div class="artifact-reward">🏆 Rewards: <b>+${rush.totalGold}g</b> · <b>+1 💎 Star Quartz</b> · <b>+1 🥚 Mystery Egg</b>!</div>`,
+        btnLabel: 'Return to Home Hub 🏡',
+        onConfirm: () => switchScreen('home'),
+      });
+      return;
+    }
+
+    const gradeInfo = activeCombat.getBattleGrade ? activeCombat.getBattleGrade() : { grade: 'A-RANK', bonusGold: 25, color: '#72efdd' };
+    if (gradeInfo.bonusGold > 0) {
+      loot.gold = (loot.gold || 0) + gradeInfo.bonusGold;
+    }
+    LandMake.recordBestiaryKills(state, activeCombat.defeatedCounts);
+    const outcome = LandMake.completeEncounter(state, activeEncounterArtifactId, loot);
+    checkAchievements();
+    const quest = outcome.questCompleted;
+    const newArt = outcome.awardedArtifact;
+
+    const comboBonus = activeCombat.maxCombo >= 4 ? activeCombat.maxCombo * 2 : 0;
+    const coinTag = loot.spiritCoins ? ` · +${loot.spiritCoins} ✨ Spirit Coin!` : '';
+    const xpTag = ` · +${loot.xp || 25} XP`;
+    const weatherTag = activeCombat.weather ? `${activeCombat.weather.icon} ${activeCombat.weather.name}` : '';
+    let rewardHtml =
+      `<div style="margin-bottom:5px;font-size:0.94rem;"><b>Battle Grade:</b> <span style="background:#2d2018;color:${gradeInfo.color};padding:2px 8px;border-radius:7px;font-weight:bold;">${gradeInfo.grade}</span>${gradeInfo.bonusGold > 0 ? ` (+${gradeInfo.bonusGold}g Grade Bonus!)` : ''}</div>` +
+      `<div><b>Battle Spoils:</b> +${Math.round(loot.gold * (state.noFutureMode ? 2 : 1))}g${xpTag}${comboBonus > 0 ? ` (incl. +${comboBonus}g Max ${activeCombat.maxCombo}-Hit Combo!)` : ''}${coinTag}${state.noFutureMode ? ' · ☠ 2× NO FUTURE!' : ''}</div>` +
+      `<div style="margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(255,250,236,0.85);border:1px solid #d5bd8a;font-size:0.8rem;">` +
+      `<b>⚔ Battle Recap:</b> ${activeCombat.time.toFixed(1)}s · <b>${st.damageDealt} DMG</b> · Max Combo <b>${activeCombat.maxCombo}</b> · Air <b>${st.airJuggles || 0}</b> · Shadowsteps <b>${st.shadowsteps || 0}</b> · Props <b>${st.propsSmashed || 0}</b> · Parries <b>${st.parriesLanded}</b> · ${weatherTag}` +
+      `</div>`;
+    if (outcome.levelOutcome && outcome.levelOutcome.leveledUp) {
+      rewardHtml += `<div class="artifact-reward">★ <b>LEVEL UP!</b> ${state.hero.name} reached <b>Lv.${outcome.levelOutcome.level}</b> (+${outcome.levelOutcome.levelsGained * 6} Max HP &amp; +${outcome.levelOutcome.levelsGained} ATK, Full Heal)!</div>`;
+    }
+    if (outcome.superbossCleared) {
+      audio.startBgm('ending');
+      rewardHtml += '<div class="artifact-reward">🌟👑 <b>TRUE STORYBOOK MASTER!</b> You vanquished Elazul\'s Shadow in the Jumi Starlight Core!</div>';
+    }
+    if (outcome.finaleCleared) {
+      audio.startBgm('ending');
+      rewardHtml += '<div class="artifact-reward">🌳✨ <b>GRAND FINALE CLEAR!</b> The Mana Tree blooms across Fa\'Diel! Try ☠ No Future Mode or sail on the S.S. Buccaneer!</div>';
+    }
+    if (outcome.bossEggDrop) {
+      rewardHtml += '<div class="artifact-reward">🥚 BOSS BONUS: Obtained a <b>Mystery Monster Egg</b> for your Corral!</div>';
+    }
+    if (newArt) {
+      const artThumb = newArt.iconImg
+        ? `<img src="${newArt.iconImg}" alt="${newArt.name}" style="width:36px;height:36px;border-radius:7px;border:2px solid #d9a441;vertical-align:middle;margin-right:8px;" />`
+        : `${newArt.icon} `;
+      rewardHtml += `<div class="artifact-reward">${artThumb}✨ NEW ARTIFACT OBTAINED: <b>${newArt.name}</b> (${newArt.landName})!</div>`;
+    }
+
+    const victoryPos = state.placedArtifacts && state.placedArtifacts[activeEncounterArtifactId];
+    const victoryChoices = [
+      {
+        label: newArt ? `🗺 Return to World Map & Place ${newArt.name}!` : '🗺 Return to 6×6 World Map',
+        sub: 'Expand your realm, view Golden Ley-Lines & enter new Lands',
+        onSelect: () => {
+          if (newArt) selectedArtifactId = newArt.id;
+          switchScreen('overworld');
+        },
+      },
+      {
+        label: '🏡 Fast-Travel Home (Forge, Constellation & Rest)',
+        sub: 'Spend Starlight Points, temper weapons & tell Lil\' Sprout your tale!',
+        onSelect: () => {
+          if (newArt) selectedArtifactId = newArt.id;
+          switchScreen('home');
+        },
+      },
+    ];
+    if (victoryPos) {
+      victoryChoices.push({
+        label: `⚔ Rematch ${Schemas.ARTIFACTS[activeEncounterArtifactId].landName}`,
+        sub: 'Replay immediately for Materials, XP & ★ S-RANK mastery!',
+        onSelect: () => promptEnterDungeon(state.grid[victoryPos.row][victoryPos.col]),
+      });
+    }
+
+    if (gamepadUI) gamepadUI.suppressBriefly(420);
+    showStoryModal({
+      icon: quest ? quest.npcIcon : '🏆',
+      portraitSrc: quest ? quest.npcPortrait : null,
+      title: quest ? `★ QUEST COMPLETE: ${quest.title}!` : '★ LAND CLEARED!',
+      speaker: quest ? `${quest.npcName} — ${quest.npcRole}` : activeCombat.encounter.title,
+      body: quest
+        ? `"${quest.outroLine}"`
+        : 'The glade falls peaceful once more. Mochi does a celebratory backflip!',
+      rewardsHtml: rewardHtml,
+      choices: victoryChoices,
+      btnLabel: '',
+      onCancel: () => {
+        if (newArt) selectedArtifactId = newArt.id;
+        switchScreen('overworld');
+      },
+    });
+  }
+
+  function handleCombatDefeat() {
+    stopCombatLoop();
+    if (gamepadUI) gamepadUI.suppressBriefly(420);
+    if (activeEncounterArtifactId === 'endless_mana_spire' && activeCombat) {
+      const res = LandMake.recordEndlessProgress(state, activeCombat.endlessFloor, activeCombat.collectedLoot, activeCombat.defeatedCounts);
+      checkAchievements();
+      LandMake.restAtHome(state);
+      showStoryModal({
+        icon: '🗼',
+        title: `Endless Mana Spire — Reached Floor ${res.reachedFloor}!`,
+        speaker: res.isNewRecord ? '★ NEW SPIRE RECORD!' : `Best Floor: F${state.endlessBestFloor}`,
+        body: 'You kept every coin, crystal, and Spirit Coin gathered during your climb!',
+        rewardsHtml: `<div class="artifact-reward">Banked Spoils: <b>+${res.totalGold}g</b> · HP fully restored at Home.</div>`,
+        btnLabel: 'Return to Home Hub',
+        onConfirm: () => switchScreen('home'),
+      });
+      return;
+    }
+    LandMake.restAtHome(state);
+    showStoryModal({
+      icon: '🏡',
+      title: 'Retreated to Home Treehouse',
+      speaker: 'Mochi dragged you safely back to the hearth...',
+      body: 'Rest up, temper your blade with collected materials, and venture back out whenever you are ready!',
+      rewardsHtml: 'HP fully restored at Home.',
+      btnLabel: 'Visit Home Hub',
+      onConfirm: () => switchScreen('home'),
+    });
+  }
+
+  document.getElementById('btn-retreat').onclick = () => {
+    stopCombatLoop();
+    if (activeEncounterArtifactId === 'endless_mana_spire' && activeCombat && activeCombat.endlessFloor > 1) {
+      const res = LandMake.recordEndlessProgress(state, activeCombat.endlessFloor, activeCombat.collectedLoot, activeCombat.defeatedCounts);
+      checkAchievements();
+      showToast(`🗼 Banked Endless Spire spoils from Floor ${res.reachedFloor} (+${res.totalGold}g)!`);
+    }
+    switchScreen('overworld');
+  };
+
+  el.btnCombatUnite.onclick = () => {
+    if (!activeCombat) return;
+    if (!activeCombat.triggerUniteArt()) {
+      showToast('Stand near Pet/Golem/P2 (✦ Synchro) with 60%+ ST for Unite Art!');
+    }
+  };
+
+  el.btnRingMenu.onclick = () => {
+    if (activeCombat) activeCombat.toggleRingMenu();
+  };
+
+  el.btnCombatFruit.onclick = () => {
+    if (!activeCombat) return;
+    const res = activeCombat.useOrchardFruit();
+    if (!res.ok) showToast(res.reason);
+  };
+
+  el.btnSnapshot.onclick = () => {
+    try {
+      const dataUrl = el.canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `fadiel-chronicles-postcard.png`;
+      a.click();
+      audio.playCrystal();
+      showToast('📸 Saved Storybook Postcard PNG!');
+    } catch {
+      showToast('📸 Snapshot requires serving over HTTP (browser file:// canvas policy).');
+    }
+  };
+
+  el.btnTouchToggle.onclick = () => {
+    el.touchPad.classList.toggle('hidden');
+  };
+
+  // Wire Mobile/Tablet Touch Arcade Pad
+  function bindTouchHold(id, key) {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    const on = (ev) => { ev.preventDefault(); touchState[key] = true; };
+    const off = () => { touchState[key] = false; };
+    btn.addEventListener('pointerdown', on);
+    btn.addEventListener('pointerup', off);
+    btn.addEventListener('pointerleave', off);
+    btn.addEventListener('pointercancel', off);
+  }
+  bindTouchHold('tp-left', 'left');
+  bindTouchHold('tp-right', 'right');
+  bindTouchHold('tp-up', 'up');
+  bindTouchHold('tp-down', 'down');
+  bindTouchHold('tp-guard', 'guard');
+  [['tp-light', 'light'], ['tp-heavy', 'heavy'], ['tp-dash', 'dash'], ['tp-inst', 'instrument'], ['tp-special', 'special'], ['tp-unite', 'unite']].forEach(([id, act]) => {
+    const btn = document.getElementById(id);
+    if (btn) btn.addEventListener('pointerdown', (ev) => { ev.preventDefault(); edgeActions[act] = true; });
+  });
+  if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+    el.touchPad.classList.remove('hidden');
+  }
+
+  // Wire Illustrated Storybook Title Screen Overlay
+  function findAnySavedStorybook() {
+    try {
+      return localStorage.getItem(SAVE_KEY) || LEGACY_SAVE_KEYS.map((k) => localStorage.getItem(k)).find(Boolean) || null;
+    } catch {
+      return null;
+    }
+  }
+  const existingSaveRaw = findAnySavedStorybook();
+  if (existingSaveRaw) {
+    const previewSave = LandMake.deserializeState(existingSaveRaw);
+    if (previewSave) {
+      const landsCnt = Object.keys(previewSave.placedArtifacts || {}).length;
+      el.btnTitleContinue.textContent = `▶ Continue ${previewSave.hero.name} (Lv.${previewSave.hero.level || 1} · ${landsCnt}/${Object.keys(Schemas.ARTIFACTS).length} Lands)`;
+    }
+    el.btnTitleContinue.classList.remove('hidden');
+  }
+  el.btnTitleNew.onclick = () => {
+    el.titleOverlay.classList.add('hidden');
+    try {
+      audio._ensure();
+      audio.playArtifactPlace();
+      audio.startBgm('overworld');
+    } catch {}
+  };
+  el.btnTitleContinue.onclick = () => {
+    const raw = findAnySavedStorybook();
+    const loaded = raw ? LandMake.deserializeState(raw) : null;
+    if (loaded) state = loaded;
+    el.titleOverlay.classList.add('hidden');
+    try {
+      audio._ensure();
+      audio.playArtifactPlace();
+    } catch {}
+    switchScreen('overworld');
+    showToast('📖 Continued your Saved Storybook!');
+  };
+
+  el.muteBtn.onclick = () => {
+    audio.setMuted(!audio.muted);
+    el.muteBtn.textContent = audio.muted ? '🔇 Audio: OFF' : '🔊 Audio: ON';
+    if (window.parent && window.parent !== window) {
+      try {
+        window.parent.postMessage({ type: 'FADIEL_MUTE_CHANGED', muted: Boolean(audio.muted) }, '*');
+      } catch {}
+    }
+  };
+
+  // Unlock browser WebAudio cleanly on first user interaction so BGM plays smoothly
+  window.addEventListener('pointerdown', () => {
+    if (!audio.muted) {
+      audio._ensure();
+      if (!audio.bgmMode) audio.startBgm(screen === 'combat' ? 'combat' : 'overworld');
+    }
+  }, { once: true });
+
+  el.shareCodeBtn.onclick = () => {
+    const code = LandMake.exportSaveCode(state);
+    showStoryModal({
+      icon: '📋',
+      title: 'Storybook Share Code',
+      speaker: 'Export or Import Your World Blueprint',
+      body: 'Copy your Share Code below to back up your Storybook, or paste another code and press Import:',
+      rewardsHtml:
+        '<textarea id="inline-share-code" rows="4" style="width:100%;padding:8px;border-radius:8px;border:2px solid #cfae70;background:#fffdf6;color:#33251a;font-family:monospace;font-size:0.78rem;resize:vertical;"></textarea>' +
+        '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px;">' +
+        '<button id="inline-share-copy" type="button" class="btn">📋 Copy Code</button>' +
+        '<button id="inline-share-import" type="button" class="btn btn-primary">📥 Import Code</button>' +
+        '</div>',
+      btnLabel: 'Close',
+    });
+    const ta = document.getElementById('inline-share-code');
+    const copyBtn = document.getElementById('inline-share-copy');
+    const importBtn = document.getElementById('inline-share-import');
+    if (ta) {
+      ta.value = code;
+      ta.focus();
+      ta.select();
+    }
+    if (copyBtn) {
+      copyBtn.onclick = () => {
+        if (navigator.clipboard && ta) {
+          navigator.clipboard.writeText(ta.value).then(() => showToast('📋 Share Code copied to clipboard!')).catch(() => showToast('Select and copy the code above.'));
+        } else if (ta) {
+          ta.select();
+          showToast('Press Ctrl+C to copy the selected Share Code.');
+        }
+      };
+    }
+    if (importBtn) {
+      importBtn.onclick = () => {
+        const entered = ta ? ta.value.trim() : '';
+        if (!entered || entered === code) {
+          showToast('Paste a different Storybook Share Code first.');
+          return;
+        }
+        const imported = LandMake.importSaveCode(entered);
+        if (imported) {
+          state = imported;
+          el.modal.classList.add('hidden');
+          audio.playResonance();
+          showToast('📋 Storybook Blueprint Imported!');
+          switchScreen('overworld');
+        } else {
+          showToast('Invalid Storybook Share Code.');
+        }
+      };
+    }
+  };
+
+  // Step 16: 3-Slot Storybook Save & Load Shelf (with seamless autosave compatibility)
+  const SAVE_SLOTS = [
+    { key: SAVE_KEY, label: '📖 Slot I (Primary & Autosave)' },
+    { key: `${SAVE_KEY}_slot2`, label: '📘 Slot II (Storybook Shelf)' },
+    { key: `${SAVE_KEY}_slot3`, label: '📙 Slot III (Storybook Shelf)' },
+  ];
+
+  function describeSaveSlot(slotKey) {
+    try {
+      const raw =
+        localStorage.getItem(slotKey) ||
+        (slotKey === SAVE_KEY ? LEGACY_SAVE_KEYS.map((k) => localStorage.getItem(k)).find(Boolean) : null);
+      if (!raw) return 'Empty Parchment — No adventure recorded yet.';
+      const d = LandMake.deserializeState(raw);
+      if (!d) return 'Unreadable Save Data.';
+      const lands = Object.keys(d.placedArtifacts || {}).length;
+      const qDone = (d.completedQuests || []).length;
+      const ts = localStorage.getItem(`${slotKey}_ts`) || '';
+      return `${d.hero.name} Lv.${d.hero.level || 1} · ${lands} Lands · ${qDone} Quests · ${d.gold}g${ts ? ` · ${ts}` : ''}`;
+    } catch {
+      return 'Browser storage unavailable.';
+    }
+  }
+
+  el.saveBtn.onclick = () => {
+    const choices = SAVE_SLOTS.map((slot) => ({
+      label: `💾 Save to ${slot.label}`,
+      sub: describeSaveSlot(slot.key),
+      onSelect: () => {
+        try {
+          localStorage.setItem(slot.key, LandMake.serializeState(state));
+          localStorage.setItem(`${slot.key}_ts`, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+          audio.playCard();
+          showToast(`💾 Saved adventure to ${slot.label}!`);
+        } catch {
+          showToast('Unable to save in this browser context.');
+        }
+      },
+    }));
+    showStoryModal({
+      icon: '💾',
+      title: 'Save Your Storybook',
+      speaker: 'Fa\'Diel Grand Archive — 3 Storybook Slots',
+      body: 'Choose which Storybook Shelf slot to ink your current realm, companions, and forged weapons into:',
+      choices,
+      btnLabel: 'Cancel',
+    });
+  };
+
+  el.loadBtn.onclick = () => {
+    const choices = SAVE_SLOTS.map((slot) => ({
+      label: `📖 Load ${slot.label}`,
+      sub: describeSaveSlot(slot.key),
+      onSelect: () => {
+        try {
+          const raw =
+            localStorage.getItem(slot.key) ||
+            (slot.key === SAVE_KEY ? LEGACY_SAVE_KEYS.map((k) => localStorage.getItem(k)).find(Boolean) : null);
+          const loaded = raw ? LandMake.deserializeState(raw) : null;
+          if (loaded) {
+            state = loaded;
+            audio.playArtifactPlace();
+            showToast(`📖 Loaded ${slot.label}!`);
+            switchScreen('overworld');
+          } else {
+            showToast('That slot is still blank parchment!');
+          }
+        } catch {
+          showToast('Unable to load save.');
+        }
+      },
+    }));
+    showStoryModal({
+      icon: '📖',
+      title: 'Open a Saved Storybook',
+      speaker: 'Fa\'Diel Grand Archive — 3 Storybook Slots',
+      body: 'Choose a Storybook Shelf slot to resume your journey:',
+      choices,
+      btnLabel: 'Cancel',
+    });
+  };
+
+  el.btnFestivalGift.onclick = () => {
+    const res = LandMake.claimFestivalGift(state);
+    if (res.ok) {
+      audio.playTrophy();
+      showToast(`🎉 Mana Holy Festival Gift: +35g, +1 Orchard Fruit & +1 ${res.elementMeta.icon} ${res.elementMeta.label} Essence!`);
+      renderHomeHub();
+      renderTopStatus();
+      autoSave();
+    } else {
+      showToast(res.reason);
+    }
+  };
+
+  if (el.btnClaimAllErrands) {
+    el.btnClaimAllErrands.onclick = () => {
+      const res = LandMake.claimAllReadyErrands(state);
+      if (res.ok) {
+        audio.playTrophy();
+        showToast(`📌 Claimed ${res.claimed.length} completed Town Errand${res.claimed.length > 1 ? 's' : ''}!`);
+        checkAchievements();
+        renderHomeHub();
+        renderTopStatus();
+        autoSave();
+      }
+    };
+  }
+
+  el.btnSpiritCall.onclick = () => {
+    if (activeCombat && !activeCombat.triggerSpiritSummon()) {
+      const rem = activeCombat.spiritSummonCharges || 0;
+      showToast(rem <= 0 ? 'No Spirit Calls left! Charm a room Mana Spirit with [I] for +1!' : `Spirit Call recharging (${Math.ceil(activeCombat.spiritSummonCd || 0)}s)!`);
+    }
+  };
+
+  el.btnCombatOverdrive.onclick = () => {
+    if (activeCombat && !activeCombat.triggerOverdrive()) {
+      showToast('Mana Overdrive needs 50% ST & off cooldown!');
+    }
+  };
+
+  el.btnPetCheer.onclick = () => {
+    if (activeCombat && !activeCombat.triggerPetCheer()) {
+      showToast(`Pet Cheer recharging (${Math.ceil(activeCombat.petCheerCd || 0)}s)!`);
+    }
+  };
+
+  el.btnAllyStance.onclick = () => {
+    if (activeCombat) activeCombat.cycleAllyStance();
+  };
+
+  if (el.btnAbilityBackflip) {
+    el.btnAbilityBackflip.onclick = () => {
+      if (activeCombat) activeCombat.triggerBackflip();
+    };
+  }
+  if (el.btnAbilityJump) {
+    el.btnAbilityJump.onclick = () => {
+      if (activeCombat) activeCombat.triggerJump();
+    };
+  }
+  if (el.btnCycleSt) {
+    el.btnCycleSt.onclick = () => {
+      if (activeCombat) {
+        const def = activeCombat.cycleActiveST();
+        showToast(`★ Active Special Technique: ${def.icon} ${def.name}`);
+      }
+    };
+  }
+
+  // Global Keyboard Wiring (+ Step 18: Esc closes modal, H opens Home, M returns to Map, T cycles Companion Stance!)
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && !el.modal.classList.contains('hidden')) {
+      closeActiveModalSafely();
+      return;
+    }
+    if (screen === 'overworld' && el.modal.classList.contains('hidden') && el.titleOverlay.classList.contains('hidden')) {
+      if (e.code === 'KeyH' && state.placedArtifacts && state.placedArtifacts.mailbox) {
+        switchScreen('home');
+        return;
+      }
+    } else if (screen === 'home' && el.modal.classList.contains('hidden')) {
+      if (e.code === 'KeyM') {
+        switchScreen('overworld');
+        return;
+      }
+    }
+    if (screen !== 'combat') return;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) {
+      e.preventDefault();
+    }
+    if (!keysDown.has(e.code)) {
+      if (e.code === 'Tab' && activeCombat) {
+        activeCombat.toggleRingMenu();
+      }
+      if (activeCombat && activeCombat.ringMenuOpen) {
+        if (e.code === 'ArrowRight' || e.code === 'KeyD' || e.code === 'ArrowDown' || e.code === 'KeyS') {
+          activeCombat.spinRingMenu(1);
+          keysDown.add(e.code);
+          return;
+        }
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          activeCombat.spinRingMenu(-1);
+          keysDown.add(e.code);
+          return;
+        }
+        if (e.code === 'Enter' || e.code === 'KeyJ') {
+          executeRingMenuSelection();
+          keysDown.add(e.code);
+          return;
+        }
+      }
+      if (e.code === 'KeyT' && activeCombat) {
+        activeCombat.cycleAllyStance();
+      }
+      if (e.code === 'KeyH' && activeCombat) {
+        const res = activeCombat.useOrchardFruit();
+        if (!res.ok) showToast(res.reason);
+      }
+      if (e.code === 'KeyJ' || e.code === 'KeyZ') edgeActions.light = true;
+      if (e.code === 'KeyK' || e.code === 'KeyX') edgeActions.heavy = true;
+      if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'Digit1') edgeActions.dash = true;
+      if (e.code === 'KeyN' || e.code === 'Digit2') edgeActions.backflip = true;
+      if (e.code === 'KeyM' || e.code === 'Digit4') edgeActions.jump = true;
+      if (e.code === 'KeyC' && activeCombat) activeCombat.cycleActiveST();
+      if (e.code === 'KeyU' || e.code === 'KeyV') edgeActions.special = true;
+      if (e.code === 'KeyI') edgeActions.instrument = true;
+      if (e.code === 'KeyR') edgeActions.unite = true;
+      if (e.code === 'KeyF') edgeActions.overdrive = true;
+      if (e.code === 'KeyG') edgeActions.cheer = true;
+      if (e.code === 'KeyB') edgeActions.spiritCall = true;
+      if (e.code === 'KeyO' || e.code === 'Period') p2EdgeActions.light = true;
+      if (e.code === 'KeyP' || e.code === 'Comma') p2EdgeActions.heavy = true;
+      if (e.code === 'Slash') p2EdgeActions.dash = true;
+      if (e.code === 'KeyQ' && activeCombat) {
+        const wc = LandMake.cycleWeaponClass(state);
+        activeCombat.updateHeroStats(LandMake.getEffectiveHeroStats(state), `${wc.icon} ${wc.name}!`);
+        audio.playSwap();
+        renderTopStatus();
+      }
+      if (e.code === 'KeyE' && activeCombat) {
+        const inst = LandMake.cycleInstrument(state);
+        activeCombat.updateHeroStats(null, `${inst.icon} ${inst.name}!`);
+        audio.playSwap();
+        renderTopStatus();
+      }
+    }
+    keysDown.add(e.code);
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (screen === 'combat' && (e.code === 'KeyK' || e.code === 'KeyX')) {
+      edgeActions.heavyRelease = true;
+    }
+    keysDown.delete(e.code);
+  });
+
+  // Home Treehouse & Hillside Village 6-District Console Tabbed Hub (TDZ-safe above GamepadMenuController!)
+  const HOME_DISTRICTS = [
+    { id: 'hearth',  panel: 'left',  label: '🏡 Hearth & Modes',  getAnchor: () => document.getElementById('btn-rest') },
+    { id: 'forge',   panel: 'left',  label: '⚔ Armory & Forge',   getAnchor: () => (el.homeWeapons && el.homeWeapons.querySelector('button')) || el.temperBtn },
+    { id: 'relics',  panel: 'left',  label: '💍 Relics & Altar',  getAnchor: () => (el.homeRelics && el.homeRelics.querySelector('button')) || (el.homeSpiritBlessings && el.homeSpiritBlessings.querySelector('button')) },
+    { id: 'corral',  panel: 'right', label: '✿ Orchard & Corral', getAnchor: () => el.btnHarvest || el.btnFeedPet },
+    { id: 'bazaar',  panel: 'right', label: '⚙ Golem & Bazaar',   getAnchor: () => el.btnBuildGolem || (el.homeShopList && el.homeShopList.querySelector('button')) },
+    { id: 'errands', panel: 'right', label: '📌 Errands & Diary', getAnchor: () => (!el.btnClaimAllErrands.classList.contains('hidden') ? el.btnClaimAllErrands : (el.homeErrands && el.homeErrands.querySelector('button')) || el.btnCactusTale) },
+  ];
+  let activeHomeDistrict = 'hearth';
+  let homeDistrictMode = false;
+
+  function getHomeXHintText() {
+    if (activeHomeDistrict === 'forge') return 'Temper Blade Now';
+    if (activeHomeDistrict === 'relics') return 'Smart Loadout';
+    if (activeHomeDistrict === 'corral') {
+      return state.orchard && state.orchard.ripeness >= 100 ? 'Harvest Fruit' : 'Feed Pet';
+    }
+    if (activeHomeDistrict === 'bazaar') return 'Chat with Townfolk';
+    if (activeHomeDistrict === 'errands') {
+      return el.btnClaimAllErrands && !el.btnClaimAllErrands.classList.contains('hidden')
+        ? 'Claim All Errands'
+        : 'Tell Lil\' Sprout Tale';
+    }
+    const day = LandMake.getManaDay(state);
+    if (day.id === 'mana_holy' && state.lastFestivalDay !== (state.daysPassed || 0)) return 'Open Festival Gift';
+    return LandMake.getAvailableStarPoints(state).available > 0 ? 'Open Constellation' : 'Boss Rush Coliseum';
+  }
+
+  function updateHomeXHintLabel() {
+    if (el.homeXHint) el.homeXHint.textContent = getHomeXHintText();
+  }
+
+  function applyHomeDistrictLayout(districtId, singleRoomMode) {
+    homeDistrictMode = Boolean(singleRoomMode);
+    if (districtId && districtId !== 'all') activeHomeDistrict = districtId;
+    if (el.homeView) {
+      el.homeView.classList.toggle('district-mode', homeDistrictMode);
+      el.homeView.querySelectorAll('.home-district').forEach((sec) => {
+        sec.classList.toggle('active-room', sec.dataset.district === activeHomeDistrict);
+      });
+    }
+    const activeDef = HOME_DISTRICTS.find((d) => d.id === activeHomeDistrict) || HOME_DISTRICTS[0];
+    if (el.homePanelLeft) {
+      el.homePanelLeft.classList.toggle('panel-empty', homeDistrictMode && activeDef.panel !== 'left');
+    }
+    if (el.homePanelRight) {
+      el.homePanelRight.classList.toggle('panel-empty', homeDistrictMode && activeDef.panel !== 'right');
+    }
+    if (el.homeSectionTabs) {
+      el.homeSectionTabs.querySelectorAll('.home-tab-btn').forEach((btn) => {
+        const tabId = btn.dataset.homeTab;
+        const isActive = homeDistrictMode ? tabId === activeHomeDistrict : tabId === 'all';
+        btn.classList.toggle('active-district', isActive);
+      });
+    }
+    updateHomeXHintLabel();
+  }
+
+  function setActiveHomeDistrictPill(districtId) {
+    activeHomeDistrict = districtId;
+    if (!el.homeSectionTabs) return;
+    if (!homeDistrictMode) {
+      el.homeSectionTabs.querySelectorAll('.home-tab-btn').forEach((btn) => {
+        btn.classList.toggle('active-district', btn.dataset.homeTab === districtId);
+      });
+    }
+    updateHomeXHintLabel();
+  }
+
+  function jumpToHomeDistrict(districtId, useGamepadFocus = false) {
+    if (districtId === 'all') {
+      applyHomeDistrictLayout(activeHomeDistrict, false);
+      showToast('📋 Showing All 6 Home Village Districts');
+      return document.getElementById('btn-rest');
+    }
+    const d = HOME_DISTRICTS.find((x) => x.id === districtId) || HOME_DISTRICTS[0];
+    applyHomeDistrictLayout(d.id, true);
+    const target = d.getAnchor();
+    if (target) {
+      if (!useGamepadFocus) {
+        if (gamepadUI && gamepadUI.activeGamepadMode) gamepadUI._setFocus(target, true);
+        else if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+      showToast(`📍 ${d.label}`);
+    }
+    return target;
+  }
+
+  function updateActiveHomeDistrictFromEl(node) {
+    if (!node || homeDistrictMode) return;
+    if (node.dataset && node.dataset.homeTab && node.dataset.homeTab !== 'all') {
+      setActiveHomeDistrictPill(node.dataset.homeTab);
+      return;
+    }
+    const checkBox = (box) => Boolean(box && (box === node || box.contains(node)));
+    if (checkBox(el.homeWeapons) || checkBox(el.homeInstruments) || checkBox(el.homeLoadoutPresets) || checkBox(el.homeCardsPool) || checkBox(el.temperMaterials) || checkBox(el.temperEssences) || node === el.temperBtn || node === el.btnRenameWeapon || node === el.btnSmartLoadout || node === el.btnForgeCodex) {
+      setActiveHomeDistrictPill('forge');
+    } else if (checkBox(el.homeRelics) || checkBox(el.homeSpiritBlessings)) {
+      setActiveHomeDistrictPill('relics');
+    } else if (node === el.btnHarvest || node === el.btnFeedPet || node === el.btnHatchPet || node === el.btnEvolvePet || node === el.btnRenamePet || node === el.btnBrewElixir || node === el.btnBrewCharm) {
+      setActiveHomeDistrictPill('corral');
+    } else if (node === el.btnBuildGolem || node === el.btnGolemLogic || node === el.btnRenameGolem || checkBox(el.homeShopList) || node === el.btnNpcChat) {
+      setActiveHomeDistrictPill('bazaar');
+    } else if (node === el.btnClaimAllErrands || checkBox(el.homeErrands) || node === el.btnCactusTale) {
+      setActiveHomeDistrictPill('errands');
+    } else {
+      setActiveHomeDistrictPill('hearth');
+    }
+  }
+
+  if (el.homeSectionTabs) {
+    el.homeSectionTabs.querySelectorAll('.home-tab-btn').forEach((btn) => {
+      btn.onclick = () => {
+        audio.playSwap();
+        jumpToHomeDistrict(btn.dataset.homeTab, false);
+      };
+    });
+  }
+
+  // Out-of-Battle Full Gamepad Navigation Controller (Title, Modals, 6x6 World Map & Home Hub!)
+  function syncOverworldCursorDOM() {
+    if (!el.gridContainer) return;
+    let activeCell = null;
+    el.gridContainer.querySelectorAll('.grid-cell').forEach((cell) => {
+      const isCur = Number(cell.dataset.col) === inspectedCoord.col && Number(cell.dataset.row) === inspectedCoord.row;
+      cell.classList.toggle('inspected', isCur);
+      cell.classList.toggle('gp-focus', Boolean(isCur && gamepadUI && gamepadUI.activeGamepadMode));
+      if (isCur) activeCell = cell;
+    });
+    if (activeCell && gamepadUI && gamepadUI.activeGamepadMode && typeof activeCell.scrollIntoView === 'function') {
+      try {
+        activeCell.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+      } catch {
+        activeCell.scrollIntoView(false);
+      }
+    }
+    renderTileInspector();
+  }
+
+  if (GamepadUI && GamepadUI.GamepadMenuController) {
+    gamepadUI = new GamepadUI.GamepadMenuController({
+      getActiveLayer: () => {
+        if (!el.modal.classList.contains('hidden')) return 'modal';
+        if (!el.titleOverlay.classList.contains('hidden')) return 'title';
+        if (screen === 'combat') return 'combat';
+        if (screen === 'home') return 'home';
+        return 'overworld';
+      },
+      onToast: (msg) => showToast(msg),
+      onNavSound: () => audio.playSwap(),
+      isRingMenuOpen: () => Boolean(activeCombat && activeCombat.ringMenuOpen),
+      onOverworldSyncCursor: () => syncOverworldCursorDOM(),
+      onModalBack: () => closeActiveModalSafely(),
+      onOverworldMove: (dx, dy) => {
+        inspectedCoord.col = Math.max(0, Math.min(LandMake.GRID_SIZE - 1, inspectedCoord.col + dx));
+        inspectedCoord.row = Math.max(0, Math.min(LandMake.GRID_SIZE - 1, inspectedCoord.row + dy));
+        audio.playSwap();
+        syncOverworldCursorDOM();
+      },
+      onOverworldConfirm: () => {
+        const idx = inspectedCoord.row * LandMake.GRID_SIZE + inspectedCoord.col;
+        const cell = el.gridContainer && el.gridContainer.children[idx];
+        if (cell) cell.click();
+      },
+      onOverworldSnapBestTile: () => {
+        if (!selectedArtifactId) {
+          showToast('No unplaced Artifacts in Satchel to snap to!');
+          return;
+        }
+        let bestRes = null;
+        let bestAny = null;
+        for (let r = 0; r < LandMake.GRID_SIZE; r++) {
+          for (let c = 0; c < LandMake.GRID_SIZE; c++) {
+            const pv = LandMake.previewArtifactPlacement(state, selectedArtifactId, c, r);
+            if (pv.ok) {
+              if (!bestAny) bestAny = { col: c, row: r };
+              if (pv.resonances && pv.resonances.length > 0 && !bestRes) {
+                bestRes = { col: c, row: r, resName: pv.resonances[0].name };
+              }
+            }
+          }
+        }
+        const pick = bestRes || bestAny;
+        if (pick) {
+          inspectedCoord = { col: pick.col, row: pick.row };
+          audio.playCard();
+          showToast(
+            bestRes
+              ? `★ Snapped to Resonant Tile (${pick.col + 1},${pick.row + 1}) -> ${bestRes.resName}!`
+              : `✨ Snapped to Placeable Tile (${pick.col + 1},${pick.row + 1})!`
+          );
+          syncOverworldCursorDOM();
+        } else {
+          showToast('No valid adjacent tile available right now.');
+        }
+      },
+      onOverworldCycleArtifact: (dir) => {
+        const list = state.inventoryArtifacts || [];
+        if (list.length === 0) {
+          showToast('No unplaced Artifacts in satchel.');
+          return;
+        }
+        const curIdx = Math.max(0, list.indexOf(selectedArtifactId));
+        selectedArtifactId = list[(curIdx + dir + list.length) % list.length];
+        const art = Schemas.ARTIFACTS[selectedArtifactId];
+        audio.playCard();
+        showToast(`🎒 Selected Artifact: ${art.icon} ${art.name} (${art.landName})`);
+        renderOverworld();
+      },
+      onOverworldHome: () => {
+        if (state.placedArtifacts && state.placedArtifacts.mailbox) {
+          switchScreen('home');
+        } else {
+          showToast('Place your Mailbox Artifact on the map first to visit Home!');
+        }
+      },
+      onOverworldLensOrQuick: () => {
+        if (
+          state.inventoryArtifacts.includes('mailbox') &&
+          state.inventoryArtifacts.includes('mossy_stone') &&
+          Object.keys(state.placedArtifacts).length === 0
+        ) {
+          const quickBtn = el.satchelList && el.satchelList.querySelector('button');
+          if (quickBtn) {
+            quickBtn.click();
+            return;
+          }
+        }
+        const order = [null].concat(Schemas.ELEMENTS);
+        const idx = order.indexOf(activeManaLens);
+        activeManaLens = order[(idx + 1) % order.length];
+        audio.playSwap();
+        showToast(
+          activeManaLens
+            ? `✦ Mana Lens: ${Schemas.ELEMENT_META[activeManaLens].icon} ${Schemas.ELEMENT_META[activeManaLens].label}`
+            : '✦ Mana Lens: All Elements'
+        );
+        renderOverworld();
+      },
+      onOverworldRelocate: () => {
+        const relBtn = document.getElementById('btn-relocate-land');
+        if (relBtn) relBtn.click();
+        else showToast('Select a placed Dungeon Land to Reshape (30g).');
+      },
+      onOverworldNextQuest: () => {
+        const targetQuest = (state.activeQuests || [])
+          .map((qid) => Schemas.QUESTS.find((q) => q.id === qid))
+          .find((q) => q && state.placedArtifacts[q.targetArtifactId]);
+        if (targetQuest) {
+          const pos = state.placedArtifacts[targetQuest.targetArtifactId];
+          inspectedCoord = { col: pos.col, row: pos.row };
+          audio.playCard();
+          showToast(`🧭 Quest Compass -> ${Schemas.ARTIFACTS[targetQuest.targetArtifactId].landName}`);
+          syncOverworldCursorDOM();
+          return;
+        }
+        const placedIds = Object.keys(state.placedArtifacts || {});
+        if (placedIds.length > 0) {
+          const curArt = state.grid[inspectedCoord.row][inspectedCoord.col].artifactId;
+          const nextIdx = (placedIds.indexOf(curArt) + 1) % placedIds.length;
+          const pos = state.placedArtifacts[placedIds[nextIdx]];
+          inspectedCoord = { col: pos.col, row: pos.row };
+          audio.playSwap();
+          syncOverworldCursorDOM();
+        }
+      },
+      onHomeBack: () => switchScreen('overworld'),
+      onHomeRest: () => {
+        const restBtn = document.getElementById('btn-rest');
+        if (restBtn) restBtn.click();
+      },
+      onHomeEnterGamepad: () => {
+        // Automatically switch Home Treehouse into crisp single-room Console District Mode when using Xbox Controller!
+        applyHomeDistrictLayout(activeHomeDistrict || 'hearth', true);
+      },
+      getHomeXHint: () => getHomeXHintText(),
+      onHomeCycleDistrict: (dir) => {
+        const order = HOME_DISTRICTS.map((d) => d.id);
+        const idx = Math.max(0, order.indexOf(activeHomeDistrict));
+        const nextId = order[(idx + dir + order.length) % order.length];
+        return jumpToHomeDistrict(nextId, true);
+      },
+      onHomeTriggerAction: (dir, curEl) => {
+        if (activeHomeDistrict === 'forge') {
+          if (dir < 0) {
+            const wc = LandMake.cycleWeaponClass(state);
+            audio.playSwap();
+            showToast(`⚔ Equipped ${wc.icon} ${wc.name}!`);
+            renderHomeHub();
+            renderTopStatus();
+            return el.homeWeapons && el.homeWeapons.querySelector(`[data-wc="${wc.id}"]`);
+          }
+          const inst = LandMake.cycleInstrument(state);
+          audio.playSwap();
+          showToast(`🎵 Equipped ${inst.icon} ${inst.name}!`);
+          renderHomeHub();
+          renderTopStatus();
+          return el.homeInstruments && el.homeInstruments.querySelector(`[data-inst="${inst.id}"]`);
+        }
+        if (!homeDistrictMode) {
+          // In All-Rooms 2-column view, LT/RT hops across Left <-> Right panel at matching height!
+          const curY = curEl ? curEl.getBoundingClientRect().top : 0;
+          const targetPanel = curEl && el.homePanelRight && el.homePanelRight.contains(curEl) ? el.homePanelLeft : el.homePanelRight;
+          const btns = targetPanel
+            ? Array.from(targetPanel.querySelectorAll('button')).filter((b) => !b.classList.contains('hidden') && !b.disabled && b.getBoundingClientRect().height > 0)
+            : [];
+          let best = btns[0] || null;
+          let bestDy = Infinity;
+          for (const b of btns) {
+            const dy = Math.abs(b.getBoundingClientRect().top - curY);
+            if (dy < bestDy) { bestDy = dy; best = b; }
+          }
+          if (best) audio.playSwap();
+          return best;
+        }
+        // In single-room mode, LT/RT also cleanly flips rooms so triggers always feel responsive!
+        const order = HOME_DISTRICTS.map((d) => d.id);
+        const idx = Math.max(0, order.indexOf(activeHomeDistrict));
+        const nextId = order[(idx + dir + order.length) % order.length];
+        audio.playSwap();
+        return jumpToHomeDistrict(nextId, true);
+      },
+      onHomeQuickAction: () => {
+        if (activeHomeDistrict === 'forge') {
+          if (el.temperBtn) el.temperBtn.click();
+          return el.temperBtn;
+        }
+        if (activeHomeDistrict === 'relics') {
+          if (el.btnSmartLoadout) el.btnSmartLoadout.click();
+          return el.homeRelics && el.homeRelics.querySelector('button');
+        }
+        if (activeHomeDistrict === 'corral') {
+          if (state.orchard && state.orchard.ripeness >= 100 && el.btnHarvest) {
+            el.btnHarvest.click();
+            return el.btnHarvest;
+          }
+          if (el.btnFeedPet) el.btnFeedPet.click();
+          return el.btnFeedPet;
+        }
+        if (activeHomeDistrict === 'bazaar') {
+          if (el.btnNpcChat) el.btnNpcChat.click();
+          return el.btnNpcChat;
+        }
+        if (activeHomeDistrict === 'errands') {
+          if (el.btnClaimAllErrands && !el.btnClaimAllErrands.classList.contains('hidden')) {
+            el.btnClaimAllErrands.click();
+            return el.homeErrands && el.homeErrands.querySelector('button');
+          }
+          if (el.btnCactusTale) el.btnCactusTale.click();
+          return el.btnCactusTale;
+        }
+        // Hearth district: Festival Gift if ready, else Constellation if stars available, else Boss Rush!
+        const day = LandMake.getManaDay(state);
+        if (day.id === 'mana_holy' && state.lastFestivalDay !== (state.daysPassed || 0) && el.btnFestivalGift) {
+          el.btnFestivalGift.click();
+          return el.btnFestivalGift;
+        }
+        if (LandMake.getAvailableStarPoints(state).available > 0 && el.btnConstellation) {
+          el.btnConstellation.click();
+          return el.btnConstellation;
+        }
+        if (el.btnBossRush) el.btnBossRush.click();
+        return el.btnBossRush;
+      },
+      onHomeFocusChanged: (focusedEl) => updateActiveHomeDistrictFromEl(focusedEl),
+      onOpenSave: () => el.saveBtn.click(),
+      onOpenGuide: () => el.btnGuide.click(),
+    });
+    gamepadUI.start();
+  }
+
+  // Vale of Embers embedded host bridge (shows Return buttons & syncs audio mute)
+  (function initHostBridge() {
+    const params = new URLSearchParams(window.location.search);
+    const isEmbedded = params.get('embedded') === '1' || (window.parent && window.parent !== window);
+    if (params.get('muted') === '1') {
+      audio.setMuted(true);
+      if (el.muteBtn) el.muteBtn.textContent = '🔇 Audio: OFF';
+    }
+    if (isEmbedded) {
+      const returnHeaderBtn = document.getElementById('btn-return-voe');
+      const returnTitleBtn = document.getElementById('btn-title-return-voe');
+      const notifyReturn = () => {
+        try {
+          audio.setMuted(true);
+        } catch {}
+        try {
+          window.parent.postMessage({ type: 'FADIEL_RETURN' }, '*');
+        } catch {}
+      };
+      if (returnHeaderBtn) {
+        returnHeaderBtn.classList.remove('hidden');
+        returnHeaderBtn.onclick = notifyReturn;
+      }
+      if (returnTitleBtn) {
+        returnTitleBtn.classList.remove('hidden');
+        returnTitleBtn.onclick = notifyReturn;
+      }
+    }
+    window.addEventListener('message', (event) => {
+      const msg = event && event.data;
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'FADIEL_SET_MUTE') {
+        audio.setMuted(Boolean(msg.muted));
+        if (el.muteBtn) el.muteBtn.textContent = audio.muted ? '🔇 Audio: OFF' : '🔊 Audio: ON';
+      } else if (msg.type === 'FADIEL_FOCUS') {
+        try {
+          window.focus();
+        } catch {}
+      }
+    });
+  })();
+
+  // Boot directly onto the 6x6 Overworld Land-Make Map!
+  switchScreen('overworld');
+})();

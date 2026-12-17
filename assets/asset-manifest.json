@@ -1,0 +1,653 @@
+{
+  "project": "Fa'Diel Chronicles (lom-vertical-slice)",
+  "art_direction": "Hand-painted 1990s JRPG gouache and watercolor on textured cold-press paper, storybook fairytale illustration, warm dappled sunlight, rich botanical details, soft painterly brushwork, whimsical high fantasy, nostalgic color palette, 2.5D isometric side-scrolling perspective.",
+  "negative_style_locks": "3D render, Unreal Engine, photorealistic, glossy, plastic, neon cyberpunk, harsh cel-shading, modern flat vector art, airbrushed, dark gritty realism, blurry, text, watermark",
+  "native_canvas": "960x480",
+  "assets": [
+    {
+      "id": "bg_whispering_woods",
+      "path": "assets/backgrounds/whispering_woods.jpg",
+      "role": "2.5D battle stage background (Whispering Woods, Home Treehouse, Singing Meadow)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 vertical lane crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_cinder_market",
+      "path": "assets/backgrounds/cinder_market.jpg",
+      "role": "2.5D battle stage background (Cinder Market, Duma Dunes, Junkyard of Echoes)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 vertical lane crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_moonlit_marsh",
+      "path": "assets/backgrounds/moonlit_marsh.jpg",
+      "role": "2.5D battle stage background (Moonlit Marsh, Thornspire Keep, S.S. Buccaneer)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 vertical lane crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_mana_sanctuary",
+      "path": "assets/backgrounds/mana_sanctuary.jpg",
+      "role": "2.5D battle stage background & Title Cover backdrop (Sanctuary of Mana, Lumina Sanctuary, Jumi Starlight Core)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 vertical lane crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_home_village",
+      "path": "assets/backgrounds/home_village.jpg",
+      "role": "Home Treehouse Hub storybook banner & Hillside Fantasy Village background",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 vertical lane crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_ancient_ruins",
+      "path": "assets/backgrounds/ancient_ruins.jpg",
+      "role": "2.5D battle stage background (Singing Meadow, Thornspire Keep)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 vertical lane crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "map_castle_island",
+      "path": "assets/map/castle_island.jpg",
+      "role": "Land-Make 6x6 overworld miniature diorama island icon, Tile Inspector preview & Title Cover crest",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 86% centered square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_hero_concept_sheet",
+      "path": "assets/characters/hero_concept_sheet.jpg",
+      "role": "1990s JRPG Hero front & side turnaround concept sheet (Home Hub Concept Art modal)",
+      "size": "800x450",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 800x450 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_hero_portrait",
+      "path": "assets/characters/hero_portrait.jpg",
+      "role": "Hero bust portrait for Home Treehouse Hub & 2.5D Combat HUD medallion",
+      "size": "192x192",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg bust crop from front turnaround + 192x192 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_teacup_spirit",
+      "path": "assets/characters/teacup_spirit.jpg",
+      "role": "1990s JRPG monster manual art for Bramble Slime (Bestiary) & Sir Kettleton storybook dialogue modals",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 82% centered square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "icon_artifact_mailbox",
+      "path": "assets/icons/artifact_mailbox.jpg",
+      "role": "Artifact inventory & Land-Make tile icon (Mailbox -> Home Treehouse)",
+      "size": "128x128",
+      "format": "JPEG (q:v 2, sliced from 2x2 icon sheet)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg quadrant crop + 128x128 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "icon_artifact_flame_crystal",
+      "path": "assets/icons/artifact_flame_crystal.jpg",
+      "role": "Artifact inventory & Land-Make tile icon (Flame Crystal -> Cinder Market)",
+      "size": "128x128",
+      "format": "JPEG (q:v 2, sliced from 2x2 icon sheet)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg quadrant crop + 128x128 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "icon_artifact_mossy_stone",
+      "path": "assets/icons/artifact_mossy_stone.jpg",
+      "role": "Artifact inventory & Land-Make tile icon (Mossy Stone -> Whispering Woods)",
+      "size": "128x128",
+      "format": "JPEG (q:v 2, sliced from 2x2 icon sheet)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg quadrant crop + 128x128 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "icon_artifact_pocket_watch",
+      "path": "assets/icons/artifact_pocket_watch.jpg",
+      "role": "Artifact inventory & Land-Make tile icon (Cuckoo Pendulum / Sand Hourglass)",
+      "size": "128x128",
+      "format": "JPEG (q:v 2, sliced from 2x2 icon sheet)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg quadrant crop + 128x128 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "icon_artifact_sunken_bell",
+      "path": "assets/icons/artifact_sunken_bell.jpg",
+      "role": "Artifact inventory & Land-Make tile icon (Sunken Bell -> Moonlit Marsh)",
+      "size": "128x128",
+      "format": "JPEG (q:v 2, sliced from 2x2 Sheet B)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg quadrant crop + 128x128 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "icon_artifact_amber_harp",
+      "path": "assets/icons/artifact_amber_harp.jpg",
+      "role": "Artifact inventory & Land-Make tile icon (Amber Harp -> Singing Meadow)",
+      "size": "128x128",
+      "format": "JPEG (q:v 2, sliced from 2x2 Sheet B)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg quadrant crop + 128x128 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "icon_artifact_crown_of_thorns",
+      "path": "assets/icons/artifact_crown_of_thorns.jpg",
+      "role": "Artifact inventory & Land-Make tile icon (Crown of Thorns -> Thornspire Keep)",
+      "size": "128x128",
+      "format": "JPEG (q:v 2, sliced from 2x2 Sheet B)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg quadrant crop + 128x128 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "icon_artifact_glass_prism",
+      "path": "assets/icons/artifact_glass_prism.jpg",
+      "role": "Artifact inventory & Land-Make tile icon (Glass Prism -> Lumina Sanctuary)",
+      "size": "128x128",
+      "format": "JPEG (q:v 2, sliced from 2x2 Sheet B)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg quadrant crop + 128x128 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_brambelot",
+      "path": "assets/characters/boss_brambelot.jpg",
+      "role": "1990s JRPG monster manual boss illustration for Lord Brambelot (Bestiary, Quest Modal & Boss HP Bar)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 92% square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_aurelion",
+      "path": "assets/characters/boss_aurelion.jpg",
+      "role": "1990s JRPG monster manual boss illustration for Arch-Dragon Aurelion (Bestiary, Finale Modal & Boss HP Bar)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 92% square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_jumi_knight",
+      "path": "assets/characters/boss_jumi_knight.jpg",
+      "role": "1990s JRPG monster manual portrait for Elazul's Shadow (Secret Superboss Modal, Cut-In Banner, Boss HP Bar & Art Gallery)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg square cover crop + 256x256 scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_lil_sprout",
+      "path": "assets/characters/lil_sprout.jpg",
+      "role": "1990s JRPG fairytale portrait for Lil' Sprout Diary Chronicler (Home Hub Diary, Storytime Poem Modal & Art Gallery)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg square cover crop + 256x256 scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_duma_dunes",
+      "path": "assets/backgrounds/duma_dunes.jpg",
+      "role": "2.5D battle stage background (Duma Dunes — Twilight Desert Oasis)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 960x480 landscape cover crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_ss_buccaneer",
+      "path": "assets/backgrounds/ss_buccaneer.jpg",
+      "role": "2.5D battle stage background (S.S. Buccaneer — Moonlit Quarterdeck)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 960x480 landscape cover crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_thornspire_keep",
+      "path": "assets/backgrounds/thornspire_keep.jpg",
+      "role": "2.5D battle stage background (Thornspire Keep — Crimson Courtyard)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 960x480 landscape cover crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_lumina_sanctuary",
+      "path": "assets/backgrounds/lumina_sanctuary.jpg",
+      "role": "2.5D battle stage background (Lumina Sanctuary — Crystal Cathedral)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 960x480 landscape cover crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_junkyard_clockwork",
+      "path": "assets/backgrounds/junkyard_clockwork.jpg",
+      "role": "2.5D battle stage background (Junkyard of Echoes — Clockwork Courtyard)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 960x480 landscape cover crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_jumi_starlight_core",
+      "path": "assets/backgrounds/jumi_starlight_core.jpg",
+      "role": "2.5D battle stage background (Jumi Starlight Core — Astral Sanctum)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 960x480 landscape cover crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "npc_peddler_pip",
+      "path": "assets/characters/npc_peddler_pip.jpg",
+      "role": "1990s JRPG character portrait for Peddler Pip (Cinder Market Quest, Crossroads, Home Bazaar Chatter & Art Gallery)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 256x256 square scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "npc_pippin_faerie",
+      "path": "assets/characters/npc_pippin_faerie.jpg",
+      "role": "1990s JRPG character portrait for Pippin the Wind Faerie Bard (Singing Meadow Quest, Crossroads, Bazaar Chatter & Art Gallery)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 256x256 square scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "npc_captain_dune",
+      "path": "assets/characters/npc_captain_dune.jpg",
+      "role": "1990s JRPG character portrait for Captain Dune (Duma Dunes Quest, Crossroads, Bazaar Chatter & Art Gallery)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 256x256 square scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "npc_baron_ribbit",
+      "path": "assets/characters/npc_baron_ribbit.jpg",
+      "role": "1990s JRPG character portrait for Baron Ribbit (Moonlit Marsh Quest, Crossroads, Bazaar Chatter & Art Gallery)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 256x256 square scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "npc_sister_prism",
+      "path": "assets/characters/npc_sister_prism.jpg",
+      "role": "1990s JRPG character portrait for Sister Prism (Lumina Sanctuary Quest, Crossroads, Bazaar Chatter & Art Gallery)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 256x256 square scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "npc_first_mate_bones",
+      "path": "assets/characters/npc_first_mate_bones.jpg",
+      "role": "1990s JRPG character portrait for First Mate Bones (S.S. Buccaneer Quest, Crossroads & Art Gallery)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 256x256 square scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "npc_prof_cogsworth",
+      "path": "assets/characters/npc_prof_cogsworth.jpg",
+      "role": "1990s JRPG character portrait for Professor Cogsworth (Junkyard of Echoes Quest, Crossroads & Art Gallery)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 256x256 square scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "pet_rabite",
+      "path": "assets/characters/pet_rabite.jpg",
+      "role": "1990s JRPG monster manual portrait for Mochi the Rabite (Monster Corral, Combat HUD Medallion & Art Gallery)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 256x256 square scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "pet_polter_box",
+      "path": "assets/characters/pet_polter_box.jpg",
+      "role": "1990s JRPG monster manual portrait for Polter Box (Monster Corral, Combat HUD Medallion & Art Gallery)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 256x256 square scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "pet_land_dragon",
+      "path": "assets/characters/pet_land_dragon.jpg",
+      "role": "1990s JRPG monster manual portrait for Ember the Land Dragon (Monster Corral, Combat HUD Medallion & Art Gallery)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 256x256 square scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "ally_clockwork_golem",
+      "path": "assets/characters/ally_clockwork_golem.jpg",
+      "role": "1990s JRPG monster manual portrait for Clockwork Mana Golem (Golem Workshop & Art Gallery)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, cover-cropped)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 256x256 square scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "icon_artifact_sand_hourglass",
+      "path": "assets/icons/artifact_sand_hourglass.jpg",
+      "role": "Artifact inventory & Land-Make tile icon (Sand Hourglass -> Duma Dunes)",
+      "size": "128x128",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 68% centered square crop + 128x128 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "icon_artifact_mana_seed",
+      "path": "assets/icons/artifact_mana_seed.jpg",
+      "role": "Artifact inventory & Land-Make tile icon (Seed of Mana -> Sanctuary of Mana)",
+      "size": "128x128",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 68% centered square crop + 128x128 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "icon_artifact_astral_tear",
+      "path": "assets/icons/artifact_astral_tear.jpg",
+      "role": "Artifact inventory & Land-Make tile icon (Astral Tear -> Jumi Starlight Core)",
+      "size": "128x128",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 68% centered square crop + 128x128 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "icon_artifact_ghost_compass",
+      "path": "assets/icons/artifact_ghost_compass.jpg",
+      "role": "Artifact inventory & Land-Make tile icon (Ghostly Compass -> S.S. Buccaneer)",
+      "size": "128x128",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 80% centered square crop + 128x128 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    }
+  ]
+}

@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fa'Diel Chronicles — Legend of Mana Vertical Slice</title>
+  <link rel="icon" type="image/jpeg" href="assets/icons/artifact_mailbox.jpg" />
+  <style>
+    :root {
+      --parchment: #f7eed6;
+      --parchment-deep: #ead9b4;
+      --ink: #33251a;
+      --ink-muted: #6e5a47;
+      --gold: #d9a441;
+      --forest: #558b64;
+      --ember: #c8553d;
+      --card-bg: rgba(255, 250, 238, 0.90);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 18% 15%, rgba(250, 224, 158, 0.55), transparent 45%),
+        radial-gradient(circle at 82% 22%, rgba(145, 198, 162, 0.40), transparent 45%),
+        radial-gradient(circle at 50% 90%, rgba(173, 152, 206, 0.30), transparent 55%),
+        var(--parchment);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px 14px 68px;
+    }
+    header {
+      width: 100%;
+      max-width: 1160px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--card-bg);
+      border: 2px solid var(--gold);
+      border-radius: 12px;
+      padding: 10px 16px;
+      box-shadow: 0 4px 16px rgba(68, 46, 22, 0.12);
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      letter-spacing: 0.4px;
+    }
+    #top-status {
+      display: flex;
+      gap: 14px;
+      font-size: 0.92rem;
+      flex-wrap: wrap;
+    }
+    .btn {
+      font-family: inherit;
+      font-weight: bold;
+      cursor: pointer;
+      border: 2px solid var(--gold);
+      border-radius: 8px;
+      padding: 7px 14px;
+      background: linear-gradient(180deg, #fff8e6, #eed7a1);
+      color: var(--ink);
+      transition: transform 0.1s, box-shadow 0.15s;
+    }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(80, 52, 20, 0.18); }
+    .btn-primary {
+      background: linear-gradient(180deg, #f8d97c, #d99b38);
+      color: #26180c;
+    }
+    .hidden { display: none !important; }
+
+    /* OVERWORLD 6x6 LAND MAKE LAYOUT */
+    #overworld-view {
+      width: 100%;
+      max-width: 1160px;
+      display: grid;
+      grid-template-columns: 250px 1fr 265px;
+      gap: 12px;
+      align-items: start;
+    }
+    .panel {
+      background: var(--card-bg);
+      border: 2px solid #cfae70;
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 5px 18px rgba(68, 46, 22, 0.10);
+    }
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 1.02rem;
+      border-bottom: 1px dashed #d3b479;
+      padding-bottom: 6px;
+    }
+    .muted { color: var(--ink-muted); font-size: 0.88rem; }
+
+    /* Satchel Artifact Cards */
+    .artifact-pill {
+      width: 100%;
+      text-align: left;
+      font-family: inherit;
+      background: #fffaf0;
+      border: 2px solid #d5bd8a;
+      border-radius: 10px;
+      padding: 9px 10px;
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    .artifact-pill.selected {
+      border-color: var(--ember);
+      background: #fff1d6;
+      box-shadow: 0 0 0 3px rgba(217, 164, 65, 0.35);
+    }
+    .art-sub { font-size: 0.8rem; color: var(--forest); font-weight: bold; margin: 2px 0; }
+    .art-flavor { font-size: 0.76rem; color: var(--ink-muted); font-style: italic; }
+    .art-row { display: flex; gap: 9px; align-items: center; }
+    .art-thumb {
+      width: 44px; height: 44px; border-radius: 9px;
+      border: 2px solid var(--gold); background: #2c2017;
+      box-shadow: 0 2px 6px rgba(32, 20, 10, 0.25); flex-shrink: 0;
+    }
+    .cell-thumb {
+      width: clamp(20px, 54%, 34px); height: clamp(20px, 54%, 34px); border-radius: 7px;
+      object-fit: cover;
+      border: 1.5px solid var(--gold); background: #2c2017;
+      box-shadow: 0 2px 5px rgba(28, 18, 10, 0.3);
+      flex-shrink: 0;
+    }
+
+    /* 6x6 Grid — strictly locked to exact 6x6 square so cell labels can never blow out row height! */
+    #land-grid {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-rows: repeat(6, minmax(0, 1fr));
+      gap: clamp(3px, 0.65vh, 7px);
+      background: linear-gradient(135deg, #efe0bc, #e3cea0);
+      padding: clamp(5px, 0.9vh, 10px);
+      border-radius: 12px;
+      border: 2px solid #bfa065;
+    }
+    .grid-cell {
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      border-radius: 7px;
+      border: 2px dashed rgba(132, 102, 60, 0.38);
+      background: rgba(255, 250, 236, 0.56);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      font-family: inherit;
+      color: var(--ink);
+      padding: 2px;
+      transition: transform 0.12s, border-color 0.15s;
+    }
+    .grid-cell:hover { transform: scale(1.03); }
+    .grid-cell.placeable {
+      border: 2px solid #e0a526;
+      background: rgba(255, 243, 189, 0.82);
+      animation: pulseGold 1.6s infinite;
+    }
+    .grid-cell.placeable-resonant {
+      border: 2px solid #489c5a;
+      background: rgba(220, 247, 214, 0.90);
+      animation: pulseGold 1.2s infinite;
+    }
+    .res-hint-pip {
+      position: absolute;
+      bottom: 3px;
+      font-size: 0.58rem;
+      font-weight: bold;
+      color: #1f5c2d;
+      background: rgba(255, 248, 214, 0.92);
+      border: 1px solid #55a665;
+      border-radius: 5px;
+      padding: 0 4px;
+    }
+    #land-grid-wrap {
+      position: relative;
+      width: min(100%, calc(100vh - 300px));
+      height: min(100%, calc(100vh - 300px));
+      aspect-ratio: 1 / 1;
+      max-width: 500px;
+      max-height: 500px;
+      min-width: 220px;
+      min-height: 220px;
+      margin: 0 auto;
+    }
+    #leyline-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 4;
+    }
+    .ley-line {
+      stroke: #ffe066;
+      stroke-width: 5.5;
+      stroke-linecap: round;
+      stroke-dasharray: 10 8;
+      filter: drop-shadow(0 0 4px rgba(232, 165, 38, 0.9));
+      animation: leyFlow 1.8s linear infinite;
+    }
+    @keyframes leyFlow {
+      from { stroke-dashoffset: 36; }
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes pulseGold {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(224, 165, 38, 0.45); }
+      50% { box-shadow: 0 0 0 5px rgba(224, 165, 38, 0.12); }
+    }
+    .grid-cell.placed {
+      border: 2px solid #594127;
+      box-shadow: 0 3px 8px rgba(56, 36, 16, 0.18);
+      overflow: hidden;
+    }
+    .grid-cell.resonant {
+      border-color: #e6a817;
+      box-shadow: 0 0 12px rgba(242, 193, 78, 0.78), inset 0 0 8px rgba(255, 240, 166, 0.5);
+    }
+    .grid-cell.has-diorama {
+      background-size: cover !important;
+      background-position: center !important;
+      justify-content: flex-end;
+      padding: 2px;
+    }
+    .grid-cell.has-diorama .cell-name {
+      background: rgba(255, 249, 234, 0.88);
+      border-radius: 4px;
+      padding: 1px 3px;
+      width: 100%;
+    }
+    .insp-preview {
+      width: 100%;
+      height: 112px;
+      object-fit: cover;
+      border-radius: 9px;
+      border: 2px solid var(--gold);
+      margin-bottom: 8px;
+      display: block;
+      background: #f4e8cd;
+    }
+    .insp-preview.diorama { object-fit: contain; height: 132px; }
+    .grid-cell.inspected { outline: 3px solid var(--ember); }
+    .cell-icon { font-size: clamp(1rem, 2.2vh, 1.4rem); line-height: 1; }
+    .cell-name {
+      font-size: clamp(0.50rem, 0.92vw, 0.64rem);
+      font-weight: bold;
+      text-align: center;
+      margin-top: 2px;
+      line-height: 1.05;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+    .cell-coord { font-size: 0.68rem; color: rgba(110, 90, 71, 0.55); }
+    .cell-mana-dot { font-size: 0.72rem; font-weight: bold; color: var(--ink); }
+    .quest-pip {
+      position: absolute; top: -5px; right: -5px;
+      width: 19px; height: 19px; border-radius: 50%;
+      background: #e0473a; color: #fff; font-weight: bold; font-size: 0.78rem;
+      display: grid; place-items: center; border: 2px solid #fff8e6;
+    }
+    .clear-pip {
+      position: absolute; bottom: 2px; right: 4px;
+      font-size: 0.75rem; color: #b87b00;
+    }
+    .cell-spirit-pip {
+      position: absolute;
+      top: 2px;
+      left: 3px;
+      font-size: 0.56rem;
+      font-weight: bold;
+      padding: 0 3px;
+      border-radius: 5px;
+      background: rgba(34, 24, 16, 0.82);
+      color: #fff6dc;
+      border: 1px solid var(--gold);
+      line-height: 1.25;
+      pointer-events: none;
+    }
+
+    /* Mana Inspector */
+    .insp-title { font-weight: bold; font-size: 1rem; margin-bottom: 4px; }
+    .insp-sub { font-size: 0.8rem; color: var(--ink-muted); margin-bottom: 10px; }
+    .mana-row { display: grid; grid-template-columns: 74px 1fr 18px; align-items: center; gap: 6px; margin-bottom: 5px; font-size: 0.78rem; }
+    .mana-track { height: 9px; background: rgba(74, 54, 34, 0.14); border-radius: 5px; overflow: hidden; }
+    .mana-fill { height: 100%; border-radius: 5px; transition: width 0.25s; }
+    .quest-chip { padding: 7px 9px; border-radius: 8px; margin-bottom: 6px; font-size: 0.82rem; border: 1px solid #d5bd8a; background: #fffdf5; }
+    .quest-chip.active { border-left: 4px solid var(--ember); }
+    .quest-chip.done { border-left: 4px solid var(--forest); color: var(--forest); }
+
+    /* HOME HUB */
+    #home-view {
+      width: 100%;
+      max-width: 1020px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .home-village-banner {
+      grid-column: 1 / -1;
+      height: 190px;
+      border-radius: 14px;
+      border: 3px solid var(--gold);
+      background:
+        linear-gradient(180deg, rgba(36, 24, 14, 0.12) 45%, rgba(36, 24, 14, 0.72) 100%),
+        url("assets/backgrounds/home_village.jpg") center 55% / cover no-repeat;
+      box-shadow: 0 8px 24px rgba(56, 36, 16, 0.22);
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 14px 18px;
+      color: #fff8e6;
+    }
+    .home-village-banner h2 { margin: 0; border: none; padding: 0; font-size: 1.3rem; text-shadow: 0 2px 6px rgba(24, 14, 8, 0.85); }
+    .home-village-banner span { font-size: 0.86rem; font-style: italic; text-shadow: 0 1px 4px rgba(24, 14, 8, 0.85); }
+    .craft-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0 12px; }
+    .craft-opt {
+      font-family: inherit;
+      background: #fffaf0;
+      border: 2px solid #d5bd8a;
+      border-radius: 8px;
+      padding: 6px;
+      cursor: pointer;
+      font-size: 0.78rem;
+    }
+    .craft-opt.selected { border-color: var(--ember); background: #fff0d0; }
+    .card-queue { display: flex; gap: 6px; margin: 6px 0 8px; flex-wrap: wrap; }
+    .card-slot { padding: 4px 8px; border-radius: 6px; border: 2px solid var(--gold); background: #fffaf0; font-size: 0.78rem; font-weight: bold; }
+    .card-slot.empty { border-style: dashed; border-color: #c9b48a; color: var(--ink-muted); font-weight: normal; }
+    .journal-row { padding: 8px; border-radius: 8px; border: 1px solid #dec99c; margin-bottom: 7px; background: #fffcf5; font-size: 0.84rem; }
+    .journal-row .tag { float: right; font-size: 0.72rem; font-weight: bold; }
+
+    /* 2.5D COMBAT */
+    #combat-view {
+      width: 100%;
+      max-width: 980px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    #combat-canvas {
+      width: 100%;
+      max-width: 960px;
+      height: auto;
+      border-radius: 14px;
+      border: 3px solid var(--gold);
+      box-shadow: 0 10px 30px rgba(48, 30, 14, 0.25);
+      background: #f5ebd1;
+    }
+    .controls-strip {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: var(--card-bg);
+      border: 2px solid #cfae70;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+    }
+    kbd {
+      background: #3d2c1e;
+      color: #fff5dc;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.78rem;
+      font-family: monospace;
+    }
+
+    /* STORYBOOK MODAL & TOAST */
+    #toast-banner {
+      position: fixed;
+      bottom: 64px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      max-width: calc(100% - 32px);
+      background: rgba(42, 30, 20, 0.96);
+      color: #ffe8a3;
+      border: 2px solid var(--gold);
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-weight: bold;
+      box-shadow: 0 6px 20px rgba(20, 12, 6, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s, transform 0.22s;
+      z-index: 135;
+    }
+    #toast-banner.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    #story-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(34, 24, 16, 0.62);
+      display: grid;
+      place-items: center;
+      z-index: 50;
+      padding: 12px 16px 60px;
+      overflow-y: auto;
+    }
+    .modal-card {
+      max-width: 500px;
+      width: 100%;
+      max-height: calc(100vh - 80px);
+      overflow-y: auto;
+      background: linear-gradient(180deg, #fffaf0, #f3e4c3);
+      border: 3px solid var(--gold);
+      border-radius: 16px;
+      padding: 20px;
+      text-align: center;
+      box-shadow: 0 14px 36px rgba(24, 14, 8, 0.40);
+    }
+    #modal-icon { font-size: 2.6rem; margin-bottom: 4px; }
+    #modal-title { margin: 4px 0; font-size: 1.25rem; }
+    #modal-speaker { font-size: 0.88rem; color: var(--forest); font-weight: bold; margin-bottom: 10px; }
+    #modal-body { font-size: 0.98rem; line-height: 1.5; margin-bottom: 14px; font-style: italic; }
+    .artifact-reward {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #fff2c6;
+      border: 2px solid var(--gold);
+      color: #5c3a00;
+    }
+    @media (max-width: 900px) {
+      #overworld-view, #home-view { grid-template-columns: 1fr; }
+      #land-grid-wrap { width: min(100%, 460px); }
+    }
+    /* Compact Overworld Chrome on 720p/768p Laptop & Chromebook Screens so all 6x6 rows fit in 1 view! */
+    @media (max-height: 920px) {
+      body { padding: 6px 10px 52px; }
+      header { padding: 5px 10px; margin-bottom: 6px; gap: 4px 8px; max-width: 1160px; }
+      h1 { font-size: 0.96rem; }
+      header h1 small { display: none; }
+      #top-status { gap: 6px; font-size: 0.74rem; line-height: 1.2; }
+      header .btn { padding: 3px 8px; font-size: 0.74rem; }
+      #overworld-view { gap: 8px; }
+      #overworld-view .panel { padding: 7px 10px; }
+      #overworld-view .panel h2 { margin: 0 0 5px; font-size: 0.88rem; padding-bottom: 3px; }
+      #overworld-view .map-intro-copy { display: none; }
+      #mana-day-banner { padding: 3px 7px !important; margin-bottom: 4px !important; font-size: 0.72rem !important; }
+      #mana-lens-bar { margin-bottom: 4px !important; gap: 3px !important; }
+      #mana-lens-bar .btn { padding: 1px 5px !important; font-size: 0.68rem !important; }
+      #quick-travel-bar { margin-top: 6px !important; gap: 4px !important; }
+      #quick-travel-bar .btn { padding: 3px 7px !important; font-size: 0.72rem !important; }
+      .cell-thumb { width: 46%; height: 46%; max-width: 28px; max-height: 28px; }
+      .cell-name { font-size: 0.50rem; margin-top: 1px; -webkit-line-clamp: 1; }
+      .modal-card { padding: 14px 16px; }
+      #modal-icon { font-size: 2rem; margin-bottom: 2px; }
+      #modal-icon img.modal-portrait { width: 64px !important; height: 64px !important; }
+      #modal-title { font-size: 1.08rem; margin: 2px 0; }
+      #modal-speaker { font-size: 0.80rem; margin-bottom: 6px; }
+      #modal-body { font-size: 0.88rem; line-height: 1.38; margin-bottom: 8px; }
+      #modal-rewards { margin-bottom: 10px !important; font-size: 0.82rem !important; }
+      #modal-choices { gap: 6px !important; margin-bottom: 8px !important; }
+      #modal-choices button { padding: 7px 10px !important; font-size: 0.84rem; }
+      .artifact-reward { margin-top: 5px; padding: 6px 8px; font-size: 0.82rem; }
+    }
+    /* STEP 6: ILLUSTRATED STORYBOOK TITLE OVERLAY & TOUCH PAD */
+    #title-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background:
+        linear-gradient(180deg, rgba(38, 26, 18, 0.56), rgba(38, 26, 18, 0.72)),
+        url("assets/backgrounds/mana_sanctuary.jpg") center / cover no-repeat;
+    }
+    .title-book {
+      max-width: 540px;
+      width: 100%;
+      background: linear-gradient(180deg, #fffaf0, #f0dfb8);
+      border: 4px solid var(--gold);
+      border-radius: 20px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(20, 12, 6, 0.55);
+    }
+    .title-book h2 { font-size: 2rem; margin: 6px 0; color: #3a2312; }
+    #touch-pad {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      background: var(--card-bg);
+      border: 2px solid #cfae70;
+      border-radius: 12px;
+      user-select: none;
+      touch-action: none;
+    }
+    .tp-dpad { display: grid; grid-template-columns: repeat(3, 46px); gap: 4px; }
+    .tp-acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .tp-btn {
+      font-family: inherit; font-weight: bold; font-size: 0.82rem;
+      min-height: 44px; min-width: 46px; border-radius: 10px;
+      border: 2px solid var(--gold); background: #fff6dc; color: var(--ink);
+      touch-action: none;
+    }
+    .tp-btn:active { background: #f2c96b; transform: scale(0.95); }
+    /* Distinct High-Contrast Gamepad Focus Ring (separate from mouse hover) */
+    .gp-focus {
+      outline: 3px solid var(--ember) !important;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 5px rgba(255, 224, 102, 0.88), 0 5px 14px rgba(56, 30, 10, 0.28) !important;
+      position: relative;
+      z-index: 6;
+    }
+    #gamepad-bar {
+      position: fixed;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 1060px;
+      width: calc(100% - 24px);
+      background: rgba(42, 31, 24, 0.92);
+      color: #fff5dc;
+      border: 2px solid var(--gold);
+      border-radius: 10px;
+      padding: 6px 14px;
+      font-size: 0.78rem;
+      text-align: center;
+      box-shadow: 0 6px 20px rgba(20, 12, 6, 0.35);
+      z-index: 120;
+      pointer-events: none;
+    }
+    #gamepad-bar b { color: #ffe066; }
+    /* Color-Coded Xbox / Console Button Glyph Pills */
+    .gp-pill {
+      display: inline-block;
+      min-width: 19px;
+      padding: 0 5px;
+      border-radius: 999px;
+      font-family: sans-serif;
+      font-weight: 800;
+      font-size: 0.72rem;
+      line-height: 1.45;
+      text-align: center;
+      color: #fff;
+      background: #444;
+      border: 1px solid rgba(255,255,255,0.35);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.35);
+      vertical-align: middle;
+      margin: 0 1px;
+    }
+    .gp-pill.gp-a { background: #2e8b3c; }
+    .gp-pill.gp-b { background: #c93b3b; }
+    .gp-pill.gp-x { background: #2c6ec7; }
+    .gp-pill.gp-y { background: #d49419; color: #1f1408; }
+    .gp-pill.gp-bump { background: #3b3530; border-radius: 5px; color: #ffe066; border-color: #d9a441; }
+    #home-section-tabs {
+      grid-column: 1 / -1;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 250, 236, 0.96);
+      border: 2px solid var(--gold);
+      border-radius: 10px;
+      padding: 8px 12px;
+      position: sticky;
+      top: 6px;
+      z-index: 25;
+      box-shadow: 0 4px 14px rgba(56, 36, 16, 0.14);
+    }
+    #home-gp-status {
+      width: 100%;
+      text-align: center;
+      font-size: 0.78rem;
+      color: #5b432c;
+      border-top: 1px dashed #d3b479;
+      padding-top: 5px;
+      margin-top: 2px;
+    }
+    .home-tab-btn {
+      font-size: 0.78rem;
+      padding: 5px 10px;
+    }
+    .home-tab-btn.active-district {
+      background: linear-gradient(180deg, #f8d97c, #d99b38);
+      border-color: var(--ember);
+      color: #26180c;
+      box-shadow: 0 0 0 2px rgba(200, 85, 61, 0.25);
+    }
+    /* Console Single-Room District Mode: clean, zero-scroll, centered room layout for Xbox Controller! */
+    #home-view.district-mode {
+      grid-template-columns: 1fr;
+      max-width: 860px;
+    }
+    #home-view.district-mode .home-district { display: none; }
+    #home-view.district-mode .home-district.active-room { display: block; }
+    #home-view.district-mode .home-district-sep { display: none; }
+    #home-view.district-mode .panel.panel-empty { display: none; }
+    #home-view.district-mode .btn,
+    #home-view.district-mode .craft-opt {
+      padding: 8px 12px;
+    }
+    .portrait-btn {
+      padding: 0;
+      border: none;
+      background: transparent;
+      border-radius: 12px;
+      cursor: pointer;
+      flex-shrink: 0;
+      line-height: 0;
+    }
+  </style>
+</head>
+<body>
+  <!-- ILLUSTRATED STORYBOOK COVER OVERLAY -->
+  <div id="title-overlay">
+    <div class="title-book">
+      <img src="assets/map/castle_island.jpg" alt="Fa'Diel Floating Island Diorama" style="width:128px;height:128px;border-radius:16px;border:3px solid var(--gold);box-shadow:0 6px 16px rgba(52,32,14,0.22);margin-bottom:4px;" />
+      <h2>Fa'Diel Chronicles</h2>
+      <p class="muted" style="font-size:0.95rem;font-style:italic;margin:4px 0 14px;">
+        A Hand-Painted Legend of Mana–Inspired 2.5D Action RPG
+      </p>
+      <div style="font-size:0.84rem;line-height:1.55;margin-bottom:18px;color:#523c28;">
+        <b>12 Collectible Lands</b> · <b>6 Weapon Classes</b> · <b>4 Mana Instruments</b> ·
+        <b>Evolvable Monster Pets</b> · <b>Programmable Clockwork Golems</b> ·
+        <b>Drop-In 2P Co-Op</b> · <b>Gamepad &amp; Touch Ready</b>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+        <button id="btn-title-new" class="btn btn-primary" style="font-size:1rem;padding:10px 20px;">📖 Begin New Storybook</button>
+        <button id="btn-title-continue" class="btn hidden" style="font-size:1rem;padding:10px 20px;">▶ Continue Saved Tale</button>
+        <button id="btn-title-return-voe" class="btn hidden" style="font-size:0.95rem;padding:10px 18px;">← Return to Vale of Embers</button>
+      </div>
+    </div>
+  </div>
+
+  <header>
+    <h1>✨ Fa'Diel Chronicles <small style="font-weight:normal;color:#6e5a47;">— Complete Storybook Edition (12 Lands · Co-Op · Gamepad)</small></h1>
+    <div id="top-status"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button id="btn-return-voe" class="btn hidden">← Vale of Embers</button>
+      <button id="btn-save" class="btn">💾 Save</button>
+      <button id="btn-load" class="btn">📖 Load</button>
+      <button id="btn-share-code" class="btn">📋 Share Code</button>
+      <button id="btn-gamepad-settings" class="btn">🎮 Gamepad</button>
+      <button id="btn-guide" class="btn">❓ Guide</button>
+      <button id="btn-mute" class="btn">🔊 Audio: ON</button>
+    </div>
+  </header>
+
+  <!-- 1. OVERWORLD 6x6 LAND-MAKE SCREEN -->
+  <main id="overworld-view">
+    <section class="panel">
+      <h2>🎒 Artifact Satchel</h2>
+      <div id="satchel-list"></div>
+      <hr style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
+      <h2>📖 Active Folktales</h2>
+      <div id="overworld-quests"></div>
+    </section>
+
+    <section class="panel">
+      <h2>🗺 6×6 World Parchment — Land Make</h2>
+      <p class="muted map-intro-copy" style="margin-top:0;">
+        Select an Artifact on the left, then click a glowing tile to manifest a Land.
+        Click <b>Home</b> to craft &amp; rest, or click a <b>Dungeon</b> to battle!
+      </p>
+      <div id="mana-day-banner" style="padding:6px 10px;border-radius:9px;margin-bottom:6px;font-size:0.8rem;display:flex;justify-content:space-between;align-items:center;border:1px solid #d5bd8a;background:rgba(255,248,224,0.82);"></div>
+      <div id="mana-lens-bar" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;align-items:center;"></div>
+      <div id="land-grid-wrap">
+        <div id="land-grid"></div>
+        <svg id="leyline-overlay" viewBox="0 0 600 600" preserveAspectRatio="none" aria-hidden="true"></svg>
+      </div>
+      <div id="quick-travel-bar" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;"></div>
+    </section>
+
+    <section class="panel">
+      <h2>✦ Elemental Mana Inspector</h2>
+      <div id="tile-inspector"></div>
+      <hr style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
+      <h2>🌳 World Resonances &amp; Mastery</h2>
+      <div id="world-completion" style="font-size:0.84rem;margin-bottom:8px;"></div>
+      <div id="overworld-resonances"></div>
+    </section>
+  </main>
+
+  <!-- 2. HOME TREEHOUSE HUB -->
+  <section id="home-view" class="hidden">
+    <div class="home-village-banner">
+      <h2>🏡 Home Treehouse &amp; Hillside Village</h2>
+      <span>Rest by the hearth, forge relics, tend Trent's Orchard &amp; chat with townfolk</span>
+    </div>
+    <nav id="home-section-tabs" aria-label="Home Village Districts">
+      <span class="gp-pill gp-bump">LB</span>
+      <button class="btn home-tab-btn active-district" data-home-tab="hearth">🏡 Hearth</button>
+      <button class="btn home-tab-btn" data-home-tab="forge">⚔ Armory &amp; Forge</button>
+      <button class="btn home-tab-btn" data-home-tab="relics">💍 Relics &amp; Altar</button>
+      <button class="btn home-tab-btn" data-home-tab="corral">✿ Orchard &amp; Corral</button>
+      <button class="btn home-tab-btn" data-home-tab="bazaar">⚙ Golem &amp; Bazaar</button>
+      <button class="btn home-tab-btn" data-home-tab="errands">📌 Errands &amp; Diary</button>
+      <button class="btn home-tab-btn" data-home-tab="all" title="Show all 6 Village Districts on one page">📋 All</button>
+      <span class="gp-pill gp-bump">RB</span>
+      <div id="home-gp-status">
+        <span class="gp-pill gp-a">A</span> Select ·
+        <span class="gp-pill gp-b">B</span> World Map ·
+        <span class="gp-pill gp-y">Y</span> Rest by Hearth ·
+        <span class="gp-pill gp-x">X</span> <span id="home-x-hint">Quick Action</span> ·
+        <span class="gp-pill gp-bump">View</span> Top Bar ·
+        <span class="gp-pill gp-bump">Menu</span> Save
+      </div>
+    </nav>
+    <div id="home-panel-left" class="panel">
+      <div class="home-district active-room" data-district="hearth">
+      <h2>🏡 Home Treehouse — Hearth &amp; Modes</h2>
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px;">
+        <button id="btn-hero-portrait" class="portrait-btn" title="Click or press A to view full Front &amp; Side Concept Sheet">
+          <img id="home-hero-portrait" src="assets/characters/hero_portrait.jpg" alt="Hero Portrait" style="width:76px;height:76px;border-radius:12px;border:3px solid var(--gold);box-shadow:0 4px 10px rgba(48,30,14,0.2);display:block;" />
+        </button>
+        <div id="home-hero-stats" style="line-height:1.58;font-size:0.9rem;"></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+        <button id="btn-rest" class="btn btn-primary">☕ Rest by Hearth (Full HP)</button>
+        <button id="btn-festival-gift" class="btn">🎉 Festival Gift</button>
+        <button id="btn-home-back" class="btn">🗺 Back to World Map</button>
+        <button id="btn-boss-rush" class="btn btn-primary">🏆 Boss Rush Coliseum</button>
+        <button id="btn-endless-spire" class="btn btn-primary">🗼 Endless Spire</button>
+        <button id="btn-sparring-dojo" class="btn">🪵 Sparring Dojo</button>
+        <button id="btn-constellation" class="btn btn-primary">🌌 Constellation</button>
+        <button id="btn-rename-hero" class="btn">✍ Name Hero</button>
+        <button id="btn-wardrobe" class="btn">👗 Wardrobe</button>
+        <button id="btn-jukebox" class="btn">🎵 Jukebox</button>
+        <button id="btn-coop" class="btn">👥 2P Co-Op: OFF</button>
+        <button id="btn-no-future" class="btn">☠ No Future: OFF</button>
+        <button id="btn-challenge-seals" class="btn">🔱 Challenge Seals</button>
+        <button id="btn-bestiary" class="btn">📘 Bestiary</button>
+        <button id="btn-trophies" class="btn">🏅 Trophies</button>
+        <button id="btn-gallery" class="btn">🎨 Art Gallery</button>
+        <button id="btn-full-diary" class="btn">📖 Full Diary</button>
+        <button id="btn-new-game-plus" class="btn">🔄 New Game+</button>
+      </div>
+      </div>
+      <hr class="home-district-sep" style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
+      <div class="home-district" data-district="forge">
+      <h2>⚔ Weapon Rack &amp; Mana Instruments</h2>
+      <div id="home-weapons" class="craft-grid"></div>
+      <div class="muted">Playable Combat Instrument (Press <b>[I]</b> in combat · 35% ST):</div>
+      <div id="home-instruments" class="craft-grid" style="grid-template-columns:repeat(2,1fr);"></div>
+      <div class="muted" style="margin-top:6px;">1-Click Build Presets (Weapon, Instrument, Relic, Pet &amp; Golem Logic):</div>
+      <div id="home-loadout-presets" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px;"></div>
+      <hr style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
+      <h2>⚒ Weapon Tempering Anvil &amp; Mystic Cards</h2>
+      <div class="muted">Active 3-Slot Mystic Card Queue:</div>
+      <div id="home-cards-queue" class="card-queue"></div>
+      <div id="home-forge-synergies" style="font-size:0.78rem;color:#4f7a53;margin-bottom:8px;"></div>
+      <div id="home-cards-pool" class="craft-grid"></div>
+      <div class="muted">1. Choose Monster Material:</div>
+      <div id="temper-materials" class="craft-grid" style="grid-template-columns:repeat(2,1fr);"></div>
+      <div class="muted">2. Choose Elemental Essence:</div>
+      <div id="temper-essences" class="craft-grid"></div>
+      <div id="temper-preview" style="font-size:0.86rem;margin-bottom:10px;"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="btn-temper-now" class="btn btn-primary">⚒ Temper Blade Now</button>
+        <button id="btn-rename-weapon" class="btn">✍ Rename Weapon</button>
+        <button id="btn-smart-loadout" class="btn">✨ Smart Loadout</button>
+        <button id="btn-forge-codex" class="btn">📜 Forge Codex</button>
+      </div>
+      <div class="muted" style="margin-top:6px;font-size:0.75rem;">
+        <b>Elemental Counter Wheel (+25% WEAKNESS):</b> 🔥 Fire ↔ 💧 Water · ◆ Earth ↔ 🍃 Wind · ☀ Light ↔ ☾ Dark
+      </div>
+      </div>
+      <hr class="home-district-sep" style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
+      <div class="home-district" data-district="relics">
+      <h2>💍 Relic &amp; Accessory Forge</h2>
+      <div id="home-relics" class="craft-grid" style="grid-template-columns:repeat(2,1fr);"></div>
+      <hr style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
+      <h2>✦ Elemental Spirit Altar</h2>
+      <div id="home-spirit-info" class="muted" style="margin-bottom:6px;"></div>
+      <div id="home-spirit-blessings" class="craft-grid"></div>
+      </div>
+    </div>
+
+    <div id="home-panel-right" class="panel">
+      <div class="home-district" data-district="corral">
+      <h2>✿ Trent's Orchard &amp; Monster Corral</h2>
+      <div id="home-corral-info" style="font-size:0.86rem;line-height:1.55;margin-bottom:8px;"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+        <button id="btn-harvest" class="btn">✿ Harvest Fruit</button>
+        <button id="btn-feed-pet" class="btn btn-primary">♪ Feed Pet</button>
+        <button id="btn-hatch-pet" class="btn">🥚 Hatch / Swap Pet</button>
+        <button id="btn-evolve-pet" class="btn">✨ Evolve Pet (Lv.5)</button>
+        <button id="btn-rename-pet" class="btn">✍ Name Pet</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+        <button id="btn-brew-elixir" class="btn" title="1 Water + 1 Earth Essence -> +2 Orchard Produce & +20 HP">🧪 Brew Fruit Elixir (1💧+1◆)</button>
+        <button id="btn-brew-charm" class="btn" title="1 Fire + 1 Wind Essence -> +1 Spirit Coin">✨ Forge Spirit Coin (1🔥+1🍃)</button>
+      </div>
+      </div>
+      <hr class="home-district-sep" style="border:none;border-top:1px dashed #d3b479;margin:10px 0;" />
+
+      <div class="home-district" data-district="bazaar">
+      <h2>⚙ Clockwork Golem Workshop</h2>
+      <div id="home-golem-info" style="font-size:0.86rem;line-height:1.55;margin-bottom:8px;"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+        <button id="btn-build-golem" class="btn btn-primary">⚙ Build / Upgrade (60g)</button>
+        <button id="btn-golem-logic" class="btn">◈ Cycle Logic Block</button>
+        <button id="btn-rename-golem" class="btn">✍ Name Golem</button>
+      </div>
+      <hr style="border:none;border-top:1px dashed #d3b479;margin:10px 0;" />
+
+      <h2>🏪 Peddler Pip's Traveling Bazaar</h2>
+      <div id="home-shop-list" class="craft-grid" style="grid-template-columns:repeat(2,1fr);"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;">
+        <div id="home-npc-banter" class="muted" style="font-style:italic;flex:1;"></div>
+        <button id="btn-npc-chat" class="btn">💬 Chat</button>
+      </div>
+      </div>
+      <hr class="home-district-sep" style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
+
+      <div class="home-district" data-district="errands">
+      <h2 style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <span>📌 Town Noticeboard — Daily Errands</span>
+        <button id="btn-claim-all-errands" class="btn hidden" style="font-size:0.74rem;padding:4px 8px;">📌 Claim All</button>
+      </h2>
+      <div id="home-errands" class="craft-grid" style="grid-template-columns:repeat(2,1fr);"></div>
+      <hr style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
+
+      <h2>📜 Storybook Quest Journal</h2>
+      <div id="home-quests"></div>
+      <h2 style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <span style="display:flex;align-items:center;gap:6px;"><img src="assets/characters/lil_sprout.jpg" alt="Lil' Sprout" style="width:28px;height:28px;border-radius:6px;border:2px solid var(--gold);" /> Lil' Sprout Diary</span>
+        <button id="btn-cactus-tale" class="btn btn-primary" style="font-size:0.78rem;padding:4px 9px;">🌵 Tell Tale</button>
+      </h2>
+      <ul id="home-diary" style="padding-left:18px;font-size:0.84rem;line-height:1.5;"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. 2.5D REAL-TIME BEAT-'EM-UP COMBAT SCREEN -->
+  <section id="combat-view" class="hidden">
+    <canvas id="combat-canvas" width="960" height="480"></canvas>
+    <div class="controls-strip">
+      <div>
+        P1: <kbd>WASD</kbd> · Quick <kbd>J</kbd> / Heavy <kbd>K</kbd> (Hold Charge) · ST <kbd>U</kbd> (Cycle <kbd>C</kbd>) · Abilities: Lunge <kbd>Space</kbd>/<kbd>1</kbd> · Backflip <kbd>N</kbd>/<kbd>2</kbd> · Guard <kbd>L</kbd>/<kbd>3</kbd> · Jump <kbd>M</kbd>/<kbd>4</kbd> · Music <kbd>I</kbd> · Overdrive <kbd>F</kbd> · Unite <kbd>R</kbd> · Ring <kbd>Tab</kbd>
+        <span style="color:#6e5a47;">(Use Abilities 3× to 💡Spark new STs! · Collect bouncing XP Crystals &amp; Lucre! · P2: Arrows + <kbd>O</kbd>/<kbd>P</kbd>/<kbd>/</kbd>)</span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button id="btn-ability-backflip" class="btn">🌀 Backflip [N/2]</button>
+        <button id="btn-ability-jump" class="btn">⬆ Jump [M/4]</button>
+        <button id="btn-cycle-st" class="btn btn-primary">★ Cycle ST [C]</button>
+        <button id="btn-spirit-call" class="btn btn-primary">✨ Spirit Call [B]</button>
+        <button id="btn-combat-overdrive" class="btn btn-primary">🔥 Overdrive [F]</button>
+        <button id="btn-combat-unite" class="btn btn-primary">🌟 Unite [R]</button>
+        <button id="btn-pet-cheer" class="btn">🐾 Cheer [G]</button>
+        <button id="btn-ally-stance" class="btn">🐾 Stance [T]</button>
+        <button id="btn-ring-menu" class="btn">💍 Ring Menu</button>
+        <button id="btn-combat-fruit" class="btn">🍇 Fruit (+45 HP)</button>
+        <button id="btn-snapshot" class="btn">📸 Snapshot</button>
+        <button id="btn-touch-toggle" class="btn">📱 Touch Pad</button>
+        <button id="btn-retreat" class="btn">🗺 Retreat</button>
+      </div>
+    </div>
+    <div id="touch-pad" class="hidden">
+      <div class="tp-dpad">
+        <div></div><button id="tp-up" class="tp-btn">▲</button><div></div>
+        <button id="tp-left" class="tp-btn">◀</button><button id="tp-down" class="tp-btn">▼</button><button id="tp-right" class="tp-btn">▶</button>
+      </div>
+      <div class="tp-acts">
+        <button id="tp-light" class="tp-btn">⚔ Light</button>
+        <button id="tp-heavy" class="tp-btn">💥 Heavy</button>
+        <button id="tp-dash" class="tp-btn">💨 Dash</button>
+        <button id="tp-guard" class="tp-btn">🛡 Parry</button>
+        <button id="tp-inst" class="tp-btn">🎵 Music</button>
+        <button id="tp-special" class="tp-btn">★ Special</button>
+        <button id="tp-unite" class="tp-btn">🌟 Unite</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- STORYBOOK MODAL -->
+  <div id="story-modal" class="hidden">
+    <div class="modal-card">
+      <div id="modal-icon">🫖</div>
+      <h2 id="modal-title">Title</h2>
+      <div id="modal-speaker"></div>
+      <div id="modal-body"></div>
+      <div id="modal-rewards" style="margin-bottom:16px;font-size:0.88rem;"></div>
+      <div id="modal-choices" class="hidden" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;"></div>
+      <button id="modal-primary-btn" class="btn btn-primary">Continue</button>
+    </div>
+  </div>
+
+  <div id="toast-banner"></div>
+  <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
+
+  <script src="src/data/schemas.js?v=42"></script>
+  <script src="src/data/land_make.js?v=42"></script>
+  <script src="src/engine/audio.js?v=42"></script>
+  <script src="src/engine/combat_25d.js?v=42"></script>
+  <script src="src/engine/sprites_lom.js?v=42"></script>
+  <script src="src/engine/renderer.js?v=42"></script>
+  <script src="src/engine/gamepad_ui.js?v=42"></script>
+  <script src="src/main.js?v=42"></script>
+</body>
+</html>

@@ -1,0 +1,2566 @@
+/**
+ * Hand-Painted Storybook Watercolor 2.5D Canvas Renderer.
+ * Renders soft translucent pigment washes, dappled sunlight, depth-sorted (by Z)
+ * expressive 2D sprites, slash arcs, bouncing crystals, and crisp storybook HUD bars.
+ */
+(function (root) {
+  'use strict';
+
+  class WatercolorRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.w = canvas.width;
+      this.h = canvas.height;
+      this.bgCache = {};
+    }
+
+    _getBgImage(src) {
+      if (!src || typeof Image === 'undefined') return null;
+      if (!this.bgCache[src]) {
+        const img = new Image();
+        img.src = src;
+        this.bgCache[src] = img;
+      }
+      const cached = this.bgCache[src];
+      return cached.complete && cached.naturalWidth > 0 ? cached : null;
+    }
+
+    render(combat) {
+      const ctx = this.ctx;
+      const pal = combat.artifact.palette || {
+        sky: '#dff2dd',
+        washA: '#6ab187',
+        washB: '#f2d98a',
+        ground: '#6d9b5f',
+      };
+
+      ctx.save();
+      if (combat.zoomPulse > 0.002) {
+        const s = 1 + combat.zoomPulse;
+        ctx.translate(this.w / 2, this.h / 2);
+        ctx.scale(s, s);
+        ctx.translate(-this.w / 2, -this.h / 2);
+      }
+      if (combat.shake > 0.2) {
+        // Directional trauma screen shake: kicks along the strike vector with smooth sine oscillation!
+        const dirBiasX = (combat.shakeDirX || 0) * combat.shake * 0.72;
+        const dirBiasY = (combat.shakeDirY || 0) * combat.shake * 0.55;
+        const oscX = Math.sin(combat.time * 58 + combat.shake) * combat.shake * 0.62;
+        const oscY = Math.cos(combat.time * 47 + combat.shake) * combat.shake * 0.45;
+        ctx.translate(dirBiasX + oscX, dirBiasY + oscY);
+      }
+
+      const bgImg = this._getBgImage(combat.artifact && combat.artifact.bgImage);
+      if (bgImg) {
+        ctx.drawImage(bgImg, 0, 0, this.w, this.h);
+        if (combat.artifact.bgTint) {
+          ctx.fillStyle = combat.artifact.bgTint;
+          ctx.fillRect(0, 0, this.w, this.h);
+        }
+        // Milestone 2: Subtle 8-Spirit Dominant Mana Ambient Room Tint!
+        if (combat.dominantSpiritMeta && combat.dominantSpiritMeta.ambientTint) {
+          ctx.fillStyle = combat.dominantSpiritMeta.ambientTint;
+          ctx.fillRect(0, 0, this.w, this.h);
+        }
+        this._drawAmbientMotes(ctx, combat.time, combat.artifact && combat.artifact.primaryElement);
+      } else {
+        this._drawWatercolorBackdrop(ctx, pal, combat.time);
+        this._drawWalkableLane(ctx, pal);
+      }
+      if (combat.synchroActive) {
+        this._drawSynchroLink(ctx, combat);
+      }
+      this._drawManaWell(ctx, combat);
+      this._drawGroundSigils(ctx, combat);
+      if (combat.roomCleared && combat.exitPortal) {
+        this._drawRoomExitPortal(ctx, combat);
+      }
+      if (combat.spiritSummonVisual) {
+        this._drawSpiritSummon(ctx, combat);
+      }
+      this._drawMeteorTelegraphs(ctx, combat);
+      this._drawEnemyTelegraphs(ctx, combat);
+      this._drawTargetReticle(ctx, combat);
+
+      // Depth-sort all 2.5D actors, destructible props, chests & crystals by their Z plane
+      const drawables = [];
+      for (const ch of combat.treasureChests || []) {
+        drawables.push({ z: ch.z, fn: () => this._drawTreasureChest(ctx, ch, combat.time) });
+      }
+      for (const prop of combat.arenaProps || []) {
+        if (prop.intact) {
+          drawables.push({ z: prop.z, fn: () => this._drawArenaProp(ctx, prop, combat.time) });
+        }
+      }
+      for (const cr of combat.crystals) {
+        drawables.push({ z: cr.z, fn: () => this._drawCrystal(ctx, cr, combat.time) });
+      }
+      for (const pk of combat.arenaPickups || []) {
+        drawables.push({ z: pk.z, fn: () => this._drawManaBerry(ctx, pk, combat.time) });
+      }
+      drawables.push({ z: combat.companion.z, fn: () => this._drawPet(ctx, combat.companion, combat) });
+      if (combat.golem) {
+        drawables.push({ z: combat.golem.z, fn: () => this._drawGolem(ctx, combat.golem, combat) });
+      }
+      if (combat.player2) {
+        drawables.push({ z: combat.player2.z, fn: () => this._drawPlayer2(ctx, combat.player2, combat) });
+      }
+      if (combat.manaSpirit && !combat.manaSpirit.charmed) {
+        drawables.push({ z: combat.manaSpirit.z, fn: () => this._drawManaSpirit(ctx, combat.manaSpirit, combat.time) });
+      }
+      for (const ds of combat.dissolves || []) {
+        drawables.push({ z: ds.z, fn: () => this._drawEnemyDissolve(ctx, ds) });
+      }
+      for (const e of combat.enemies) {
+        if (e.hp > 0) {
+          drawables.push({ z: e.z, fn: () => this._drawEnemy(ctx, e, combat) });
+        }
+      }
+      for (const pr of combat.projectiles || []) {
+        drawables.push({ z: pr.z, fn: () => this._drawProjectile(ctx, pr) });
+      }
+      drawables.push({ z: combat.player.z, fn: () => this._drawPlayer(ctx, combat.player, combat.heroState, combat) });
+      drawables.sort((a, b) => a.z - b.z);
+      for (const item of drawables) item.fn();
+
+      // Particles, Elemental Mana Weather & parabolic floating damage numbers
+      this._drawWeather(ctx, combat);
+      this._drawParticles(ctx, combat.particles);
+      this._drawFloatingTexts(ctx, combat.floatingTexts);
+
+      // Storybook vignette frame, hitstop impact flash, room transition fade, combat HUD & Step 5 Ring Menu overlay
+      if ((combat.roomTransitionTimer || 0) > 0) {
+        ctx.save();
+        ctx.fillStyle = `rgba(252, 245, 224, ${Math.min(0.85, (combat.roomTransitionTimer / 0.45) * 0.85)})`;
+        ctx.fillRect(0, 0, this.w, this.h);
+        ctx.restore();
+      }
+      if ((combat.hitstopFlash || 0) > 0) {
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 250, 224, ${Math.min(0.22, combat.hitstopFlash * 1.6)})`;
+        ctx.fillRect(0, 0, this.w, this.h);
+        ctx.restore();
+      }
+      this._drawVignette(ctx, combat);
+      this._drawCombatHUD(ctx, combat);
+      if (combat.ringMenuOpen) {
+        this._drawRingMenuOverlay(ctx, combat);
+      }
+
+      ctx.restore();
+    }
+
+    _drawAmbientMotes(ctx, t, primaryEl) {
+      // Gentle breathing dappled sunbeams & drifting element-tinted storybook mana pollen over painted art
+      const moteColors = {
+        earth: '#dff7b0',
+        fire: '#ffd285',
+        water: '#a8e6ff',
+        wind: '#c7ffe0',
+        light: '#fff8cf',
+        dark: '#dec2ff',
+      };
+      ctx.save();
+      ctx.globalAlpha = 0.08 + Math.sin(t * 1.1) * 0.025;
+      ctx.fillStyle = '#fff5c2';
+      for (let i = 0; i < 3; i++) {
+        const bx = 170 + i * 280;
+        ctx.beginPath();
+        ctx.moveTo(bx, 0);
+        ctx.lineTo(bx + 70, 0);
+        ctx.lineTo(bx - 65, 320);
+        ctx.lineTo(bx - 125, 320);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalAlpha = 0.72;
+      ctx.fillStyle = moteColors[primaryEl] || '#fff8cf';
+      for (let i = 0; i < 16; i++) {
+        const mx = (i * 73 + t * (12 + (i % 4) * 5)) % this.w;
+        const my = 48 + ((i * 49 + Math.sin(t * 1.4 + i) * 26) % 260);
+        ctx.beginPath();
+        ctx.arc(mx, my, 1.8 + (i % 3) * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawWatercolorBackdrop(ctx, pal, t) {
+      // Base warm parchment sky gradient
+      const skyG = ctx.createLinearGradient(0, 0, 0, 270);
+      skyG.addColorStop(0, '#fcf6e6');
+      skyG.addColorStop(0.55, pal.sky);
+      skyG.addColorStop(1, pal.washA);
+      ctx.fillStyle = skyG;
+      ctx.fillRect(0, 0, this.w, this.h);
+
+      // Translucent watercolor pigment washes
+      const washes = [
+        { x: 180, y: 95, r: 210, c: pal.washB, a: 0.28 },
+        { x: 520, y: 120, r: 240, c: pal.washA, a: 0.24 },
+        { x: 810, y: 85, r: 200, c: pal.washB, a: 0.26 },
+      ];
+      for (const w of washes) {
+        const g = ctx.createRadialGradient(w.x, w.y, 12, w.x, w.y, w.r);
+        g.addColorStop(0, w.c);
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.save();
+        ctx.globalAlpha = w.a;
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Soft painted distant hills
+      ctx.save();
+      ctx.fillStyle = pal.washA;
+      ctx.globalAlpha = 0.42;
+      ctx.beginPath();
+      ctx.moveTo(0, 250);
+      ctx.quadraticCurveTo(180, 145, 370, 218);
+      ctx.quadraticCurveTo(610, 130, 960, 225);
+      ctx.lineTo(960, 280);
+      ctx.lineTo(0, 280);
+      ctx.closePath();
+      ctx.fill();
+
+      // Storybook tree canopies / silhouette arches along back ridge
+      ctx.fillStyle = '#3f6a4b';
+      ctx.globalAlpha = 0.45;
+      const trees = [70, 165, 290, 445, 620, 760, 885];
+      trees.forEach((tx, idx) => {
+        const tr = 42 + (idx % 3) * 14;
+        ctx.beginPath();
+        ctx.arc(tx, 215 - (idx % 2) * 16, tr, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Dappled warm golden sunbeams
+      ctx.globalAlpha = 0.14 + Math.sin(t * 1.1) * 0.03;
+      ctx.fillStyle = '#fff3b8';
+      for (let i = 0; i < 4; i++) {
+        const bx = 130 + i * 220;
+        ctx.beginPath();
+        ctx.moveTo(bx, 0);
+        ctx.lineTo(bx + 75, 0);
+        ctx.lineTo(bx - 60, 310);
+        ctx.lineTo(bx - 125, 310);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawWalkableLane(ctx, pal) {
+      // Main 2.5D walkable ground plane (z: 262..480)
+      const g = ctx.createLinearGradient(0, 258, 0, this.h);
+      g.addColorStop(0, pal.ground);
+      g.addColorStop(0.28, '#d9c69e');
+      g.addColorStop(0.75, '#cbb185');
+      g.addColorStop(1, '#9f855c');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 258, this.w, this.h - 258);
+
+      // Soft mossy upper border edge
+      ctx.fillStyle = pal.ground;
+      ctx.globalAlpha = 0.65;
+      ctx.fillRect(0, 256, this.w, 16);
+      ctx.globalAlpha = 1;
+
+      // Subtle painted flagstones & wildflower tufts for depth cues
+      ctx.save();
+      for (let i = 0; i < 14; i++) {
+        const sx = 48 + i * 68 + (i % 2) * 12;
+        const sy = 305 + (i % 3) * 44;
+        ctx.fillStyle = 'rgba(255, 248, 224, 0.25)';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, 22, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const flowers = [
+        [90, 272, '#ffd166'], [260, 269, '#ff9aa2'], [520, 274, '#fff3b0'],
+        [740, 270, '#c7ceea'], [860, 273, '#ffd166'], [140, 456, '#ff9aa2'],
+        [420, 460, '#fff3b0'], [780, 458, '#a8e6cf'],
+      ];
+      for (const [fx, fy, fc] of flowers) {
+        ctx.fillStyle = fc;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawShadow(ctx, x, z, rx, ry, yHeight = 0) {
+      const scale = Math.max(0.45, 1 - yHeight / 180);
+      ctx.save();
+      ctx.fillStyle = 'rgba(42, 30, 22, 0.30)';
+      ctx.beginPath();
+      ctx.ellipse(x, z + 6, rx * scale, ry * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    _drawPlayer(ctx, p, heroState, combat) {
+      if (root.LOM && root.LOM.SpritesLoM && root.LOM.SpritesLoM.drawHero) {
+        root.LOM.SpritesLoM.drawHero(ctx, p, heroState, combat);
+        return;
+      }
+      // Dash & Step 20 Mana Overdrive rainbow afterimages
+      for (const a of p.afterimages) {
+        ctx.save();
+        ctx.globalAlpha = a.alpha * 0.65;
+        ctx.fillStyle = a.prism ? '#72efdd' : '#ffe999';
+        ctx.beginPath();
+        ctx.ellipse(a.x, a.z - 22, 14, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      this._drawShadow(ctx, p.x, p.z, 19, 7, p.y);
+      const bob = p.state === 'move' ? Math.abs(Math.sin(p.animPhase)) * 5 : Math.sin(p.animPhase) * 1.6;
+      const py = p.z - p.y - bob;
+
+      ctx.save();
+      ctx.translate(p.x, py);
+      if (p.invuln > 0 && Math.floor(p.invuln * 24) % 2 === 0 && p.state !== 'dash') {
+        ctx.globalAlpha = 0.55;
+      }
+
+      // Step 16: Tempered Weapon Tier Aura (+3 Runed / +6 Mythril / +9 Celestial) & Shadowstep Counter-Crit Halo!
+      const tLv = (heroState && heroState.weapon && heroState.weapon.temperLevel) || 0;
+      if (tLv >= 3) {
+        const auraColor = tLv >= 9 ? '#72efdd' : tLv >= 6 ? '#ffe066' : '#f4a261';
+        ctx.save();
+        ctx.globalAlpha = 0.22 + Math.sin(p.animPhase * 1.6) * 0.08;
+        ctx.strokeStyle = auraColor;
+        ctx.lineWidth = tLv >= 9 ? 3.2 : 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, -18, 22, 30, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Step 20: Mana Overdrive Blazing Golden-Prism Aura around Hero!
+      if (p.overdriveTimer > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.28 + Math.sin(p.animPhase * 3.5) * 0.12;
+        const odG = ctx.createRadialGradient(0, -22, 4, 0, -22, 36);
+        odG.addColorStop(0, '#ffe066');
+        odG.addColorStop(0.6, '#72efdd');
+        odG.addColorStop(1, 'rgba(255, 224, 102, 0)');
+        ctx.fillStyle = odG;
+        ctx.beginPath();
+        ctx.arc(0, -22, 36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      // Step 26: Classic Secret/Legend of Mana Hold-to-Charge Heavy Power Ring beneath Hero!
+      if (p.chargeTime > 0.08) {
+        const cPct = Math.min(1, p.chargeTime / 0.45);
+        const ready = cPct >= 1;
+        ctx.save();
+        ctx.strokeStyle = ready ? '#ffe066' : '#72efdd';
+        ctx.lineWidth = ready ? 3.5 : 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 26, 10, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cPct);
+        ctx.stroke();
+        if (ready) {
+          ctx.fillStyle = '#ffe066';
+          ctx.font = 'bold 9px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('⚡ CHARGED!', 0, -64);
+        }
+        ctx.restore();
+      }
+      if (p.shadowstepCritTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = '#e0aaff';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.ellipse(0, -20, 26, 34, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#ffe066';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('★ CRIT READY', 0, -56);
+        ctx.restore();
+      }
+
+      // Flowing storybook scarf (Step 8 Wardrobe Palette!)
+      const outfits = root.LOM && root.LOM.Schemas && root.LOM.Schemas.HERO_OUTFITS;
+      const outfit = (outfits && heroState && outfits[heroState.outfitId]) || {
+        tunic: '#3d5a80',
+        scarf: '#c84b4b',
+        hair: '#6c3f2b',
+        ribbon: '#e8b931',
+      };
+      ctx.fillStyle = outfit.scarf;
+      ctx.beginPath();
+      ctx.moveTo(-p.facing * 6, -24);
+      ctx.quadraticCurveTo(-p.facing * 26, -20 + Math.sin(p.animPhase) * 4, -p.facing * 28, -8);
+      ctx.lineTo(-p.facing * 12, -10);
+      ctx.closePath();
+      ctx.fill();
+
+      // Adventurer tunic & boots
+      ctx.fillStyle = outfit.tunic;
+      ctx.strokeStyle = '#2b211a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-11, -24, 22, 22, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Gold belt sash
+      ctx.fillStyle = '#f2c14e';
+      ctx.fillRect(-11, -12, 22, 4);
+
+      // Expressive head & hair
+      ctx.fillStyle = '#fbe0c4';
+      ctx.beginPath();
+      ctx.arc(0, -33, 11.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Storybook hair + ribbon
+      ctx.fillStyle = outfit.hair;
+      ctx.beginPath();
+      ctx.arc(0, -36, 12, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = outfit.ribbon;
+      ctx.fillRect(-11, -39, 22, 3.5);
+
+      // Bright eyes
+      ctx.fillStyle = '#241a16';
+      ctx.beginPath();
+      ctx.arc(p.facing * 4.5, -32.5, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Guard golden barrier arc
+      if (p.state === 'guard') {
+        ctx.strokeStyle = p.guardTime <= 0.24 ? '#fff275' : '#8fd3ff';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(p.facing * 8, -20, 26, -0.9, 0.9, p.facing < 0);
+        ctx.stroke();
+      }
+
+      // Special Technique radiant ring
+      if (p.state === 'special') {
+        const prog = 1 - p.stateTimer / 0.52;
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 5 * (1 - prog);
+        ctx.beginPath();
+        ctx.ellipse(0, -8, 30 + prog * 155, 14 + prog * 68, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Crisp weapon-specific melee slash visual (Sword arc, Spear thrust, Hammer smash)
+      if (p.slashVisual) {
+        const sv = p.slashVisual;
+        const alpha = Math.max(0, sv.timer / sv.maxTimer);
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.92;
+        ctx.strokeStyle = sv.color;
+        ctx.lineCap = 'round';
+        if (sv.weaponClass === 'spear') {
+          ctx.lineWidth = sv.kind === 'heavy' ? 10 : 6;
+          ctx.beginPath();
+          ctx.moveTo(p.facing * 12, -20);
+          ctx.lineTo(p.facing * sv.range, -20);
+          ctx.stroke();
+          ctx.strokeStyle = '#fffef2';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        } else if (sv.weaponClass === 'bow') {
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          if (p.facing > 0) ctx.arc(12, -22, 22, -1.1, 1.1);
+          else ctx.arc(-12, -22, 22, Math.PI - 1.1, Math.PI + 1.1);
+          ctx.stroke();
+        } else if (sv.weaponClass === 'staff') {
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(p.facing * 24, -22, sv.kind === 'heavy' ? 18 : 12, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          // Step 17: Multi-Layered Painterly Gouache Slash Trail!
+          const baseW = sv.weaponClass === 'hammer' ? 18 : sv.weaponClass === 'gloves' ? 12 : sv.kind === 'heavy' ? 14 : 9;
+          const r = sv.range * 0.74;
+          const startA = p.facing > 0 ? -1.12 : Math.PI - 0.92;
+          const endA = p.facing > 0 ? 0.92 : Math.PI + 1.12;
+          // 1. Soft translucent watercolor outer pigment bloom
+          ctx.save();
+          ctx.globalAlpha = alpha * 0.34;
+          ctx.lineWidth = baseW + 12;
+          ctx.beginPath();
+          ctx.arc(p.facing * 10, -20, r, startA, endA);
+          ctx.stroke();
+          ctx.restore();
+          // 2. Vibrant core gouache crescent
+          ctx.lineWidth = baseW;
+          ctx.beginPath();
+          ctx.arc(p.facing * 10, -20, r, startA, endA);
+          ctx.stroke();
+          // 3. Crisp bright storybook ink-white edge
+          ctx.strokeStyle = '#fffef2';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.arc(p.facing * 10, -20, r + 2, startA + 0.08, endA - 0.08);
+          ctx.stroke();
+          // 4. Glowing spark at slash tip
+          const tipA = p.facing > 0 ? endA : startA;
+          ctx.fillStyle = '#ffe066';
+          ctx.beginPath();
+          ctx.arc(p.facing * 10 + Math.cos(tipA) * r, -20 + Math.sin(tipA) * r, sv.kind === 'heavy' ? 5.5 : 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    _drawPlayer2(ctx, p2, combat) {
+      if (root.LOM && root.LOM.SpritesLoM && root.LOM.SpritesLoM.drawPlayer2) {
+        root.LOM.SpritesLoM.drawPlayer2(ctx, p2, combat);
+        return;
+      }
+      this._drawShadow(ctx, p2.x, p2.z, 17, 6.5, p2.y);
+      const bob = p2.state === 'move' ? Math.abs(Math.sin(p2.animPhase)) * 4.5 : Math.sin(p2.animPhase) * 1.4;
+      const py = p2.z - p2.y - bob;
+
+      ctx.save();
+      ctx.translate(p2.x, py);
+      if (p2.reviveTimer > 0) ctx.globalAlpha = 0.45;
+
+      // Flowing sapphire spellblade scarf
+      ctx.fillStyle = '#3ea2d4';
+      ctx.beginPath();
+      ctx.moveTo(-p2.facing * 5, -22);
+      ctx.quadraticCurveTo(-p2.facing * 24, -18 + Math.sin(p2.animPhase) * 3, -p2.facing * 26, -7);
+      ctx.lineTo(-p2.facing * 10, -9);
+      ctx.closePath();
+      ctx.fill();
+
+      // Ivory & sapphire tunic
+      ctx.fillStyle = '#5f8bb8';
+      ctx.strokeStyle = '#1f2b3a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-10, -23, 20, 21, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Head & silver hair
+      ctx.fillStyle = '#fce5cf';
+      ctx.beginPath();
+      ctx.arc(0, -32, 10.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#dce8f5';
+      ctx.beginPath();
+      ctx.arc(0, -35, 11, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#241a16';
+      ctx.beginPath();
+      ctx.arc(p2.facing * 4, -31.5, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp P2 label
+      ctx.fillStyle = '#9be0ff';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('P2 LUMI', 0, -49);
+
+      if (p2.slashVisual) {
+        const sv = p2.slashVisual;
+        ctx.globalAlpha = Math.max(0, sv.timer / sv.maxTimer) * 0.9;
+        ctx.strokeStyle = sv.color;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = sv.kind === 'heavy' ? 11 : 7;
+        ctx.beginPath();
+        const r = sv.range * 0.7;
+        if (p2.facing > 0) ctx.arc(10, -20, r, -1.0, 0.85);
+        else ctx.arc(-10, -20, r, Math.PI - 0.85, Math.PI + 1.0);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawRingMenuOverlay(ctx, combat) {
+      const cx = this.w / 2;
+      const cy = this.h / 2;
+      ctx.save();
+      ctx.fillStyle = 'rgba(26, 18, 12, 0.56)';
+      ctx.fillRect(0, 0, this.w, this.h);
+
+      // Rotating golden storybook ring
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, 108, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Center Ring Menu Banner
+      ctx.fillStyle = 'rgba(42, 30, 20, 0.92)';
+      ctx.strokeStyle = '#e8c474';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffe8a3';
+      ctx.font = 'bold 14px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('RING MENU', cx, cy - 4);
+      ctx.fillStyle = '#dce8d5';
+      ctx.font = '11px sans-serif';
+      ctx.fillText('PAUSED', cx, cy + 14);
+
+      const produceCnt = combat.orchard ? combat.orchard.produce : 0;
+      const stanceLbl = combat.allyStance === 'guard' ? '🛡 Guard' : combat.allyStance === 'looter' ? '✨ Loot' : '⚔ Assault';
+      const nodes = [
+        { ang: -Math.PI / 2,       icon: combat.heroStats.weaponClass.icon, lbl: `[Q] ${combat.heroStats.weaponClass.name}` },
+        { ang: -Math.PI / 6,       icon: '🍇', lbl: `[H] Fruit +45 HP (×${produceCnt})` },
+        { ang: Math.PI / 6,        icon: '🐾', lbl: `[T] Stance: ${stanceLbl}` },
+        { ang: Math.PI / 2,        icon: '▶',  lbl: '[Tab] Resume Battle' },
+        { ang: (5 * Math.PI) / 6,  icon: '🗺', lbl: 'Retreat to Map' },
+        { ang: (-5 * Math.PI) / 6, icon: '🎵', lbl: '[E] Swap Instrument' },
+      ];
+      // Align 0..5 ringCursor visually: 0=Weapon, 1=Fruit, 2=Stance, 3=Instrument, 4=Retreat, 5=Resume
+      const drawOrder = [0, 1, 2, 5, 4, 3];
+      const activeIdx = combat.ringCursor || 0;
+      for (let i = 0; i < nodes.length; i++) {
+        const nd = nodes[i];
+        const logicalIdx = drawOrder[i];
+        const isSel = logicalIdx === activeIdx;
+        const nx = cx + Math.cos(nd.ang) * 142;
+        const ny = cy + Math.sin(nd.ang) * 96 - 14;
+        ctx.save();
+        if (isSel) {
+          ctx.shadowColor = 'rgba(255, 224, 102, 0.9)';
+          ctx.shadowBlur = 14;
+        }
+        ctx.fillStyle = isSel ? '#fff3c4' : 'rgba(255, 249, 232, 0.92)';
+        ctx.strokeStyle = isSel ? '#c8553d' : '#d9a441';
+        ctx.lineWidth = isSel ? 3.5 : 2.2;
+        ctx.beginPath();
+        ctx.roundRect(nx - 88, ny - 21, 176, 42, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = isSel ? '#6e1d0f' : '#2e2014';
+        ctx.font = isSel ? 'bold 12.5px Georgia, serif' : 'bold 11.5px Georgia, serif';
+        ctx.fillText(`${isSel ? '▸ ' : ''}${nd.icon} ${nd.lbl}`, nx, ny + 4);
+        ctx.restore();
+      }
+
+      // Step 22: Tactical Live Stat & Controls Card at bottom of Ring Menu Pause Overlay
+      ctx.fillStyle = 'rgba(34, 24, 16, 0.92)';
+      ctx.strokeStyle = '#e8c474';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(cx - 295, this.h - 92, 590, 74, 10);
+      ctx.fill();
+      ctx.stroke();
+      const wc = combat.heroStats.weaponClass;
+      const critPct = Math.round(((combat.heroStats.critChance || 0.12) + (wc.id === 'bow' ? 0.15 : 0)) * 100);
+      ctx.fillStyle = '#ffe8a3';
+      ctx.font = 'bold 12px Georgia, serif';
+      ctx.fillText(
+        `${wc.icon} ${wc.name} (${combat.heroStats.totalAtk} ATK · ${critPct}% Crit) — ${wc.passive || ''}`,
+        cx,
+        this.h - 68
+      );
+      ctx.fillStyle = '#dce8d5';
+      ctx.font = '11px sans-serif';
+      ctx.fillText(
+        'Ring Wheel: D-Pad / Stick Spin · A / Enter Activate · B / Start / Tab Resume',
+        cx,
+        this.h - 48
+      );
+      ctx.fillStyle = '#ffd166';
+      ctx.fillText(
+        'Gamepad Combat: A Light · X Hold-Charge · B Dash · Y Music · LB Parry · LT Unite · RB ST · RT Overdrive · R-Stick Swap',
+        cx,
+        this.h - 30
+      );
+      ctx.restore();
+    }
+
+    _drawManaSpirit(ctx, sp, t) {
+      if (root.LOM && root.LOM.SpritesLoM && root.LOM.SpritesLoM.drawManaSpirit) {
+        root.LOM.SpritesLoM.drawManaSpirit(ctx, sp, t || 0);
+        return;
+      }
+      const bob = Math.sin(sp.bobPhase) * 7;
+      const sy = sp.z - 42 + bob;
+      ctx.save();
+      ctx.translate(sp.x, sy);
+      // Radiant elemental halo
+      ctx.globalAlpha = 0.32 + Math.sin(sp.bobPhase * 1.5) * 0.1;
+      ctx.fillStyle = sp.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Translucent sprite wings
+      ctx.fillStyle = 'rgba(255, 255, 245, 0.78)';
+      ctx.beginPath();
+      ctx.ellipse(-11, -3, 7, 4, -0.4, 0, Math.PI * 2);
+      ctx.ellipse(11, -3, 7, 4, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Glowing spirit orb core
+      ctx.fillStyle = sp.color;
+      ctx.strokeStyle = '#fffdf0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Charm callout tag
+      ctx.fillStyle = '#fff9d6';
+      ctx.font = 'bold 10px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${sp.icon} ${sp.name} ♪[I]`, 0, -18);
+      ctx.restore();
+    }
+
+    _drawSynchroLink(ctx, combat) {
+      const p = combat.player;
+      const ally =
+        combat.synchroTarget === 'p2' && combat.player2
+          ? combat.player2
+          : combat.synchroTarget === 'golem' && combat.golem
+            ? combat.golem
+            : combat.companion;
+      if (!ally) return;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 232, 128, 0.75)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 5]);
+      ctx.lineDashOffset = -combat.time * 28;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.z - 16);
+      ctx.quadraticCurveTo((p.x + ally.x) / 2, Math.min(p.z, ally.z) - 46, ally.x, ally.z - 16);
+      ctx.stroke();
+
+      // Soft pulsing Synchro aura rings under hero & ally
+      ctx.setLineDash([]);
+      const pulse = 0.22 + Math.sin(combat.time * 7) * 0.08;
+      ctx.fillStyle = `rgba(255, 226, 110, ${pulse})`;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.z + 4, 28, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(ally.x, ally.z + 4, 24, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    _drawPet(ctx, c, combat) {
+      if (root.LOM && root.LOM.SpritesLoM && root.LOM.SpritesLoM.drawPet) {
+        root.LOM.SpritesLoM.drawPet(ctx, c, combat);
+        return;
+      }
+      this._drawShadow(ctx, c.x, c.z, 13, 5, c.y);
+      const cy = c.z - c.y - 10;
+      ctx.save();
+      ctx.translate(c.x, cy);
+      const fx = c.facing;
+      const sway = Math.sin(c.hopPhase * 1.2) * 3;
+
+      if (c.evolved) {
+        // Ascended golden radiance aura behind evolved Pet
+        ctx.save();
+        ctx.globalAlpha = 0.28 + Math.sin(c.hopPhase * 1.5) * 0.08;
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath();
+        ctx.arc(0, -2, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (c.species === 'polter_box') {
+        // Living Wooden & Gold Treasure Chest (Polter Box)
+        const chomp = c.lungeTimer > 0 ? 7 : Math.abs(Math.sin(c.hopPhase)) * 2.5;
+        ctx.fillStyle = '#9c5a27';
+        ctx.strokeStyle = '#3b2010';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(-13, -7, 26, 17, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // Hinged chomping lid
+        ctx.fillStyle = '#b56c30';
+        ctx.beginPath();
+        ctx.roundRect(-14, -15 - chomp, 28, 9, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // Gold trim bands & keyhole clasp
+        ctx.fillStyle = '#f5c84c';
+        ctx.fillRect(-13, -1, 26, 3);
+        ctx.fillRect(-3, -6, 6, 8);
+
+        // Glowing mischievous eyes peeking from inside the lid!
+        ctx.fillStyle = '#ffe966';
+        ctx.beginPath();
+        ctx.arc(fx * 3 - 3, -7 - chomp * 0.4, 2.2, 0, Math.PI * 2);
+        ctx.arc(fx * 3 + 4, -7 - chomp * 0.4, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (c.species === 'land_dragon') {
+        // Fluttering Crimson & Gold Baby Land Dragonet
+        const wingFlap = Math.sin(c.hopPhase * 1.8) * 7;
+
+        // Tail + flame tip
+        ctx.strokeStyle = '#b32d22';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-fx * 9, 3);
+        ctx.quadraticCurveTo(-fx * 18, 6, -fx * 21, -2);
+        ctx.stroke();
+        ctx.fillStyle = '#ffb703';
+        ctx.beginPath();
+        ctx.arc(-fx * 22, -4, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Fluttering gold-rimmed wings
+        ctx.fillStyle = '#f4a261';
+        ctx.strokeStyle = '#5c1e16';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(-fx * 6, -10 - wingFlap * 0.5, 9, 5, -0.45 * fx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Crimson body + golden belly
+        ctx.fillStyle = '#e04f3e';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 12, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffd166';
+        ctx.beginPath();
+        ctx.ellipse(fx * 3, 2, 6, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Snout horns & bright eye
+        ctx.fillStyle = '#ffd166';
+        ctx.beginPath();
+        ctx.moveTo(-fx * 2, -10);
+        ctx.lineTo(-fx * 5, -17);
+        ctx.lineTo(fx * 2, -11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#241510';
+        ctx.beginPath();
+        ctx.arc(fx * 6, -3, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Classic Golden Rabite (Mochi)
+        ctx.fillStyle = '#fffaf0';
+        ctx.beginPath();
+        ctx.arc(-fx * 10, 2, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#f6c945';
+        ctx.strokeStyle = '#5c4119';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(-fx * 4, -14, 4, 10, (-0.3 + sway * 0.04) * fx, 0, Math.PI * 2);
+        ctx.ellipse(fx * 4, -14, 4, 10, (0.3 + sway * 0.04) * fx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffda66';
+        ctx.beginPath();
+        ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#2c1e16';
+        ctx.beginPath();
+        ctx.arc(fx * 5, -2, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(242, 116, 124, 0.72)';
+        ctx.beginPath();
+        ctx.arc(fx * 7, 1.5, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (c.evolved) {
+        // Tiny golden Royal Crown perched atop evolved Pet!
+        ctx.fillStyle = '#ffd166';
+        ctx.strokeStyle = '#6b470c';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-6, -15);
+        ctx.lineTo(-7, -23);
+        ctx.lineTo(-2, -19);
+        ctx.lineTo(0, -25);
+        ctx.lineTo(2, -19);
+        ctx.lineTo(7, -23);
+        ctx.lineTo(6, -15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    _drawGolem(ctx, g, combat) {
+      if (root.LOM && root.LOM.SpritesLoM && root.LOM.SpritesLoM.drawGolem) {
+        root.LOM.SpritesLoM.drawGolem(ctx, g, combat);
+        return;
+      }
+      this._drawShadow(ctx, g.x, g.z, 21, 7.5, g.y);
+      const bob = Math.abs(Math.sin(g.marchPhase)) * 3.5;
+      const gy = g.z - bob;
+      const fx = g.facing;
+      const chassisColors = ['#d9a441', '#7bb6e8', '#a678de'];
+      const bodyCol = chassisColors[(g.tier || 1) - 1] || '#d9a441';
+      const punchReach = g.punchAnim > 0 ? 15 : 0;
+
+      ctx.save();
+      ctx.translate(g.x, gy);
+
+      if (g.tier >= 3) {
+        // Tier 3 Adamant Golem Overdrive Aura!
+        ctx.save();
+        ctx.globalAlpha = 0.25 + Math.sin(g.marchPhase * 2) * 0.1;
+        ctx.fillStyle = '#72efdd';
+        ctx.beginPath();
+        ctx.arc(0, -24, 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Animated piston legs
+      const stride = Math.sin(g.marchPhase) * 4;
+      ctx.fillStyle = '#4e4238';
+      ctx.strokeStyle = '#241c17';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-11, -11 + stride * 0.5, 8, 12);
+      ctx.strokeRect(-11, -11 + stride * 0.5, 8, 12);
+      ctx.fillRect(3, -11 - stride * 0.5, 8, 12);
+      ctx.strokeRect(3, -11 - stride * 0.5, 8, 12);
+
+      // Chunky beveled clockwork torso
+      ctx.fillStyle = bodyCol;
+      ctx.beginPath();
+      ctx.roundRect(-17, -40, 34, 30, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      // Shoulder pauldrons
+      ctx.fillStyle = '#fff3cf';
+      ctx.beginPath();
+      ctx.arc(-15, -35, 6, 0, Math.PI * 2);
+      ctx.arc(15, -35, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Lunging clockwork gauntlet
+      ctx.fillStyle = bodyCol;
+      ctx.beginPath();
+      ctx.roundRect(fx * (12 + punchReach) - 6, -28, 12, 11, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing turquoise logic-core eye & head dome
+      ctx.fillStyle = '#3b332f';
+      ctx.beginPath();
+      ctx.roundRect(-10, -49, 20, 12, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#48e5e0';
+      ctx.beginPath();
+      ctx.arc(fx * 3, -43, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Chest logic core glyph
+      ctx.fillStyle = '#48e5e0';
+      ctx.beginPath();
+      ctx.arc(0, -25, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    _drawEnemyDissolve(ctx, ds) {
+      const pct = Math.max(0, ds.life / Math.max(0.01, ds.maxLife));
+      const prog = 1 - pct;
+      ctx.save();
+      ctx.translate(ds.x, ds.z - ds.y - 16);
+      // Expanding golden-white Legend of Mana defeat ring
+      ctx.globalAlpha = pct * 0.72;
+      ctx.strokeStyle = '#fff9d6';
+      ctx.lineWidth = (ds.isBoss ? 4.5 : 3) * pct;
+      ctx.beginPath();
+      ctx.ellipse(0, 12, ds.radius * (0.8 + prog * 1.4), ds.radius * 0.36 * (0.8 + prog * 1.4), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Rising spiral Mana motes
+      const moteCount = ds.isBoss ? 10 : 6;
+      for (let i = 0; i < moteCount; i++) {
+        const a = (i * Math.PI * 2) / moteCount + prog * 3.8;
+        const r = ds.radius * (0.5 + prog * 0.9);
+        const mx = Math.cos(a) * r;
+        const my = -prog * (ds.isBoss ? 48 : 34) + Math.sin(a) * 8;
+        ctx.fillStyle = i % 2 === 0 ? '#fffef0' : ds.color;
+        ctx.beginPath();
+        ctx.arc(mx, my, (ds.isBoss ? 4.5 : 3.2) * pct, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawEnemy(ctx, e, combat) {
+      if (root.LOM && root.LOM.SpritesLoM && root.LOM.SpritesLoM.drawEnemy) {
+        root.LOM.SpritesLoM.drawEnemy(ctx, e, combat);
+        return;
+      }
+      this._drawShadow(ctx, e.x, e.z, e.radius * 0.9, 6.5, e.y);
+      const squash = 1 + Math.sin(e.animPhase) * (e.isBoss ? 0.04 : 0.08);
+      const ey = e.z - e.y;
+
+      ctx.save();
+      ctx.translate(e.x, ey);
+      if (!e.isBoss && e.y > 14) {
+        // Step 15: Beat-'em-Up Air-Juggle Ring indicator (+25% AIR COMBO window!)
+        ctx.save();
+        ctx.strokeStyle = 'rgba(114, 239, 221, 0.78)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(0, -e.radius * 0.9, e.radius + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Step 19: Mana-Crowned High-Mana Elite Golden Halo & Crown!
+      if (e.isElite) {
+        ctx.save();
+        ctx.globalAlpha = 0.28 + Math.sin(e.animPhase * 2) * 0.10;
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath();
+        ctx.arc(0, -e.radius, e.radius + 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('👑', 0, -e.radius * 2.1 - 6);
+        ctx.restore();
+      }
+      // Step 18: Guard-Broken Boss Vulnerability Ring & Floating Stars
+      if (e.isBoss && e.breakTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(0, -e.radius * 1.0, e.radius + 16, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#ffe066';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`💥 BROKEN +50% (${e.breakTimer.toFixed(1)}s)`, 0, -e.radius * 2.15 - 10);
+        ctx.restore();
+      }
+      ctx.scale(squash, 2 - squash);
+
+      if (e.isSuperboss) {
+        // Secret Postgame Superboss: Elazul's Shadow, Jumi Starlight Knight!
+        ctx.save();
+        ctx.globalAlpha = 0.30 + Math.sin(e.animPhase * 2.5) * 0.10;
+        ctx.fillStyle = e.phase === 3 ? '#ffe066' : '#8d7bff';
+        ctx.beginPath();
+        ctx.arc(0, -34, 48, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Orbiting Prismatic Crystal Blades
+        for (let b = 0; b < 3; b++) {
+          const ang = e.animPhase * 1.6 + (b * Math.PI * 2) / 3;
+          const bx = Math.cos(ang) * 38;
+          const by = -34 + Math.sin(ang) * 16;
+          ctx.fillStyle = '#72efdd';
+          ctx.beginPath();
+          ctx.moveTo(bx, by - 9);
+          ctx.lineTo(bx + 5, by);
+          ctx.lineTo(bx, by + 9);
+          ctx.lineTo(bx - 5, by);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Indigo crystal cloak & knight armor
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.color;
+        ctx.strokeStyle = '#1f183b';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.roundRect(-18, -50, 36, 46, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // Glowing Jumi chest jewel core
+        ctx.fillStyle = '#72efdd';
+        ctx.beginPath();
+        ctx.arc(0, -32, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Knight helm + luminous visor
+        ctx.fillStyle = '#e6e4fa';
+        ctx.beginPath();
+        ctx.arc(0, -58, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#72efdd';
+        ctx.fillRect(e.facing > 0 ? 2 : -12, -61, 10, 4);
+      } else if (e.isFinale) {
+        // Grand Finale Boss: Arch-Dragon Aurelion, Mana's Echo!
+        const flap = Math.sin(e.animPhase * 1.3) * 14;
+        // Shimmering Mana Tree celestial halo
+        ctx.save();
+        ctx.globalAlpha = 0.25 + (e.phase >= 2 ? 0.16 : 0) + Math.sin(e.animPhase * 2) * 0.08;
+        ctx.fillStyle = e.phase === 3 ? '#ffe066' : '#72efdd';
+        ctx.beginPath();
+        ctx.arc(0, -40, 56, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Sweeping watercolor dragon wings
+        ctx.fillStyle = '#55b884';
+        ctx.strokeStyle = '#2d4739';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-e.facing * 6, -42);
+        ctx.quadraticCurveTo(-e.facing * 44, -84 - flap, -e.facing * 56, -24 - flap * 0.4);
+        ctx.lineTo(-e.facing * 12, -20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Armored golden dragon body
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.color;
+        ctx.strokeStyle = '#473014';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(0, -32, 26, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Cresting dragon head + glowing Mana horns
+        ctx.beginPath();
+        ctx.arc(e.facing * 14, -56, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#72efdd';
+        ctx.beginPath();
+        ctx.moveTo(e.facing * 8, -68);
+        ctx.lineTo(e.facing * 2, -88);
+        ctx.lineTo(e.facing * 16, -70);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#241810';
+        ctx.beginPath();
+        ctx.arc(e.facing * 21, -58, 3, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.isBoss) {
+        // Boss: Lord Brambelot, Dramatic Rose Knight!
+        if (e.phase === 2) {
+          ctx.save();
+          ctx.globalAlpha = 0.28 + Math.sin(e.animPhase * 2) * 0.12;
+          ctx.fillStyle = '#ff4d6d';
+          ctx.beginPath();
+          ctx.arc(0, -30, 44, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        // Flowing rose cape
+        ctx.fillStyle = '#b53457';
+        ctx.beginPath();
+        ctx.moveTo(-e.facing * 8, -46);
+        ctx.lineTo(-e.facing * 42, -6);
+        ctx.lineTo(-e.facing * 12, -4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Armored knight torso
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.color;
+        ctx.strokeStyle = '#241826';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-20, -48, 40, 44, 9);
+        ctx.fill();
+        ctx.stroke();
+
+        // Ornate rose-plume helmet & visor
+        ctx.fillStyle = '#ffd166';
+        ctx.beginPath();
+        ctx.arc(0, -56, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ff5c8a';
+        ctx.beginPath();
+        ctx.ellipse(-e.facing * 6, -73, 14, 7, -0.3 * e.facing, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#241826';
+        ctx.fillRect(e.facing > 0 ? 2 : -14, -59, 12, 4);
+      } else if (e.isDummy) {
+        // Sir Strawsworth: Storybook Straw Training Dummy (wobbles when struck!)
+        const wobble = e.hitFlash > 0 ? Math.sin(e.hitFlash * 85) * 0.22 : 0;
+        ctx.rotate(wobble);
+        // Wooden post & crossbar arms
+        ctx.fillStyle = '#7c5333';
+        ctx.strokeStyle = '#332014';
+        ctx.lineWidth = 2;
+        ctx.fillRect(-4, -52, 8, 54);
+        ctx.strokeRect(-4, -52, 8, 54);
+        ctx.fillRect(-26, -34, 52, 7);
+        ctx.strokeRect(-26, -34, 52, 7);
+        // Bundled golden straw torso
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#e6bd5a';
+        ctx.beginPath();
+        ctx.roundRect(-15, -40, 30, 28, 7);
+        ctx.fill();
+        ctx.stroke();
+        // Rope belt + target bullseye
+        ctx.fillStyle = '#c84b4b';
+        ctx.beginPath();
+        ctx.arc(0, -26, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff5dc';
+        ctx.beginPath();
+        ctx.arc(0, -26, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        // Burlap head & tilted training kettle helmet
+        ctx.fillStyle = '#e8cfa0';
+        ctx.beginPath();
+        ctx.arc(0, -52, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#5c6b73';
+        ctx.beginPath();
+        ctx.arc(0, -57, 12, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (e.type === 'phantom_corsair') {
+        // Spectral Pirate Buccaneer (S.S. Buccaneer)
+        ctx.globalAlpha = 0.88;
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.color;
+        ctx.strokeStyle = '#1b3147';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-13, -34, 26, 30, 8);
+        ctx.fill();
+        ctx.stroke();
+        // Tricorn pirate hat
+        ctx.fillStyle = '#243447';
+        ctx.beginPath();
+        ctx.moveTo(-20, -34);
+        ctx.lineTo(0, -48);
+        ctx.lineTo(20, -34);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = e.accent;
+        ctx.beginPath();
+        ctx.arc(e.facing * 5, -24, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'clockwork_doll') {
+        // Wind-up Brass Marionette (Junkyard of Echoes)
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.color;
+        ctx.strokeStyle = '#3d2814';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-12, -32, 24, 28, 6);
+        ctx.fill();
+        ctx.stroke();
+        // Spinning brass wind-up key on back
+        ctx.strokeStyle = e.accent;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(-e.facing * 18, -20, 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#ffe8a3';
+        ctx.beginPath();
+        ctx.arc(0, -40, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#241a16';
+        ctx.beginPath();
+        ctx.arc(e.facing * 4, -40, 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'prism_golem') {
+        // Faceted Floating Crystal Sentinel (Lumina Sanctuary)
+        const hover = Math.sin(e.animPhase) * 4;
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.chillTimer > 0 ? '#9be0ff' : e.color;
+        ctx.strokeStyle = '#2c4c6b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -44 + hover);
+        ctx.lineTo(18, -22 + hover);
+        ctx.lineTo(0, 0 + hover);
+        ctx.lineTo(-18, -22 + hover);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = e.accent;
+        ctx.beginPath();
+        ctx.arc(e.facing * 4, -22 + hover, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'sand_scorpion') {
+        // Armored Desert Scorpion (Duma Dunes)
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.chillTimer > 0 ? '#7cc7f2' : e.color;
+        ctx.strokeStyle = '#4a2e14';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, -11, 22, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Curled glowing stinger tail
+        ctx.strokeStyle = e.accent;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-e.facing * 16, -12);
+        ctx.quadraticCurveTo(-e.facing * 28, -36, -e.facing * 6, -34);
+        ctx.stroke();
+        ctx.fillStyle = '#241a16';
+        ctx.beginPath();
+        ctx.arc(e.facing * 12, -13, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Standard storybook enemy body
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.chillTimer > 0 ? '#7cc7f2' : e.color;
+        ctx.strokeStyle = '#2d231b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, -14, e.radius, Math.PI, Math.PI * 2);
+        ctx.quadraticCurveTo(e.radius, 2, 0, 2);
+        ctx.quadraticCurveTo(-e.radius, 2, -e.radius, -14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = e.accent;
+        ctx.beginPath();
+        ctx.ellipse(0, -e.radius - 13, 6, 9, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#241a16';
+        ctx.beginPath();
+        ctx.arc(e.facing * 5 - 3, -15, 2.3, 0, Math.PI * 2);
+        ctx.arc(e.facing * 5 + 5, -15, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      if (e.state === 'windup') {
+        ctx.save();
+        ctx.fillStyle = '#ff4d4d';
+        ctx.font = 'bold 20px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('!', e.x, ey - (e.isBoss ? 86 : e.radius + 26));
+        ctx.restore();
+      }
+
+      if (!e.isBoss) {
+        const bw = 44;
+        const bx = e.x - bw / 2;
+        const by = ey - e.radius - 26;
+        ctx.fillStyle = 'rgba(36, 26, 20, 0.78)';
+        ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+        // Step 22: Silky trailing white-gold damage drain bar!
+        const dispRatio = Math.max(0, (e.displayHp !== undefined ? e.displayHp : e.hp) / e.maxHp);
+        ctx.fillStyle = '#fff1b8';
+        ctx.fillRect(bx, by, bw * dispRatio, 5);
+        ctx.fillStyle = e.isElite ? '#f4a261' : '#e85d5d';
+        ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 5);
+
+        // Step 22 & 23: Elemental Affinity Icon, Weapon Counter WEAK tag & Status Badges!
+        const schemas = root.LOM && root.LOM.Schemas;
+        const elMeta = schemas && schemas.ELEMENT_META && schemas.ELEMENT_META[e.element];
+        const heroEl = combat && combat.heroState && combat.heroState.weapon && combat.heroState.weapon.infusedElement;
+        const isCountered = Boolean(heroEl && schemas && schemas.ELEMENT_COUNTERS && schemas.ELEMENT_COUNTERS[e.element] === heroEl);
+        if (elMeta) {
+          ctx.save();
+          ctx.font = 'bold 10px sans-serif';
+          ctx.fillStyle = isCountered ? '#72efdd' : elMeta.color;
+          ctx.fillText(isCountered ? `${elMeta.icon}✦` : elMeta.icon, bx + bw + 4, by + 6);
+          ctx.restore();
+        }
+        const badges = [];
+        if (e.burnTimer > 0) badges.push('🔥');
+        if (e.chillTimer > 0) badges.push('❄');
+        if (e.state === 'stun') badges.push('💫');
+        if (badges.length > 0) {
+          ctx.save();
+          ctx.font = '11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(badges.join(''), e.x, by - 4);
+          ctx.restore();
+        }
+      }
+    }
+
+    _drawProjectile(ctx, pr) {
+      this._drawShadow(ctx, pr.x, pr.z, 7, 3, 18);
+      ctx.save();
+      ctx.fillStyle = pr.color;
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.z - 20, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fffef2';
+      ctx.font = 'bold 14px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(pr.glyph || '✦', pr.x, pr.z - 15);
+      ctx.restore();
+    }
+
+    _drawCrystal(ctx, cr, t) {
+      this._drawShadow(ctx, cr.x, cr.z, cr.kind === 'xp_crystal' ? 7.5 : 6.5, 2.8, cr.y);
+      const cy = cr.z - cr.y - 9 + Math.sin(t * 7 + cr.x) * 2.2;
+      ctx.save();
+      ctx.translate(cr.x, cy);
+      if (cr.kind === 'xp_crystal') {
+        // Luminous Legend of Mana Faceted Emerald-Cyan XP Crystal!
+        ctx.save();
+        ctx.globalAlpha = 0.34 + Math.sin(t * 9 + cr.x) * 0.12;
+        ctx.fillStyle = '#5ef2c8';
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = '#5ef2c8';
+        ctx.strokeStyle = '#1b4f45';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -10);
+        ctx.lineTo(7, -2);
+        ctx.lineTo(5, 8);
+        ctx.lineTo(0, 10);
+        ctx.lineTo(-5, 8);
+        ctx.lineTo(-7, -2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.lineTo(-4, -2);
+        ctx.lineTo(0, 2);
+        ctx.closePath();
+        ctx.fill();
+      } else if (cr.kind === 'lucre' || cr.kind === 'gold') {
+        // Gleaming Spinning Golden Lucre Coin!
+        const spinW = Math.max(2.2, Math.abs(Math.cos(t * 7.5 + cr.x * 0.1)) * 7.2);
+        ctx.fillStyle = '#ffd166';
+        ctx.strokeStyle = '#734b12';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, spinW, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (spinW > 3.5) {
+          ctx.fillStyle = '#fff9d6';
+          ctx.beginPath();
+          ctx.ellipse(-spinW * 0.25, -2, spinW * 0.28, 3, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = cr.color;
+        ctx.strokeStyle = '#fff9e6';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.lineTo(6, 0);
+        ctx.lineTo(0, 8);
+        ctx.lineTo(-6, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawManaBerry(ctx, pk, t) {
+      this._drawShadow(ctx, pk.x, pk.z, 9, 3.5, 10);
+      const by = pk.z - 14 + Math.sin(pk.bob + t) * 4;
+      ctx.save();
+      ctx.translate(pk.x, by);
+      // Warm healing glow
+      ctx.globalAlpha = 0.28 + Math.sin(t * 5) * 0.1;
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath();
+      ctx.arc(0, 0, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      // Plump golden-rose Mana Berry + emerald leaf crown
+      ctx.fillStyle = '#ff6b8b';
+      ctx.strokeStyle = '#5c1e2e';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 2, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#6ad191';
+      ctx.beginPath();
+      ctx.ellipse(-4, -7, 5, 2.5, -0.4, 0, Math.PI * 2);
+      ctx.ellipse(4, -7, 5, 2.5, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    /** Step 22: Boss Phase II/III Telegraphed Arcane Meteor Warning Rings */
+    _drawMeteorTelegraphs(ctx, combat) {
+      for (const mt of combat.meteorStrikes || []) {
+        const prog = 1 - mt.timer / mt.maxTimer;
+        ctx.save();
+        ctx.translate(mt.x, mt.z);
+        ctx.fillStyle = 'rgba(255, 77, 109, 0.16)';
+        ctx.strokeStyle = mt.color;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, mt.radius, mt.radius * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Expanding inner impact countdown ring
+        ctx.fillStyle = 'rgba(255, 224, 102, 0.32)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, mt.radius * prog, mt.radius * 0.42 * prog, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Descending starlight meteor shaft
+        const dropY = -280 * (1 - prog);
+        ctx.fillStyle = mt.color;
+        ctx.beginPath();
+        ctx.arc(0, dropY, 10 + prog * 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    /** Step 16: Painted Ground Danger Telegraphs for Enemy/Boss Lunges (Parry & Shadowstep readability!) */
+    _drawEnemyTelegraphs(ctx, combat) {
+      for (const e of combat.enemies || []) {
+        if (e.hp <= 0 || e.state !== 'windup') continue;
+        const reach = e.isBoss ? 128 : 90;
+        const cx = e.x + e.facing * (reach * 0.48);
+        const pulse = 0.5 + 0.5 * Math.sin(combat.time * 26);
+        ctx.save();
+        ctx.fillStyle = e.isBoss
+          ? `rgba(255, 77, 109, ${0.18 + pulse * 0.16})`
+          : `rgba(232, 93, 53, ${0.16 + pulse * 0.14})`;
+        ctx.strokeStyle = e.isBoss ? '#ff8fa3' : '#ffd166';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.ellipse(cx, e.z, reach * 0.55, e.isBoss ? 22 : 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    /** Step 16: Hand-Painted Destructible Storybook Arena Props (Urns, Braziers, Shrooms, Pillars) */
+    _drawArenaProp(ctx, prop, t) {
+      this._drawShadow(ctx, prop.x, prop.z, 17, 6, 0);
+      ctx.save();
+      ctx.translate(prop.x, prop.z);
+      const glint = 0.55 + Math.sin(t * 4.5 + prop.x * 0.03) * 0.35;
+
+      if (prop.kind === 'treasure_urn') {
+        ctx.fillStyle = '#c88246';
+        ctx.strokeStyle = '#3b2416';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, -14, 14, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe066';
+        ctx.fillRect(-12, -16, 24, 4);
+        ctx.fillStyle = '#a66230';
+        ctx.beginPath();
+        ctx.roundRect(-8, -32, 16, 6, 3);
+        ctx.fill();
+        ctx.stroke();
+      } else if (prop.kind === 'ember_brazier') {
+        ctx.fillStyle = '#5c4b42';
+        ctx.strokeStyle = '#241a14';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-11, 0);
+        ctx.lineTo(-14, -18);
+        ctx.lineTo(14, -18);
+        ctx.lineTo(11, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Flickering watercolor flame
+        ctx.fillStyle = '#ff6b35';
+        ctx.beginPath();
+        ctx.arc(0, -24 + Math.sin(t * 14) * 2, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath();
+        ctx.arc(0, -23, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (prop.kind === 'mana_shroom') {
+        ctx.fillStyle = '#f2e6cf';
+        ctx.strokeStyle = '#3b2d21';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(-6, -18, 12, 18, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#4ab888';
+        ctx.beginPath();
+        ctx.ellipse(0, -20, 17, 11, 0, Math.PI, Math.PI * 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#b9fbc0';
+        ctx.beginPath();
+        ctx.arc(-6, -24, 3, 0, Math.PI * 2);
+        ctx.arc(5, -23, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // crystal_pillar
+        ctx.fillStyle = '#845ec2';
+        ctx.strokeStyle = '#2c1e4a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -38);
+        ctx.lineTo(12, -20);
+        ctx.lineTo(8, 0);
+        ctx.lineTo(-8, 0);
+        ctx.lineTo(-12, -20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#a8d8ff';
+        ctx.globalAlpha = 0.65;
+        ctx.beginPath();
+        ctx.moveTo(0, -35);
+        ctx.lineTo(5, -18);
+        ctx.lineTo(0, -6);
+        ctx.lineTo(-5, -18);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Subtle golden interactive sparkle above prop
+      ctx.globalAlpha = glint;
+      ctx.fillStyle = prop.accent || '#ffe066';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('✦', 0, -40);
+      ctx.restore();
+    }
+
+    /** Step 21: Shimmering Interactive Elemental Mana Well (stand inside to absorb +30 ST & +15 HP!) */
+    _drawManaWell(ctx, combat) {
+      const w = combat.manaWell;
+      if (!w) return;
+      const pulse = 0.5 + 0.5 * Math.sin(combat.time * 6);
+      const pct = Math.min(1, w.charge / 1.1);
+      ctx.save();
+      ctx.translate(w.x, w.z);
+      ctx.globalAlpha = 0.22 + pulse * 0.14;
+      ctx.fillStyle = w.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 44, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.92;
+      ctx.strokeStyle = w.color;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 44, 18, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      if (pct > 0) {
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 44, 18, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#fff8dc';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(pct > 0 ? `${w.icon} ABSORBING ${Math.round(pct * 100)}%` : `${w.icon} MANA WELL (STAND)`, 0, -22);
+      ctx.restore();
+    }
+
+    /** Step 19: Expanding Elemental Mana Ground Rune Sigil */
+    _drawGroundSigils(ctx, combat) {
+      for (const sg of combat.groundSigils || []) {
+        const prog = 1 - sg.life / sg.maxLife;
+        const r = 18 + prog * sg.maxR;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, (1 - prog) * 0.78);
+        ctx.strokeStyle = sg.color;
+        ctx.lineWidth = 3 * (1 - prog * 0.6);
+        ctx.beginPath();
+        ctx.ellipse(sg.x, sg.z, r, r * 0.42, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.ellipse(sg.x, sg.z, r * 0.72, r * 0.30, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    /** Step 19: Hand-Drawn Interactive Storybook Treasure Chest */
+    _drawTreasureChest(ctx, ch, t) {
+      this._drawShadow(ctx, ch.x, ch.z, 18, 6.5, ch.y);
+      ctx.save();
+      ctx.globalAlpha = ch.fade;
+      ctx.translate(ch.x, ch.z - ch.y);
+      // Warm golden shimmer behind unopened chest
+      if (!ch.opened) {
+        ctx.save();
+        ctx.globalAlpha = 0.28 + Math.sin(t * 7) * 0.12;
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath();
+        ctx.arc(0, -14, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      // Chest wood body + brass trim
+      ctx.fillStyle = '#8b5128';
+      ctx.strokeStyle = '#2d1a0d';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-16, -20, 32, 20, 4);
+      ctx.fill();
+      ctx.stroke();
+      // Lid (tilted open if opened)
+      ctx.fillStyle = ch.opened ? '#5c3317' : '#a86432';
+      ctx.beginPath();
+      ctx.roundRect(-17, ch.opened ? -31 : -26, 34, 9, 4);
+      ctx.fill();
+      ctx.stroke();
+      // Gold clasp & trim bands
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(-12, -20, 4, 20);
+      ctx.fillRect(8, -20, 4, 20);
+      ctx.fillRect(-4, -17, 8, 6);
+      if (!ch.opened) {
+        ctx.fillStyle = '#fff5c2';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🎁 OPEN', 0, -33);
+      }
+      ctx.restore();
+    }
+
+    _drawWeather(ctx, combat) {
+      const w = combat.weather;
+      if (!w) return;
+      const t = combat.time;
+      ctx.save();
+      if (w.id === 'water') {
+        ctx.strokeStyle = 'rgba(155, 224, 255, 0.42)';
+        ctx.lineWidth = 1.4;
+        for (let i = 0; i < 26; i++) {
+          const rx = ((i * 97 - t * 140) % this.w + this.w) % this.w;
+          const ry = (i * 61 + t * 340) % this.h;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 6, ry + 14);
+          ctx.stroke();
+        }
+      } else if (w.id === 'fire') {
+        for (let i = 0; i < 18; i++) {
+          const ex = (i * 113 + Math.sin(t * 2 + i) * 28) % this.w;
+          const ey = this.h - ((i * 59 + t * (48 + (i % 4) * 14)) % this.h);
+          ctx.globalAlpha = 0.5 + Math.sin(t * 5 + i) * 0.3;
+          ctx.fillStyle = i % 2 === 0 ? '#ffd166' : '#ff6b35';
+          ctx.beginPath();
+          ctx.arc(ex, ey, 2.2 + (i % 2), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (w.id === 'wind' || w.id === 'earth') {
+        for (let i = 0; i < 16; i++) {
+          const lx = (i * 107 + t * (w.id === 'wind' ? 95 : 42)) % this.w;
+          const ly = (i * 71 + t * 38 + Math.sin(t * 2.5 + i) * 18) % this.h;
+          ctx.globalAlpha = 0.65;
+          ctx.fillStyle = w.color;
+          ctx.beginPath();
+          ctx.ellipse(lx, ly, 4.5, 2.4, t + i, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        // Light starlight motes or Dark twilight fireflies
+        for (let i = 0; i < 16; i++) {
+          const fx = (i * 103 + Math.sin(t * 1.1 + i) * 35 + this.w) % this.w;
+          const fy = 60 + ((i * 67 + Math.cos(t * 1.3 + i) * 22) % 360);
+          ctx.globalAlpha = 0.35 + Math.abs(Math.sin(t * 3 + i)) * 0.55;
+          ctx.fillStyle = w.color;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 2.5 + (i % 2) * 0.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    _drawParticles(ctx, particles) {
+      for (const pt of particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        const px = pt.x;
+        const py = pt.z - pt.y;
+        if (pt.size >= 4.2) {
+          // Step 25: Crisp 4-point storybook star-spark on heavy/crit/parry impacts!
+          const r = pt.size * 1.45;
+          ctx.beginPath();
+          ctx.moveTo(px, py - r);
+          ctx.lineTo(px + r * 0.32, py - r * 0.32);
+          ctx.lineTo(px + r, py);
+          ctx.lineTo(px + r * 0.32, py + r * 0.32);
+          ctx.lineTo(px, py + r);
+          ctx.lineTo(px - r * 0.32, py + r * 0.32);
+          ctx.lineTo(px - r, py);
+          ctx.lineTo(px - r * 0.32, py - r * 0.32);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(px, py, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    _drawFloatingTexts(ctx, texts) {
+      for (const ft of texts) {
+        ctx.save();
+        const age = ft.maxLife - ft.life;
+        // Step 25: Snappy JRPG overshoot scale-pop (1.36x -> 1.0x over first 140ms) for big callouts!
+        const popScale = ft.big && age < 0.14 ? 1.0 + (1 - age / 0.14) * 0.36 : 1.0;
+        ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+        ctx.translate(ft.x, ft.y);
+        if (popScale > 1.001) ctx.scale(popScale, popScale);
+        ctx.font = ft.big ? 'bold 18px Georgia, serif' : 'bold 13px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(34, 22, 16, 0.88)';
+        ctx.strokeText(ft.text, 0, 0);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, 0, 0);
+        ctx.restore();
+      }
+    }
+
+    _drawVignette(ctx, combat) {
+      const boss = combat && combat.getActiveBoss ? combat.getActiveBoss() : null;
+      const bossEnraged = Boolean(boss && boss.phase >= 2);
+      const grad = ctx.createRadialGradient(this.w / 2, this.h / 2, 240, this.w / 2, this.h / 2, 560);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, bossEnraged ? 'rgba(92, 22, 48, 0.34)' : 'rgba(62, 42, 24, 0.24)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, this.w, this.h);
+    }
+
+    _drawCombatHUD(ctx, combat) {
+      const p = combat.player;
+      const w = combat.heroState.weapon;
+
+      // Top-left Storybook Hero Plaque (+ Painted 1990s JRPG Portrait Medallion!)
+      ctx.save();
+      ctx.fillStyle = 'rgba(42, 31, 24, 0.84)';
+      ctx.strokeStyle = '#e8c474';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(14, 12, 336, 72, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      const portrait = this._getBgImage('assets/characters/hero_portrait.jpg');
+      const ox = portrait ? 58 : 0;
+      if (portrait) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(22, 20, 52, 56, 8);
+        ctx.clip();
+        ctx.drawImage(portrait, 22, 20, 52, 56);
+        ctx.restore();
+        ctx.strokeStyle = '#e8c474';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(22, 20, 52, 56, 8);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#fff5dc';
+      ctx.font = 'bold 12px Georgia, serif';
+      ctx.fillText(`${combat.heroState.name} Lv.${combat.heroState.level || 1} · ${w.name} (${combat.heroStats.totalAtk} ATK)`, 26 + ox, 29);
+
+      // HP Bar
+      ctx.fillStyle = '#2d201c';
+      ctx.fillRect(26 + ox, 36, 174, 11);
+      ctx.fillStyle = '#e05a5a';
+      ctx.fillRect(26 + ox, 36, 174 * Math.max(0, p.hp / p.maxHp), 11);
+      ctx.fillStyle = '#fff8eb';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillText(`HP ${p.hp}/${p.maxHp}`, 206 + ox, 45);
+
+      // Special Technique (ST) Gauge + Active ST Name & Readiness
+      const stReady = p.st >= 100;
+      const activeST = combat.getActiveSTDef ? combat.getActiveSTDef() : null;
+      ctx.fillStyle = '#2d201c';
+      ctx.fillRect(26 + ox, 52, 174, 11);
+      ctx.fillStyle = stReady ? '#ffe066' : '#58b4d1';
+      ctx.fillRect(26 + ox, 52, 174 * (p.st / 100), 11);
+      ctx.fillStyle = stReady ? '#ffe066' : p.st >= 35 ? '#98f5c1' : '#cdebf5';
+      const stShort = activeST ? activeST.name.slice(0, 12) : 'ST';
+      ctx.fillText(stReady ? `★ ${stShort} [U]!` : p.st >= 35 ? `♪[I] · ST ${Math.floor(p.st)}%` : `ST ${Math.floor(p.st)}%`, 206 + ox, 61);
+      // Step 21: Active Weapon-Class Passive subtitle
+      const wcPassive = combat.heroStats && combat.heroStats.weaponClass && combat.heroStats.weaponClass.passive;
+      if (wcPassive) {
+        ctx.fillStyle = '#d7cbb4';
+        ctx.font = '9px sans-serif';
+        ctx.fillText(`✦ ${wcPassive}`, 26 + ox, 76);
+      }
+
+      // Milestone 1: Bottom-Left Legend of Mana 4-Slot Equipable Abilities HUD Strip (Live Cooldown + Spark Progress!)
+      if (combat.abilitySlots && combat.abilitySlots.length > 0 && !combat.getActiveBoss()) {
+        const schemas = root.LOM && root.LOM.Schemas;
+        const abDefs = (schemas && schemas.EQUIPABLE_ABILITIES) || {};
+        const stDefs = Object.values((schemas && schemas.SPECIAL_TECHNIQUES) || {});
+        const slotW = 86;
+        const slotH = 34;
+        const startX = 14;
+        const startY = this.h - 46;
+        for (let i = 0; i < Math.min(4, combat.abilitySlots.length); i++) {
+          const abId = combat.abilitySlots[i];
+          const ab = abDefs[abId];
+          if (!ab) continue;
+          const sx = startX + i * (slotW + 6);
+          const cd = abId === 'lunge' ? (p.dashCd || 0) : abId === 'backflip' ? (p.backflipCd || 0) : abId === 'jump' ? (p.jumpCd || 0) : 0;
+          const reqST = stDefs.find((s) => s.unlockReq && s.unlockReq.abilityId === abId);
+          const sparked = Boolean(reqST && (combat.unlockedSTs || []).includes(reqST.id));
+          const uses = (combat.abilityUses && combat.abilityUses[abId]) || 0;
+          const reqN = (reqST && reqST.unlockReq && reqST.unlockReq.uses) || 3;
+
+          ctx.fillStyle = cd > 0 ? 'rgba(30, 22, 18, 0.72)' : 'rgba(42, 31, 24, 0.88)';
+          ctx.strokeStyle = sparked ? '#ffe066' : cd > 0 ? '#7d6b58' : '#d9a441';
+          ctx.lineWidth = sparked ? 2 : 1.4;
+          ctx.beginPath();
+          ctx.roundRect(sx, startY, slotW, slotH, 7);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = cd > 0 ? '#a89a88' : '#fff5dc';
+          ctx.font = 'bold 10.5px Georgia, serif';
+          ctx.fillText(`${ab.icon} ${ab.name}`, sx + 6, startY + 14);
+          ctx.fillStyle = sparked ? '#ffe066' : '#a8e6cf';
+          ctx.font = 'bold 9px sans-serif';
+          const sparkTxt = sparked ? '💡ST' : `${Math.min(uses, reqN)}/${reqN}`;
+          ctx.fillText(`[${i + 1}] ${sparkTxt}`, sx + 6, startY + 28);
+        }
+      }
+
+      // Step 4 & 17: Combo Counter, Style Rank Fever Multiplier & No Future Mode Indicator
+      if (combat.comboCount >= 2) {
+        const feverBonus = combat.getStyleRankBonus ? Math.round((combat.getStyleRankBonus() - 1) * 100) : 0;
+        const badgeW = feverBonus > 0 ? 238 : 178;
+        ctx.fillStyle = 'rgba(42, 26, 18, 0.88)';
+        ctx.strokeStyle = combat.comboCount >= 12 ? '#ffe066' : combat.comboCount >= 7 ? '#72efdd' : '#f4a261';
+        ctx.lineWidth = combat.comboCount >= 7 ? 2.4 : 2;
+        ctx.beginPath();
+        ctx.roundRect(14, 90, badgeW, 30, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe066';
+        ctx.font = 'bold 12px Georgia, serif';
+        const feverStr = feverBonus > 0 ? ` (+${feverBonus}% FEVER!)` : '';
+        ctx.fillText(`${combat.comboCount} HIT · ${combat.getStyleRank()}${feverStr}`, 24, 110);
+      }
+      if (combat.heroStats && combat.heroStats.noFutureMode) {
+        ctx.fillStyle = 'rgba(130, 24, 38, 0.9)';
+        ctx.strokeStyle = '#ff8fa3';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(260, 90, 116, 26, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe5ec';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText('☠ NO FUTURE', 274, 107);
+      }
+      if (combat.activeSeals && combat.activeSeals.length > 0) {
+        const sx = combat.heroStats && combat.heroStats.noFutureMode ? 384 : 260;
+        ctx.fillStyle = 'rgba(72, 34, 96, 0.9)';
+        ctx.strokeStyle = '#e0aaff';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(sx, 90, 118, 26, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f3d9fa';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(`🔱 ${combat.activeSeals.length} SEAL${combat.activeSeals.length > 1 ? 'S' : ''} ON`, sx + 12, 107);
+      }
+
+      // Step 20: Mana Overdrive Golden Watercolor Screen Edge Glow & Active Countdown Pill!
+      if (p.overdriveTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 224, 102, 0.55)';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(4, 4, this.w - 8, this.h - 8);
+        ctx.fillStyle = 'rgba(54, 28, 14, 0.90)';
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(14, 126, 204, 24, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe066';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(`🔥 OVERDRIVE ACTIVE (${p.overdriveTimer.toFixed(1)}s)`, 24, 142);
+        ctx.restore();
+      } else if (p.overdriveCd <= 0 && p.st >= 50) {
+        ctx.fillStyle = 'rgba(42, 31, 24, 0.80)';
+        ctx.strokeStyle = '#ff9f43';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(14, 126, 174, 22, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffd166';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText('🔥 OVERDRIVE READY [F]!', 24, 141);
+      }
+
+      // Dedicated Storybook Boss Health & Stagger Break Bar at bottom center (+ Painted Boss Portrait Medallion!)
+      const boss = combat.getActiveBoss ? combat.getActiveBoss() : null;
+      if (boss) {
+        ctx.fillStyle = 'rgba(36, 20, 34, 0.90)';
+        ctx.strokeStyle = boss.breakTimer > 0 ? '#72efdd' : boss.phase === 3 ? '#ffe066' : boss.phase === 2 ? '#ff6b8b' : '#e8c474';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.roundRect(180, this.h - 58, 600, 48, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        const bPort = this._getBgImage(boss.portrait);
+        const bx = bPort ? 46 : 0;
+        if (bPort) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(188, this.h - 53, 38, 38, 6);
+          ctx.clip();
+          ctx.drawImage(bPort, 188, this.h - 53, 38, 38);
+          ctx.restore();
+          ctx.strokeStyle = '#e8c474';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.roundRect(188, this.h - 53, 38, 38, 6);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = boss.breakTimer > 0 ? '#72efdd' : '#ffe5ec';
+        ctx.font = 'bold 12px Georgia, serif';
+        const phaseTxt = boss.breakTimer > 0
+          ? ` — 💥 GUARD BROKEN! (+50% DMG · ${boss.breakTimer.toFixed(1)}s)`
+          : boss.phase === 3 ? ' — PHASE III AWAKENED' : boss.phase === 2 ? ' — PHASE II ENRAGED' : '';
+        const bIcon = boss.isSuperboss ? '🌟' : boss.isFinale ? '🌳' : '👑';
+        const schemas = root.LOM && root.LOM.Schemas;
+        const bEl = schemas && schemas.ELEMENT_META && schemas.ELEMENT_META[boss.element];
+        const hEl = combat.heroState && combat.heroState.weapon && combat.heroState.weapon.infusedElement;
+        const bWeak = Boolean(hEl && schemas && schemas.ELEMENT_COUNTERS && schemas.ELEMENT_COUNTERS[boss.element] === hEl);
+        const elTag = bEl ? ` [${bEl.icon}${bWeak ? ' ✦WEAK!' : ''}]` : '';
+        ctx.fillText(`${bIcon} ${boss.name}${elTag}${phaseTxt}`, 196 + bx, this.h - 40);
+        ctx.fillStyle = '#2a1826';
+        ctx.fillRect(196 + bx, this.h - 32, 568 - bx, 9);
+        // Step 30: Silky Trailing White-Gold Boss HP Drain Bar!
+        const bossDispRatio = Math.max(0, (boss.displayHp !== undefined ? boss.displayHp : boss.hp) / boss.maxHp);
+        ctx.fillStyle = '#fff1b8';
+        ctx.fillRect(196 + bx, this.h - 32, (568 - bx) * bossDispRatio, 9);
+        ctx.fillStyle = boss.isSuperboss ? '#8d7bff' : boss.isFinale ? (boss.phase === 3 ? '#ffe066' : '#55b884') : boss.phase === 2 ? '#ff4d6d' : '#c84b6b';
+        ctx.fillRect(196 + bx, this.h - 32, (568 - bx) * Math.max(0, boss.hp / boss.maxHp), 9);
+
+        // Step 18: Golden Boss Stagger Gauge right beneath HP Bar!
+        if (boss.maxStagger > 0) {
+          const stagRatio = boss.breakTimer > 0 ? boss.breakTimer / 3.2 : Math.min(1, (boss.stagger || 0) / boss.maxStagger);
+          ctx.fillStyle = '#221520';
+          ctx.fillRect(196 + bx, this.h - 19, 568 - bx, 5);
+          ctx.fillStyle = boss.breakTimer > 0 ? '#72efdd' : '#ffd166';
+          ctx.fillRect(196 + bx, this.h - 19, (568 - bx) * stagRatio, 5);
+        }
+      }
+
+      // Top-center Boss Rush Timer, Endless Spire Floor, or Training Dojo DPS Plaque
+      if (combat.encounter && (combat.encounter.isBossRush || combat.encounter.isEndless || combat.encounter.isDojo)) {
+        ctx.fillStyle = 'rgba(42, 31, 24, 0.86)';
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 2;
+        const pw = combat.encounter.isDojo ? 250 : 168;
+        ctx.beginPath();
+        ctx.roundRect(this.w / 2 - pw / 2, 12, pw, 32, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe066';
+        ctx.font = 'bold 12px monospace';
+        ctx.textAlign = 'center';
+        const dps = combat.time > 0.5 ? Math.round((combat.stats.damageDealt || 0) / combat.time) : 0;
+        const txt = combat.encounter.isDojo
+          ? `🪵 DOJO · Peak ${combat.stats.peakHit || 0} · ${dps} DPS`
+          : combat.encounter.isEndless
+            ? `🗼 FLOOR ${combat.endlessFloor}`
+            : `🏆 ${combat.time.toFixed(1)}s`;
+        ctx.fillText(txt, this.w / 2, 33);
+        ctx.textAlign = 'left';
+      } else if (combat.encounter && combat.encounter.waves && combat.encounter.waves.length > 1) {
+        // Step 19: Top-Center Storybook Wave Progress Pips!
+        const totalW = combat.encounter.waves.length;
+        const pipSpan = totalW * 26;
+        const startX = this.w / 2 - pipSpan / 2;
+        ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';
+        ctx.strokeStyle = '#e8c474';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(startX - 14, 14, pipSpan + 28, 24, 12);
+        ctx.fill();
+        ctx.stroke();
+        for (let wi = 0; wi < totalW; wi++) {
+          const px = startX + wi * 26 + 13;
+          const isCur = wi === combat.waveIdx;
+          const isDone = wi < combat.waveIdx;
+          const hasBoss = (combat.encounter.waves[wi] || []).some((sp) => {
+            const s = root.LOM && root.LOM.Schemas && root.LOM.Schemas.ENEMIES[sp.type];
+            return s && s.isBoss;
+          });
+          ctx.fillStyle = isDone ? '#6ad191' : isCur ? '#ffe066' : 'rgba(255,245,220,0.28)';
+          ctx.beginPath();
+          ctx.arc(px, 26, isCur ? 6.5 : 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          if (hasBoss) {
+            ctx.font = '9px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('👑', px, 29);
+            ctx.textAlign = 'left';
+          }
+        }
+      }
+
+      // Top-right Encounter, Wave, Allies & Synchro Plaque (+ Step 28 Painted Pet Portrait Medallion!)
+      ctx.fillStyle = 'rgba(42, 31, 24, 0.84)';
+      ctx.strokeStyle = combat.synchroActive ? '#ffe066' : '#e8c474';
+      ctx.beginPath();
+      ctx.roundRect(this.w - 306, 12, 292, 62, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      const petPortraitMap = {
+        rabite: 'assets/characters/pet_rabite.jpg',
+        polter_box: 'assets/characters/pet_polter_box.jpg',
+        land_dragon: 'assets/characters/pet_land_dragon.jpg',
+      };
+      const petImg = this._getBgImage(petPortraitMap[combat.companion && combat.companion.species]);
+      if (petImg) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(this.w - 60, 19, 40, 48, 7);
+        ctx.clip();
+        ctx.drawImage(petImg, this.w - 60, 19, 40, 48);
+        ctx.restore();
+        ctx.strokeStyle = combat.synchroActive ? '#ffe066' : '#d9a441';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(this.w - 60, 19, 40, 48, 7);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#ffe8a3';
+      ctx.font = 'bold 12px Georgia, serif';
+      ctx.fillText(combat.encounter.title, this.w - 294, 30);
+      ctx.fillStyle = '#dce8d5';
+      ctx.font = '10.5px sans-serif';
+      const golemTag = combat.golem ? ` · ⚙T${combat.golem.tier}` : '';
+      const stanceBadge = combat.getAllyStanceLabel ? combat.getAllyStanceLabel() : '⚔ Aggressive';
+      const roomPrefix = combat.multiRoom ? 'Room' : 'W';
+      const lvTag = (combat.enemyLevel || 1) > 1 ? ` · Lv.${combat.enemyLevel}` : '';
+      const spiritMeta = combat.dominantSpiritMeta;
+      const spiritBadge = spiritMeta ? ` · ${spiritMeta.icon}${spiritMeta.name}` : '';
+      ctx.fillText(
+        `${roomPrefix}${combat.waveIdx + 1}/${combat.encounter.waves.length}${lvTag}${spiritBadge} · ${stanceBadge}${golemTag}`,
+        this.w - 294,
+        46
+      );
+      // Companion HP mini-bar inside Top-Right Plaque!
+      if (combat.companion && combat.companion.maxHp) {
+        const cRatio = Math.max(0, (combat.companion.hp || 0) / combat.companion.maxHp);
+        ctx.fillStyle = '#241a15';
+        ctx.fillRect(this.w - 294, 51, 86, 4);
+        ctx.fillStyle = combat.companion.downed ? '#ff6b6b' : '#7ef2a6';
+        ctx.fillRect(this.w - 294, 51, 86 * cRatio, 4);
+      }
+      const uniteReady = combat.synchroActive && combat.player.st >= 60;
+      const sBon = combat.getSynchroBonus ? combat.getSynchroBonus() : { atkMult: 1.1, stMult: 1.15 };
+      const atkPct = Math.round((sBon.atkMult - 1) * 100);
+      const stPct = Math.round((sBon.stMult - 1) * 100);
+      ctx.fillStyle = combat.companion && combat.companion.downed ? '#ff9aa2' : uniteReady ? '#98f5e1' : combat.synchroActive ? '#ffe066' : '#a8a090';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillText(
+        combat.companion && combat.companion.downed
+          ? '💫 Companion DOWN — Stand near or [H]!'
+          : uniteReady
+            ? `★ UNITE [R]! (♥${combat.companion.bond || 1} +${atkPct}% ATK)`
+            : combat.synchroActive
+              ? `✦ SYNCHRO ♥${combat.companion.bond || 1} (+${atkPct}% ATK/+${stPct}% ST)`
+              : 'Stand near Pet/Golem for ✦ Synchro',
+        this.w - 294,
+        66
+      );
+
+      // Step 10: Active Elemental Mana Weather Pill under Top-Right Plaque
+      if (combat.weather) {
+        ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';
+        ctx.strokeStyle = combat.weather.color;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(this.w - 306, 76, 292, 22, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff5dc';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText(`${combat.weather.icon} ${combat.weather.name} · ${combat.weather.boon}`, this.w - 294, 91);
+      }
+
+      // Step 15: Active Fairytale Crossroads Boon Pill
+      if (combat.storyBoon && combat.storyBoon.label) {
+        ctx.fillStyle = 'rgba(42, 31, 24, 0.80)';
+        ctx.strokeStyle = '#e8c474';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(this.w - 306, 102, 292, 21, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe8a3';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText(`✦ Boon: ${combat.storyBoon.label}`, this.w - 294, 116);
+      }
+      if ((combat.crystalRushTimer || 0) > 0) {
+        const ry = combat.storyBoon && combat.storyBoon.label ? 127 : 102;
+        ctx.fillStyle = 'rgba(42, 31, 24, 0.82)';
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(this.w - 206, ry, 192, 20, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe066';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText(`⚡ CRYSTAL RUSH ×${combat.crystalChainCount || 3} (+22% SPD)`, this.w - 196, ry + 14);
+      }
+      if (!combat.secondWindUsed && combat.player.hp > 0 && combat.player.hp <= combat.player.maxHp * 0.42 && combat.player.st >= 50) {
+        ctx.fillStyle = 'rgba(42, 31, 24, 0.86)';
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(14, 152, 186, 20, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe066';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText('✨ SECOND WIND READY (50 ST)', 24, 166);
+      }
+
+      // Milestone 2: Fairytale "QUEST START: [Title]" Scroll Card on Room 1 entry!
+      if (combat.questStartBanner && combat.questStartBanner.timer > 0) {
+        const qb = combat.questStartBanner;
+        const fade = qb.timer < 0.45 ? qb.timer / 0.45 : Math.min(1, (qb.maxTimer - qb.timer) / 0.25);
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = 'rgba(42, 28, 16, 0.92)';
+        ctx.strokeStyle = '#e8c474';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.roundRect(this.w / 2 - 250, 92, 500, 74, 14);
+        ctx.fill();
+        ctx.stroke();
+        const qImg = this._getBgImage(qb.portrait);
+        if (qImg) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(this.w / 2 - 238, 100, 56, 56, 9);
+          ctx.clip();
+          ctx.drawImage(qImg, this.w / 2 - 238, 100, 56, 56);
+          ctx.restore();
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.roundRect(this.w / 2 - 238, 100, 56, 56, 9);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#ffe066';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('📜  STORYBOOK QUEST START  📜', this.w / 2 + (qImg ? 22 : 0), 114);
+        ctx.fillStyle = '#fffaf0';
+        ctx.font = 'bold 21px Georgia, serif';
+        ctx.fillText(qb.title, this.w / 2 + (qImg ? 22 : 0), 139);
+        if (qb.npc) {
+          ctx.fillStyle = '#d8e8c8';
+          ctx.font = 'italic 11px Georgia, serif';
+          ctx.fillText(qb.npc, this.w / 2 + (qImg ? 22 : 0), 156);
+        }
+        ctx.restore();
+      } else if (combat.bossIntro && combat.bossIntro.timer > 0) {
+        const bi = combat.bossIntro;
+        const progress = 1 - bi.timer / bi.maxTimer;
+        const slideIn = Math.min(1, progress * 5);
+        const fadeOut = bi.timer < 0.4 ? bi.timer / 0.4 : 1;
+        ctx.save();
+        ctx.globalAlpha = fadeOut;
+        const bannerY = 128;
+        const slideX = (1 - slideIn) * -140;
+        ctx.translate(slideX, 0);
+        const grad = ctx.createLinearGradient(0, bannerY, this.w, bannerY);
+        grad.addColorStop(0, 'rgba(34, 18, 32, 0.94)');
+        grad.addColorStop(0.7, 'rgba(66, 30, 52, 0.88)');
+        grad.addColorStop(1, 'rgba(34, 18, 32, 0.0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, bannerY, this.w, 82);
+        ctx.fillStyle = '#e8c474';
+        ctx.fillRect(0, bannerY, this.w * 0.82, 2.5);
+        ctx.fillRect(0, bannerY + 80, this.w * 0.82, 2.5);
+
+        const bImg = this._getBgImage(bi.portrait);
+        let tx = 44;
+        if (bImg) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(34, bannerY + 7, 68, 68, 10);
+          ctx.clip();
+          ctx.drawImage(bImg, 34, bannerY + 7, 68, 68);
+          ctx.restore();
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.roundRect(34, bannerY + 7, 68, 68, 10);
+          ctx.stroke();
+          tx = 118;
+        }
+        ctx.fillStyle = '#ffd166';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(`★ ${bi.subtitle} ★`, tx, bannerY + 24);
+        ctx.fillStyle = '#fff8eb';
+        ctx.font = 'bold 24px Georgia, serif';
+        ctx.fillText(bi.name, tx, bannerY + 52);
+        ctx.fillStyle = '#72efdd';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(`Elemental Counter Hint: Weak vs ${bi.weakIcon} ${bi.weakLabel} (+25% DMG)`, tx, bannerY + 71);
+        ctx.restore();
+      } else if ((combat.sparkBannerTimer || 0) > 0) {
+        // Celebratory Legend of Mana Mid-Combat "SPARK!" New ST Unlock Pop-Up!
+        const fade = Math.min(1, combat.sparkBannerTimer / 0.45);
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = 'rgba(46, 30, 12, 0.92)';
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(this.w / 2 - 260, 102, 520, 62, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe066';
+        ctx.font = 'bold 21px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(combat.sparkBannerText || '💡 SPARK! NEW ST UNLOCKED!', this.w / 2, 130);
+        ctx.fillStyle = '#fff5dc';
+        ctx.font = 'bold 11.5px sans-serif';
+        ctx.fillText(combat.sparkBannerSub || 'Press [U] / RB at 100% ST to unleash!', this.w / 2, 152);
+        ctx.restore();
+      } else if (combat.specialBannerTimer > 0) {
+        ctx.save();
+        const stGrad = ctx.createLinearGradient(0, 110, this.w, 110);
+        stGrad.addColorStop(0, 'rgba(34, 22, 14, 0.1)');
+        stGrad.addColorStop(0.2, 'rgba(42, 26, 14, 0.88)');
+        stGrad.addColorStop(0.8, 'rgba(42, 26, 14, 0.88)');
+        stGrad.addColorStop(1, 'rgba(34, 22, 14, 0.1)');
+        ctx.fillStyle = stGrad;
+        ctx.fillRect(0, 110, this.w, 52);
+        ctx.fillStyle = '#ffe066';
+        ctx.fillRect(0, 110, this.w, 2.5);
+        ctx.fillRect(0, 160, this.w, 2.5);
+        ctx.font = 'bold 26px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(combat.specialBannerText, this.w / 2, 144);
+        ctx.restore();
+      } else if (combat.waveBannerTimer > 0) {
+        ctx.fillStyle = 'rgba(34, 22, 14, 0.62)';
+        ctx.fillRect(this.w / 2 - 150, 96, 300, 34);
+        ctx.fillStyle = '#fff5dc';
+        ctx.font = 'bold 15px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          combat.encounter.isEndless
+            ? `— 🗼 SPIRE FLOOR ${combat.endlessFloor} —`
+            : combat.multiRoom
+              ? `— Room ${combat.waveIdx + 1} of ${combat.encounter.waves.length} —`
+              : `— Wave ${combat.waveIdx + 1} of ${combat.encounter.waves.length} —`,
+          this.w / 2,
+          118
+        );
+      }
+      ctx.restore();
+    }
+
+    /** Step 29: Radiant Watercolor Elemental Spirit Avatar Halo during Spirit Call ([C]) */
+    _drawSpiritSummon(ctx, combat) {
+      const sv = combat.spiritSummonVisual;
+      if (!sv) return;
+      const pct = sv.timer / sv.maxTimer;
+      const alpha = pct < 0.25 ? pct / 0.25 : pct > 0.85 ? (1 - pct) / 0.15 : 1;
+      const cx = this.w / 2;
+      const cy = 200 - (1 - pct) * 26;
+      const r = 82 + (1 - pct) * 58;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha)) * 0.88;
+      const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, r * 1.45);
+      grad.addColorStop(0, '#fffbe6');
+      grad.addColorStop(0.38, sv.color);
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 1.45, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating 8-point watercolor rune star
+      ctx.translate(cx, cy);
+      ctx.rotate(combat.time * 2.2);
+      ctx.strokeStyle = '#fff5cc';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const ang = (Math.PI * 2 * i) / 8;
+        const rad = i % 2 === 0 ? r * 0.78 : r * 0.36;
+        const px = Math.cos(ang) * rad;
+        const py = Math.sin(ang) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.rotate(-combat.time * 2.2);
+
+      // Floating Elemental Spirit Emblem
+      ctx.font = 'bold 54px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fffdf5';
+      ctx.fillText(sv.icon, 0, -4);
+      ctx.font = 'bold 14px Georgia, serif';
+      ctx.fillStyle = '#ffe8a3';
+      ctx.fillText(sv.name.toUpperCase(), 0, 44);
+      ctx.restore();
+    }
+
+    /** Milestone 2: Glowing Directional Exit Portal & Chevron Arrows for Multi-Room Dungeons! */
+    _drawRoomExitPortal(ctx, combat) {
+      const ep = combat.exitPortal;
+      if (!ep) return;
+      const pulse = Math.sin(combat.time * 7);
+      ctx.save();
+      // Luminous floor gateway oval at right edge
+      const g = ctx.createRadialGradient(ep.x, ep.z, 6, ep.x, ep.z, 54);
+      g.addColorStop(0, 'rgba(255, 240, 150, 0.78)');
+      g.addColorStop(0.6, 'rgba(114, 239, 221, 0.36)');
+      g.addColorStop(1, 'rgba(114, 239, 221, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(ep.x, ep.z, 46, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Animated pulsing "GO ▶▶" Legend of Mana exit chevrons
+      const bounceX = pulse * 8;
+      ctx.translate(this.w - 86 + bounceX, 240);
+      ctx.fillStyle = 'rgba(42, 28, 16, 0.88)';
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(-62, -26, 128, 52, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffe066';
+      ctx.font = 'bold 17px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('GO  ▶▶', 2, -2);
+      ctx.fillStyle = '#fff5dc';
+      ctx.font = 'bold 10.5px sans-serif';
+      ctx.fillText(`ROOM ${ep.nextRoom}/${ep.totalRooms}`, 2, 16);
+      ctx.restore();
+    }
+
+    /** Milestone 2: Surface Dominant 8-Spirit Mana & Distance Level visually on Overworld Grid Tiles */
+    static applyOverworldManaVisual(cell, tile) {
+      if (!cell || !tile || !tile.modifiers) return;
+      const schemas = root.LOM && root.LOM.Schemas;
+      const spMeta = schemas && schemas.MANA_SPIRIT_META && schemas.MANA_SPIRIT_META[tile.modifiers.dominantSpirit];
+      if (!spMeta || (tile.modifiers.totalSpiritMana || 0) <= 0) return;
+      cell.style.setProperty('--spirit-col', spMeta.color);
+      if (tile.artifactId && tile.artifactId !== 'mailbox') {
+        const lv = tile.modifiers.enemyLevel || 1;
+        const badge = document.createElement('span');
+        badge.className = 'cell-spirit-pip';
+        badge.title = `Dominant Spirit: ${spMeta.name} · Enemy Lv.${lv} (Dist ${tile.modifiers.distanceFromHome || 0})`;
+        badge.style.borderColor = spMeta.color;
+        badge.textContent = `${spMeta.icon}Lv${lv}`;
+        cell.appendChild(badge);
+      }
+    }
+
+    /** Step 30: 2.5D Nearest-Target Ground Lock & Z-Plane Alignment Reticle */
+    _drawTargetReticle(ctx, combat) {
+      const target = combat.getNearestEnemy ? combat.getNearestEnemy() : null;
+      if (!target) return;
+      const zTol = (root.LOM && root.LOM.Schemas && root.LOM.Schemas.COMBAT_TUNING && root.LOM.Schemas.COMBAT_TUNING.zLaneTolerance) || 26;
+      const zAligned = Math.abs(target.z - combat.player.z) <= zTol;
+      const pulse = 1 + Math.sin(combat.time * 8) * 0.08;
+      const rx = (target.radius + 10) * pulse;
+      const rz = (target.radius * 0.42 + 4) * pulse;
+      ctx.save();
+      ctx.strokeStyle = zAligned ? '#72efdd' : 'rgba(255, 224, 102, 0.65)';
+      ctx.lineWidth = zAligned ? 2.2 : 1.5;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.ellipse(target.x, target.z + 2, rx, rz, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (zAligned) {
+        // Crisp Z-lane alignment ticks on left & right edges of reticle
+        ctx.fillStyle = '#72efdd';
+        ctx.beginPath();
+        ctx.arc(target.x - rx - 3, target.z + 2, 2.5, 0, Math.PI * 2);
+        ctx.arc(target.x + rx + 3, target.z + 2, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { WatercolorRenderer };
+  } else {
+    root.LOM = root.LOM || {};
+    root.LOM.WatercolorRenderer = WatercolorRenderer;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

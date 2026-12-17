@@ -1,0 +1,1499 @@
+/**
+ * Zero-asset procedural WebAudio Storybook Chamber Synthesizer — Step 8+.
+ * Audio Bus Architecture (following audio-design best practices):
+ *   Master Limiter <- MusicBus <- MusicDuckBus (ducks smoothly under storybook dialogue!)
+ *   Master Limiter <- SfxBus (organic +/-4% pitch variation on repeated impacts/slashes)
+ *
+ * Featured BGM Tracks:
+ *   - 'town': 3/4 Chamber Folk Orchestra Waltz (Solo Accordion, Acoustic Nylon Guitar,
+ *             Playful Wooden Flute counter-melody, Soft Pizzicato Strings & Glockenspiel Sparkles)
+ *   - 'overworld': Pastoral Land-Make harp & flute melody
+ *   - 'combat', 'boss', 'finale', 'superboss': Adaptive battle themes
+ */
+(function (root) {
+  'use strict';
+
+  const BGM_PATTERNS = {
+    overworld: {
+      tempoMs: 370,
+      wave: 'triangle',
+      gain: 0.036,
+      notes: [
+        523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.0, 698.46,
+        523.25, 659.25, 783.99, 1046.5, 880.0, 783.99, 659.25, 587.33,
+      ],
+      bass: [261.63, 293.66, 220.0, 196.0],
+    },
+    combat: {
+      tempoMs: 220,
+      wave: 'triangle',
+      gain: 0.04,
+      notes: [
+        440.0, 523.25, 659.25, 523.25, 587.33, 659.25, 783.99, 659.25,
+        880.0, 783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 493.88,
+      ],
+      bass: [220.0, 196.0, 174.61, 164.81],
+    },
+    boss: {
+      tempoMs: 195,
+      wave: 'sawtooth',
+      gain: 0.03,
+      notes: [
+        329.63, 392.0, 493.88, 523.25, 493.88, 392.0, 369.99, 329.63,
+        659.25, 587.33, 523.25, 493.88, 440.0, 493.88, 392.0, 311.13,
+      ],
+      bass: [164.81, 146.83, 130.81, 123.47],
+    },
+    finale: {
+      tempoMs: 185,
+      wave: 'triangle',
+      gain: 0.042,
+      notes: [
+        587.33, 739.99, 880.0, 1174.66, 987.77, 880.0, 739.99, 659.25,
+        587.33, 659.25, 739.99, 880.0, 1174.66, 1318.51, 1174.66, 880.0,
+      ],
+      bass: [293.66, 246.94, 196.0, 220.0],
+    },
+    superboss: {
+      tempoMs: 165,
+      wave: 'square',
+      gain: 0.028,
+      notes: [
+        659.25, 783.99, 987.77, 1318.51, 1174.66, 987.77, 880.0, 783.99,
+        659.25, 880.0, 1046.5, 1318.51, 1479.98, 1318.51, 1174.66, 987.77,
+      ],
+      bass: [164.81, 196.0, 220.0, 246.94],
+    },
+  };
+
+  /**
+   * 8-Bar Seamless 3/4 Town Waltz Score in F Major (48 eighth-note steps, 275ms/step -> ~109 BPM waltz).
+   * Each bar has 6 eighth-note slots: [1, &, 2, &, 3, &].
+   * Chords: F -> C/E -> Dm -> Am -> Bb -> F/A -> Gm7 -> C7 (resolves seamlessly back to Bar 1 F!).
+   */
+  const TOWN_WALTZ = {
+    stepMs: 275,
+    totalSteps: 48,
+    // Beat-1 Pizzicato Bass roots per bar (8 bars)
+    pizzBass: [174.61, 164.81, 146.83, 220.0, 233.08, 220.0, 196.0, 130.81],
+    // Beat-2 & Beat-3 Acoustic Nylon Guitar waltz chord arpeggios per bar
+    guitarChords: [
+      [261.63, 349.23, 440.0],  // F
+      [261.63, 329.63, 392.0],  // C
+      [293.66, 349.23, 440.0],  // Dm
+      [261.63, 329.63, 440.0],  // Am
+      [233.08, 293.66, 349.23], // Bb
+      [261.63, 349.23, 440.0],  // F/A
+      [293.66, 349.23, 392.0],  // Gm7
+      [261.63, 329.63, 466.16], // C7
+    ],
+    // Solo Accordion lead melody: [stepIdx, freq, durationSteps]
+    accordion: [
+      [0, 523.25, 2], [2, 587.33, 1], [3, 659.25, 1], [4, 698.46, 2],
+      [6, 659.25, 3], [9, 587.33, 1], [10, 523.25, 2],
+      [12, 587.33, 2], [14, 659.25, 1], [15, 698.46, 1], [16, 880.0, 2],
+      [18, 783.99, 3], [21, 698.46, 1], [22, 659.25, 2],
+      [24, 698.46, 2], [26, 783.99, 1], [27, 880.0, 1], [28, 932.33, 2],
+      [30, 880.0, 2], [32, 698.46, 2], [34, 523.25, 2],
+      [36, 587.33, 2], [38, 698.46, 2], [40, 659.25, 2],
+      [42, 587.33, 2], [44, 523.25, 2], [46, 440.0, 2],
+    ],
+    // Playful Wooden Flute counter-melody answering phrase peaks
+    flute: [
+      [4, 1046.5, 2], [8, 987.77, 1], [9, 1046.5, 2],
+      [16, 1174.66, 2], [20, 1046.5, 2], [22, 880.0, 2],
+      [28, 1396.91, 2], [32, 1174.66, 2], [34, 1046.5, 2],
+      [40, 1046.5, 2], [44, 880.0, 2], [46, 1046.5, 2],
+    ],
+    // Light Glockenspiel sparkles twinkling on sunny downbeats
+    glockenspiel: [
+      [0, 1396.91], [12, 1760.0], [24, 1864.66], [30, 1396.91], [42, 1567.98],
+    ],
+  };
+
+  /**
+   * 8-Bar Wondrous & Melancholic Fantasy Overworld Orchestral Score (D minor / F major, 32 eighth-note steps, 320ms/step).
+   * Progression: Dm -> Bbmaj7 -> F -> C -> Gm7 -> Dm -> Bb -> A7 (seamless nostalgic resolution!).
+   */
+  const OVERWORLD_ORCH = {
+    stepMs: 320,
+    totalSteps: 32,
+    stringChords: [
+      [146.83, 220.0, 293.66, 349.23],  // Dm
+      [116.54, 233.08, 293.66, 349.23], // Bbmaj7
+      [174.61, 261.63, 349.23, 440.0],  // F
+      [130.81, 261.63, 329.63, 392.0],  // C
+      [196.0, 293.66, 349.23, 466.16],  // Gm7
+      [146.83, 220.0, 293.66, 349.23],  // Dm
+      [116.54, 233.08, 293.66, 349.23], // Bb
+      [110.0, 220.0, 277.18, 329.63],   // A7
+    ],
+    harpArps: [
+      [293.66, 349.23, 440.0, 587.33],
+      [233.08, 293.66, 349.23, 523.25],
+      [261.63, 349.23, 440.0, 523.25],
+      [261.63, 329.63, 392.0, 523.25],
+      [293.66, 349.23, 466.16, 587.33],
+      [293.66, 349.23, 440.0, 587.33],
+      [233.08, 293.66, 349.23, 466.16],
+      [220.0, 277.18, 329.63, 440.0],
+    ],
+    // Expressive Solo Oboe melody (Bars 1-4: wondrous & poignant)
+    oboe: [
+      [0, 587.33, 2], [2, 659.25, 1], [3, 698.46, 1],
+      [4, 659.25, 2], [6, 587.33, 2],
+      [8, 523.25, 3], [11, 587.33, 1],
+      [12, 659.25, 4],
+    ],
+    // Warm French Horn heroic response (Bars 5-8: nostalgic adventure)
+    horn: [
+      [16, 392.0, 2], [18, 440.0, 1], [19, 466.16, 1],
+      [20, 440.0, 2], [22, 349.23, 2],
+      [24, 349.23, 2], [26, 392.0, 2],
+      [28, 329.63, 3], [31, 293.66, 1],
+    ],
+    // Delicate Celesta accents shimmering in the hall reverb
+    celesta: [
+      [0, 1174.66], [4, 1046.5], [8, 1396.91], [14, 1567.98],
+      [16, 1174.66], [20, 1396.91], [24, 1174.66], [28, 1318.51],
+    ],
+  };
+
+  /**
+   * 8-Bar Mysterious & Playful PS1 Fairytale Forest Dungeon Score (E minor / Dorian, 32 eighth-note steps, 210ms/step).
+   * Bouncy Marimba + Pizzicato Cello + Mischievous Clarinet + Cheeky Bassoon + Wind Chimes/Celesta + Hand Perc/Tambourine!
+   */
+  const FOREST_DUNGEON = {
+    stepMs: 210,
+    totalSteps: 32,
+    // Bouncy Pizzicato Cello bassline (step -> Hz)
+    cello: [
+      [0, 164.81], [3, 196.0], [4, 164.81], [6, 146.83],
+      [8, 130.81], [11, 146.83], [12, 164.81], [14, 123.47],
+      [16, 164.81], [19, 196.0], [20, 220.0], [22, 196.0],
+      [24, 146.83], [26, 164.81], [28, 123.47], [30, 146.83],
+    ],
+    // Bouncy Wooden Marimba ostinato
+    marimba: [
+      [0, 329.63], [1, 392.0], [2, 493.88], [4, 440.0], [5, 392.0], [6, 329.63],
+      [8, 261.63], [9, 329.63], [10, 392.0], [12, 369.99], [13, 329.63], [14, 246.94],
+      [16, 329.63], [17, 392.0], [18, 493.88], [20, 587.33], [21, 523.25], [22, 493.88],
+      [24, 440.0], [25, 392.0], [26, 369.99], [28, 329.63], [29, 293.66], [30, 246.94],
+    ],
+    // Mischievous Clarinet melody (Bars 1-4 & Bar 7-8)
+    clarinet: [
+      [2, 659.25, 1], [3, 739.99, 1], [4, 783.99, 2], [6, 659.25, 1], [7, 587.33, 1],
+      [8, 523.25, 2], [10, 587.33, 1], [11, 659.25, 1], [12, 587.33, 2], [14, 493.88, 2],
+      [24, 783.99, 1], [25, 739.99, 1], [26, 659.25, 2], [28, 587.33, 1], [29, 659.25, 1], [30, 493.88, 2],
+    ],
+    // Cheeky Bassoon answering phrase (Bars 5-6)
+    bassoon: [
+      [16, 246.94, 1], [17, 293.66, 1], [18, 329.63, 2], [20, 369.99, 1], [21, 329.63, 1], [22, 293.66, 2],
+    ],
+    // Celesta & Wind Chime fairy accents
+    chimes: [0, 12, 20, 28],
+    celesta: [[4, 1318.51], [14, 1479.98], [22, 1567.98], [30, 1318.51]],
+  };
+
+  /**
+   * 8-Bar High-Energy 155 BPM Baroque-Folk Orchestral Boss Theme (A Harmonic Minor, 32 eighth-note steps, 193ms/step).
+   * Virtuosic Solo Violin + 16th-Note Harpsichord Runs + Thunderous Timpani/Snare Rolls + Heroic Brass + Soaring Choir!
+   */
+  const BAROQUE_BOSS = {
+    stepMs: 193, // 155 BPM eighth-note grid (60000 / 155 / 2 = 193.5ms)
+    totalSteps: 32,
+    timpani: [
+      [0, 110.0], [2, 110.0], [4, 110.0], [6, 82.41],
+      [8, 87.31], [10, 87.31], [12, 98.0], [14, 98.0],
+      [16, 110.0], [18, 110.0], [20, 130.81], [22, 110.0],
+      [24, 98.0], [26, 87.31], [28, 82.41], [30, 82.41],
+    ],
+    // Choir pads & heroic brass chords per 2-bar harmonic phrase (Am -> F -> G -> E7 -> Am -> C -> Dm -> E7)
+    choirChords: [
+      [220.0, 261.63, 329.63, 440.0],   // Am
+      [174.61, 220.0, 261.63, 349.23],  // F
+      [196.0, 246.94, 293.66, 392.0],   // G
+      [164.81, 207.65, 246.94, 329.63], // E7 (baroque harmonic minor tension!)
+      [220.0, 261.63, 329.63, 440.0],   // Am
+      [261.63, 329.63, 392.0, 523.25],  // C
+      [146.83, 220.0, 293.66, 349.23],  // Dm
+      [164.81, 207.65, 246.94, 329.63], // E7 -> resolves right into Bar 1 Am!
+    ],
+    // Rapid 16th-note baroque harpsichord pairs triggered on every eighth-note step
+    harpsichordRuns: [
+      [440.0, 523.25], [659.25, 523.25], [440.0, 659.25], [880.0, 659.25],
+      [349.23, 440.0], [523.25, 440.0], [349.23, 523.25], [698.46, 523.25],
+      [392.0, 493.88], [587.33, 493.88], [392.0, 587.33], [783.99, 587.33],
+      [329.63, 415.30], [493.88, 415.30], [659.25, 493.88], [830.61, 659.25],
+      [440.0, 523.25], [659.25, 880.0], [1046.5, 880.0], [659.25, 523.25],
+      [523.25, 659.25], [783.99, 659.25], [523.25, 783.99], [1046.5, 783.99],
+      [587.33, 698.46], [880.0, 698.46], [587.33, 880.0], [698.46, 587.33],
+      [659.25, 830.61], [987.77, 830.61], [659.25, 493.88], [415.30, 329.63],
+    ],
+    // Virtuosic Solo Violin emotional rapid melody
+    violin: [
+      [0, 880.0, 2], [2, 1046.5, 1], [3, 987.77, 1],
+      [4, 880.0, 1], [5, 783.99, 1], [6, 659.25, 2],
+      [8, 698.46, 2], [10, 880.0, 1], [11, 783.99, 1],
+      [12, 659.25, 2], [14, 830.61, 2],
+      [16, 880.0, 1], [17, 987.77, 1], [18, 1046.5, 2],
+      [20, 1318.51, 2], [22, 1174.66, 1], [23, 1046.5, 1],
+      [24, 1174.66, 2], [26, 1046.5, 1], [27, 987.77, 1],
+      [28, 987.77, 1], [29, 830.61, 1], [30, 659.25, 2],
+    ],
+    // Heroic Brass Fanfare hits on climactic downbeats
+    brassHits: [0, 12, 16, 28],
+    snareRolls: [7, 15, 23, 31],
+  };
+
+  /**
+   * 16-Bar Bittersweet Fairytale Music Box & Solo Piano Ending Ballad (G Major / E Minor, 64 steps, 400ms/step).
+   * Gradual Dynamic Swell:
+   *   Bars 1-4  (steps  0-15): Intimate Music Box + Tender Solo Piano
+   *   Bars 5-8  (steps 16-31): Joined by Mournful Solo Violin
+   *   Bars 9-16 (steps 32-63): Full Warm Cello Harmony + Gentle Acoustic Guitar Strumming Swell!
+   */
+  const ENDING_BALLAD = {
+    stepMs: 400,
+    totalSteps: 64,
+    // 8-bar progression repeated twice: Gmaj7 -> D/F# -> Em9 -> Bm7 -> Cmaj7 -> G/B -> Am7 -> D7sus4
+    chords: [
+      [196.0, 246.94, 293.66, 369.99],  // Gmaj7
+      [185.0, 220.0, 293.66, 369.99],   // D/F#
+      [164.81, 246.94, 293.66, 369.99], // Em9
+      [123.47, 246.94, 293.66, 369.99], // Bm7
+      [130.81, 246.94, 261.63, 329.63], // Cmaj7
+      [123.47, 196.0, 293.66, 392.0],   // G/B
+      [110.0, 220.0, 261.63, 329.63],   // Am7
+      [146.83, 220.0, 261.63, 392.0],   // D7sus4 -> resolves tenderly to Gmaj7
+    ],
+    // High-register Music Box & Piano lead phrase (repeated with richer accompaniment in second half)
+    pianoMelody: [
+      [0, 783.99, 2], [2, 739.99, 1], [3, 659.25, 1],
+      [4, 587.33, 3], [7, 493.88, 1],
+      [8, 523.25, 2], [10, 587.33, 1], [11, 659.25, 1],
+      [12, 739.99, 4],
+      [16, 783.99, 2], [18, 880.0, 1], [19, 783.99, 1],
+      [20, 739.99, 2], [22, 659.25, 2],
+      [24, 523.25, 2], [26, 493.88, 1], [27, 440.0, 1],
+      [28, 587.33, 4],
+    ],
+    // Mournful Solo Violin counter-melody entering gently from Bar 5 (steps 16..63)
+    violinLine: [
+      [16, 493.88, 3], [19, 587.33, 1], [20, 659.25, 4],
+      [24, 587.33, 2], [26, 523.25, 2], [28, 493.88, 4],
+      [32, 783.99, 3], [35, 739.99, 1], [36, 659.25, 2], [38, 587.33, 2],
+      [40, 523.25, 3], [43, 587.33, 1], [44, 739.99, 4],
+      [48, 880.0, 2], [50, 783.99, 2], [52, 739.99, 2], [54, 659.25, 2],
+      [56, 587.33, 2], [58, 523.25, 2], [60, 587.33, 4],
+    ],
+  };
+
+  class StorybookAudio {
+    constructor() {
+      this.ctx = null;
+      this.masterBus = null;
+      this.musicBus = null;
+      this.musicDuckBus = null;
+      this.reverbBus = null;
+      this.sfxBus = null;
+      this.muted = false;
+      this.musicVolume = 0.85;
+      this.sfxVolume = 0.95;
+      this.combatIntensity = 0; // Step 22: 0=normal, 1=heated, 2=Overdrive/Fever/Boss Phase II-III!
+      this.bgmMode = null;
+      this.bgmTimer = null;
+      this.bgmStep = 0;
+    }
+
+    _buildHallReverb(ctx) {
+      // Procedural warm acoustic concert hall impulse response (1.8s gentle damped decay)
+      const rate = ctx.sampleRate || 44100;
+      const len = Math.floor(rate * 1.8);
+      const buf = ctx.createBuffer(2, len, rate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buf.getChannelData(ch);
+        let lp = 0;
+        for (let i = 0; i < len; i++) {
+          const decay = Math.pow(1 - i / len, 2.6);
+          const white = (Math.random() * 2 - 1) * decay;
+          lp = lp * 0.72 + white * 0.28; // warm hall damping
+          data[i] = lp * 0.35;
+        }
+      }
+      const conv = ctx.createConvolver();
+      conv.buffer = buf;
+      const wet = ctx.createGain();
+      wet.gain.value = 0.42;
+      conv.connect(wet);
+      wet.connect(this.musicDuckBus);
+      return conv;
+    }
+
+    _ensure() {
+      if (this.muted || typeof window === 'undefined') return null;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!this.ctx) {
+        this.ctx = new AudioCtx();
+        // Bus Layout: Master Limiter <- MusicBus <- MusicDuckBus, and SfxBus
+        const limiter = this.ctx.createDynamicsCompressor();
+        limiter.threshold.value = -3;
+        limiter.knee.value = 12;
+        limiter.ratio.value = 6;
+        limiter.attack.value = 0.005;
+        limiter.release.value = 0.15;
+        limiter.connect(this.ctx.destination);
+
+        this.masterBus = this.ctx.createGain();
+        this.masterBus.gain.value = 0.88;
+        this.masterBus.connect(limiter);
+
+        this.musicBus = this.ctx.createGain();
+        this.musicBus.gain.value = this.musicVolume * this.musicVolume;
+        this.musicBus.connect(this.masterBus);
+
+        this.musicDuckBus = this.ctx.createGain();
+        this.musicDuckBus.gain.value = 1.0;
+        this.musicDuckBus.connect(this.musicBus);
+
+        this.reverbBus = this._buildHallReverb(this.ctx);
+
+        this.sfxBus = this.ctx.createGain();
+        this.sfxBus.gain.value = this.sfxVolume * this.sfxVolume;
+        this.sfxBus.connect(this.masterBus);
+      }
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      return this.ctx;
+    }
+
+    /** Step 11: Squared perceptual slider-to-gain mapping per audio-design best practice */
+    setMusicVolume(slider01) {
+      this.musicVolume = Math.max(0, Math.min(1, Number(slider01) || 0));
+      if (this.musicBus) this.musicBus.gain.value = this.musicVolume * this.musicVolume;
+      return this.musicVolume * this.musicVolume;
+    }
+
+    setSfxVolume(slider01) {
+      this.sfxVolume = Math.max(0, Math.min(1, Number(slider01) || 0));
+      if (this.sfxBus) this.sfxBus.gain.value = this.sfxVolume * this.sfxVolume;
+      return this.sfxVolume * this.sfxVolume;
+    }
+
+    /** Step 22: Dynamic Adaptive Combat Music Intensity (adds snare/sparkle accents during Overdrive, Fever & Boss Enrage!) */
+    setCombatIntensity(level) {
+      this.combatIntensity = Math.max(0, Math.min(2, Number(level) || 0));
+    }
+
+    /** Smoothly duck music bus (-8 dB) under storybook dialogue modals */
+    duckMusic(active) {
+      if (!this.ctx || !this.musicDuckBus) return;
+      const now = this.ctx.currentTime;
+      const target = active ? 0.40 : 1.0;
+      this.musicDuckBus.gain.cancelScheduledValues(now);
+      this.musicDuckBus.gain.setValueAtTime(Math.max(0.01, this.musicDuckBus.gain.value), now);
+      this.musicDuckBus.gain.exponentialRampToValueAtTime(target, now + 0.24);
+    }
+
+    _tone(freq, dur, type = 'triangle', gainPeak = 0.12, slideTo = null, delay = 0, bus = 'sfx') {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const dest = bus === 'music' ? this.musicDuckBus : this.sfxBus;
+      const t0 = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), t0 + dur);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(gainPeak, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    }
+
+    // ---- 5-Instrument Chamber Folk Orchestra Voices (Town Waltz) ----
+
+    _voiceAccordion(freq, dur) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1380, t0);
+      filter.Q.value = 1.2;
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.044, t0 + 0.045);
+      env.gain.setValueAtTime(0.038, t0 + Math.max(0.06, dur * 0.72));
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      // Dual slightly detuned reed oscillators for authentic musette accordion warmth
+      for (const detune of [-4, 4]) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, t0);
+        osc.detune.value = detune;
+        osc.connect(filter);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.03);
+      }
+      filter.connect(env);
+      env.connect(this.musicDuckBus);
+    }
+
+    _voiceGuitar(freq, dur, delay = 0) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime + delay;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1900, t0);
+      filter.frequency.exponentialRampToValueAtTime(620, t0 + dur);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.046, t0 + 0.008);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(filter);
+      filter.connect(env);
+      env.connect(this.musicDuckBus);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    }
+
+    _voiceFlute(freq, dur) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.030, t0 + 0.055);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(env);
+      env.connect(this.musicDuckBus);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    }
+
+    _voicePizzicato(freq) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(760, t0);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.075, t0 + 0.007);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.34);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(filter);
+      filter.connect(env);
+      env.connect(this.musicDuckBus);
+      osc.start(t0);
+      osc.stop(t0 + 0.36);
+    }
+
+    _voiceGlockenspiel(freq) {
+      this._tone(freq, 0.55, 'sine', 0.022, null, 0, 'music');
+      this._tone(freq * 2.0, 0.25, 'sine', 0.009, null, 0.005, 'music');
+    }
+
+    _tickTownWaltz() {
+      const s = this.bgmStep;
+      const bar = Math.floor(s / 6);
+      const beatInBar = s % 6;
+      const stepSec = TOWN_WALTZ.stepMs / 1000;
+
+      // 1. Soft Pizzicato Strings on beat 1 of each 3/4 bar
+      if (beatInBar === 0) {
+        this._voicePizzicato(TOWN_WALTZ.pizzBass[bar]);
+      }
+      // 2. Acoustic Nylon-String Guitar gentle waltz strum on beats 2 & 3 (steps 2 & 4)
+      if (beatInBar === 2 || beatInBar === 4) {
+        const chord = TOWN_WALTZ.guitarChords[bar];
+        chord.forEach((f, idx) => this._voiceGuitar(f, stepSec * 1.85, idx * 0.018));
+      }
+      // 3. Solo Accordion lead melody
+      for (const [at, freq, len] of TOWN_WALTZ.accordion) {
+        if (at === s) this._voiceAccordion(freq, stepSec * len * 0.96);
+      }
+      // 4. Playful Wooden Flute counter-melody
+      for (const [at, freq, len] of TOWN_WALTZ.flute) {
+        if (at === s) this._voiceFlute(freq, stepSec * len * 0.92);
+      }
+      // 5. Light Glockenspiel sparkles
+      for (const [at, freq] of TOWN_WALTZ.glockenspiel) {
+        if (at === s) this._voiceGlockenspiel(freq);
+      }
+      this.bgmStep = (s + 1) % TOWN_WALTZ.totalSteps;
+    }
+
+    // ---- 5-Instrument Storybook Orchestra Voices (Overworld Theme + Hall Reverb) ----
+
+    _voiceLegatoStrings(chord, dur) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(920, t0);
+      filter.frequency.linearRampToValueAtTime(1250, t0 + dur * 0.45);
+      filter.frequency.linearRampToValueAtTime(840, t0 + dur);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.022, t0 + 0.34);
+      env.gain.setValueAtTime(0.020, t0 + Math.max(0.4, dur * 0.75));
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.12);
+
+      for (const f of chord) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f, t0);
+        osc.detune.value = (Math.random() - 0.5) * 6;
+        osc.connect(filter);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.16);
+      }
+      filter.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+    }
+
+    _voiceOboe(freq, dur) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(Math.min(1800, freq * 1.9), t0);
+      bp.Q.value = 2.0;
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.052, t0 + 0.065);
+      env.gain.setValueAtTime(0.044, t0 + Math.max(0.08, dur * 0.72));
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(bp);
+      bp.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.04);
+    }
+
+    _voiceFrenchHorn(freq, dur) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(640, t0);
+      lp.frequency.linearRampToValueAtTime(1180, t0 + Math.min(0.28, dur * 0.45));
+      lp.frequency.linearRampToValueAtTime(720, t0 + dur);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.058, t0 + 0.095);
+      env.gain.setValueAtTime(0.048, t0 + Math.max(0.12, dur * 0.74));
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(lp);
+      lp.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.05);
+    }
+
+    _voiceConcertHarp(notes) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      notes.forEach((f, idx) => {
+        const t0 = ctx.currentTime + idx * 0.075;
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0001, t0);
+        env.gain.linearRampToValueAtTime(0.032, t0 + 0.01);
+        env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.95);
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t0);
+        osc.connect(env);
+        env.connect(this.musicDuckBus);
+        if (this.reverbBus) env.connect(this.reverbBus);
+        osc.start(t0);
+        osc.stop(t0 + 1.0);
+      });
+    }
+
+    _voiceCelesta(freq) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.022, t0 + 0.008);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.85);
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+      osc.start(t0);
+      osc.stop(t0 + 0.9);
+    }
+
+    _tickOverworldOrchestra() {
+      const s = this.bgmStep;
+      const bar = Math.floor(s / 4);
+      const beatInBar = s % 4;
+      const stepSec = OVERWORLD_ORCH.stepMs / 1000;
+
+      // 1. Sweeping Legato Strings + Shimmering Concert Harp arpeggio on each bar's downbeat
+      if (beatInBar === 0) {
+        this._voiceLegatoStrings(OVERWORLD_ORCH.stringChords[bar], stepSec * 4.05);
+        this._voiceConcertHarp(OVERWORLD_ORCH.harpArps[bar]);
+      }
+      // 2. Expressive Solo Oboe (Bars 1-4)
+      for (const [at, freq, len] of OVERWORLD_ORCH.oboe) {
+        if (at === s) this._voiceOboe(freq, stepSec * len * 0.96);
+      }
+      // 3. Warm French Horn response (Bars 5-8)
+      for (const [at, freq, len] of OVERWORLD_ORCH.horn) {
+        if (at === s) this._voiceFrenchHorn(freq, stepSec * len * 0.96);
+      }
+      // 4. Delicate Celesta sparkles
+      for (const [at, freq] of OVERWORLD_ORCH.celesta) {
+        if (at === s) this._voiceCelesta(freq);
+      }
+      this.bgmStep = (s + 1) % OVERWORLD_ORCH.totalSteps;
+    }
+
+    // ---- 6-Voice PS1 Fairytale Forest Dungeon Voices ----
+
+    _voiceMarimba(freq) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.056, t0 + 0.006);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.24);
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+      osc.start(t0);
+      osc.stop(t0 + 0.26);
+
+      // Woody marimba mallet 4th-harmonic transient click
+      const clickEnv = ctx.createGain();
+      clickEnv.gain.setValueAtTime(0.018, t0);
+      clickEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.045);
+      const clickOsc = ctx.createOscillator();
+      clickOsc.type = 'triangle';
+      clickOsc.frequency.setValueAtTime(freq * 4.0, t0);
+      clickOsc.connect(clickEnv);
+      clickEnv.connect(this.musicDuckBus);
+      clickOsc.start(t0);
+      clickOsc.stop(t0 + 0.05);
+    }
+
+    _voiceClarinet(freq, dur) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1320, t0);
+      lp.Q.value = 1.6;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.036, t0 + 0.03);
+      env.gain.setValueAtTime(0.030, t0 + Math.max(0.04, dur * 0.72));
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      const osc = ctx.createOscillator();
+      osc.type = 'square'; // hollow odd-harmonic clarinet timbre
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(lp);
+      lp.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.03);
+    }
+
+    _voiceBassoon(freq, dur) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(490, t0);
+      bp.Q.value = 2.0;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.068, t0 + 0.035);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(bp);
+      bp.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.03);
+    }
+
+    _voiceWindChimes() {
+      const notes = [1975.53, 2217.46, 2637.02, 2959.96];
+      notes.forEach((f, idx) => {
+        this._tone(f, 0.42, 'sine', 0.011, null, idx * 0.055, 'music');
+      });
+    }
+
+    _voiceHandPerc(step) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      // Soft woodland hand-drum tap on beats 1 & 3 (steps % 4 === 0 or 2)
+      if (step % 4 === 0 || step % 4 === 2) {
+        const hi = step % 4 === 2;
+        this._tone(hi ? 250 : 185, 0.09, 'sine', hi ? 0.036 : 0.048, hi ? 155 : 105, 0, 'music');
+      }
+      // Light tambourine jingle shake on off-beats (steps % 2 === 1)
+      if (step % 2 === 1) {
+        const bufLen = Math.floor((ctx.sampleRate || 44100) * 0.045);
+        const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate || 44100);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) {
+          data[i] = (Math.random() * 2 - 1) * (1 - i / bufLen);
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 6400;
+        const g = ctx.createGain();
+        g.gain.value = step % 4 === 3 ? 0.028 : 0.016;
+        src.connect(hp);
+        hp.connect(g);
+        g.connect(this.musicDuckBus);
+        src.start(t0);
+      }
+    }
+
+    _tickForestDungeon() {
+      const s = this.bgmStep;
+      const stepSec = FOREST_DUNGEON.stepMs / 1000;
+
+      // 1. Pizzicato Cello bassline
+      for (const [at, freq] of FOREST_DUNGEON.cello) {
+        if (at === s) this._voicePizzicato(freq);
+      }
+      // 2. Bouncy Wooden Marimba ostinato
+      for (const [at, freq] of FOREST_DUNGEON.marimba) {
+        if (at === s) this._voiceMarimba(freq);
+      }
+      // 3. Mischievous Clarinet melody
+      for (const [at, freq, len] of FOREST_DUNGEON.clarinet) {
+        if (at === s) this._voiceClarinet(freq, stepSec * len * 0.94);
+      }
+      // 4. Cheeky Bassoon answering phrase
+      for (const [at, freq, len] of FOREST_DUNGEON.bassoon) {
+        if (at === s) this._voiceBassoon(freq, stepSec * len * 0.94);
+      }
+      // 5. Shimmering Wind Chimes & Celesta
+      if (FOREST_DUNGEON.chimes.includes(s)) this._voiceWindChimes();
+      for (const [at, freq] of FOREST_DUNGEON.celesta) {
+        if (at === s) this._voiceCelesta(freq);
+      }
+      // 6. Light Hand Percussion & Tambourine
+      this._voiceHandPerc(s);
+
+      this.bgmStep = (s + 1) % FOREST_DUNGEON.totalSteps;
+    }
+
+    // ---- 6-Voice 155 BPM Baroque-Folk Orchestral Boss Voices ----
+
+    _voiceSoloViolin(freq, dur) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(2650, t0);
+      lp.Q.value = 2.4;
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.044, t0 + 0.022);
+      env.gain.setValueAtTime(0.036, t0 + Math.max(0.03, dur * 0.72));
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(lp);
+      lp.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.03);
+    }
+
+    _voiceHarpsichord(freq, delay = 0) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime + delay;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 380;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.030, t0 + 0.004);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(hp);
+      hp.connect(env);
+      env.connect(this.musicDuckBus);
+      osc.start(t0);
+      osc.stop(t0 + 0.16);
+    }
+
+    _voiceTimpani(freq) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.11, t0 + 0.008);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.34);
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq * 1.28, t0);
+      osc.frequency.exponentialRampToValueAtTime(freq, t0 + 0.09);
+      osc.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+      osc.start(t0);
+      osc.stop(t0 + 0.36);
+    }
+
+    _voiceSnareHit(delay = 0, gainVal = 0.036) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime + delay;
+      const bufLen = Math.floor((ctx.sampleRate || 44100) * 0.085);
+      const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate || 44100);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufLen; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 1.8);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 2100;
+      bp.Q.value = 0.9;
+      const g = ctx.createGain();
+      g.gain.value = gainVal;
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.musicDuckBus);
+      src.start(t0);
+    }
+
+    _voiceBrassFanfare(chord, dur) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(750, t0);
+      lp.frequency.linearRampToValueAtTime(2200, t0 + 0.09);
+      lp.frequency.exponentialRampToValueAtTime(980, t0 + dur);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.034, t0 + 0.045);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      for (const f of chord.slice(0, 3)) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f * 2, t0);
+        osc.connect(lp);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.04);
+      }
+      lp.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+    }
+
+    _voiceChoirPad(chord, dur) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const formant = ctx.createBiquadFilter();
+      formant.type = 'bandpass';
+      formant.frequency.value = 860; // warm 'Ah' choir formant
+      formant.Q.value = 1.4;
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.030, t0 + 0.22);
+      env.gain.setValueAtTime(0.025, t0 + Math.max(0.26, dur * 0.75));
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.1);
+
+      for (const f of chord) {
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f * 2, t0);
+        osc.detune.value = (Math.random() - 0.5) * 8;
+        osc.connect(formant);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.14);
+      }
+      formant.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+    }
+
+    _tickBaroqueBoss() {
+      const s = this.bgmStep;
+      const bar = Math.floor(s / 4);
+      const stepSec = BAROQUE_BOSS.stepMs / 1000;
+
+      // 1. Soaring Choir Pads on every bar downbeat
+      if (s % 4 === 0) {
+        this._voiceChoirPad(BAROQUE_BOSS.choirChords[bar], stepSec * 4.0);
+      }
+      // 2. Heroic Brass Fanfare hits on dramatic downbeats
+      if (BAROQUE_BOSS.brassHits.includes(s)) {
+        this._voiceBrassFanfare(BAROQUE_BOSS.choirChords[bar], stepSec * 2.2);
+      }
+      // 3. Thunderous Timpani & Driving Snare + Baroque Snare Rolls
+      for (const [at, freq] of BAROQUE_BOSS.timpani) {
+        if (at === s) this._voiceTimpani(freq);
+      }
+      if (s % 4 === 2) {
+        this._voiceSnareHit(0, 0.036);
+      }
+      if (BAROQUE_BOSS.snareRolls.includes(s)) {
+        this._voiceSnareHit(0, 0.026);
+        this._voiceSnareHit(stepSec * 0.33, 0.032);
+        this._voiceSnareHit(stepSec * 0.66, 0.042);
+      }
+      // 4. Intricate 16th-note Harpsichord runs
+      const runPair = BAROQUE_BOSS.harpsichordRuns[s];
+      if (runPair) {
+        this._voiceHarpsichord(runPair[0], 0);
+        this._voiceHarpsichord(runPair[1], stepSec * 0.5);
+      }
+      // 5. Virtuosic Solo Violin rapid emotional arpeggios
+      for (const [at, freq, len] of BAROQUE_BOSS.violin) {
+        if (at === s) this._voiceSoloViolin(freq, stepSec * len * 0.94);
+      }
+
+      this.bgmStep = (s + 1) % BAROQUE_BOSS.totalSteps;
+    }
+
+    // ---- 5-Voice Bittersweet Storybook Ending Ballad Voices ----
+
+    _voiceMusicBox(freq) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.024, t0 + 0.005);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.35);
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq * 2.0, t0); // delicate high-register music box tines
+      osc.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+      osc.start(t0);
+      osc.stop(t0 + 1.4);
+
+      // Subtle metallic music-box tine ping
+      this._tone(freq * 6.0, 0.14, 'sine', 0.005, null, 0, 'music');
+    }
+
+    _voicePiano(freq, dur, gainPeak = 0.044) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1950, t0);
+      lp.frequency.exponentialRampToValueAtTime(520, t0 + Math.max(0.4, dur));
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(gainPeak, t0 + 0.012);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + Math.max(0.65, dur * 1.15));
+
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(lp);
+      lp.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+      osc.start(t0);
+      osc.stop(t0 + Math.max(0.7, dur * 1.2));
+    }
+
+    _voiceMournfulViolin(freq, dur) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1650, t0);
+      lp.frequency.linearRampToValueAtTime(2150, t0 + dur * 0.45);
+      lp.frequency.linearRampToValueAtTime(1350, t0 + dur);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.036, t0 + 0.22); // tender slow bow swell
+      env.gain.setValueAtTime(0.030, t0 + Math.max(0.28, dur * 0.72));
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.14);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(lp);
+      lp.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.18);
+    }
+
+    _voiceCelloPad(freq, dur) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(640, t0);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(0.048, t0 + 0.32);
+      env.gain.setValueAtTime(0.040, t0 + Math.max(0.36, dur * 0.76));
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.18);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(lp);
+      lp.connect(env);
+      env.connect(this.musicDuckBus);
+      if (this.reverbBus) env.connect(this.reverbBus);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.22);
+    }
+
+    _tickEndingBallad() {
+      const s = this.bgmStep;
+      const phaseStep = s % 32;
+      const bar = Math.floor(phaseStep / 4);
+      const beatInBar = s % 4;
+      const stepSec = ENDING_BALLAD.stepMs / 1000;
+      const chord = ENDING_BALLAD.chords[bar];
+
+      // 1. Intimate Solo Piano broken accompaniment on every beat
+      this._voicePiano(chord[beatInBar % chord.length], stepSec * 2.2, s >= 32 ? 0.042 : 0.034);
+
+      // 2. High-register Music Box & Tender Piano Melody
+      for (const [at, freq, len] of ENDING_BALLAD.pianoMelody) {
+        if (at === phaseStep) {
+          this._voicePiano(freq, stepSec * len * 1.05, 0.046);
+          if (s < 32 || beatInBar === 0) this._voiceMusicBox(freq);
+        }
+      }
+
+      // 3. Mournful Solo Violin joins gently from Bar 5 (step 16+)
+      for (const [at, freq, len] of ENDING_BALLAD.violinLine) {
+        if (at === s) this._voiceMournfulViolin(freq, stepSec * len * 1.02);
+      }
+
+      // 4. Warm Cello Harmony & Gentle Acoustic Guitar Strumming swell in Bars 9-16 (step 32+)
+      if (s >= 32) {
+        if (beatInBar === 0) {
+          this._voiceCelloPad(chord[0] * 0.5, stepSec * 4.1);
+          chord.slice(1).forEach((f, idx) => this._voiceGuitar(f, stepSec * 2.6, idx * 0.045));
+        } else if (beatInBar === 2) {
+          this._voiceGuitar(chord[2], stepSec * 1.9, 0);
+        }
+      }
+
+      this.bgmStep = (s + 1) % ENDING_BALLAD.totalSteps;
+    }
+
+    // ---- Procedural Storybook BGM Sequencer ----
+
+    startBgm(mode = 'overworld') {
+      const target = mode === 'town' || mode === 'ending' || BGM_PATTERNS[mode] ? mode : 'overworld';
+      if (this.bgmMode === target && this.bgmTimer) return;
+      this.stopBgm();
+      this.bgmMode = target;
+      this.bgmStep = 0;
+      if (typeof window === 'undefined' || typeof setInterval === 'undefined') return;
+
+      if (target === 'town') {
+        this.bgmTimer = setInterval(() => {
+          if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+          this._tickTownWaltz();
+        }, TOWN_WALTZ.stepMs);
+        return;
+      }
+
+      if (target === 'overworld') {
+        this.bgmTimer = setInterval(() => {
+          if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+          this._tickOverworldOrchestra();
+        }, OVERWORLD_ORCH.stepMs);
+        return;
+      }
+
+      if (target === 'combat') {
+        this.bgmTimer = setInterval(() => {
+          if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+          this._tickForestDungeon();
+          if (this.combatIntensity >= 2 && this.bgmStep % 2 === 1 && this._voiceSnare) {
+            this._voiceSnare(0.06);
+          }
+        }, FOREST_DUNGEON.stepMs);
+        return;
+      }
+
+      if (target === 'boss') {
+        this.bgmTimer = setInterval(() => {
+          if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+          this._tickBaroqueBoss();
+          if (this.combatIntensity >= 2 && this.bgmStep % 4 === 2 && this._voiceCelesta) {
+            this._voiceCelesta(880);
+          }
+        }, BAROQUE_BOSS.stepMs);
+        return;
+      }
+
+      if (target === 'ending') {
+        this.bgmTimer = setInterval(() => {
+          if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+          this._tickEndingBallad();
+        }, ENDING_BALLAD.stepMs);
+        return;
+      }
+
+      if (target === 'finale') {
+        // Sanctuary of Mana Celestial Anthem: Sweeping Strings + French Horn + Concert Harp + Timpani + Celesta!
+        const pat = BGM_PATTERNS.finale;
+        this.bgmTimer = setInterval(() => {
+          if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+          const s = this.bgmStep;
+          const note = pat.notes[s % pat.notes.length];
+          const bass = pat.bass[Math.floor(s / 4) % pat.bass.length];
+          if (s % 4 === 0) {
+            this._voiceTimpani(bass * 0.5);
+            this._voiceLegatoStrings([bass, bass * 1.25, bass * 1.5, bass * 2], 0.85);
+            this._voiceConcertHarp([bass * 2, bass * 2.5, bass * 3, bass * 4]);
+          }
+          if (s % 2 === 0) this._voiceFrenchHorn(note * 0.5, 0.34);
+          else this._voiceCelesta(note * 2);
+          this._voiceSoloViolin(note, 0.22);
+          this.bgmStep = (s + 1) % pat.notes.length;
+        }, pat.tempoMs);
+        return;
+      }
+
+      if (target === 'superboss') {
+        // 168 BPM Jumi Starlight Prismatic Duel: Harpsichord + Solo Violin + Timpani + Snare + Choir!
+        const pat = BGM_PATTERNS.superboss;
+        this.bgmTimer = setInterval(() => {
+          if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+          const s = this.bgmStep;
+          const note = pat.notes[s % pat.notes.length];
+          const bass = pat.bass[Math.floor(s / 4) % pat.bass.length];
+          if (s % 4 === 0) {
+            this._voiceTimpani(bass * 0.5);
+            this._voiceChoirPad([bass, bass * 1.2, bass * 1.5], 0.72);
+          }
+          if (s % 2 === 1) this._voiceSnareHit(0, 0.032);
+          this._voiceHarpsichord(note, 0);
+          this._voiceHarpsichord(note * 0.75, 0.08);
+          if (s % 2 === 0) this._voiceSoloViolin(note, 0.28);
+          this.bgmStep = (s + 1) % pat.notes.length;
+        }, pat.tempoMs);
+        return;
+      }
+
+      const pat = BGM_PATTERNS[target];
+      this.bgmTimer = setInterval(() => {
+        if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+        const note = pat.notes[this.bgmStep % pat.notes.length];
+        this._tone(note, (pat.tempoMs / 1000) * 1.15, pat.wave, pat.gain, null, 0, 'music');
+        if (this.bgmStep % 4 === 0) {
+          const bassNote = pat.bass[Math.floor(this.bgmStep / 4) % pat.bass.length];
+          this._tone(bassNote, (pat.tempoMs / 1000) * 2.4, 'sine', pat.gain * 0.85, null, 0, 'music');
+        }
+        this.bgmStep = (this.bgmStep + 1) % pat.notes.length;
+      }, pat.tempoMs);
+    }
+
+    stopBgm() {
+      if (this.bgmTimer) {
+        clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
+      this.bgmMode = null;
+    }
+
+    setMuted(flag) {
+      this.muted = Boolean(flag);
+      if (!this.muted) {
+        this._ensure();
+      }
+    }
+
+    // ---- SFX Suite (with organic +/-4% pitch variation on repeated hits/slashes) ----
+
+    playArtifactPlace() {
+      [392, 493.88, 587.33, 783.99, 987.77].forEach((f, i) =>
+        this._tone(f, 0.32, 'triangle', 0.11, null, i * 0.065)
+      );
+    }
+
+    playSlash(heavy = false) {
+      const jitter = 0.96 + Math.random() * 0.08;
+      this._tone((heavy ? 240 : 420) * jitter, heavy ? 0.16 : 0.10, 'sawtooth', heavy ? 0.10 : 0.07, (heavy ? 90 : 180) * jitter);
+    }
+
+    playHit(heavy = false) {
+      const jitter = 0.96 + Math.random() * 0.08;
+      if (heavy) {
+        // Weighty Legend of Mana Heavy / Crit impact: low bass thump + resonant metallic crunch
+        this._tone(155 * jitter, 0.16, 'sawtooth', 0.14, 58 * jitter);
+        this._tone(580 * jitter, 0.12, 'square', 0.10, 140 * jitter, 0.01);
+        this._tone(1046.5 * jitter, 0.16, 'triangle', 0.09, null, 0.03);
+      } else {
+        // Crisp, snappy Quick Attack cut
+        this._tone(440 * jitter, 0.085, 'triangle', 0.09, 195 * jitter);
+        this._tone(780 * jitter, 0.06, 'square', 0.055, 320 * jitter, 0.01);
+      }
+    }
+
+    playParry() {
+      this._tone(880, 0.12, 'triangle', 0.13);
+      this._tone(1318.5, 0.24, 'triangle', 0.13, null, 0.05);
+    }
+
+    playDash() {
+      this._tone(520, 0.12, 'sine', 0.07, 260);
+    }
+
+    playBackflip() {
+      this._tone(440, 0.09, 'sine', 0.08, 760);
+      this._tone(660, 0.12, 'triangle', 0.07, 360, 0.05);
+    }
+
+    playJump() {
+      this._tone(310, 0.13, 'sine', 0.08, 690);
+    }
+
+    playSpark() {
+      // Iconic Legend of Mana lightbulb Ability-Spark celebratory arpeggio!
+      [659.25, 880.0, 1046.5, 1318.51, 1760.0, 2093.0].forEach((f, i) => {
+        this._tone(f, 0.26, 'triangle', 0.12, null, i * 0.045);
+        this._tone(f * 0.5, 0.22, 'sine', 0.07, null, i * 0.045);
+      });
+    }
+
+    playSpecial() {
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) =>
+        this._tone(f, 0.28, 'triangle', 0.13, null, i * 0.05)
+      );
+    }
+
+    playInstrument(instId) {
+      if (instId === 'harp') {
+        [392, 493.88, 587.33, 783.99, 1174.66].forEach((f, i) => this._tone(f, 0.32, 'triangle', 0.11, null, i * 0.055));
+      } else if (instId === 'flute') {
+        [659.25, 783.99, 987.77, 1318.51].forEach((f, i) => this._tone(f, 0.22, 'sine', 0.10, null, i * 0.06));
+      } else if (instId === 'drum') {
+        this._tone(180, 0.22, 'sawtooth', 0.15, 62);
+        [220, 329.63, 440].forEach((f, i) => this._tone(f, 0.18, 'square', 0.08, null, 0.05 + i * 0.05));
+      } else {
+        [523.25, 659.25, 783.99, 659.25, 1046.5].forEach((f, i) => this._tone(f, 0.20, 'triangle', 0.11, null, i * 0.048));
+      }
+    }
+
+    playCard() {
+      [587.33, 880, 1174.66].forEach((f, i) => this._tone(f, 0.22, 'triangle', 0.11, null, i * 0.05));
+    }
+
+    playBossRoar() {
+      this._tone(190, 0.38, 'sawtooth', 0.15, 78);
+      this._tone(285, 0.35, 'square', 0.09, 115, 0.06);
+    }
+
+    playCrystal(pitchStep = 0) {
+      // Rising-pitch Legend of Mana XP Crystal / Lucre Coin chime (climbs bright pentatonic steps!)
+      const pentatonic = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+      const clamped = Math.max(0, Math.min(pentatonic.length - 1, Math.floor(pitchStep || 0)));
+      const ratio = Math.pow(2, pentatonic[clamped] / 12);
+      this._tone(880 * ratio, 0.11, 'sine', 0.085);
+      this._tone(1174.66 * ratio, 0.16, 'triangle', 0.08, null, 0.035);
+    }
+
+    playTemper() {
+      this._tone(1240, 0.10, 'square', 0.09, 780);
+      [587.33, 880, 1174.66].forEach((f, i) =>
+        this._tone(f, 0.26, 'triangle', 0.10, null, 0.06 + i * 0.06)
+      );
+    }
+
+    playEggHatch() {
+      [440, 554.37, 659.25, 880, 1108.73, 1318.5].forEach((f, i) =>
+        this._tone(f, 0.24, 'triangle', 0.11, null, i * 0.055)
+      );
+    }
+
+    playHarvest() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+        this._tone(f, 0.20, 'sine', 0.10, null, i * 0.05)
+      );
+    }
+
+    playBuy() {
+      this._tone(1174.66, 0.09, 'sine', 0.10);
+      this._tone(1567.98, 0.18, 'triangle', 0.11, null, 0.05);
+    }
+
+    playGolemPunch() {
+      this._tone(165, 0.18, 'sawtooth', 0.13, 58);
+      this._tone(240, 0.12, 'square', 0.08, 95, 0.02);
+    }
+
+    playGolemLaser() {
+      this._tone(960, 0.22, 'sine', 0.10, 440);
+      this._tone(1440, 0.16, 'triangle', 0.07, 660, 0.02);
+    }
+
+    playBow() {
+      this._tone(680, 0.09, 'triangle', 0.09, 310);
+    }
+
+    playStaff() {
+      this._tone(740, 0.14, 'sine', 0.09, 1080);
+      this._tone(1110, 0.12, 'triangle', 0.06, 880, 0.03);
+    }
+
+    playResonance() {
+      [523.25, 659.25, 783.99, 987.77, 1318.51].forEach((f, i) =>
+        this._tone(f, 0.30, 'triangle', 0.11, null, i * 0.06)
+      );
+    }
+
+    playSwap() {
+      this._tone(587.33, 0.07, 'sine', 0.08);
+      this._tone(880.0, 0.10, 'triangle', 0.08, null, 0.04);
+    }
+
+    playRingOpen() {
+      [659.25, 987.77, 1318.51].forEach((f, i) =>
+        this._tone(f, 0.18, 'sine', 0.09, null, i * 0.04)
+      );
+    }
+
+    playHeal() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+        this._tone(f, 0.24, 'triangle', 0.10, null, i * 0.05)
+      );
+    }
+
+    playColiseumStart() {
+      [392.0, 523.25, 659.25, 783.99].forEach((f, i) =>
+        this._tone(f, 0.28, 'sawtooth', 0.07, null, i * 0.07)
+      );
+    }
+
+    playEvolve() {
+      [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((f, i) =>
+        this._tone(f, 0.32, 'triangle', 0.12, null, i * 0.065)
+      );
+    }
+
+    playUniteArt() {
+      [587.33, 739.99, 880.0, 1174.66, 1479.98].forEach((f, i) => {
+        this._tone(f, 0.34, 'triangle', 0.13, null, i * 0.045);
+        this._tone(f * 0.5, 0.34, 'sine', 0.09, null, i * 0.045);
+      });
+    }
+
+    playSpiritCharm() {
+      [880.0, 1046.5, 1318.51, 1567.98, 2093.0].forEach((f, i) =>
+        this._tone(f, 0.28, 'sine', 0.09, null, i * 0.05)
+      );
+    }
+
+    playTrophy() {
+      [659.25, 783.99, 1046.5, 1318.51].forEach((f, i) =>
+        this._tone(f, 0.30, 'triangle', 0.11, null, i * 0.06)
+      );
+    }
+
+    playFloorClear() {
+      [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) =>
+        this._tone(f, 0.24, 'sine', 0.10, null, i * 0.045)
+      );
+    }
+
+    playVictory() {
+      [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.5].forEach((f, i) =>
+        this._tone(f, 0.30, 'triangle', 0.12, null, i * 0.09)
+      );
+    }
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { StorybookAudio, BGM_PATTERNS, TOWN_WALTZ, OVERWORLD_ORCH, FOREST_DUNGEON, BAROQUE_BOSS, ENDING_BALLAD };
+  } else {
+    root.LOM = root.LOM || {};
+    root.LOM.StorybookAudio = StorybookAudio;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

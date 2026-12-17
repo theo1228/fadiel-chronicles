@@ -1,0 +1,3302 @@
+/**
+ * 2.5D Real-Time Side-Scrolling Beat-'em-Up Combat Engine — Step 2 Expansion.
+ * Adds:
+ *   - 3 Playable Weapon Classes (Sword, Spear, Hammer) + 3 Weapon-Specific Special Techniques
+ *   - 4 Playable Mana Instruments ([I] key — 35% ST, musical notes & homing wind notes)
+ *   - Mystic Card & 7-Day Mana Calendar stat integration
+ *   - Multi-Phase Storybook Boss AI (Lord Brambelot: Phase I Charge -> Phase II Enraged Rose-Orb Nova!)
+ */
+(function (root) {
+  'use strict';
+
+  const Schemas =
+    typeof module !== 'undefined' && module.exports
+      ? require('../data/schemas.js')
+      : root.LOM.Schemas;
+
+  const TUNING = Schemas.COMBAT_TUNING || {
+    zLaneTolerance: 26,
+    quickCombo: { startupSec: 0.025, activeSec: 0.115, recoverySec: 0.08, finisherRecoverySec: 0.14, comboWindowSec: 0.65, hitstopSec: 0.05, knockbackX: 130, launchY: 88, stGain: 11 },
+    heavyAttack: { startupSec: 0.12, activeSec: 0.14, recoverySec: 0.16, lungeDist: 28, hitstopSec: 0.083, knockbackX: 265, launchY: 255, stGain: 18, guardBreakStagger: 22 },
+    specialTech: { invulnSec: 0.72, durationSec: 0.56, hitstopSec: 0.092, stCost: 100, damageTakenStGain: 12 },
+    drops: { xpCrystalMagnetRadius: 122, coinMagnetRadius: 110, collectRadius: 28, bounceGravity: 540, bounceRestitution: 0.48, risingPitchWindowSec: 2.2, maxPitchStep: 10 },
+    abilitySpark: { defaultThreshold: 3 },
+  };
+  const ARENA = { minX: 56, maxX: 904, minZ: 278, maxZ: 442, depthHitTol: TUNING.zLaneTolerance };
+
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  class Combat25D {
+    constructor(opts) {
+      this.encounter = Schemas.ENCOUNTERS[opts.encounterId] || Schemas.ENCOUNTERS.whispering_woods_glade;
+      this.artifact = Schemas.ARTIFACTS[this.encounter.artifactId] || Schemas.ARTIFACTS.mossy_stone;
+      this.tileModifiers = opts.tileModifiers || { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'earth' };
+      this.heroStats = Object.assign(
+        {
+          weaponClass: Schemas.WEAPON_CLASSES.sword,
+          totalAtk: opts.hero.weapon.baseAtk || 14,
+          stMult: 1.0,
+          speedMult: 1.0,
+          instBonus: 0,
+          dayLootBonus: 0,
+          critChance: 0.12,
+        },
+        opts.heroStats || {}
+      );
+      this.storyBoon = opts.storyBoon || null;
+      this.activeSeals = Array.isArray(this.heroStats.challengeSeals) ? this.heroStats.challengeSeals : [];
+      if (this.activeSeals.includes('glass_blade')) {
+        this.heroStats.totalAtk = Math.round(this.heroStats.totalAtk * 1.20);
+      }
+      if (this.storyBoon) {
+        if (this.storyBoon.atkMult) this.heroStats.totalAtk = Math.round(this.heroStats.totalAtk * this.storyBoon.atkMult);
+        if (this.storyBoon.critBonus) this.heroStats.critChance = (this.heroStats.critChance || 0.12) + this.storyBoon.critBonus;
+        if (this.storyBoon.speedMult) this.heroStats.speedMult = (this.heroStats.speedMult || 1.0) * this.storyBoon.speedMult;
+        if (this.storyBoon.stMult) this.heroStats.stMult = (this.heroStats.stMult || 1.0) * this.storyBoon.stMult;
+        if (this.storyBoon.instBonus) this.heroStats.instBonus = (this.heroStats.instBonus || 0) + this.storyBoon.instBonus;
+      }
+      this.audio = opts.audio || null;
+      this.onRumble = typeof opts.onRumble === 'function' ? opts.onRumble : null;
+      this.heroState = opts.hero;
+      this.orchard = opts.orchard || null;
+      this.coopEnabled = Boolean(opts.coopEnabled);
+
+      this.status = 'fighting';
+      this.paused = false;
+      this.ringMenuOpen = false;
+      this.ringCursor = 0;
+      this.waveIdx = 0;
+      this.multiRoom = Boolean(opts.multiRoom) && !this.encounter.isEndless && !this.encounter.isDojo;
+      this.roomCleared = false;
+      this.roomTransitionTimer = 0;
+      this.exitPortal = null;
+      this.questStartBanner = opts.questTitle
+        ? {
+            title: opts.questTitle,
+            npc: opts.questNpc || '',
+            portrait: opts.questPortrait || null,
+            timer: 2.5,
+            maxTimer: 2.5,
+          }
+        : null;
+      this.dominantSpiritId = (this.tileModifiers && this.tileModifiers.dominantSpirit) || 'wisp';
+      this.dominantSpiritMeta =
+        (Schemas.MANA_SPIRIT_META && Schemas.MANA_SPIRIT_META[this.dominantSpiritId]) ||
+        { id: 'wisp', name: 'Wisp', icon: '☀', color: '#ffe066', ambientTint: 'rgba(255,236,153,0.10)', boon: '' };
+      this.enemyLevel = (this.tileModifiers && this.tileModifiers.enemyLevel) || 1;
+      this.aggressionMult = (this.tileModifiers && this.tileModifiers.aggressionMult) || 1.0;
+      this.rareDropBonusPct = (this.tileModifiers && this.tileModifiers.rareDropBonusPct) || 0;
+      this.dryadRegenTimer = 3.0;
+      this.endlessFloor = 1;
+      this.waveBannerTimer = 1.6;
+      this.bossIntro = null;
+      this.time = 0;
+      this.regenAccum = 0;
+      this.hitstop = 0;
+      this.hitstopFlash = 0;
+      this.shake = 0;
+      this.shakeDirX = 0;
+      this.shakeDirY = 0;
+      this.zoomPulse = 0;
+      this.specialBannerTimer = 0;
+      this.specialBannerText = '';
+      this.sparkBannerTimer = 0;
+      this.sparkBannerText = '';
+      this.sparkBannerSub = '';
+      this.crystalPitchStep = 0;
+      this.crystalPitchTimer = 0;
+
+      // Milestone 1: Equipable Abilities & Mid-Combat Ability-to-ST Spark State (synced with heroState!)
+      if (this.heroState) {
+        if (!Array.isArray(this.heroState.abilitySlots)) this.heroState.abilitySlots = ['lunge', 'backflip', 'guard', 'jump'];
+        if (!this.heroState.abilityUses) this.heroState.abilityUses = { lunge: 0, backflip: 0, guard: 0, jump: 0 };
+        if (!Array.isArray(this.heroState.unlockedSTs)) this.heroState.unlockedSTs = [];
+        if (this.heroState.activeSTId === undefined) this.heroState.activeSTId = null;
+      }
+      this.abilitySlots = (this.heroState && this.heroState.abilitySlots) || ['lunge', 'backflip', 'guard', 'jump'];
+      this.abilityUses = (this.heroState && this.heroState.abilityUses) || { lunge: 0, backflip: 0, guard: 0, jump: 0 };
+      this.unlockedSTs = (this.heroState && this.heroState.unlockedSTs) || [];
+      this.activeSTId = (this.heroState && this.heroState.activeSTId) || null;
+
+      const boonHeal = this.storyBoon && this.storyBoon.healPct
+        ? Math.round(this.heroState.maxHp * this.storyBoon.healPct)
+        : 0;
+      const effMaxHp = this.activeSeals.includes('glass_blade')
+        ? Math.max(40, Math.round(this.heroState.maxHp * 0.75))
+        : this.heroState.maxHp;
+      const startHp = Math.min(effMaxHp, this.heroState.hp + boonHeal);
+      const startSt = Math.min(100, (this.encounter.isDojo ? 100 : 40) + ((this.storyBoon && this.storyBoon.startSt) || 0));
+
+      this.player = {
+        x: 210,
+        z: 365,
+        y: 0,
+        vy: 0,
+        facing: 1,
+        hp: startHp,
+        maxHp: effMaxHp,
+        st: startSt,
+        state: 'idle',
+        stateTimer: 0,
+        attackPhase: 'none',
+        attackElapsed: 0,
+        attackSpec: null,
+        didHeavyLunge: false,
+        comboStep: 0,
+        comboWindow: 0,
+        dashCd: 0,
+        backflipCd: 0,
+        jumpCd: 0,
+        instCd: 0,
+        invuln: 0,
+        guardTime: 0,
+        guardSessionCounted: false,
+        backflipVx: 0,
+        shadowstepCritTimer: 0,
+        overdriveTimer: 0,
+        overdriveCd: 0,
+        chargeTime: 0,
+        chargeFlashPlayed: false,
+        isChargedStrike: false,
+        isDashStrike: false,
+        hitIds: new Set(),
+        afterimages: [],
+        slashVisual: null,
+        animPhase: 0,
+      };
+
+      const corralOpt = opts.corral || { activeSpecies: 'rabite', petLevel: 1, petBond: 1, customPetName: '', evolved: false };
+      const petDef = Schemas.PET_SPECIES[corralOpt.activeSpecies] || Schemas.PET_SPECIES.rabite;
+      const isEvolved = Boolean(corralOpt.evolved);
+      const petMaxHp = 75 + (corralOpt.petLevel || 1) * 10 + (isEvolved ? 25 : 0);
+      this.companion = {
+        species: petDef.id,
+        evolved: isEvolved,
+        bond: Math.max(1, Math.min(5, corralOpt.petBond || 1)),
+        name: corralOpt.customPetName || (isEvolved ? petDef.evolvedName : petDef.name),
+        icon: isEvolved ? petDef.evolvedIcon : petDef.icon,
+        level: corralOpt.petLevel || 1,
+        hp: petMaxHp,
+        maxHp: petMaxHp,
+        downed: false,
+        reviveTimer: 0,
+        reviveProgress: 0,
+        invuln: 0,
+        supportHealCd: 4.5,
+        x: 155,
+        z: 390,
+        y: 0,
+        facing: 1,
+        hopPhase: 0,
+        attackCd: 0.9,
+        lungeTimer: 0,
+      };
+
+      const golemOpt = opts.golem;
+      const golemTierNames = ['Brass Golem', 'Mythril Golem', 'Adamant Golem'];
+      this.golem = golemOpt && golemOpt.built
+        ? {
+            built: true,
+            tier: golemOpt.tier || 1,
+            logic: golemOpt.logic || 'striker',
+            name: golemOpt.customGolemName || golemTierNames[(golemOpt.tier || 1) - 1] || 'Brass Golem',
+            x: 168,
+            z: 332,
+            y: 0,
+            facing: 1,
+            attackCd: 1.0,
+            punchAnim: 0,
+            marchPhase: 0,
+          }
+        : null;
+
+      this.synchroActive = false;
+      this.synchroTarget = null; // 'pet' | 'golem' | 'p2' | null
+      this.allyStance = 'assault'; // Step 18: 'assault' | 'guard' | 'looter'
+      this.guardHealTimer = 4.0;
+      this.petCheerCd = 0; // Step 28: Active Pet Cheer Surge ([G] key, 11s cooldown!)
+      this.spiritSummonCharges = 1 + Math.min(2, opts.spiritCoins || 0); // Step 29: Elemental Spirit Call ([C] key!)
+      this.spiritSummonCd = 0;
+      this.spiritSummonVisual = null;
+      this.crystalChainCount = 0; // Step 29: Mana Crystal Surge Chains (3+ within 3.5s -> +15 ST, +8 HP, Speed Rush!)
+      this.crystalChainTimer = 0;
+      this.crystalRushTimer = 0;
+      this.secondWindUsed = false; // Step 30: Miracle Second Wind Survival (1x per battle if ST >= 50!)
+      this.actionBuffer = {};      // 150ms simulation-time input buffer (no dropped presses during recovery/hitstop!)
+      this.bufferWindow = 0.15;
+
+      // Step 5: Optional Drop-In Player 2 Co-Op Buddy ("Lumi")
+      this.player2 = this.coopEnabled
+        ? {
+            name: 'Lumi (P2)',
+            x: 185,
+            z: 335,
+            y: 0,
+            facing: 1,
+            hp: 95,
+            maxHp: 95,
+            state: 'idle',
+            stateTimer: 0,
+            dashCd: 0,
+            invuln: 0,
+            reviveTimer: 0,
+            hitIds: new Set(),
+            slashVisual: null,
+            animPhase: 0,
+          }
+        : null;
+
+      // Step 4: Combo Counter & Style Rank Meter
+      this.comboCount = 0;
+      this.maxCombo = 0;
+      this.comboTimer = 0;
+
+      this.enemies = [];
+      this.projectiles = []; // Friendly wind notes & Boss Rose-Orbs!
+      this.crystals = [];
+      this.arenaPickups = []; // Step 12: Interactive Glowing Mana Berries (+20 HP & +25 ST!)
+      this.arenaProps = [];   // Step 16: Destructible Storybook Arena Props (Urns, Braziers, Shrooms, Pillars!)
+      this.treasureChests = []; // Step 19: Interactive Storybook Treasure Chests!
+      this.groundSigils = [];   // Step 19: Expanding Elemental Mana Rune Sigils!
+      this.meteorStrikes = [];  // Step 22: Boss Phase II/III Telegraphed Meteor Circles!
+      this.meteorCd = 4.2;
+      this.manaWell = null;     // Step 21: Interactive Elemental Mana Well (stand inside 1.1s for +30 ST & +15 HP!)
+      this.manaWellCd = 8.0;
+      this.particles = [];
+      this.dissolves = [];
+      this.floatingTexts = [];
+      this.defeatedCounts = {};
+      this.collectedLoot = { gold: 0, xp: 0, spiritCoins: 0, materials: {}, essences: {} };
+
+      // Step 7: Hovering Elemental Mana Spirit (charmable with [I] Mana Instrument!)
+      const domEl = this.tileModifiers.dominantElement || 'light';
+      const elMeta = Schemas.ELEMENT_META[domEl] || Schemas.ELEMENT_META.light;
+      this.weather = (Schemas.MANA_WEATHER && Schemas.MANA_WEATHER[domEl]) || { id: domEl, name: 'Calm Mana Breeze', icon: '✨', color: '#ffe88a', boon: '' };
+      this.stats = { damageDealt: 0, peakHit: 0, critsLanded: 0, airJuggles: 0, shadowsteps: 0, propsSmashed: 0, reactionsTriggered: 0, spiritCallsUsed: 0, parriesLanded: 0, instrumentsPlayed: 0, uniteArtsUsed: 0, spiritsCharmed: 0, totalKills: 0, xpCrystalsCollected: 0, stSparksUnlocked: 0 };
+      this.manaSpirit =
+        (this.tileModifiers.totalMana || 0) >= 3 || this.encounter.isBossRush || (this.storyBoon && this.storyBoon.forceSpirit)
+          ? {
+              element: domEl,
+              name: elMeta.spirit,
+              icon: elMeta.icon,
+              color: elMeta.color,
+              x: 475,
+              z: 312,
+              bobPhase: 0,
+              charmed: false,
+            }
+          : null;
+
+      this._spawnWave(0);
+    }
+
+    getActiveBoss() {
+      return this.enemies.find((e) => e.isBoss && e.hp > 0) || null;
+    }
+
+    /** Step 30: Nearest living enemy for 2.5D Target Lock & Z-Plane Alignment Reticle */
+    getNearestEnemy() {
+      const p = this.player;
+      let best = null;
+      let bestD = Infinity;
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        const d = Math.hypot(e.x - p.x, (e.z - p.z) * 1.5);
+        if (d < bestD) { bestD = d; best = e; }
+      }
+      return best;
+    }
+
+    getStyleRank() {
+      if (this.comboCount >= 20) return '★ MANA MASTER';
+      if (this.comboCount >= 12) return 'S';
+      if (this.comboCount >= 7) return 'A';
+      if (this.comboCount >= 4) return 'B';
+      return 'C';
+    }
+
+    /** Step 24: Classic 1990s JRPG End-of-Battle Grade (S / A / B / C) + Gold Bonus */
+    getBattleGrade() {
+      let score = 0;
+      const hpPct = this.player.hp / Math.max(1, this.player.maxHp);
+      if (hpPct >= 0.75) score += 35;
+      else if (hpPct >= 0.45) score += 20;
+      else score += 10;
+      score += Math.min(30, (this.maxCombo || 0) * 2.5);
+      score += Math.min(20, ((this.stats.parriesLanded || 0) + (this.stats.shadowsteps || 0)) * 7);
+      if (this.time <= 45) score += 15;
+      else if (this.time <= 80) score += 8;
+      if (score >= 82) return { grade: '★ S-RANK', bonusGold: 50, color: '#ffe066' };
+      if (score >= 62) return { grade: 'A-RANK', bonusGold: 25, color: '#72efdd' };
+      if (score >= 42) return { grade: 'B-RANK', bonusGold: 10, color: '#98f5c1' };
+      return { grade: 'C-RANK', bonusGold: 0, color: '#d9cbb3' };
+    }
+
+    /** Step 17: Active Style Rank Fever Multiplier (B: +10%, A: +20%, S: +35%, Master: +50%!) */
+    getStyleRankBonus() {
+      if (this.comboCount >= 20) return 1.5;
+      if (this.comboCount >= 12) return 1.35;
+      if (this.comboCount >= 7) return 1.2;
+      if (this.comboCount >= 4) return 1.1;
+      return 1.0;
+    }
+
+    /** Step 11: Synchro Link scales with Pet Bond Hearts (1..5 -> +11%..+25% ATK & +16%..+30% ST) */
+    getSynchroBonus() {
+      const bond = (this.companion && this.companion.bond) || 1;
+      return {
+        atkMult: Number((1 + 0.07 + bond * 0.036).toFixed(3)),
+        stMult: Number((1 + 0.12 + bond * 0.036).toFixed(3)),
+      };
+    }
+
+    /** Step 18 & Milestone 2: Cycle Active Companion Stance ([T] — Aggressive / Defensive / Support) */
+    cycleAllyStance() {
+      const order = ['assault', 'guard', 'looter'];
+      const labels = {
+        assault: '⚔ STANCE: AGGRESSIVE (Flank + Knockback Combos)',
+        guard: '🛡 STANCE: DEFENSIVE (Intercept + Synchro Regen)',
+        looter: '✨ STANCE: SUPPORT (Crystal Vacuum + Cheer Heal)',
+      };
+      const next = order[(order.indexOf(this.allyStance) + 1) % order.length];
+      this.allyStance = next;
+      this._spawnFloatingText(this.companion.x, this.companion.z - 46, labels[next], '#ffe066', true);
+      if (this.audio && this.audio.playSwap) this.audio.playSwap();
+      return next;
+    }
+
+    setAllyStance(mode) {
+      const norm = String(mode || '').toLowerCase();
+      if (norm === 'aggressive' || norm === 'assault') this.allyStance = 'assault';
+      else if (norm === 'defensive' || norm === 'guard') this.allyStance = 'guard';
+      else if (norm === 'support' || norm === 'looter') this.allyStance = 'looter';
+      return this.allyStance;
+    }
+
+    getAllyStanceLabel() {
+      if (this.allyStance === 'guard') return '🛡 Defensive';
+      if (this.allyStance === 'looter') return '✨ Support';
+      return '⚔ Aggressive';
+    }
+
+    damageCompanion(amt) {
+      const c = this.companion;
+      if (!c || c.downed || c.invuln > 0) return false;
+      const dmg = Math.max(1, Math.round(amt * (this.allyStance === 'guard' ? 0.55 : 0.75)));
+      c.hp = Math.max(0, c.hp - dmg);
+      c.invuln = 0.85;
+      this._spawnFloatingText(c.x, c.z - 38, `-${dmg}`, '#ff9aa2', false);
+      if (c.hp <= 0) {
+        c.downed = true;
+        c.reviveTimer = 9.0;
+        c.reviveProgress = 0;
+        this._spawnFloatingText(c.x, c.z - 48, `💫 ${c.name} DOWN! Stand near or [H] to Revive!`, '#ffd166', true);
+      }
+      return true;
+    }
+
+    healOrReviveCompanion(amt = 40) {
+      const c = this.companion;
+      if (!c) return false;
+      const wasDowned = c.downed;
+      c.downed = false;
+      c.reviveTimer = 0;
+      c.reviveProgress = 0;
+      c.hp = wasDowned ? Math.round(c.maxHp * 0.65) : Math.min(c.maxHp, c.hp + amt);
+      c.invuln = 1.0;
+      this._spawnBurst(c.x, c.z, 18, '#7ef2a6', 14);
+      this._spawnFloatingText(c.x, c.z - 46, wasDowned ? `✨ ${c.name} REVIVED!` : `+${amt} HP 🐾`, '#7ef2a6', wasDowned);
+      return true;
+    }
+
+    /** Milestone 2: Advance across glowing room exit portal into the next linked dungeon room */
+    advanceToNextRoom() {
+      if (!this.roomCleared || this.waveIdx + 1 >= this.encounter.waves.length) return false;
+      for (const cr of this.crystals) this._collectCrystal(cr);
+      this.crystals = [];
+      for (const ch of this.treasureChests) this._openTreasureChest(ch);
+      this.roomCleared = false;
+      this.exitPortal = null;
+      this.roomTransitionTimer = 0.45;
+      this.projectiles = [];
+      this.meteorStrikes = [];
+      this.player.x = 128;
+      this.player.z = 360;
+      this.player.facing = 1;
+      if (this.companion) {
+        this.companion.x = 96;
+        this.companion.z = 392;
+        if (this.companion.downed) this.healOrReviveCompanion(40);
+      }
+      if (this.golem) {
+        this.golem.x = 104;
+        this.golem.z = 326;
+      }
+      if (this.player2) {
+        this.player2.x = 112;
+        this.player2.z = 335;
+      }
+      if (this.audio && this.audio.playFloorClear) this.audio.playFloorClear();
+      this._spawnWave(this.waveIdx + 1);
+      return true;
+    }
+
+    /** Step 28: Active Companion Pet Cheer Command ([G] key — 11s CD, triggers species signature surge!) */
+    triggerPetCheer() {
+      if (this.status !== 'fighting' || this.petCheerCd > 0) return false;
+      const c = this.companion;
+      const p = this.player;
+      this.petCheerCd = 11.0;
+      c.lungeTimer = 0.35;
+      this._spawnGroundSigil(c.x, c.z, '#ffe066');
+      if (this.audio && this.audio.playSpiritCharm) this.audio.playSpiritCharm();
+      if (c.species === 'polter_box') {
+        const gAmt = c.evolved ? 35 : 22;
+        this.collectedLoot.gold += gAmt;
+        p.st = Math.min(100, p.st + 20);
+        this._spawnBurst(c.x, c.z, 22, '#ffe066', 18);
+        this._spawnFloatingText(c.x, c.z - 48, `📦 COIN FOUNTAIN! +${gAmt}g & +20 ST!`, '#ffe066', true);
+      } else if (c.species === 'land_dragon') {
+        const dmg = Math.round(this.heroStats.totalAtk * (c.evolved ? 1.15 : 0.85));
+        for (const ang of [-0.26, 0, 0.26]) {
+          this.projectiles.push({
+            fromPlayer: true,
+            appliesBurn: true,
+            bonusStagger: 16,
+            x: c.x + c.facing * 18,
+            z: c.z,
+            vx: c.facing * Math.cos(ang) * 370,
+            vz: Math.sin(ang) * 155,
+            dmg,
+            color: '#ff6b35',
+            glyph: '🔥',
+            life: 1.4,
+          });
+        }
+        this._spawnFloatingText(c.x, c.z - 48, '🐉 DRACONIC CHEER VOLLEY!', '#ff8a4c', true);
+      } else {
+        const heal = c.evolved ? 26 : 18;
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        p.st = Math.min(100, p.st + 12);
+        this._spawnBurst(p.x, p.z, 20, '#7ef2a6', 16);
+        this._spawnFloatingText(c.x, c.z - 48, `🐰 CARROT CHEER! +${heal} HP & +12 ST!`, '#7ef2a6', true);
+      }
+      return true;
+    }
+
+    /** Step 20: Mana Overdrive Super-State ([F] key — requires 50% ST & off cooldown; 7s of +35% DMG, Speed & Rainbow Afterimages!) */
+    triggerOverdrive() {
+      if (this.status !== 'fighting') return false;
+      const p = this.player;
+      if (p.overdriveTimer > 0 || p.overdriveCd > 0 || p.st < 50) return false;
+      p.st -= 50;
+      p.overdriveTimer = 7.0 + ((this.heroStats && this.heroStats.overdriveBonusSec) || 0);
+      p.overdriveCd = 14.0;
+      p.invuln = Math.max(p.invuln, 0.55);
+      this.hitstop = 0.08;
+      this.shake = 10;
+      this.zoomPulse = 0.075;
+      this.specialBannerTimer = 1.3;
+      this.specialBannerText = '🔥 MANA OVERDRIVE IGNITED! (+35% DMG & SPEED!) 🔥';
+      this._spawnGroundSigil(p.x, p.z, '#ffe066');
+      this._spawnBurst(p.x, p.z, 24, '#72efdd', 24);
+      if (this.audio && this.audio.playSpecial) this.audio.playSpecial();
+      return true;
+    }
+
+    updateHeroStats(newStats, toastText) {
+      if (newStats) this.heroStats = newStats;
+      if (toastText) {
+        this._spawnFloatingText(this.player.x, this.player.z - 54, toastText, '#ffe8a3', false);
+      }
+    }
+
+    /** Step 5 & Interactive Gamepad Ring Menu: Pause battle & open 6-slot Mana Ring Wheel */
+    toggleRingMenu() {
+      if (this.status !== 'fighting') return false;
+      this.ringMenuOpen = !this.ringMenuOpen;
+      this.paused = this.ringMenuOpen;
+      if (this.ringMenuOpen) {
+        this.ringCursor = 0;
+        this.clearActionBuffer();
+      }
+      if (this.audio && this.audio.playRingOpen) this.audio.playRingOpen();
+      return this.ringMenuOpen;
+    }
+
+    /** Record discrete press into simulation-time buffer (consumed once when action is legal) */
+    _bufferAction(name) {
+      this.actionBuffer[name] = this.time;
+    }
+
+    _hasBuffered(name) {
+      const t = this.actionBuffer[name];
+      if (t === undefined) return false;
+      if (this.time - t > this.bufferWindow) {
+        delete this.actionBuffer[name];
+        return false;
+      }
+      return true;
+    }
+
+    _consumeBuffered(name) {
+      delete this.actionBuffer[name];
+    }
+
+    clearActionBuffer() {
+      this.actionBuffer = {};
+    }
+
+    spinRingMenu(dir) {
+      if (!this.ringMenuOpen) return this.ringCursor;
+      const step = dir < 0 ? -1 : 1;
+      this.ringCursor = ((this.ringCursor || 0) + step + 6) % 6;
+      if (this.audio && this.audio.playSwap) this.audio.playSwap();
+      return this.ringCursor;
+    }
+
+    getRingMenuAction() {
+      const actions = ['weapon', 'fruit', 'stance', 'instrument', 'retreat', 'resume'];
+      return actions[(this.ringCursor || 0) % actions.length];
+    }
+
+    /** Step 5: Consume 1 Orchard Produce to heal Hero (+45 HP) & Co-Op Buddy in battle! */
+    useOrchardFruit() {
+      if (this.status !== 'fighting') return { ok: false, reason: 'Battle ended.' };
+      if (!this.orchard || (this.orchard.produce || 0) < 1) {
+        return { ok: false, reason: 'No Orchard Produce left!' };
+      }
+      this.orchard.produce -= 1;
+      const healAmt = 45;
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
+      this._spawnBurst(this.player.x, this.player.z, 20, '#6ad191', 14);
+      this._spawnFloatingText(this.player.x, this.player.z - 48, `+${healAmt} HP 🍇`, '#7ef2a6', true);
+      if (this.companion) {
+        this.healOrReviveCompanion(healAmt);
+      }
+      if (this.player2) {
+        this.player2.hp = Math.min(this.player2.maxHp, this.player2.hp + healAmt);
+        this.player2.reviveTimer = 0;
+        this._spawnFloatingText(this.player2.x, this.player2.z - 44, `+${healAmt} HP 🍇`, '#7ef2a6', false);
+      }
+      if (this.audio && this.audio.playHeal) this.audio.playHeal();
+      return { ok: true, hp: this.player.hp, remaining: this.orchard.produce };
+    }
+
+    _spawnWave(idx) {
+      this.waveIdx = idx;
+      this.waveBannerTimer = 1.5;
+      this.arenaPickups = [
+        { x: 420 + (idx % 2) * 120, z: 365 + (idx % 2 === 0 ? 22 : -22), bob: 0, kind: 'mana_berry' },
+      ];
+      this._spawnArenaProps(idx);
+      if (this.encounter.isEndless) {
+        this._spawnEndlessFloor(this.endlessFloor);
+        return;
+      }
+      const nfMult = this.heroStats.noFutureMode ? 1.6 : 1.0;
+      const boonAtkMult = (this.storyBoon && this.storyBoon.enemyAtkMult) || 1.0;
+      const specs = this.encounter.waves[idx] || [];
+      const highManaTile = (this.tileModifiers.totalMana || 0) >= 8 || this.activeSeals.includes('crowned_legion');
+      specs.forEach((sp, i) => {
+        const def = Schemas.ENEMIES[sp.type] || Schemas.ENEMIES.bramble_slime;
+        const isElite = highManaTile && !def.isBoss && !def.isDummy && i === 0;
+        const scaledHp = def.isDummy
+          ? def.maxHp
+          : Math.round(def.maxHp * (this.tileModifiers.enemyHpMult || 1) * nfMult * (isElite ? 1.4 : 1.0));
+        const scaledAtk = Math.round(def.atk * (this.tileModifiers.enemyAtkMult || 1) * nfMult * boonAtkMult * (isElite ? 1.15 : 1.0));
+        const inst = this._makeEnemyInstance(`w${idx}_e${i}`, def, scaledHp, scaledAtk, sp.x, sp.z, i);
+        if (isElite) {
+          inst.isElite = true;
+          inst.name = `👑 ${inst.name}`;
+          inst.radius = Math.round(inst.radius * 1.16);
+        }
+        inst.level = this.enemyLevel || 1;
+        // Distance-from-Home & Spirit Aggression scaling
+        if (this.aggressionMult > 1.0 && !def.isDummy) {
+          inst.speed *= Math.min(1.25, 1 + (this.aggressionMult - 1) * 0.45);
+          inst.windupSec = Math.max(0.26, inst.windupSec / Math.min(1.30, this.aggressionMult));
+        }
+        if (this.storyBoon && this.storyBoon.enemySpeedMult) inst.speed *= this.storyBoon.enemySpeedMult;
+        if (this.activeSeals.includes('swift_foes')) inst.speed *= 1.25;
+        this.enemies.push(inst);
+        if (def.isBoss) this._triggerBossIntro(def);
+      });
+    }
+
+    _triggerBossIntro(def) {
+      const weakEl = (Schemas.ELEMENT_COUNTERS && Schemas.ELEMENT_COUNTERS[def.element]) || 'light';
+      const weakMeta = Schemas.ELEMENT_META[weakEl] || Schemas.ELEMENT_META.light;
+      this.bossIntro = {
+        name: def.name,
+        portrait: def.portrait || null,
+        element: def.element,
+        weakIcon: weakMeta.icon,
+        weakLabel: weakMeta.label,
+        subtitle: def.isSuperboss
+          ? 'SECRET JUMI STARLIGHT SUPERBOSS'
+          : def.isFinale
+            ? 'GUARDIAN OF THE WORLD TREE'
+            : 'THEATRICAL STAGE BOSS',
+        timer: 2.5,
+        maxTimer: 2.5,
+      };
+      if (this.audio && this.audio.playBossRoar) this.audio.playBossRoar();
+    }
+
+    /** Step 16: Spawn 2-3 Biome-Themed Destructible Storybook Props per wave */
+    _spawnArenaProps(seedIdx) {
+      if (this.encounter.isDojo) {
+        this.arenaProps = [];
+        return;
+      }
+      const el = (this.artifact && this.artifact.primaryElement) || 'earth';
+      const byBiome = {
+        earth: ['mana_shroom', 'treasure_urn'],
+        fire: ['ember_brazier', 'treasure_urn'],
+        water: ['crystal_pillar', 'treasure_urn'],
+        wind: ['mana_shroom', 'crystal_pillar'],
+        light: ['crystal_pillar', 'treasure_urn'],
+        dark: ['ember_brazier', 'crystal_pillar'],
+      };
+      const kinds = byBiome[el] || ['treasure_urn', 'mana_shroom'];
+      const spots = [
+        { x: 335 + (seedIdx % 2) * 45, z: 318 },
+        { x: 640 - (seedIdx % 2) * 50, z: 414 },
+        { x: 515, z: 306 },
+      ];
+      const count = this.encounter.isBossRush ? 2 : 3;
+      this.arenaProps = [];
+      for (let i = 0; i < count; i++) {
+        const kindId = kinds[i % kinds.length];
+        const def = (Schemas.ARENA_PROPS && Schemas.ARENA_PROPS[kindId]) || {
+          id: 'treasure_urn', name: 'Storybook Urn', icon: '🏺', color: '#d49a56', accent: '#ffe066', effect: 'gold_heal',
+        };
+        this.arenaProps.push({
+          id: `prop_${seedIdx}_${i}`,
+          kind: def.id,
+          name: def.name,
+          icon: def.icon,
+          color: def.color,
+          accent: def.accent,
+          effect: def.effect,
+          x: spots[i].x,
+          z: spots[i].z,
+          intact: true,
+        });
+      }
+    }
+
+    _smashProp(prop, fromSpecial = false) {
+      if (!prop || !prop.intact) return;
+      prop.intact = false;
+      this.stats.propsSmashed = (this.stats.propsSmashed || 0) + 1;
+      this.shake = Math.max(this.shake, 5.5);
+      this._spawnBurst(prop.x, prop.z, 18, prop.accent, 18);
+      if (this.audio) this.audio.playHit(true);
+
+      if (prop.effect === 'gold_heal') {
+        const goldVal = 25;
+        this.crystals.push({
+          x: prop.x, z: prop.z, y: 14, vx: (Math.random() - 0.5) * 90, vy: 185,
+          kind: 'gold', value: goldVal, color: '#ffe066', label: `+${goldVal}g`,
+        });
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + 15);
+        this._spawnFloatingText(prop.x, prop.z - 42, '🏺 SMASH! +15 HP & GOLD!', '#ffe066', true);
+      } else if (prop.effect === 'fire_blast') {
+        const blastDmg = Math.round(22 + this.heroStats.totalAtk * 0.65);
+        this._spawnBurst(prop.x, prop.z, 24, '#ff6b35', 26);
+        this._spawnFloatingText(prop.x, prop.z - 48, '🔥 BRAZIER BLAST!', '#ff8a4c', true);
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - prop.x, (e.z - prop.z) * 1.4) <= 175) {
+            this._damageEnemy(e, blastDmg, e.x >= prop.x ? 1 : -1, true, true);
+            e.burnTimer = 2.8;
+            e.burnTick = 0.55;
+          }
+        }
+      } else if (prop.effect === 'st_burst') {
+        if (!fromSpecial) {
+          this.player.st = Math.min(100, this.player.st + 30);
+          this._spawnFloatingText(prop.x, prop.z - 44, '🍄 SPORE SURGE! +30 ST!', '#72efdd', true);
+        }
+        this._spawnBurst(prop.x, prop.z, 22, '#72efdd', 20);
+      } else if (prop.effect === 'frost_stun') {
+        this._spawnBurst(prop.x, prop.z, 24, '#a8d8ff', 22);
+        this._spawnFloatingText(prop.x, prop.z - 46, '🔮 PRISM CHIME! STUN!', '#a8d8ff', true);
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - prop.x, (e.z - prop.z) * 1.4) <= 185) {
+            this._damageEnemy(e, 16, e.x >= prop.x ? 1 : -1, false, true);
+            e.chillTimer = 3.6;
+            if (!e.isBoss) {
+              e.state = 'stun';
+              e.stateTimer = Math.max(e.stateTimer, 1.3);
+            }
+          }
+        }
+      }
+    }
+
+    _makeEnemyInstance(id, def, scaledHp, scaledAtk, x, z, i) {
+      return {
+        id,
+        type: def.id,
+        name: def.name,
+        portrait: def.portrait || null,
+        isBoss: Boolean(def.isBoss),
+        isFinale: Boolean(def.isFinale),
+        isSuperboss: Boolean(def.isSuperboss),
+        isDummy: Boolean(def.isDummy),
+        phase: 1,
+        orbCd: 2.2,
+        element: def.element,
+        color: def.color,
+        accent: def.accent,
+        radius: def.radius,
+        maxHp: scaledHp,
+        hp: scaledHp,
+        displayHp: scaledHp,
+        stagger: 0,
+        maxStagger: def.isBoss ? (def.isSuperboss ? 140 : def.isFinale ? 120 : 100) : 0,
+        breakTimer: 0,
+        atk: scaledAtk,
+        speed: def.speed,
+        windupSec: def.windupSec,
+        lungeSpeed: def.lungeSpeed,
+        drops: def.drops,
+        x,
+        z,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        facing: -1,
+        state: 'chase',
+        stateTimer: 0.5 + i * 0.25,
+        hitFlash: 0,
+        burnTimer: 0,
+        burnTick: 0,
+        chillTimer: 0,
+        animPhase: i * 1.3,
+        didHitThisLunge: false,
+      };
+    }
+
+    _spawnEndlessFloor(floor) {
+      this.endlessFloor = floor;
+      this.waveBannerTimer = 1.6;
+      const nfMult = this.heroStats.noFutureMode ? 1.6 : 1.0;
+      const floorMult = 1 + (floor - 1) * 0.14;
+
+      let specs = [];
+      if (floor % 3 === 0) {
+        const bossType = floor % 9 === 0 ? 'jumi_guardian' : floor % 6 === 0 ? 'arch_dragon_aurelion' : 'lord_brambelot';
+        specs = [{ type: bossType, x: 730, z: 360 }];
+      } else {
+        const pool = ['bramble_slime', 'cinder_imp', 'marsh_wisp', 'zephyr_sprite', 'prism_golem', 'sand_scorpion', 'phantom_corsair', 'clockwork_doll'];
+        const count = Math.min(4, 2 + Math.floor(floor / 3));
+        for (let i = 0; i < count; i++) {
+          const pick = pool[(floor * 3 + i * 2) % pool.length];
+          specs.push({ type: pick, x: 635 + (i % 2) * 145, z: 315 + i * 34 });
+        }
+      }
+
+      specs.forEach((sp, i) => {
+        const def = Schemas.ENEMIES[sp.type] || Schemas.ENEMIES.bramble_slime;
+        const scaledHp = Math.round(def.maxHp * floorMult * nfMult);
+        const scaledAtk = Math.round(def.atk * (1 + (floor - 1) * 0.08) * nfMult);
+        this.enemies.push(this._makeEnemyInstance(`f${floor}_e${i}`, def, scaledHp, scaledAtk, sp.x, sp.z, i));
+        if (def.isBoss) this._triggerBossIntro(def);
+      });
+
+      // Spawn a fresh Elemental Spirit on every Boss Floor!
+      if (floor % 3 === 0) {
+        const elId = Schemas.ELEMENTS[floor % Schemas.ELEMENTS.length];
+        const em = Schemas.ELEMENT_META[elId];
+        this.manaSpirit = { element: elId, name: em.spirit, icon: em.icon, color: em.color, x: 475, z: 312, bobPhase: 0, charmed: false };
+      }
+    }
+
+    _addDirectionalShake(amount, dirX = 0, dirY = 0) {
+      if (amount >= this.shake) {
+        this.shake = amount;
+        this.shakeDirX = dirX;
+        this.shakeDirY = dirY;
+      } else {
+        this.shake = Math.min(18, this.shake + amount * 0.35);
+      }
+    }
+
+    /** Record usage of an Equipable Ability and trigger mid-combat Legend of Mana "Spark!" ST Unlock! */
+    recordAbilityUse(abilityId) {
+      if (!abilityId) return null;
+      this.abilityUses[abilityId] = (this.abilityUses[abilityId] || 0) + 1;
+      const uses = this.abilityUses[abilityId];
+      const allSTs = Object.values(Schemas.SPECIAL_TECHNIQUES || {});
+      for (const st of allSTs) {
+        if (!st.unlockReq || st.unlockReq.abilityId !== abilityId) continue;
+        const reqUses = st.unlockReq.uses || TUNING.abilitySpark.defaultThreshold || 3;
+        if (uses >= reqUses && !this.unlockedSTs.includes(st.id)) {
+          this.unlockedSTs.push(st.id);
+          this.activeSTId = st.id;
+          if (this.heroState) this.heroState.activeSTId = st.id;
+          this.stats.stSparksUnlocked = (this.stats.stSparksUnlocked || 0) + 1;
+          this.player.st = Math.min(100, this.player.st + 35);
+          this.sparkBannerTimer = 2.4;
+          this.sparkBannerText = `💡 SPARK! LEARNED ${st.name.toUpperCase()}!`;
+          this.sparkBannerSub = st.desc;
+          this.hitstop = Math.max(this.hitstop, 0.065);
+          this.hitstopFlash = 0.14;
+          this.zoomPulse = Math.max(this.zoomPulse, 0.06);
+          if (this.audio && this.audio.playSpark) this.audio.playSpark();
+          if (this.onRumble) this.onRumble(120, 0.45, 0.65);
+          this._spawnGroundSigil(this.player.x, this.player.z, '#ffe066');
+          this._spawnBurst(this.player.x, this.player.z, 34, '#ffe066', 24);
+          this._spawnFloatingText(this.player.x, this.player.z - 68, `💡 SPARK! ${st.name}!`, '#ffe066', true);
+          return st;
+        }
+      }
+      return null;
+    }
+
+    /** Return currently active Special Technique metadata (Sparked ST if selected, else Weapon default ST) */
+    getActiveSTDef() {
+      const sts = Schemas.SPECIAL_TECHNIQUES || {};
+      if (this.activeSTId && sts[this.activeSTId]) return sts[this.activeSTId];
+      const wc = this.heroStats && this.heroStats.weaponClass;
+      const byWeapon = Object.values(sts).find((s) => s.weaponClass === (wc && wc.id));
+      return byWeapon || sts.solar_cyclone || { id: 'solar_cyclone', name: 'Solar Cyclone', banner: (wc && wc.stName) || '★ SOLAR CYCLONE ★', icon: '☀', dmgMult: 2.4, hits: 1 };
+    }
+
+    /** Cycle active ST between Weapon Default ST and any mid-combat Sparked STs */
+    cycleActiveST() {
+      const options = [null].concat(this.unlockedSTs || []);
+      if (options.length <= 1) return this.getActiveSTDef();
+      const idx = Math.max(0, options.indexOf(this.activeSTId));
+      this.activeSTId = options[(idx + 1) % options.length];
+      if (this.heroState) this.heroState.activeSTId = this.activeSTId;
+      const def = this.getActiveSTDef();
+      this._spawnFloatingText(this.player.x, this.player.z - 58, `★ ST: ${def.name}`, '#ffe066', false);
+      if (this.audio && this.audio.playSwap) this.audio.playSwap();
+      return def;
+    }
+
+    /** Execute an equipped Ability Slot (0..3 -> Lunge / Backflip / Guard / Jump) */
+    triggerAbilitySlot(slotIdx, moveX = 0, moveZ = 0) {
+      const abId = this.abilitySlots[slotIdx];
+      if (abId === 'lunge') return this.triggerDash(moveX, moveZ);
+      if (abId === 'backflip') return this.triggerBackflip();
+      if (abId === 'jump') return this.triggerJump();
+      if (abId === 'guard') {
+        if (this.status !== 'fighting') return false;
+        const p = this.player;
+        if (p.state === 'special' || p.state === 'hurt') return false;
+        p.state = 'guard';
+        p.guardTime = 0;
+        if (!p.guardSessionCounted) {
+          p.guardSessionCounted = true;
+          this.recordAbilityUse('guard');
+        }
+        return true;
+      }
+      return false;
+    }
+
+    triggerBackflip() {
+      if (this.status !== 'fighting') return false;
+      const p = this.player;
+      const ab = (Schemas.EQUIPABLE_ABILITIES && Schemas.EQUIPABLE_ABILITIES.backflip) || {
+        cooldownSec: 0.62, invulnSec: 0.36, backSpeed: 350, jumpVy: 220, durationSec: 0.30,
+      };
+      if (p.backflipCd > 0 || p.state === 'special' || p.state === 'backflip') return false;
+
+      const dodgedEnemy = this.enemies.some(
+        (e) => e.hp > 0 && (e.state === 'windup' || e.state === 'lunge') && Math.abs(e.x - p.x) <= 135 && Math.abs(e.z - p.z) <= 56
+      );
+      const dodgedOrb = (this.projectiles || []).some(
+        (pr) => !pr.fromPlayer && Math.abs(pr.x - p.x) <= 100 && Math.abs(pr.z - p.z) <= 44
+      );
+      const isEvade = dodgedEnemy || dodgedOrb;
+
+      p.state = 'backflip';
+      p.attackPhase = 'none';
+      p.stateTimer = ab.durationSec;
+      p.backflipCd = isEvade ? ab.cooldownSec * 0.6 : ab.cooldownSec;
+      p.invuln = Math.max(p.invuln, isEvade ? ab.invulnSec + 0.15 : ab.invulnSec);
+      p.backflipVx = -p.facing * ab.backSpeed * this.heroStats.speedMult;
+      p.vy = Math.max(p.vy || 0, ab.jumpVy);
+
+      if (isEvade) {
+        p.shadowstepCritTimer = 1.8;
+        p.st = Math.min(100, p.st + 22);
+        this.stats.shadowsteps = (this.stats.shadowsteps || 0) + 1;
+        this._spawnBurst(p.x, p.z, 22, '#9be0ff', 14);
+        this._spawnFloatingText(p.x, p.z - 54, '🌀 EVADE BACKFLIP! +22 ST!', '#9be0ff', true);
+      } else {
+        this._spawnBurst(p.x, p.z, 8, '#dceeff', 8);
+      }
+      if (this.audio && this.audio.playBackflip) this.audio.playBackflip();
+      this.recordAbilityUse('backflip');
+      return true;
+    }
+
+    triggerJump() {
+      if (this.status !== 'fighting') return false;
+      const p = this.player;
+      const ab = (Schemas.EQUIPABLE_ABILITIES && Schemas.EQUIPABLE_ABILITIES.jump) || {
+        cooldownSec: 0.35, jumpVy: 345,
+      };
+      if (p.jumpCd > 0 || p.y > 4 || p.state === 'special' || p.state === 'hurt') return false;
+      p.vy = ab.jumpVy;
+      p.jumpCd = ab.cooldownSec;
+      p.invuln = Math.max(p.invuln, 0.14);
+      if (this.audio && this.audio.playJump) this.audio.playJump();
+      this._spawnBurst(p.x, p.z, 2, '#f5e6c4', 7);
+      this.recordAbilityUse('jump');
+      return true;
+    }
+
+    // ---- Player Combat Commands ----
+
+    triggerLightAttack() {
+      if (this.status !== 'fighting') return false;
+      const p = this.player;
+      if (p.state === 'special' || p.state === 'hurt') return false;
+      if (p.state === 'attack' && p.attackPhase !== 'recovery' && p.stateTimer > 0.09) return false;
+      if (p.state === 'heavy' && p.attackPhase !== 'recovery') return false;
+
+      const wasDashing = p.state === 'dash' || p.y > 12;
+      const wc = this.heroStats.weaponClass;
+      const qt = TUNING.quickCombo;
+      p.comboStep = wasDashing ? 3 : p.comboWindow > 0 ? (p.comboStep % 3) + 1 : 1;
+      p.comboWindow = qt.comboWindowSec;
+      p.isDashStrike = wasDashing;
+      p.state = 'attack';
+      const startup = qt.startupSec / wc.speedMult;
+      const active = qt.activeSec / wc.speedMult;
+      const recovery = (p.comboStep === 3 ? qt.finisherRecoverySec : qt.recoverySec) / wc.speedMult;
+      p.attackSpec = { kind: 'quick', startup, active, recovery, total: startup + active + recovery };
+      p.attackElapsed = 0;
+      p.attackPhase = 'startup';
+      p.stateTimer = p.attackSpec.total;
+      p.hitIds.clear();
+      const stepDist = wasDashing ? 40 : wc.id === 'gloves' ? (p.comboStep === 3 ? 26 : 16) : p.comboStep === 3 ? 18 : 10;
+      p.x = clamp(p.x + p.facing * (wc.ranged ? (wasDashing ? 18 : 4) : stepDist), ARENA.minX, ARENA.maxX);
+      if (wasDashing) {
+        this._spawnBurst(p.x, p.z, 18, '#ffe066', 10);
+        this._spawnFloatingText(p.x, p.z - 52, p.y > 12 ? '⚡ AIR PLUNGE!' : '⚡ DASH STRIKE!', '#ffe066', false);
+      }
+      p.slashVisual = {
+        kind: 'light',
+        weaponClass: wc.id,
+        step: p.comboStep,
+        timer: p.stateTimer,
+        maxTimer: p.stateTimer,
+        range: p.comboStep === 3 ? wc.lightRange + 16 : wc.lightRange,
+        color: this._getWeaponColor(),
+      };
+      if (wc.id === 'bow') {
+        const dmg = Math.round(this.heroStats.totalAtk * (p.comboStep === 3 ? 1.25 : 0.95) * (this.synchroActive ? 1.1 : 1.0));
+        this.projectiles.push({
+          fromPlayer: true,
+          x: p.x + p.facing * 20,
+          z: p.z,
+          vx: p.facing * 480,
+          vz: 0,
+          dmg,
+          color: this._getWeaponColor(),
+          glyph: '➤',
+          life: 1.0,
+        });
+        if (this.audio && this.audio.playBow) this.audio.playBow();
+      } else if (wc.id === 'staff') {
+        const dmg = Math.round(this.heroStats.totalAtk * (p.comboStep === 3 ? 1.3 : 1.0) * (this.synchroActive ? 1.1 : 1.0));
+        this.projectiles.push({
+          fromPlayer: true,
+          x: p.x + p.facing * 20,
+          z: p.z,
+          vx: p.facing * 365,
+          vz: 0,
+          dmg,
+          color: this._getWeaponColor(),
+          glyph: '☾',
+          life: 1.1,
+        });
+        if (this.audio && this.audio.playStaff) this.audio.playStaff();
+      } else if (this.audio) {
+        this.audio.playSlash(p.comboStep === 3);
+      }
+      if (p.comboStep === 3) {
+        this._triggerElementalFinisher(p);
+      }
+      return true;
+    }
+
+    _spawnGroundSigil(x, z, color) {
+      this.groundSigils.push({ x, z, color: color || '#ffe066', life: 0.65, maxLife: 0.65, maxR: 92 });
+    }
+
+    _spawnTreasureChest(x, z) {
+      this.treasureChests.push({
+        x: clamp(x, ARENA.minX + 30, ARENA.maxX - 30),
+        z: clamp(z, ARENA.minZ + 12, ARENA.maxZ - 12),
+        y: 36,
+        vy: 140,
+        opened: false,
+        fade: 1.0,
+      });
+    }
+
+    _openTreasureChest(ch) {
+      if (!ch || ch.opened) return;
+      ch.opened = true;
+      const goldBonus = Math.round(35 * (1 + (this.tileModifiers.lootBonusPct || 0) / 100));
+      this.collectedLoot.gold += goldBonus;
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 15);
+      this.player.st = Math.min(100, this.player.st + 20);
+      if (this.audio && this.audio.playArtifactPlace) this.audio.playArtifactPlace();
+      this._spawnBurst(ch.x, ch.z, 20, '#ffe066', 20);
+      this._spawnFloatingText(ch.x, ch.z - 46, `🎁 CHEST! +${goldBonus}g · +15 HP · +20 ST`, '#ffe066', true);
+    }
+
+    /** Step 17: Signature 3rd-Hit Elemental Combo Finisher matching weapon's infused Mana Element */
+    _triggerElementalFinisher(p) {
+      const el = this.heroState && this.heroState.weapon && this.heroState.weapon.infusedElement;
+      if (!el) return;
+      const meta = Schemas.ELEMENT_META[el];
+      this._spawnGroundSigil(p.x, p.z, meta ? meta.color : '#ffe066');
+      const baseDmg = Math.round(this.heroStats.totalAtk * 0.72);
+      if (el === 'fire') {
+        this.projectiles.push({
+          fromPlayer: true,
+          piercing: true,
+          appliesBurn: true,
+          hitIds: new Set(),
+          x: p.x + p.facing * 26,
+          z: p.z,
+          vx: p.facing * 390,
+          vz: 0,
+          dmg: baseDmg,
+          color: '#ff6b35',
+          glyph: '🔥',
+          life: 0.9,
+        });
+        this._spawnFloatingText(p.x, p.z - 58, '🔥 CINDER WAVE!', '#ff8a4c', false);
+      } else if (el === 'water') {
+        p.hp = Math.min(p.maxHp, p.hp + 6);
+        this._spawnBurst(p.x, p.z, 20, '#3ea2d4', 14);
+        this._spawnFloatingText(p.x, p.z - 58, '💧 TIDAL RIPPLE +6 HP', '#7cc7f2', false);
+        for (const e of this.enemies) {
+          if (e.hp > 0 && Math.hypot(e.x - p.x, (e.z - p.z) * 1.4) <= 165) e.chillTimer = Math.max(e.chillTimer, 3.0);
+        }
+      } else if (el === 'wind') {
+        this._spawnBurst(p.x + p.facing * 45, p.z, 24, '#55b884', 16);
+        this._spawnFloatingText(p.x, p.z - 58, '🍃 ZEPHYR LAUNCH!', '#80ed99', false);
+        for (const e of this.enemies) {
+          if (e.hp > 0 && !e.isBoss && Math.hypot(e.x - (p.x + p.facing * 45), (e.z - p.z) * 1.3) <= 145) {
+            e.vy = Math.max(e.vy, 285);
+            e.state = 'stun';
+            e.stateTimer = Math.max(e.stateTimer, 0.5);
+          }
+        }
+      } else if (el === 'earth') {
+        this.shake = Math.max(this.shake, 6);
+        this._spawnBurst(p.x + p.facing * 40, p.z, 8, '#c48b3b', 16);
+        this._spawnFloatingText(p.x, p.z - 58, '◆ GEO QUAKE!', '#e0a952', false);
+        for (const e of this.enemies) {
+          if (e.hp > 0 && !e.isBoss && Math.hypot(e.x - (p.x + p.facing * 40), (e.z - p.z) * 1.3) <= 155) {
+            e.state = 'stun';
+            e.stateTimer = Math.max(e.stateTimer, 0.9);
+          }
+        }
+      } else if (el === 'light') {
+        this.projectiles.push({
+          fromPlayer: true,
+          x: p.x + p.facing * 26,
+          z: p.z,
+          vx: p.facing * 470,
+          vz: 0,
+          dmg: Math.round(baseDmg * 1.15),
+          color: '#ffe066',
+          glyph: '☀',
+          life: 0.95,
+        });
+        this._spawnFloatingText(p.x, p.z - 58, '☀ PRISM RAY!', '#ffe066', false);
+      } else if (el === 'dark') {
+        p.hp = Math.min(p.maxHp, p.hp + 6);
+        this.projectiles.push({
+          fromPlayer: true,
+          x: p.x + p.facing * 24,
+          z: p.z,
+          vx: p.facing * 350,
+          vz: 0,
+          dmg: baseDmg,
+          color: meta ? meta.color : '#845ec2',
+          glyph: '☾',
+          life: 0.9,
+        });
+        this._spawnFloatingText(p.x, p.z - 58, '☾ LUNAR LEECH +6 HP', '#c77dff', false);
+      }
+    }
+
+    triggerHeavyAttack(isCharged = false) {
+      if (this.status !== 'fighting') return false;
+      const p = this.player;
+      if (p.state === 'special' || p.state === 'hurt') return false;
+      if (!isCharged && p.state === 'heavy') return false;
+      const wasDashing = p.state === 'dash' || p.y > 12;
+      const wc = this.heroStats.weaponClass;
+      const ht = TUNING.heavyAttack;
+      p.comboStep = 0;
+      p.comboWindow = 0;
+      p.isDashStrike = wasDashing;
+      p.isChargedStrike = Boolean(isCharged);
+      p.chargeTime = 0;
+      p.chargeFlashPlayed = false;
+      p.state = 'heavy';
+      const startup = (isCharged ? ht.startupSec * 0.65 : ht.startupSec) / wc.speedMult;
+      const active = ht.activeSec / wc.speedMult;
+      const recovery = ht.recoverySec / wc.speedMult;
+      p.attackSpec = { kind: 'heavy', startup, active, recovery, total: startup + active + recovery };
+      p.attackElapsed = 0;
+      p.attackPhase = 'startup';
+      p.didHeavyLunge = false;
+      p.stateTimer = p.attackSpec.total;
+      p.hitIds.clear();
+      if (isCharged) {
+        this.zoomPulse = Math.max(this.zoomPulse, 0.065);
+        this._addDirectionalShake(7.5, p.facing, 0.25);
+        this._spawnGroundSigil(p.x, p.z, this._getWeaponColor());
+        this._spawnBurst(p.x, p.z, 22, '#ffe066', 18);
+        this._spawnFloatingText(p.x, p.z - 58, '⚡ CHARGED STRIKE!', '#ffe066', true);
+      } else if (wasDashing) {
+        this._spawnBurst(p.x, p.z, 20, '#ffd166', 12);
+        this._spawnFloatingText(p.x, p.z - 54, '⚡ PLUNGE SLAM!', '#ffd166', true);
+      }
+      if (wc.id === 'bow') {
+        const dmg = Math.round(this.heroStats.totalAtk * (isCharged ? 1.65 : 1.15) * (this.synchroActive ? 1.1 : 1.0));
+        for (const ang of isCharged ? [-0.28, -0.14, 0, 0.14, 0.28] : [-0.20, 0, 0.20]) {
+          this.projectiles.push({
+            fromPlayer: true,
+            piercing: isCharged,
+            hitIds: isCharged ? new Set() : null,
+            x: p.x + p.facing * 20,
+            z: p.z,
+            vx: p.facing * Math.cos(ang) * (isCharged ? 530 : 470),
+            vz: Math.sin(ang) * 165,
+            dmg,
+            color: isCharged ? '#ffe066' : this._getWeaponColor(),
+            glyph: isCharged ? '✦' : '➤',
+            life: 1.1,
+          });
+        }
+        p.slashVisual = { kind: 'heavy', weaponClass: wc.id, step: 3, timer: p.stateTimer, maxTimer: p.stateTimer, range: wc.heavyRange, color: this._getWeaponColor() };
+        if (this.audio && this.audio.playBow) this.audio.playBow();
+      } else if (wc.id === 'staff') {
+        const dmg = Math.round(this.heroStats.totalAtk * (isCharged ? 2.05 : 1.45) * (this.synchroActive ? 1.1 : 1.0));
+        this.projectiles.push({
+          fromPlayer: true,
+          piercing: true,
+          bonusStagger: isCharged ? 22 : 0,
+          appliesBurn: this.heroState.weapon.infusedElement === 'fire',
+          hitIds: new Set(),
+          x: p.x + p.facing * 22,
+          z: p.z,
+          vx: p.facing * (isCharged ? 450 : 390),
+          vz: 0,
+          dmg,
+          color: this._getWeaponColor(),
+          glyph: '✦',
+          life: 1.2,
+        });
+        p.slashVisual = { kind: 'heavy', weaponClass: wc.id, step: 3, timer: p.stateTimer, maxTimer: p.stateTimer, range: wc.heavyRange, color: this._getWeaponColor() };
+        if (this.audio && this.audio.playStaff) this.audio.playStaff();
+      }
+      return true;
+    }
+
+    triggerDash(moveX = 0, moveZ = 0) {
+      if (this.status !== 'fighting') return false;
+      const p = this.player;
+      if (p.dashCd > 0 || p.state === 'special' || p.state === 'dash') return false;
+
+      // Step 16: Perfect Dodge "Shadowstep" when dashing near an incoming attack or boss orb!
+      const dodgedEnemy = this.enemies.some(
+        (e) =>
+          e.hp > 0 &&
+          (e.state === 'windup' || e.state === 'lunge') &&
+          Math.abs(e.x - p.x) <= 125 &&
+          Math.abs(e.z - p.z) <= 56
+      );
+      const dodgedOrb = (this.projectiles || []).some(
+        (pr) => !pr.fromPlayer && Math.abs(pr.x - p.x) <= 95 && Math.abs(pr.z - p.z) <= 44
+      );
+      const dodgedMeteor = (this.meteorStrikes || []).some(
+        (mt) => mt.timer <= 0.35 && Math.hypot(mt.x - p.x, (mt.z - p.z) * 1.4) <= mt.radius + 16
+      );
+      const isShadowstep = dodgedEnemy || dodgedOrb || dodgedMeteor;
+
+      p.state = 'dash';
+      p.stateTimer = 0.22;
+      p.dashCd = isShadowstep ? 0.28 : p.overdriveTimer > 0 ? 0.26 : 0.52;
+      p.invuln = Math.max(p.invuln, isShadowstep ? 0.45 : 0.28);
+      if (moveX !== 0) p.facing = moveX > 0 ? 1 : -1;
+      const len = Math.hypot(moveX, moveZ);
+      const spd = (isShadowstep ? 495 : 435) * this.heroStats.speedMult;
+      p.dashVx = len > 0 ? (moveX / len) * spd : p.facing * spd;
+      p.dashVz = len > 0 ? (moveZ / len) * 215 : 0;
+
+      if (isShadowstep) {
+        p.shadowstepCritTimer = 1.8;
+        p.st = Math.min(100, p.st + 25);
+        this.stats.shadowsteps = (this.stats.shadowsteps || 0) + 1;
+        this.hitstop = 0.055;
+        this.zoomPulse = 0.05;
+        if (this.onRumble) this.onRumble(90, 0.35, 0.65);
+        if (this.audio) this.audio.playParry();
+        this._spawnBurst(p.x, p.z, 18, '#c77dff', 16);
+        this._spawnFloatingText(p.x, p.z - 54, '💨 SHADOWSTEP! +25 ST (NEXT CRIT!)', '#e0aaff', true);
+      } else {
+        if (this.audio) this.audio.playDash();
+        this._spawnBurst(p.x, p.z, 0, '#f5e6c4', 7);
+      }
+      this.recordAbilityUse('lunge');
+      return true;
+    }
+
+    /** Play the Hero's equipped Legend of Mana Musical Instrument ([I] key, 35% ST) */
+    triggerInstrument() {
+      if (this.status !== 'fighting') return false;
+      const p = this.player;
+      const inst = Schemas.INSTRUMENTS[this.heroState.activeInstrument] || Schemas.INSTRUMENTS.harp;
+      const effCost = this.heroStats.weaponClass && this.heroStats.weaponClass.id === 'staff'
+        ? Math.max(20, inst.stCost - 10)
+        : inst.stCost;
+      if (p.instCd > 0 || p.st < effCost) return false;
+
+      p.st -= effCost;
+      p.instCd = 1.0;
+      this.stats.instrumentsPlayed += 1;
+      const bonus = this.heroStats.instBonus || 0;
+      if (this.audio) this.audio.playInstrument(inst.id);
+      this._spawnFloatingText(p.x, p.z - 54, `♪ ${inst.name}!`, inst.color, true);
+      this._spawnBurst(p.x, p.z, 22, inst.color, 12);
+
+      // Step 7: Playing your Instrument charms the hovering Elemental Mana Spirit!
+      if (this.manaSpirit && !this.manaSpirit.charmed) {
+        this.manaSpirit.charmed = true;
+        this.stats.spiritsCharmed += 1;
+        this.collectedLoot.spiritCoins = (this.collectedLoot.spiritCoins || 0) + 1;
+        this.spiritSummonCharges = Math.min(3, (this.spiritSummonCharges || 0) + 1);
+        p.st = Math.min(100, p.st + 40);
+        if (this.audio && this.audio.playSpiritCharm) this.audio.playSpiritCharm();
+        this._spawnBurst(this.manaSpirit.x, this.manaSpirit.z, 34, this.manaSpirit.color, 20);
+        this._spawnFloatingText(
+          this.manaSpirit.x,
+          this.manaSpirit.z - 52,
+          `✨ CHARMED ${this.manaSpirit.name.toUpperCase()}! +1 COIN!`,
+          this.manaSpirit.color,
+          true
+        );
+      }
+
+      if (inst.id === 'harp') {
+        const wMult = this.weather.id === 'water' ? 1.15 : 1.0;
+        const heal = Math.round((24 + bonus * 2) * wMult);
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        if (this.companion) this.healOrReviveCompanion(Math.round(heal * 0.8));
+        this._spawnFloatingText(p.x, p.z - 34, `+${heal} HP`, '#6ad191', false);
+        for (const e of this.enemies) {
+          if (e.hp > 0) e.chillTimer = 3.5 * wMult;
+        }
+      } else if (inst.id === 'flute') {
+        const noteDmg = 14 + bonus;
+        for (let i = 0; i < 4; i++) {
+          const ang = -0.35 + i * 0.23;
+          this.projectiles.push({
+            fromPlayer: true,
+            x: p.x + p.facing * 20,
+            z: p.z + (i - 1.5) * 14,
+            vx: p.facing * Math.cos(ang) * 340,
+            vz: Math.sin(ang) * 120,
+            dmg: noteDmg,
+            color: inst.color,
+            glyph: '♪',
+            life: 1.5,
+          });
+        }
+      } else if (inst.id === 'drum') {
+        this.shake = 8;
+        const dmg = 28 + bonus;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 175 && Math.abs(e.z - p.z) <= 84) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+            e.burnTimer = 2.6;
+            e.burnTick = 0.6;
+          }
+        }
+      } else if (inst.id === 'marimba') {
+        this.collectedLoot.gold += 15;
+        const dmg = 16 + bonus;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 210 && Math.abs(e.z - p.z) <= 95) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+            e.state = 'stun';
+            e.stateTimer = 1.5;
+          }
+        }
+      }
+      return true;
+    }
+
+    /** Weapon-Specific & Mid-Combat Sparked Special Techniques */
+    triggerSpecialTechnique() {
+      if (this.status !== 'fighting') return false;
+      const p = this.player;
+      const stTune = TUNING.specialTech;
+      if (p.st < stTune.stCost || p.state === 'special') return false;
+      const wc = this.heroStats.weaponClass;
+      const stDef = this.getActiveSTDef();
+
+      p.st = 0;
+      p.state = 'special';
+      p.attackPhase = 'active';
+      p.stateTimer = stTune.durationSec;
+      p.invuln = stTune.invulnSec;
+      p.hitIds.clear();
+      this.hitstop = stTune.hitstopSec;
+      this.hitstopFlash = 0.14;
+      this._addDirectionalShake(12, p.facing, 0.35);
+      this.zoomPulse = 0.075;
+      this.specialBannerTimer = 1.35;
+      this.specialBannerText = stDef.banner || wc.stName;
+      this._spawnGroundSigil(p.x, p.z, stDef.color || this._getWeaponColor());
+      if (this.audio) this.audio.playSpecial();
+      for (const prop of this.arenaProps || []) {
+        if (prop.intact && Math.hypot(prop.x - p.x, prop.z - p.z) <= 230) this._smashProp(prop, true);
+      }
+
+      const dmg = Math.round(this.heroStats.totalAtk * (stDef.dmgMult || (wc.id === 'hammer' ? 2.7 : 2.4)));
+      if (stDef.id === 'rising_crush') {
+        // Sparked Lunge ST: Invulnerable dashing 3-hit cyclone rush + launch!
+        p.x = clamp(p.x + p.facing * 110, ARENA.minX, ARENA.maxX);
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 210 && Math.abs(e.z - p.z) <= 84) {
+            for (let h = 0; h < 3; h++) {
+              if (e.hp > 0) this._damageEnemy(e, dmg, p.facing, h === 2, true);
+            }
+          }
+        }
+      } else if (stDef.id === 'crescent_moon') {
+        // Sparked Backflip ST: Vaulting silver moonwave AoE + Chill + wide knockback!
+        p.vy = 180;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 240 && Math.abs(e.z - p.z) <= 105) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+            e.chillTimer = Math.max(e.chillTimer, 3.6);
+          }
+        }
+      } else if (stDef.id === 'aegis_counter') {
+        // Sparked Guard ST: Radiant golden counter-burst + 1.6s Stun & +18 HP barrier heal!
+        p.hp = Math.min(p.maxHp, p.hp + 18);
+        this._spawnFloatingText(p.x, p.z - 36, '+18 HP 🛡', '#7ef2a6', false);
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 235 && Math.abs(e.z - p.z) <= 105) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+            e.state = 'stun';
+            e.stateTimer = Math.max(e.stateTimer, 1.6);
+          }
+        }
+      } else if (stDef.id === 'sky_plunge') {
+        // Sparked Jump ST: Soaring meteor plunge slam with massive Boss Guard-Break stagger!
+        p.vy = 240;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 245 && Math.abs(e.z - p.z) <= 110) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+            if (!e.isBoss) e.vy = Math.max(e.vy || 0, 290);
+            else if (e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
+              e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + 42);
+              if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
+            }
+          }
+        }
+      } else if (wc.id === 'spear') {
+        // Long piercing lane beam across the entire arena forward!
+        for (let i = 0; i < 3; i++) {
+          this.projectiles.push({
+            fromPlayer: true,
+            x: p.x + p.facing * (24 + i * 26),
+            z: p.z + (i - 1) * 18,
+            vx: p.facing * 520,
+            vz: 0,
+            dmg: Math.round(dmg * 0.7),
+            color: '#72efdd',
+            glyph: '✦',
+            life: 1.2,
+          });
+        }
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          const dx = (e.x - p.x) * p.facing;
+          if (dx >= -20 && dx <= 340 && Math.abs(e.z - p.z) <= 68) {
+            this._damageEnemy(e, dmg, p.facing, true, true);
+          }
+        }
+      } else if (wc.id === 'hammer') {
+        // Full-lane seismic Earthshaker tremor + 1.8s stun + clears enemy projectiles!
+        this.projectiles = this.projectiles.filter((pr) => pr.fromPlayer);
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 270 && Math.abs(e.z - p.z) <= 120) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+            e.state = 'stun';
+            e.stateTimer = Math.max(e.stateTimer, 1.8);
+          }
+        }
+      } else if (wc.id === 'bow') {
+        // Spirit Bow: STARFALL VOLLEY — 7 piercing starlight arrows across the arena!
+        const spread = [-0.42, -0.28, -0.14, 0, 0.14, 0.28, 0.42];
+        for (const ang of spread) {
+          this.projectiles.push({
+            fromPlayer: true,
+            piercing: true,
+            hitIds: new Set(),
+            x: p.x + p.facing * 24,
+            z: p.z,
+            vx: p.facing * Math.cos(ang) * 530,
+            vz: Math.sin(ang) * 195,
+            dmg: Math.round(dmg * 0.85),
+            color: '#ffe066',
+            glyph: '★',
+            life: 1.35,
+          });
+        }
+      } else if (wc.id === 'gloves') {
+        // Starlight Gloves: METEOR PALM — rapid dash forward + crushing twin-hit shockwave!
+        p.x = clamp(p.x + p.facing * 95, ARENA.minX, ARENA.maxX);
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 170 && Math.abs(e.z - p.z) <= 88) {
+            this._damageEnemy(e, Math.round(dmg * 1.08), p.facing, true, true);
+            e.state = 'stun';
+            e.stateTimer = Math.max(e.stateTimer, 1.3);
+          }
+        }
+      } else if (wc.id === 'staff') {
+        // Mana Staff: ASTRAL SUPERNOVA — room-wide astral burst + +35 HP heal!
+        const heal = 35;
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        this._spawnFloatingText(p.x, p.z - 34, `+${heal} HP`, '#6ad191', false);
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          this._damageEnemy(e, Math.round(dmg * 0.95), e.x >= p.x ? 1 : -1, true, true);
+          e.chillTimer = Math.max(e.chillTimer, 3.0);
+        }
+      } else {
+        // Sword: Solar Cyclone radial burst
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 195 && Math.abs(e.z - p.z) <= 92) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+          }
+        }
+      }
+
+      this._spawnBurst(p.x, p.z, 18, stDef.color || '#ffd166', 24);
+      this._spawnFloatingText(p.x, p.z - 56, stDef.banner || wc.stName, '#ffe27a', true);
+      return true;
+    }
+
+    /** Step 7: Dual-Tech Unite Art ([R] key — requires active Synchro Link & 60% ST!) */
+    triggerUniteArt() {
+      if (this.status !== 'fighting') return false;
+      const p = this.player;
+      if (!this.synchroActive || p.st < 60 || p.state === 'special') return false;
+
+      p.st -= 60;
+      this.stats.uniteArtsUsed += 1;
+      p.state = 'special';
+      p.stateTimer = 0.56;
+      p.invuln = 0.80;
+      this.hitstop = 0.09;
+      this.shake = 13;
+      this.specialBannerTimer = 1.4;
+      if (this.audio && this.audio.playUniteArt) this.audio.playUniteArt();
+
+      const base = this.heroStats.totalAtk;
+      let artName = '★ RABITE METEOR RAIN ★';
+      if (this.synchroTarget === 'p2' && this.player2) {
+        artName = '★ TWIN STARLIGHT CROSS ★';
+        const dmg = Math.round(base * 2.8);
+        p.hp = Math.min(p.maxHp, p.hp + 30);
+        this.player2.hp = Math.min(this.player2.maxHp, this.player2.hp + 30);
+        for (const e of this.enemies) {
+          if (e.hp > 0) this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+        }
+        this._spawnBurst(p.x, p.z, 24, '#9be0ff', 28);
+      } else if (this.synchroTarget === 'golem' && this.golem) {
+        artName = '★ CLOCKWORK OMEGA CANNON ★';
+        const dmg = Math.round(base * 2.5);
+        for (let i = -1; i <= 1; i++) {
+          this.projectiles.push({
+            fromPlayer: true,
+            piercing: true,
+            hitIds: new Set(),
+            x: this.golem.x + p.facing * 24,
+            z: clamp(this.golem.z + i * 24, ARENA.minZ, ARENA.maxZ),
+            vx: p.facing * 540,
+            vz: 0,
+            dmg: Math.round(dmg * 0.7),
+            color: '#48e5e0',
+            glyph: '⚡',
+            life: 1.3,
+          });
+        }
+        for (const e of this.enemies) {
+          if (e.hp > 0) this._damageEnemy(e, Math.round(dmg * 0.65), p.facing, true, true);
+        }
+        this._spawnBurst(this.golem.x, this.golem.z, 24, '#48e5e0', 26);
+      } else if (this.companion.species === 'polter_box') {
+        artName = '★ GOLDEN JACKPOT VAULT ★';
+        const dmg = Math.round(base * 2.4);
+        this.collectedLoot.gold += 40;
+        for (const e of this.enemies) {
+          if (e.hp > 0) this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+        }
+        this._spawnBurst(p.x, p.z, 24, '#ffd166', 28);
+        this._spawnFloatingText(p.x, p.z - 34, '+40g JACKPOT!', '#ffe066', true);
+      } else if (this.companion.species === 'land_dragon') {
+        artName = '★ CRIMSON WYRM NOVA ★';
+        const dmg = Math.round(base * 2.9);
+        for (const e of this.enemies) {
+          if (e.hp > 0) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+            e.burnTimer = 4.0;
+            e.burnTick = 0.5;
+          }
+        }
+        this._spawnBurst(p.x, p.z, 24, '#ff6b35', 30);
+      } else {
+        artName = '★ RABITE METEOR RAIN ★';
+        const dmg = Math.round(base * 2.5);
+        for (const e of this.enemies) {
+          if (e.hp > 0) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+            e.state = 'stun';
+            e.stateTimer = Math.max(e.stateTimer, 2.0);
+          }
+        }
+        this._spawnBurst(p.x, p.z, 24, '#ffe066', 28);
+      }
+      this.specialBannerText = artName;
+      this._spawnFloatingText(p.x, p.z - 64, artName, '#ffe27a', true);
+      return true;
+    }
+
+    /** Step 29: Elemental Spirit Call ([C] key — manifests your Weapon's or Land's Mana Spirit!) */
+    triggerSpiritSummon() {
+      if (this.status !== 'fighting') return false;
+      if ((this.spiritSummonCharges || 0) <= 0 || (this.spiritSummonCd || 0) > 0) return false;
+      const p = this.player;
+      const el =
+        (this.heroState && this.heroState.weapon && this.heroState.weapon.infusedElement) ||
+        (this.artifact && this.artifact.primaryElement) ||
+        'light';
+      const meta = Schemas.ELEMENT_META[el] || Schemas.ELEMENT_META.light;
+      this.spiritSummonCharges -= 1;
+      this.spiritSummonCd = 10.0;
+      this.stats.spiritCallsUsed = (this.stats.spiritCallsUsed || 0) + 1;
+      this.spiritSummonVisual = {
+        element: el,
+        name: meta.spirit,
+        icon: meta.icon,
+        color: meta.color,
+        x: p.x,
+        z: p.z,
+        timer: 1.35,
+        maxTimer: 1.35,
+      };
+      this.hitstop = 0.085;
+      this.shake = 11;
+      this.zoomPulse = 0.065;
+      this.specialBannerTimer = 1.3;
+      this.specialBannerText = `✦ SPIRIT CALL: ${meta.icon} ${meta.spirit.toUpperCase()}! ✦`;
+      if (this.onRumble) this.onRumble(140, 0.65, 0.55);
+      if (this.audio && this.audio.playSpiritCharm) this.audio.playSpiritCharm();
+      this._spawnGroundSigil(p.x, p.z, meta.color);
+      this._spawnBurst(p.x, p.z, 26, meta.color, 26);
+
+      const scaleBonus = Math.round((this.heroStats.totalAtk || 14) * 0.65);
+      if (el === 'earth') {
+        // Gnome: Quaking crystal pillars + 1.8s Stun + +30 Boss Stagger!
+        const dmg = 34 + scaleBonus;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+          e.state = 'stun';
+          e.stateTimer = Math.max(e.stateTimer, 1.8);
+          if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
+            e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + 30);
+            if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
+          }
+        }
+        this._spawnFloatingText(p.x, p.z - 64, '◆ GNOME QUAKE! (STUN + STAGGER)', meta.color, true);
+      } else if (el === 'fire') {
+        // Salamando: Sweeping ember phoenix wave + Burn (+ Thermal Shatter on chilled foes!)
+        const dmg = 40 + scaleBonus;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          const hadChill = e.chillTimer > 0;
+          this._damageEnemy(e, dmg + (hadChill ? 28 : 0), e.x >= p.x ? 1 : -1, true, true);
+          if (hadChill) e.chillTimer = 0;
+          e.burnTimer = 3.2;
+          e.burnTick = 0.5;
+        }
+        this._spawnFloatingText(p.x, p.z - 64, '🔥 SALAMANDO PHOENIX WAVE!', meta.color, true);
+      } else if (el === 'water') {
+        // Undine: Healing azure tide (+35 HP) + Chill all foes!
+        p.hp = Math.min(p.maxHp, p.hp + 35);
+        const dmg = 26 + scaleBonus;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+          e.chillTimer = Math.max(e.chillTimer, 3.8);
+        }
+        this._spawnFloatingText(p.x, p.z - 64, '💧 UNDINE TIDE! (+35 HP & CHILL)', meta.color, true);
+      } else if (el === 'wind') {
+        // Sylphid: Gale cyclone Air-Launches foes & restores +35 ST!
+        p.st = Math.min(100, p.st + 35);
+        const dmg = 28 + scaleBonus;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+          if (!e.isBoss) e.vy = Math.max(e.vy || 0, 265);
+        }
+        this._spawnFloatingText(p.x, p.z - 64, '🍃 SYLPHID CYCLONE! (+35 ST & LAUNCH)', meta.color, true);
+      } else if (el === 'dark') {
+        // Shade: Umbral eclipse blades + +25 HP lifesteal!
+        p.hp = Math.min(p.maxHp, p.hp + 25);
+        const dmg = 36 + scaleBonus;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+        }
+        this._spawnFloatingText(p.x, p.z - 64, '☾ SHADE ECLIPSE! (+25 HP LEECH)', meta.color, true);
+      } else {
+        // Lumina: Prism Sunbeam (+50% vs Boss/Dark) + 1.6s Divine Invuln!
+        p.invuln = Math.max(p.invuln, 1.6);
+        const dmg = 42 + scaleBonus;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          const mult = e.isBoss || e.element === 'dark' ? 1.5 : 1.0;
+          this._damageEnemy(e, Math.round(dmg * mult), e.x >= p.x ? 1 : -1, true, true);
+        }
+        this._spawnFloatingText(p.x, p.z - 64, '☀ LUMINA PRISM! (RADIANT AURA)', meta.color, true);
+      }
+      return true;
+    }
+
+    _getWeaponColor() {
+      const el = this.heroState.weapon.infusedElement;
+      if (el && Schemas.ELEMENT_META[el]) return Schemas.ELEMENT_META[el].color;
+      const wcId = this.heroStats.weaponClass.id;
+      if (wcId === 'spear') return '#72efdd';
+      if (wcId === 'hammer') return '#f4a261';
+      if (wcId === 'bow') return '#ffe066';
+      if (wcId === 'gloves') return '#ff9aa2';
+      if (wcId === 'staff') return '#c59bff';
+      return '#f6d57a';
+    }
+
+    // ---- Simulation Tick ----
+
+    update(dt, input) {
+      if (this.status !== 'fighting' || this.paused) return;
+      const step = Math.min(dt, 0.05);
+      this.time += step;
+      if (this.waveBannerTimer > 0) this.waveBannerTimer = Math.max(0, this.waveBannerTimer - step);
+      if (this.specialBannerTimer > 0) this.specialBannerTimer = Math.max(0, this.specialBannerTimer - step);
+      if (this.sparkBannerTimer > 0) this.sparkBannerTimer = Math.max(0, this.sparkBannerTimer - step);
+      if (this.roomTransitionTimer > 0) this.roomTransitionTimer = Math.max(0, this.roomTransitionTimer - step);
+      if (this.questStartBanner && this.questStartBanner.timer > 0) {
+        this.questStartBanner.timer = Math.max(0, this.questStartBanner.timer - step);
+        if (this.questStartBanner.timer <= 0) this.questStartBanner = null;
+      }
+      // Milestone 2: Dominant 8-Spirit Room Vitality (Dryad gentle healing pulse)
+      if (this.dominantSpiritId === 'dryad' && this.player.hp < this.player.maxHp) {
+        this.dryadRegenTimer = (this.dryadRegenTimer || 3.0) - step;
+        if (this.dryadRegenTimer <= 0) {
+          this.dryadRegenTimer = 3.0;
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + 2);
+        }
+      }
+      if (this.hitstopFlash > 0) this.hitstopFlash = Math.max(0, this.hitstopFlash - step);
+      if (this.crystalPitchTimer > 0) {
+        this.crystalPitchTimer = Math.max(0, this.crystalPitchTimer - step);
+        if (this.crystalPitchTimer <= 0) this.crystalPitchStep = 0;
+      }
+      if (this.bossIntro && this.bossIntro.timer > 0) {
+        this.bossIntro.timer = Math.max(0, this.bossIntro.timer - step);
+        if (this.bossIntro.timer <= 0) this.bossIntro = null;
+      }
+      if (this.shake > 0) this.shake = Math.max(0, this.shake - step * 32);
+      if (this.zoomPulse > 0) this.zoomPulse = Math.max(0, this.zoomPulse - step * 0.24);
+      if (this.petCheerCd > 0) this.petCheerCd = Math.max(0, this.petCheerCd - step);
+      if (this.spiritSummonCd > 0) this.spiritSummonCd = Math.max(0, this.spiritSummonCd - step);
+      if (this.spiritSummonVisual) {
+        this.spiritSummonVisual.timer = Math.max(0, this.spiritSummonVisual.timer - step);
+        if (this.spiritSummonVisual.timer <= 0) this.spiritSummonVisual = null;
+      }
+      if (this.crystalChainTimer > 0) {
+        this.crystalChainTimer = Math.max(0, this.crystalChainTimer - step);
+        if (this.crystalChainTimer <= 0) this.crystalChainCount = 0;
+      }
+      if (this.crystalRushTimer > 0) this.crystalRushTimer = Math.max(0, this.crystalRushTimer - step);
+      if (this.comboTimer > 0) {
+        this.comboTimer = Math.max(0, this.comboTimer - step);
+        if (this.comboTimer <= 0) this.comboCount = 0;
+      }
+
+      // Step 5: Ring of Mana Auto-Regen Passive (+2 HP/sec)
+      if (this.heroStats && this.heroStats.hpRegen > 0 && this.player.hp < this.player.maxHp) {
+        this.regenAccum += this.heroStats.hpRegen * step;
+        if (this.regenAccum >= 1) {
+          const gain = Math.floor(this.regenAccum);
+          this.regenAccum -= gain;
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + gain);
+          this._spawnBurst(this.player.x, this.player.z, 18, '#7ef2a6', 3);
+        }
+      }
+
+      // Step 18: Guardian Stance gentle companion regen (+4 HP every 4s)
+      if (this.allyStance === 'guard' && this.player.hp < this.player.maxHp) {
+        this.guardHealTimer -= step;
+        if (this.guardHealTimer <= 0) {
+          this.guardHealTimer = 4.0;
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + 4);
+          this._spawnFloatingText(this.player.x, this.player.z - 46, '+4 HP 🛡', '#7ef2a6', false);
+        }
+      }
+
+      // Step 22: Update Dynamic Adaptive Music Intensity
+      if (this.audio && this.audio.setCombatIntensity) {
+        const activeBoss = this.getActiveBoss();
+        const intense = this.player.overdriveTimer > 0 || this.comboCount >= 12 || (activeBoss && activeBoss.phase >= 2);
+        this.audio.setCombatIntensity(intense ? 2 : this.comboCount >= 4 ? 1 : 0);
+      }
+
+      const inp = input || {};
+      // Capture discrete presses even during hitstop so impacts never swallow gamepad/keyboard inputs!
+      if (inp.spiritCall) this._bufferAction('spiritCall');
+      if (inp.cheer) this._bufferAction('cheer');
+      if (inp.overdrive) this._bufferAction('overdrive');
+      if (inp.unite) this._bufferAction('unite');
+      if (inp.special) this._bufferAction('special');
+      if (inp.instrument) this._bufferAction('instrument');
+      if (inp.backflip) this._bufferAction('backflip');
+      if (inp.jump) this._bufferAction('jump');
+      if (inp.dash) this._bufferAction('dash');
+      if (inp.heavyRelease && this.player.chargeTime >= 0.45) this._bufferAction('heavyCharged');
+      else if (inp.heavy) this._bufferAction('heavy');
+      if (inp.light) this._bufferAction('light');
+
+      if (this.hitstop > 0) {
+        this.hitstop = Math.max(0, this.hitstop - step);
+        this._updateParticlesAndText(step * 0.35);
+        return;
+      }
+
+      // Consume buffered actions in fixed priority order (each press fires at most once)
+      if (this._hasBuffered('spiritCall') && this.triggerSpiritSummon()) this._consumeBuffered('spiritCall');
+      if (this._hasBuffered('cheer') && this.triggerPetCheer()) this._consumeBuffered('cheer');
+      if (this._hasBuffered('overdrive') && this.triggerOverdrive()) this._consumeBuffered('overdrive');
+      if (this._hasBuffered('unite') && this.triggerUniteArt()) this._consumeBuffered('unite');
+      if (this._hasBuffered('special') && this.triggerSpecialTechnique()) this._consumeBuffered('special');
+      if (this._hasBuffered('instrument') && this.triggerInstrument()) this._consumeBuffered('instrument');
+      if (this._hasBuffered('backflip') && this.triggerBackflip()) this._consumeBuffered('backflip');
+      if (this._hasBuffered('jump') && this.triggerJump()) this._consumeBuffered('jump');
+      if (this._hasBuffered('dash') && this.triggerDash(inp.moveX || 0, inp.moveZ || 0)) this._consumeBuffered('dash');
+      if (this._hasBuffered('heavyCharged') && this.triggerHeavyAttack(true)) this._consumeBuffered('heavyCharged');
+      else if (this._hasBuffered('heavy') && this.triggerHeavyAttack(false)) this._consumeBuffered('heavy');
+      if (this._hasBuffered('light') && this.triggerLightAttack()) this._consumeBuffered('light');
+      if (this.manaSpirit && !this.manaSpirit.charmed) {
+        this.manaSpirit.bobPhase += step * 4.2;
+      }
+
+      this._updatePlayer(step, inp);
+      this._updatePlayer2(step, inp.p2 || null);
+      this._updateCompanion(step);
+      this._updateGolem(step);
+      this._updateSynchro();
+      this._updateEnemies(step);
+      this._updateProjectiles(step);
+      this._updateCrystals(step);
+      this._updateArenaPickups(step);
+      this._updateChestsAndSigils(step);
+      this._updateParticlesAndText(step);
+
+      const living = this.enemies.filter((e) => e.hp > 0);
+      if (living.length === 0) {
+        if (this.encounter.isEndless) {
+          for (const cr of this.crystals) this._collectCrystal(cr);
+          this.crystals = [];
+          for (const ch of this.treasureChests) this._openTreasureChest(ch);
+          this.collectedLoot.gold += this.endlessFloor * 30;
+          if (this.endlessFloor % 3 === 0) {
+            this.collectedLoot.spiritCoins = (this.collectedLoot.spiritCoins || 0) + 1;
+          }
+          const healAmt = Math.round(this.player.maxHp * 0.25);
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
+          if (this.player2) {
+            this.player2.hp = Math.min(this.player2.maxHp, this.player2.hp + Math.round(this.player2.maxHp * 0.25));
+            this.player2.reviveTimer = 0;
+          }
+          this._spawnFloatingText(this.player.x, this.player.z - 54, `FLOOR ${this.endlessFloor} CLEAR! +${healAmt} HP`, '#ffe066', true);
+          if (this.audio && this.audio.playFloorClear) this.audio.playFloorClear();
+          this._spawnEndlessFloor(this.endlessFloor + 1);
+        } else if (this.waveIdx + 1 < this.encounter.waves.length) {
+          if (this.multiRoom) {
+            if (!this.roomCleared) {
+              this.roomCleared = true;
+              this.exitPortal = { x: 865, z: 360, nextRoom: this.waveIdx + 2, totalRooms: this.encounter.waves.length };
+              this._spawnTreasureChest(480, 360);
+              this._spawnFloatingText(this.player.x, this.player.z - 62, '✨ ROOM CLEAR! HEAD RIGHT ▶', '#ffe066', true);
+              if (this.audio && this.audio.playFloorClear) this.audio.playFloorClear();
+            } else if (this.player.x >= 835) {
+              this.advanceToNextRoom();
+            }
+          } else {
+            this._spawnTreasureChest(480, 360);
+            this._spawnWave(this.waveIdx + 1);
+          }
+        } else {
+          for (const cr of this.crystals) this._collectCrystal(cr);
+          this.crystals = [];
+          for (const ch of this.treasureChests) this._openTreasureChest(ch);
+          if (this.maxCombo >= 4) {
+            this.collectedLoot.gold += this.maxCombo * 2;
+          }
+          this.heroState.hp = Math.max(1, this.player.hp);
+          this.status = 'victory';
+          if (this.audio) this.audio.playVictory();
+        }
+      }
+    }
+
+    _updateChestsAndSigils(dt) {
+      const p = this.player;
+      for (const ch of this.treasureChests) {
+        if (ch.y > 0 || ch.vy > 0) {
+          ch.y += ch.vy * dt;
+          ch.vy -= 540 * dt;
+          if (ch.y <= 0) { ch.y = 0; ch.vy = Math.abs(ch.vy) > 60 ? Math.abs(ch.vy) * 0.35 : 0; }
+        }
+        if (!ch.opened) {
+          if (Math.hypot(p.x - ch.x, p.z - ch.z) <= 50) {
+            this._openTreasureChest(ch);
+          }
+        } else {
+          ch.fade = Math.max(0, ch.fade - dt * 1.4);
+        }
+      }
+      this.treasureChests = this.treasureChests.filter((ch) => ch.fade > 0.02);
+      this.groundSigils = this.groundSigils.filter((sg) => {
+        sg.life -= dt;
+        return sg.life > 0;
+      });
+
+      // Step 21: Interactive Elemental Mana Well (blooms every ~16s; stand inside 1.1s to absorb!)
+      if (!this.encounter.isDojo) {
+        if (!this.manaWell) {
+          this.manaWellCd -= dt;
+          if (this.manaWellCd <= 0) {
+            const domEl = this.tileModifiers.dominantElement || 'light';
+            const em = Schemas.ELEMENT_META[domEl] || Schemas.ELEMENT_META.light;
+            this.manaWell = {
+              x: 240 + Math.random() * 480,
+              z: 305 + Math.random() * 115,
+              color: em.color,
+              icon: em.icon,
+              label: em.label,
+              charge: 0,
+              life: 11.0,
+            };
+          }
+        } else {
+          const w = this.manaWell;
+          w.life -= dt;
+          if (Math.hypot(p.x - w.x, (p.z - w.z) * 1.4) <= 52) {
+            w.charge = Math.min(1.1, w.charge + dt);
+            if (w.charge >= 1.1) {
+              p.hp = Math.min(p.maxHp, p.hp + 15);
+              p.st = Math.min(100, p.st + 30);
+              this._spawnGroundSigil(w.x, w.z, w.color);
+              this._spawnBurst(w.x, w.z, 22, w.color, 20);
+              this._spawnFloatingText(w.x, w.z - 48, `${w.icon} MANA WELL! +30 ST & +15 HP`, w.color, true);
+              if (this.audio && this.audio.playSpiritCharm) this.audio.playSpiritCharm();
+              this.manaWell = null;
+              this.manaWellCd = 16.0;
+            }
+          } else {
+            w.charge = Math.max(0, w.charge - dt * 0.4);
+          }
+          if (this.manaWell && w.life <= 0) {
+            this.manaWell = null;
+            this.manaWellCd = 14.0;
+          }
+        }
+      }
+
+      // Step 22: Boss Phase II/III Telegraphed Arcane Meteor Strikes
+      const boss = this.getActiveBoss();
+      if (boss && boss.phase >= 2 && boss.breakTimer <= 0) {
+        this.meteorCd -= dt;
+        if (this.meteorCd <= 0) {
+          this.meteorCd = boss.phase >= 3 ? 3.4 : 4.5;
+          this.meteorStrikes.push({
+            x: clamp(p.x + (Math.random() - 0.5) * 32, ARENA.minX + 30, ARENA.maxX - 30),
+            z: clamp(p.z, ARENA.minZ + 10, ARENA.maxZ - 10),
+            radius: 54,
+            timer: 1.15,
+            maxTimer: 1.15,
+            dmg: Math.round(boss.atk * 1.05),
+            color: boss.isSuperboss ? '#8d7bff' : boss.isFinale ? '#ffe066' : '#ff4d6d',
+          });
+        }
+      }
+      const nextMeteors = [];
+      for (const mt of this.meteorStrikes) {
+        mt.timer -= dt;
+        if (mt.timer <= 0) {
+          this.shake = Math.max(this.shake, 7);
+          this._spawnGroundSigil(mt.x, mt.z, mt.color);
+          this._spawnBurst(mt.x, mt.z, 24, mt.color, 18);
+          if (Math.hypot(p.x - mt.x, (p.z - mt.z) * 1.45) <= mt.radius) {
+            this._hitPlayer(mt.dmg, null);
+          }
+        } else {
+          nextMeteors.push(mt);
+        }
+      }
+      this.meteorStrikes = nextMeteors;
+    }
+
+    _updatePlayer(dt, inp) {
+      const p = this.player;
+      p.dashCd = Math.max(0, p.dashCd - dt);
+      p.backflipCd = Math.max(0, (p.backflipCd || 0) - dt);
+      p.jumpCd = Math.max(0, (p.jumpCd || 0) - dt);
+      p.instCd = Math.max(0, p.instCd - dt);
+      // Vertical Jump & Backflip arc gravity
+      if ((p.y || 0) > 0 || (p.vy || 0) > 0) {
+        const grav = (Schemas.EQUIPABLE_ABILITIES && Schemas.EQUIPABLE_ABILITIES.jump && Schemas.EQUIPABLE_ABILITIES.jump.gravity) || 940;
+        p.y = (p.y || 0) + (p.vy || 0) * dt;
+        p.vy = (p.vy || 0) - grav * dt;
+        if (p.y <= 0) {
+          p.y = 0;
+          p.vy = 0;
+        }
+      }
+      p.invuln = Math.max(0, p.invuln - dt);
+      p.shadowstepCritTimer = Math.max(0, (p.shadowstepCritTimer || 0) - dt);
+      if (p.overdriveTimer > 0) {
+        p.overdriveTimer = Math.max(0, p.overdriveTimer - dt);
+        if (Math.random() < dt * 14) {
+          p.afterimages.push({ x: p.x, z: p.z, facing: p.facing, alpha: 0.42, prism: true });
+        }
+      }
+      if (p.overdriveCd > 0) p.overdriveCd = Math.max(0, p.overdriveCd - dt);
+      // Step 26: Classic Secret/Legend of Mana Hold-to-Charge Heavy Power Meter!
+      if (inp.heavyHold && p.state !== 'special' && p.state !== 'hurt') {
+        p.chargeTime = Math.min(0.60, (p.chargeTime || 0) + dt);
+        if (p.chargeTime >= 0.45 && !p.chargeFlashPlayed) {
+          p.chargeFlashPlayed = true;
+          this._spawnBurst(p.x, p.z, 18, '#ffe066', 12);
+          if (this.audio && this.audio.playCard) this.audio.playCard();
+        }
+      } else if (!inp.heavyHold) {
+        p.chargeTime = 0;
+        p.chargeFlashPlayed = false;
+      }
+      p.comboWindow = Math.max(0, p.comboWindow - dt);
+      if (p.slashVisual) {
+        p.slashVisual.timer -= dt;
+        if (p.slashVisual.timer <= 0) p.slashVisual = null;
+      }
+      p.afterimages = p.afterimages.filter((a) => {
+        a.alpha -= dt * 3.8;
+        return a.alpha > 0;
+      });
+
+      if (p.state === 'backflip') {
+        p.stateTimer -= dt;
+        p.x = clamp(p.x + (p.backflipVx || 0) * dt, ARENA.minX, ARENA.maxX);
+        p.afterimages.push({ x: p.x, z: p.z, facing: p.facing, alpha: 0.40, prism: true });
+        if (p.stateTimer <= 0) p.state = 'idle';
+        return;
+      }
+
+      if (p.state === 'dash') {
+        p.stateTimer -= dt;
+        p.x = clamp(p.x + p.dashVx * dt, ARENA.minX, ARENA.maxX);
+        p.z = clamp(p.z + p.dashVz * dt, ARENA.minZ, ARENA.maxZ);
+        p.afterimages.push({ x: p.x, z: p.z, facing: p.facing, alpha: 0.45 });
+        if (p.stateTimer <= 0) p.state = 'idle';
+        return;
+      }
+
+      if (p.state === 'attack' || p.state === 'heavy') {
+        p.stateTimer -= dt;
+        p.attackElapsed = (p.attackElapsed || 0) + dt;
+        const spec = p.attackSpec || { startup: 0.02, active: 0.12, recovery: 0.08 };
+        if (p.attackElapsed < spec.startup) {
+          p.attackPhase = 'startup';
+        } else if (p.attackElapsed < spec.startup + spec.active) {
+          const enteringActive = p.attackPhase !== 'active';
+          p.attackPhase = 'active';
+          if (p.state === 'heavy' && enteringActive && !p.didHeavyLunge) {
+            p.didHeavyLunge = true;
+            const wc = this.heroStats.weaponClass;
+            const lungeAmt = wc.ranged
+              ? (p.isDashStrike ? 20 : 6)
+              : p.isChargedStrike
+                ? TUNING.heavyAttack.lungeDist + 14
+                : p.isDashStrike
+                  ? TUNING.heavyAttack.lungeDist + 20
+                  : TUNING.heavyAttack.lungeDist;
+            p.x = clamp(p.x + p.facing * lungeAmt, ARENA.minX, ARENA.maxX);
+            if (!wc.ranged) {
+              p.slashVisual = {
+                kind: 'heavy',
+                weaponClass: wc.id,
+                step: 3,
+                timer: Math.max(0.14, p.stateTimer),
+                maxTimer: Math.max(0.14, p.stateTimer),
+                range: p.isChargedStrike ? wc.heavyRange + 45 : wc.heavyRange,
+                color: p.isChargedStrike ? '#ffe066' : this._getWeaponColor(),
+              };
+              if (this.audio) this.audio.playSlash(true);
+            }
+          }
+          this._checkPlayerMeleeHitbox(p.state === 'heavy');
+        } else {
+          p.attackPhase = 'recovery';
+        }
+        if (p.stateTimer <= 0) {
+          p.state = 'idle';
+          p.attackPhase = 'none';
+          p.attackSpec = null;
+        }
+        return;
+      }
+
+      if (p.state === 'special' || p.state === 'hurt') {
+        p.stateTimer -= dt;
+        if (p.stateTimer <= 0) {
+          p.state = 'idle';
+          p.attackPhase = 'none';
+        }
+        return;
+      }
+
+      if (inp.guard) {
+        p.state = 'guard';
+        p.guardTime += dt;
+        if (!p.guardSessionCounted) {
+          p.guardSessionCounted = true;
+          this.recordAbilityUse('guard');
+        }
+        return;
+      } else {
+        p.guardTime = 0;
+        p.guardSessionCounted = false;
+      }
+
+      const mx = inp.moveX || 0;
+      const mz = inp.moveZ || 0;
+      if (mx !== 0 || mz !== 0) {
+        const len = Math.hypot(mx, mz);
+        const windWeather = this.weather.id === 'wind' ? 1.08 : 1.0;
+        const jinnBoost = this.dominantSpiritId === 'jinn' ? 1.08 : 1.0;
+        const odSpd = p.overdriveTimer > 0 ? 1.32 : 1.0;
+        const rushSpd = this.crystalRushTimer > 0 ? 1.22 : 1.0;
+        const speedX = 218 * this.heroStats.speedMult * windWeather * jinnBoost * odSpd * rushSpd;
+        const speedZ = 144 * this.heroStats.speedMult * windWeather * jinnBoost * odSpd * rushSpd;
+        p.x = clamp(p.x + (mx / len) * speedX * dt, ARENA.minX, ARENA.maxX);
+        p.z = clamp(p.z + (mz / len) * speedZ * dt, ARENA.minZ, ARENA.maxZ);
+        if (mx !== 0) p.facing = mx > 0 ? 1 : -1;
+        p.state = 'move';
+        p.animPhase += dt * 11;
+      } else {
+        p.state = 'idle';
+        p.animPhase += dt * 3.2;
+      }
+    }
+
+    _checkPlayerMeleeHitbox(isHeavy) {
+      const p = this.player;
+      const wc = this.heroStats.weaponClass;
+      if (wc.ranged) return; // Bow & Staff deal damage via their launched projectiles!
+      const range = isHeavy ? wc.heavyRange : p.comboStep === 3 ? wc.lightRange + 16 : wc.lightRange;
+      const base = this.heroStats.totalAtk;
+      const synch = this.synchroActive ? this.getSynchroBonus().atkMult : 1.0;
+      const isFinisher = !isHeavy && p.comboStep === 3;
+      const dashMult = p.isDashStrike ? 1.25 : 1.0;
+      const chargeMult = isHeavy && p.isChargedStrike ? 1.38 : 1.0;
+      const mult = (isHeavy ? 1.55 : isFinisher ? 1.35 : 1.0) * synch * dashMult * chargeMult;
+      const dmg = Math.round(base * mult);
+      const effRange = (isFinisher || p.isDashStrike ? range + 28 : range) + (isHeavy && p.isChargedStrike ? 45 : 0);
+
+      for (const prop of this.arenaProps || []) {
+        if (!prop.intact) continue;
+        const dx = (prop.x - p.x) * p.facing;
+        const dz = Math.abs(prop.z - p.z);
+        if (dx >= -18 && dx <= effRange + 14 && dz <= ARENA.depthHitTol + 10) {
+          this._smashProp(prop);
+        }
+      }
+
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || p.hitIds.has(e.id)) continue;
+        const dx = (e.x - p.x) * p.facing;
+        const dz = Math.abs(e.z - p.z);
+        if (dx >= -14 && dx <= effRange && dz <= ARENA.depthHitTol) {
+          p.hitIds.add(e.id);
+          if (isFinisher || p.isDashStrike) {
+            this._spawnBurst(e.x, e.z, 22, this._getWeaponColor(), 12);
+          }
+          this._damageEnemy(e, dmg, p.facing, isHeavy || isFinisher || p.isDashStrike, false);
+        }
+      }
+    }
+
+    _damageEnemy(e, dmg, dir, isHeavy, isSpecial) {
+      const el = this.heroState.weapon.infusedElement;
+      const wc = this.heroStats.weaponClass;
+      const styleMult = this.getStyleRankBonus ? this.getStyleRankBonus() : 1.0;
+      const odDmgMult = this.player.overdriveTimer > 0 ? 1.35 : 1.0;
+      let totalDmg = Math.round(dmg * styleMult * odDmgMult);
+      if (el === 'light' && (e.element === 'dark' || e.isBoss)) totalDmg += 4;
+      const isWeakness = Boolean(el && Schemas.ELEMENT_COUNTERS && Schemas.ELEMENT_COUNTERS[e.element] === el);
+      if (isWeakness) totalDmg = Math.round(totalDmg * 1.25);
+      if (this.weather.id === 'fire' && isHeavy) totalDmg = Math.round(totalDmg * 1.1);
+
+      // Step 15 & 21: Beat-'em-Up Air-Juggle Bonus (+25% DMG, +50% with Spear passive!) & +3 ST
+      const isAirJuggle = !e.isBoss && e.y > 14;
+      if (isAirJuggle) {
+        totalDmg = Math.round(totalDmg * (wc.id === 'spear' ? 1.50 : 1.25));
+        this.stats.airJuggles = (this.stats.airJuggles || 0) + 1;
+        this.player.st = Math.min(100, this.player.st + 3);
+      }
+      if (wc.id === 'spear' && this.player.isDashStrike) {
+        totalDmg = Math.round(totalDmg * 1.25);
+      }
+
+      // Step 12, 16 & 21: Lucky Critical Strike (+15% with Bow Hawk Eye!) OR Shadowstep Counter-Crit (+50% DMG!)
+      const bowCrit = wc.id === 'bow' ? 0.15 : 0;
+      const critChance = (this.heroStats.critChance || 0.12) + bowCrit + (this.synchroActive ? 0.10 : 0);
+      const shadowCrit = this.player.shadowstepCritTimer > 0;
+      const isCrit = shadowCrit || (!isSpecial && Math.random() < critChance);
+      if (shadowCrit) this.player.shadowstepCritTimer = 0;
+      if (isCrit) {
+        totalDmg = Math.round(totalDmg * 1.5);
+        this.stats.critsLanded += 1;
+      }
+
+      // Step 18: Boss Guard-Break Bonus (+50% DMG while Broken!) & Stagger Buildup
+      const isBroken = e.isBoss && e.breakTimer > 0;
+      if (isBroken) totalDmg = Math.round(totalDmg * 1.5);
+      if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
+        const hammerMult = wc.id === 'hammer' ? 1.45 : 1.0;
+        const chargeStag = isHeavy && this.player.isChargedStrike ? 1.9 : 1.0;
+        const stagGain = Math.round(((isSpecial ? 26 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 10 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag);
+        e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + stagGain);
+        if (e.stagger >= e.maxStagger) {
+          this._triggerBossBreak(e);
+        }
+      }
+
+      e.hp = Math.max(0, e.hp - totalDmg);
+      this.stats.damageDealt += totalDmg;
+      if (totalDmg > this.stats.peakHit) this.stats.peakHit = totalDmg;
+      if (e.isDummy && e.hp <= 500) {
+        e.hp = e.maxHp; // Training dummy never breaks!
+      }
+      e.hitFlash = 0.14;
+      this.comboCount += 1;
+      if (this.comboCount > this.maxCombo) this.maxCombo = this.comboCount;
+      this.comboTimer = 2.8;
+      if (this.comboCount === 10 || this.comboCount === 15 || this.comboCount === 25) {
+        const msTxt =
+          this.comboCount === 25
+            ? '👑 25-HIT MANA LEGEND! (+50% FEVER!)'
+            : this.comboCount === 15
+              ? '🔥 15-HIT S-RANK FEVER! (+35% DMG!)'
+              : '★ 10-HIT A-RANK STREAK!';
+        this._spawnBurst(this.player.x, this.player.z, 26, '#ffe066', 16);
+        this._spawnFloatingText(this.player.x, this.player.z - 64, msTxt, '#ffe066', true);
+      }
+      const kbResist = e.isBoss ? 0.35 : 1.0;
+      const kbVel = isHeavy ? TUNING.heavyAttack.knockbackX : TUNING.quickCombo.knockbackX;
+      e.vx = dir * kbVel * kbResist;
+      if (!e.isBoss) {
+        if (isAirJuggle) {
+          e.vy = Math.max(e.vy, isHeavy ? TUNING.heavyAttack.launchY + 15 : 190);
+        } else {
+          e.vy = isSpecial ? 305 : isHeavy ? TUNING.heavyAttack.launchY : TUNING.quickCombo.launchY;
+        }
+      }
+      if (!e.isBoss || isHeavy) {
+        e.state = 'stun';
+        e.stateTimer = (isHeavy ? 0.45 : 0.24) * (e.isBoss ? 0.55 : 1.0);
+      }
+
+      // Hammer bonus stun & Elemental Tempering Procs (+ Step 27 Explosive Elemental Reactions!)
+      if (wc.id === 'hammer' && isHeavy) e.stateTimer += 0.45;
+      if (el === 'earth' && isHeavy) e.stateTimer += 0.75;
+      if (el === 'fire' && isHeavy) {
+        if (e.chillTimer > 0 && e.hp > 0) {
+          // 💥 THERMAL SHATTER (Chill + Fire -> +36 Bonus DMG + +24 Boss Stagger!)
+          e.chillTimer = 0;
+          e.hp = Math.max(0, e.hp - 36);
+          this.stats.damageDealt += 36;
+          this.stats.reactionsTriggered = (this.stats.reactionsTriggered || 0) + 1;
+          if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0) e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + 24);
+          this._spawnGroundSigil(e.x, e.z, '#ff8a4c');
+          this._spawnBurst(e.x, e.z, 22, '#ff8a4c', 18);
+          this._spawnFloatingText(e.x, e.z - 62 - e.y, '💥 THERMAL SHATTER +36!', '#ff9f43', true);
+        }
+        e.burnTimer = 2.4;
+        e.burnTick = 0.6;
+      }
+      if (el === 'water') {
+        if (e.burnTimer > 0 && e.hp > 0) {
+          // ☁ STEAM BURST (Burn + Water -> +28 AoE DMG & Stun!)
+          e.burnTimer = 0;
+          e.hp = Math.max(0, e.hp - 28);
+          this.stats.damageDealt += 28;
+          this.stats.reactionsTriggered = (this.stats.reactionsTriggered || 0) + 1;
+          if (!e.isBoss) { e.state = 'stun'; e.stateTimer = Math.max(e.stateTimer, 1.1); }
+          this._spawnGroundSigil(e.x, e.z, '#a8e6ff');
+          this._spawnBurst(e.x, e.z, 22, '#e0f7ff', 18);
+          this._spawnFloatingText(e.x, e.z - 62 - e.y, '☁ STEAM BURST +28!', '#a8e6ff', true);
+        }
+        e.chillTimer = 2.8;
+      }
+      if ((el === 'light' || el === 'dark') && isHeavy && e.state === 'stun' && e.hp > 0) {
+        // ✦ ECLIPSE SMITE (Stun + Light/Dark Heavy -> +30 Bonus DMG & +8 HP!)
+        e.hp = Math.max(0, e.hp - 30);
+        this.stats.damageDealt += 30;
+        this.stats.reactionsTriggered = (this.stats.reactionsTriggered || 0) + 1;
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + 8);
+        this._spawnGroundSigil(e.x, e.z, el === 'light' ? '#ffe066' : '#c77dff');
+        this._spawnFloatingText(e.x, e.z - 62 - e.y, '✦ ECLIPSE SMITE +30!', el === 'light' ? '#ffe066' : '#c77dff', true);
+      }
+      if (el === 'dark' && isHeavy) {
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + 4);
+        this._spawnFloatingText(this.player.x, this.player.z - 42, '+4 HP', '#b689ff', false);
+      }
+
+      // Boss Phase II / Finale & Superboss Phase III Enrage Checks! (+ Step 24 Seal of Encore early enrage!)
+      const isThreePhase = e.isFinale || e.isSuperboss;
+      const frenzyThresh = this.activeSeals.includes('boss_frenzy') ? 0.70 : 0.50;
+      if (e.isBoss && isThreePhase && e.phase === 1 && e.hp > 0 && e.hp <= e.maxHp * (this.activeSeals.includes('boss_frenzy') ? 0.75 : 0.65)) {
+        e.phase = 2;
+        e.speed *= 1.18;
+        e.orbCd = 0.4;
+        this.shake = 10;
+        this.specialBannerTimer = 1.3;
+        this.specialBannerText = e.isSuperboss ? '🌟 PHASE II: PRISM BLINK! 🌟' : '✦ PHASE II: CELESTIAL GALE! ✦';
+        if (this.audio) this.audio.playBossRoar();
+        this._spawnBurst(e.x, e.z, 26, '#72efdd', 24);
+      } else if (e.isBoss && isThreePhase && e.phase === 2 && e.hp > 0 && e.hp <= e.maxHp * 0.30) {
+        e.phase = 3;
+        e.speed *= 1.18;
+        e.orbCd = 0.3;
+        this.shake = 12;
+        this.specialBannerTimer = 1.5;
+        this.specialBannerText = e.isSuperboss ? '💎 PHASE III: JUMI OVERDRIVE! 💎' : '🌳 PHASE III: MANA TREE AWAKENING! 🌳';
+        if (this.audio) this.audio.playBossRoar();
+        this._spawnBurst(e.x, e.z, 30, '#ffe066', 32);
+      } else if (e.isBoss && !isThreePhase && e.phase === 1 && e.hp > 0 && e.hp <= e.maxHp * frenzyThresh) {
+        e.phase = 2;
+        e.speed *= 1.25;
+        e.orbCd = 0.4;
+        this.shake = 10;
+        this.specialBannerTimer = 1.3;
+        this.specialBannerText = '👑 PHASE II: CRIMSON ENCORE! 👑';
+        if (this.audio) this.audio.playBossRoar();
+        this._spawnBurst(e.x, e.z, 26, '#ff6b8b', 22);
+      }
+
+      if (!isSpecial) {
+        const synchMult = this.synchroActive ? this.getSynchroBonus().stMult : 1.0;
+        const lightWeather = this.weather.id === 'light' ? 1.1 : 1.0;
+        const styleSt = this.getStyleRankBonus ? this.getStyleRankBonus() : 1.0;
+        const glovesBonus = wc.id === 'gloves' ? 3 : 0;
+        const stGain = (isHeavy ? 18 : 11) * (el === 'wind' ? 1.2 : 1.0) * (this.heroStats.stMult || 1.0) * synchMult * lightWeather * styleSt + glovesBonus;
+        this.player.st = Math.min(100, this.player.st + stGain);
+      }
+
+      const hitstopAmt = isHeavy ? TUNING.heavyAttack.hitstopSec : TUNING.quickCombo.hitstopSec;
+      this.hitstop = Math.max(this.hitstop, hitstopAmt);
+      if (isHeavy || isCrit || isSpecial) this.hitstopFlash = Math.max(this.hitstopFlash || 0, 0.09);
+      this._addDirectionalShake(isHeavy ? 8.5 : 3.5, dir, isHeavy ? 0.25 : 0.08);
+      if (this.audio) this.audio.playHit(isHeavy || isCrit);
+
+      this._spawnBurst(e.x, e.z, 18 + e.y * 0.5, isAirJuggle ? '#72efdd' : isCrit || isHeavy ? '#ffd166' : '#ffffff', isAirJuggle ? 14 : isCrit ? 14 : isHeavy ? 11 : 6);
+      this._spawnFloatingText(
+        e.x, e.z - 36 - e.y,
+        isAirJuggle
+          ? `✦ ${totalDmg} AIR!`
+          : isCrit
+            ? `★ ${totalDmg} CRIT!`
+            : isWeakness
+              ? `✦ ${totalDmg} WEAK!`
+              : isHeavy
+                ? `${totalDmg}!`
+                : `${totalDmg}`,
+        isAirJuggle ? '#72efdd' : isCrit ? '#fff275' : isWeakness ? '#72efdd' : isHeavy ? '#ffe066' : '#fffdf5',
+        isAirJuggle || isCrit || isWeakness || isHeavy
+      );
+
+      if (e.hp <= 0) this._onEnemyDefeated(e);
+    }
+
+    /** Step 18: Boss Guard Break — 3.2s stunned vulnerability (+50% DMG & bonus crystals!) */
+    _triggerBossBreak(boss) {
+      boss.stagger = 0;
+      boss.breakTimer = 3.2;
+      boss.state = 'stun';
+      boss.stateTimer = 3.2;
+      this.hitstop = 0.095;
+      this.shake = 12;
+      this.zoomPulse = 0.075;
+      this.specialBannerTimer = 1.4;
+      this.specialBannerText = '💥 GUARD BREAK! (+50% DMG!) 💥';
+      if (this.audio && this.audio.playSpecial) this.audio.playSpecial();
+      this._spawnBurst(boss.x, boss.z, 28, '#ffe066', 28);
+      for (let i = 0; i < 2; i++) {
+        this.crystals.push({
+          x: boss.x + (i === 0 ? -18 : 18),
+          z: boss.z,
+          y: 16,
+          vx: i === 0 ? -75 : 75,
+          vy: 195,
+          kind: 'gold',
+          value: 20,
+          color: '#ffe066',
+          label: '+20g',
+        });
+      }
+    }
+
+    _onEnemyDefeated(e) {
+      this.stats.totalKills += 1;
+      this.defeatedCounts[e.type] = (this.defeatedCounts[e.type] || 0) + 1;
+      const xpBase = e.isSuperboss ? 120 : e.isFinale ? 90 : e.isBoss ? 65 : e.isElite ? 42 : 18;
+      let sealGoldPct = 0;
+      let sealXpPct = 0;
+      for (const sId of this.activeSeals) {
+        const sd = (Schemas.CHALLENGE_SEALS || []).find((x) => x.id === sId);
+        if (sd) { sealGoldPct += sd.goldBonusPct || 0; sealXpPct += sd.xpBonusPct || 0; }
+      }
+      const xpGain = Math.round(xpBase * (1 + sealXpPct / 100));
+      this.collectedLoot.xp = (this.collectedLoot.xp || 0) + xpGain;
+      if (e.isBoss && this.activeSeals.includes('boss_frenzy')) {
+        this.collectedLoot.spiritCoins = (this.collectedLoot.spiritCoins || 0) + 1;
+      }
+      this._spawnBurst(e.x, e.z, 16, e.accent, e.isBoss ? 28 : e.isElite ? 22 : 14);
+      this.dissolves.push({
+        x: e.x,
+        z: e.z,
+        y: e.y || 0,
+        radius: e.radius || 22,
+        color: e.accent || '#ffe066',
+        isBoss: Boolean(e.isBoss),
+        life: e.isBoss ? 0.95 : 0.62,
+        maxLife: e.isBoss ? 0.95 : 0.62,
+      });
+      const darkWeather = this.weather.id === 'dark' ? 15 : 0;
+      const boonLoot = (this.storyBoon && this.storyBoon.lootPct) || 0;
+      const boonGoldMult = (this.storyBoon && this.storyBoon.goldMult) || 1.0;
+      const stanceGoldMult = this.allyStance === 'looter' ? 1.2 : 1.0;
+      const auraGoldMult = this.dominantSpiritId === 'aura' ? 1.2 : 1.0;
+      const eliteMult = e.isElite ? 2.0 : 1.0;
+      const bonusMult = 1 + ((this.tileModifiers.lootBonusPct || 0) + (this.heroStats.dayLootBonus || 0) + darkWeather + boonLoot + sealGoldPct) / 100;
+      const goldAmt = Math.round((e.drops.gold || 12) * bonusMult * boonGoldMult * stanceGoldMult * auraGoldMult * eliteMult);
+      // Distance-from-Home & Shade/Aura Rare Drop Bonus (bonus Material or Spirit Coin on far frontier tiles!)
+      if (this.rareDropBonusPct > 0 && Math.random() < Math.min(0.65, this.rareDropBonusPct / 140)) {
+        this.crystals.push({
+          x: e.x + 18, z: clamp(e.z - 10, ARENA.minZ, ARENA.maxZ), y: 18, vx: 72, vz: -36, vy: 205,
+          kind: 'material', id: e.drops.material, color: '#ffe066',
+          label: `★ RARE +1 ${Schemas.MATERIALS[e.drops.material].name}`,
+        });
+      }
+      if (e.isElite) {
+        this._spawnTreasureChest(e.x, e.z);
+        this._spawnFloatingText(e.x, e.z - 54, '👑 ELITE DEFEATED! CHEST DROP!', '#ffe066', true);
+      }
+      // Step 20: Heroic Finisher Hit-Stop & Golden Sunburst on Boss or Final Enemy KO!
+      const remainingFoes = this.enemies.filter((x) => x.hp > 0).length;
+      if (e.isBoss || remainingFoes === 0) {
+        this.hitstop = Math.max(this.hitstop, e.isBoss ? 0.14 : 0.085);
+        this.zoomPulse = Math.max(this.zoomPulse, e.isBoss ? 0.09 : 0.055);
+        this._spawnGroundSigil(e.x, e.z, '#ffe066');
+      }
+      // Physical bouncing Legend of Mana XP Crystals & spinning Lucre Coins on the X/Z ground plane!
+      const xpOrbCount = e.isBoss ? 3 : e.isElite ? 2 : 1;
+      const xpPerOrb = e.isBoss ? 14 : e.isElite ? 10 : 6;
+      for (let xi = 0; xi < xpOrbCount; xi++) {
+        const ang = (xi - (xpOrbCount - 1) / 2) * 0.9;
+        this.crystals.push({
+          x: e.x + Math.cos(ang) * 8,
+          z: clamp(e.z + (xi - 0.5) * 6, ARENA.minZ, ARENA.maxZ),
+          y: 16,
+          vx: Math.sin(ang) * 70 - 38 + xi * 28,
+          vz: (xi % 2 === 0 ? 1 : -1) * 42,
+          vy: 185 + xi * 24,
+          kind: 'xp_crystal',
+          value: xpPerOrb,
+          color: '#5ef2c8',
+          label: `+${xpPerOrb} XP ✦`,
+        });
+      }
+      this.crystals.push({
+        x: e.x - 10, z: e.z, y: 12, vx: -62, vz: 34, vy: 165,
+        kind: 'lucre', value: goldAmt, color: '#f7c948', label: `+${goldAmt} Lucre`,
+      });
+      this.crystals.push({
+        x: e.x + 10, z: e.z + 4, y: 12, vx: 58, vz: -28, vy: 175,
+        kind: 'material', id: e.drops.material, color: '#6ad191',
+        label: `+1 ${Schemas.MATERIALS[e.drops.material].name}`,
+      });
+      this.crystals.push({
+        x: e.x, z: e.z - 4, y: 14, vx: 12, vz: 24, vy: 195,
+        kind: 'essence', id: e.drops.essence, color: Schemas.ELEMENT_META[e.drops.essence].color,
+        label: `+1 ${Schemas.ELEMENT_META[e.drops.essence].label}`,
+      });
+    }
+
+    _updateCompanion(dt) {
+      const c = this.companion;
+      const p = this.player;
+      c.invuln = Math.max(0, (c.invuln || 0) - dt);
+      c.attackCd = Math.max(0, c.attackCd - dt);
+      c.lungeTimer = Math.max(0, c.lungeTimer - dt);
+      c.supportHealCd = Math.max(0, (c.supportHealCd || 0) - dt);
+
+      // Downed / Revive Loop: stand near Companion for 1.2s (or use [H] Fruit) to revive immediately!
+      if (c.downed) {
+        c.y = 0;
+        c.reviveTimer = Math.max(0, (c.reviveTimer || 0) - dt);
+        const dHero = Math.hypot(p.x - c.x, p.z - c.z);
+        if (dHero <= 58) {
+          c.reviveProgress = Math.min(1.2, (c.reviveProgress || 0) + dt);
+          if (c.reviveProgress >= 1.2) {
+            this.healOrReviveCompanion(40);
+          }
+        } else {
+          c.reviveProgress = Math.max(0, (c.reviveProgress || 0) - dt * 0.4);
+        }
+        if (c.downed && c.reviveTimer <= 0) {
+          this.healOrReviveCompanion(40);
+        }
+        return;
+      }
+
+      c.hopPhase += dt * (c.species === 'land_dragon' ? 10.5 : 8.5);
+
+      let target = null;
+      let bestDist = 340;
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        const d = Math.min(Math.hypot(e.x - p.x, e.z - p.z), Math.hypot(e.x - c.x, e.z - c.z));
+        if (d < bestDist) { bestDist = d; target = e; }
+      }
+
+      const evoMult = c.evolved ? 1.35 : 1.0;
+      const stanceAtk = this.allyStance === 'assault' ? 1.25 : 1.0;
+      const tamerMult = (this.heroStats && this.heroStats.allyAtkMult) || 1.0;
+      const petDmg = Math.max(5, Math.round(this.heroStats.totalAtk * (0.40 + c.level * 0.05) * evoMult * stanceAtk * tamerMult));
+      let tx = p.x - p.facing * (this.allyStance === 'guard' ? 36 : 54);
+      let tz = clamp(p.z + (this.allyStance === 'guard' ? 12 : 18), ARENA.minZ, ARENA.maxZ);
+      let moveSpd = 158;
+
+      // Support Stance: periodically heals Hero (+10 HP & +8 ST) and sweeps for ground XP/Lucre!
+      if (this.allyStance === 'looter') {
+        if (c.supportHealCd <= 0 && (p.hp < p.maxHp || p.st < 90)) {
+          c.supportHealCd = 5.5;
+          p.hp = Math.min(p.maxHp, p.hp + 10);
+          p.st = Math.min(100, p.st + 8);
+          this._spawnBurst(p.x, p.z, 20, '#7ef2a6', 10);
+          this._spawnFloatingText(c.x, c.z - 42, '✨ SUPPORT CHEER! +10 HP & +8 ST', '#7ef2a6', false);
+        }
+        if (this.crystals.length > 0) {
+          tx = this.crystals[0].x;
+          tz = this.crystals[0].z;
+          moveSpd = 205;
+        }
+      }
+
+      // Defensive Stance: intercept incoming lunging enemies near Hero with a stun tackle!
+      if (this.allyStance === 'guard' && target) {
+        const threatNearHero = (target.state === 'windup' || target.state === 'lunge') && Math.hypot(target.x - p.x, target.z - p.z) <= 135;
+        if (threatNearHero) {
+          tx = clamp((p.x + target.x) * 0.5, ARENA.minX, ARENA.maxX);
+          tz = target.z;
+          moveSpd = 215;
+          if (Math.hypot(target.x - c.x, target.z - c.z) <= 58 && c.attackCd <= 0) {
+            c.attackCd = 1.6;
+            c.lungeTimer = 0.25;
+            c.facing = target.x >= c.x ? 1 : -1;
+            this._damageEnemy(target, Math.round(petDmg * 0.85), c.facing, false, false);
+            if (!target.isBoss) {
+              target.state = 'stun';
+              target.stateTimer = Math.max(target.stateTimer, 0.9);
+            }
+            this._spawnFloatingText(c.x, c.z - 42, '🛡 INTERCEPT GUARD!', '#9be0ff', false);
+          }
+        }
+      }
+
+      if (target && this.allyStance !== 'guard') {
+        // Flanking + Player Knockback/Air-Launch Follow-Up Detection!
+        const isKnockbackCombo = !target.isBoss && ((target.y || 0) > 10 || Math.abs(target.vx || 0) > 95);
+        const flankSide = p.x <= target.x ? 1 : -1; // Position opposite the Hero for 2.5D pincer flanking!
+        if (isKnockbackCombo && this.allyStance === 'assault') moveSpd = 230;
+
+        if (c.species === 'land_dragon') {
+          tx = clamp(target.x + flankSide * 135, ARENA.minX, ARENA.maxX);
+          tz = target.z;
+          const dxE = Math.abs(target.x - c.x);
+          const dzE = Math.abs(target.z - c.z);
+          if (dxE <= 210 && dzE <= 44 && c.attackCd <= 0) {
+            c.attackCd = 1.75;
+            c.lungeTimer = 0.25;
+            c.facing = target.x >= c.x ? 1 : -1;
+            const angles = c.evolved ? [-0.22, 0, 0.22] : [0];
+            for (const ang of angles) {
+              this.projectiles.push({
+                fromPlayer: true,
+                appliesBurn: true,
+                x: c.x + c.facing * 18,
+                z: c.z,
+                vx: c.facing * Math.cos(ang) * 330,
+                vz: Math.sin(ang) * 140,
+                dmg: isKnockbackCombo ? Math.round(petDmg * 1.35) : petDmg,
+                bonusStagger: 12,
+                color: c.evolved ? '#ffd166' : '#ff6b35',
+                glyph: '🔥',
+                life: 1.4,
+              });
+            }
+            this._spawnFloatingText(c.x, c.z - 40, isKnockbackCombo ? '🔥 FLANK COMBO BREATH!' : c.evolved ? '🔥 SOLAR BREATH!' : '🔥 Flame Breath!', '#ff924c', c.evolved || isKnockbackCombo);
+          }
+        } else {
+          tx = clamp(target.x + (this.allyStance === 'assault' ? flankSide * 40 : (c.x < target.x ? -38 : 38)), ARENA.minX, ARENA.maxX);
+          tz = target.z;
+          const dToE = Math.hypot(target.x - c.x, target.z - c.z);
+          if (dToE <= 58 && c.attackCd <= 0) {
+            c.attackCd = isKnockbackCombo ? 1.15 : 1.55;
+            c.lungeTimer = 0.24;
+            c.facing = target.x >= c.x ? 1 : -1;
+            const finalDmg = isKnockbackCombo ? Math.round(petDmg * 1.35) : petDmg;
+            this._damageEnemy(target, finalDmg, c.facing, c.evolved || isKnockbackCombo, false);
+            if (isKnockbackCombo) {
+              this._spawnFloatingText(c.x, c.z - 48, '★ ALLY FOLLOW-UP!', '#72efdd', true);
+            }
+            if (c.species === 'polter_box') {
+              const goldBonus = c.evolved ? 15 : 5;
+              this.collectedLoot.gold += goldBonus;
+              p.st = Math.min(100, p.st + 6);
+              this._spawnFloatingText(c.x, c.z - 38, c.evolved ? `💎 +${goldBonus}g EMPEROR!` : '+5g & ST CHOMP!', '#ffd166', c.evolved);
+            } else {
+              if (Math.random() < 0.45 && p.hp < p.maxHp) {
+                p.hp = Math.min(p.maxHp, p.hp + 8);
+                this._spawnFloatingText(p.x, p.z - 46, '🥕 +8 HP DEW!', '#7ef2a6', false);
+              }
+              if (c.evolved) {
+                for (const foe of this.enemies) {
+                  if (foe.hp > 0 && Math.abs(foe.x - c.x) <= 80 && Math.abs(foe.z - c.z) <= 50) {
+                    foe.state = 'stun';
+                    foe.stateTimer = Math.max(foe.stateTimer, 0.9);
+                  }
+                }
+                this._spawnBurst(c.x, c.z, 12, '#ffe066', 10);
+              }
+              if (!isKnockbackCombo) {
+                this._spawnFloatingText(c.x, c.z - 36, c.evolved ? '👑 ROYAL HOP!' : 'Mochi Hop!', '#ffd97d', c.evolved);
+              }
+            }
+          }
+        }
+      }
+
+      const dx = tx - c.x;
+      const dz = tz - c.z;
+      const len = Math.hypot(dx, dz);
+      if (len > 6) {
+        c.x = clamp(c.x + (dx / len) * moveSpd * dt, ARENA.minX, ARENA.maxX);
+        c.z = clamp(c.z + (dz / len) * (moveSpd * 0.72) * dt, ARENA.minZ, ARENA.maxZ);
+        if (Math.abs(dx) > 4) c.facing = dx > 0 ? 1 : -1;
+      }
+      c.y = c.species === 'land_dragon'
+        ? 14 + Math.sin(c.hopPhase) * 6
+        : Math.abs(Math.sin(c.hopPhase)) * (c.lungeTimer > 0 ? 18 : 8);
+    }
+
+    _updateGolem(dt) {
+      const g = this.golem;
+      if (!g) return;
+      const p = this.player;
+      g.attackCd = Math.max(0, g.attackCd - dt);
+      g.punchAnim = Math.max(0, g.punchAnim - dt);
+      g.marchPhase += dt * 6.5;
+
+      let target = null;
+      let bestDist = 380;
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        const d = Math.hypot(e.x - g.x, e.z - g.z);
+        if (d < bestDist) { bestDist = d; target = e; }
+      }
+
+      let tx = p.x - p.facing * 72;
+      let tz = clamp(p.z - 22, ARENA.minZ, ARENA.maxZ);
+
+      const odMult = g.tier >= 3 ? 0.75 : 1.0; // Tier 3 Adamant Golem Overdrive (+25% faster attacks!)
+      if (target) {
+        if (g.logic === 'laser') {
+          tx = clamp(target.x + (g.x < target.x ? -180 : 180), ARENA.minX, ARENA.maxX);
+          tz = target.z;
+          const dxE = Math.abs(target.x - g.x);
+          const dzE = Math.abs(target.z - g.z);
+          if (dxE <= 265 && dzE <= 42 && g.attackCd <= 0) {
+            g.attackCd = 1.9 * odMult;
+            g.punchAnim = 0.30;
+            g.facing = target.x >= g.x ? 1 : -1;
+            const tamerMult = (this.heroStats && this.heroStats.allyAtkMult) || 1.0;
+            const dmg = Math.round((12 + g.tier * 4) * tamerMult);
+            this.projectiles.push({
+              fromPlayer: true,
+              piercing: true,
+              hitIds: new Set(),
+              x: g.x + g.facing * 24,
+              z: g.z,
+              vx: g.facing * 450,
+              vz: 0,
+              dmg,
+              color: '#48e5e0',
+              glyph: '⚡',
+              life: 1.25,
+            });
+            if (this.audio && this.audio.playGolemLaser) this.audio.playGolemLaser();
+            this._spawnFloatingText(g.x, g.z - 56, '⚡ LOGIC BEAM!', '#72efdd', false);
+          }
+        } else if (g.logic === 'guardian') {
+          tx = target.x + (g.x < target.x ? -58 : 58);
+          tz = target.z;
+          const dToE = Math.hypot(target.x - g.x, target.z - g.z);
+          if (dToE <= 108 && g.attackCd <= 0) {
+            g.attackCd = 2.15 * odMult;
+            g.punchAnim = 0.34;
+            g.facing = target.x >= g.x ? 1 : -1;
+            const dmg = 10 + g.tier * 4;
+            this.shake = Math.max(this.shake, 5.5);
+            if (this.audio && this.audio.playGolemPunch) this.audio.playGolemPunch();
+            this._spawnBurst(g.x, g.z, 10, '#72efdd', 14);
+            this._spawnFloatingText(g.x, g.z - 56, '🛡 AEGIS SLAM!', '#98f5e1', true);
+            for (const foe of this.enemies) {
+              if (foe.hp <= 0) continue;
+              if (Math.abs(foe.x - g.x) <= 115 && Math.abs(foe.z - g.z) <= 68) {
+                this._damageEnemy(foe, dmg, foe.x >= g.x ? 1 : -1, true, true);
+                foe.state = 'stun';
+                foe.stateTimer = Math.max(foe.stateTimer, 1.4);
+              }
+            }
+          }
+        } else {
+          // Striker: heavy Rocket Punch melee assault
+          tx = target.x + (g.x < target.x ? -44 : 44);
+          tz = target.z;
+          const dToE = Math.hypot(target.x - g.x, target.z - g.z);
+          if (dToE <= 68 && g.attackCd <= 0) {
+            g.attackCd = 1.65 * odMult;
+            g.punchAnim = 0.28;
+            g.facing = target.x >= g.x ? 1 : -1;
+            const dmg = 14 + g.tier * 5;
+            if (this.audio && this.audio.playGolemPunch) this.audio.playGolemPunch();
+            this._damageEnemy(target, dmg, g.facing, true, false);
+            this._spawnFloatingText(g.x, g.z - 56, '🥊 ROCKET PUNCH!', '#ffd166', false);
+          }
+        }
+      }
+
+      const dx = tx - g.x;
+      const dz = tz - g.z;
+      const len = Math.hypot(dx, dz);
+      if (len > 8) {
+        g.x = clamp(g.x + (dx / len) * 116 * dt, ARENA.minX, ARENA.maxX);
+        g.z = clamp(g.z + (dz / len) * 86 * dt, ARENA.minZ, ARENA.maxZ);
+        if (Math.abs(dx) > 4) g.facing = dx > 0 ? 1 : -1;
+      }
+    }
+
+    _updatePlayer2(dt, p2Inp) {
+      const p2 = this.player2;
+      if (!p2) return;
+      p2.dashCd = Math.max(0, p2.dashCd - dt);
+      p2.invuln = Math.max(0, p2.invuln - dt);
+      if (p2.slashVisual) {
+        p2.slashVisual.timer -= dt;
+        if (p2.slashVisual.timer <= 0) p2.slashVisual = null;
+      }
+      if (p2.reviveTimer > 0) {
+        p2.reviveTimer = Math.max(0, p2.reviveTimer - dt);
+        if (p2.reviveTimer <= 0) {
+          p2.hp = Math.round(p2.maxHp * 0.5);
+          this._spawnFloatingText(p2.x, p2.z - 42, 'Lumi Revived!', '#8fd3ff', false);
+        }
+        return;
+      }
+      const inp = p2Inp || {};
+      if (inp.dash && p2.dashCd <= 0) {
+        p2.state = 'dash';
+        p2.stateTimer = 0.20;
+        p2.dashCd = 0.55;
+        p2.invuln = 0.28;
+        const len = Math.hypot(inp.moveX || 0, inp.moveZ || 0);
+        p2.dashVx = len > 0 ? ((inp.moveX || 0) / len) * 410 : p2.facing * 410;
+        p2.dashVz = len > 0 ? ((inp.moveZ || 0) / len) * 200 : 0;
+        if (this.audio) this.audio.playDash();
+      } else if ((inp.heavy || inp.light) && p2.state !== 'attack' && p2.state !== 'heavy' && p2.state !== 'dash') {
+        const isHeavy = Boolean(inp.heavy);
+        p2.state = isHeavy ? 'heavy' : 'attack';
+        p2.stateTimer = isHeavy ? 0.30 : 0.20;
+        p2.hitIds.clear();
+        p2.x = clamp(p2.x + p2.facing * (isHeavy ? 18 : 10), ARENA.minX, ARENA.maxX);
+        p2.slashVisual = {
+          kind: isHeavy ? 'heavy' : 'light',
+          timer: p2.stateTimer,
+          maxTimer: p2.stateTimer,
+          range: isHeavy ? 100 : 78,
+          color: '#7cc7f2',
+        };
+        if (this.audio) this.audio.playSlash(isHeavy);
+      }
+
+      if (p2.state === 'dash') {
+        p2.stateTimer -= dt;
+        p2.x = clamp(p2.x + p2.dashVx * dt, ARENA.minX, ARENA.maxX);
+        p2.z = clamp(p2.z + p2.dashVz * dt, ARENA.minZ, ARENA.maxZ);
+        if (p2.stateTimer <= 0) p2.state = 'idle';
+        return;
+      }
+      if (p2.state === 'attack' || p2.state === 'heavy') {
+        p2.stateTimer -= dt;
+        const isHeavy = p2.state === 'heavy';
+        const range = isHeavy ? 100 : 78;
+        const dmg = Math.round(this.heroStats.totalAtk * (isHeavy ? 1.25 : 0.85));
+        for (const e of this.enemies) {
+          if (e.hp <= 0 || p2.hitIds.has(e.id)) continue;
+          const dx = (e.x - p2.x) * p2.facing;
+          if (dx >= -14 && dx <= range && Math.abs(e.z - p2.z) <= ARENA.depthHitTol) {
+            p2.hitIds.add(e.id);
+            this._damageEnemy(e, dmg, p2.facing, isHeavy, false);
+          }
+        }
+        if (p2.stateTimer <= 0) p2.state = 'idle';
+        return;
+      }
+
+      const mx = inp.moveX || 0;
+      const mz = inp.moveZ || 0;
+      if (mx !== 0 || mz !== 0) {
+        const len = Math.hypot(mx, mz);
+        p2.x = clamp(p2.x + (mx / len) * 212 * dt, ARENA.minX, ARENA.maxX);
+        p2.z = clamp(p2.z + (mz / len) * 140 * dt, ARENA.minZ, ARENA.maxZ);
+        if (mx !== 0) p2.facing = mx > 0 ? 1 : -1;
+        p2.state = 'move';
+        p2.animPhase += dt * 10.5;
+      } else {
+        p2.state = 'idle';
+        p2.animPhase += dt * 3.0;
+      }
+    }
+
+    _updateSynchro() {
+      const p = this.player;
+      const dPet = Math.hypot(p.x - this.companion.x, p.z - this.companion.z);
+      const dGolem = this.golem ? Math.hypot(p.x - this.golem.x, p.z - this.golem.z) : Infinity;
+      const dP2 = this.player2 && this.player2.reviveTimer <= 0
+        ? Math.hypot(p.x - this.player2.x, p.z - this.player2.z)
+        : Infinity;
+      const wasActive = this.synchroActive;
+      if (dP2 <= 86 || dPet <= 82 || dGolem <= 88) {
+        this.synchroActive = true;
+        if (dP2 <= dPet && dP2 <= dGolem) this.synchroTarget = 'p2';
+        else this.synchroTarget = dPet <= dGolem ? 'pet' : 'golem';
+        if (!wasActive && this.time > 0.3) {
+          this._spawnFloatingText((p.x + this.companion.x) / 2, p.z - 42, '♥ SYNCHRO!', '#ffd1dc', false);
+        }
+      } else {
+        this.synchroActive = false;
+        this.synchroTarget = null;
+      }
+    }
+
+    _updateEnemies(dt) {
+      const p = this.player;
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        e.animPhase += dt * 6;
+        e.hitFlash = Math.max(0, e.hitFlash - dt);
+        e.chillTimer = Math.max(0, e.chillTimer - dt);
+        if (e.displayHp === undefined) e.displayHp = e.hp;
+        if (e.displayHp > e.hp) {
+          e.displayHp = Math.max(e.hp, e.displayHp - e.maxHp * dt * 1.1);
+        }
+        if (e.breakTimer > 0) e.breakTimer = Math.max(0, e.breakTimer - dt);
+
+        if (e.burnTimer > 0) {
+          e.burnTimer -= dt;
+          e.burnTick -= dt;
+          if (e.burnTick <= 0) {
+            e.burnTick = 0.6;
+            e.hp = Math.max(0, e.hp - 4);
+            this._spawnFloatingText(e.x, e.z - 30, '4🔥', '#ff7b47', false);
+            if (e.hp <= 0) { this._onEnemyDefeated(e); continue; }
+          }
+        }
+
+        if (e.isDummy) {
+          // Sir Strawsworth stays planted in the dojo, gently wobbling when struck
+          e.x = 620;
+          e.z = 360;
+          e.vx = 0;
+          if (this.player.st < 100) this.player.st = Math.min(100, this.player.st + dt * 18);
+          continue;
+        }
+        if (Math.abs(e.vx) > 2) {
+          e.x = clamp(e.x + e.vx * dt, ARENA.minX, ARENA.maxX);
+          e.vx *= Math.pow(0.06, dt);
+        }
+        if (e.y > 0 || e.vy > 0) {
+          e.y += e.vy * dt;
+          e.vy -= 560 * dt;
+          if (e.y < 0) { e.y = 0; e.vy = 0; }
+        }
+
+        if (e.state === 'stun') {
+          e.stateTimer -= dt;
+          if (e.stateTimer <= 0) e.state = 'chase';
+          continue;
+        }
+
+        // Boss Special Attack: Rose-Orb Volley, Star-Orb Tempest, or Jumi Prismatic Blink Starburst!
+        if (e.isBoss) {
+          e.orbCd -= dt;
+          if (e.orbCd <= 0 && e.state === 'chase') {
+            if (e.isSuperboss) {
+              // Blink across the lane in a flash of starlight!
+              e.x = clamp(p.x + (e.x < p.x ? 190 : -190), ARENA.minX + 30, ARENA.maxX - 30);
+              e.z = clamp(p.z, ARENA.minZ, ARENA.maxZ);
+              this._spawnBurst(e.x, e.z, 24, '#72efdd', 16);
+              e.orbCd = e.phase === 3 ? 1.65 : e.phase === 2 ? 2.0 : 2.7;
+              const orbCount = e.phase === 3 ? 8 : e.phase === 2 ? 6 : 4;
+              for (let k = 0; k < orbCount; k++) {
+                const ang = (Math.PI * 2 * k) / orbCount;
+                this.projectiles.push({
+                  fromPlayer: false,
+                  x: e.x,
+                  z: e.z,
+                  vx: Math.cos(ang) * 245,
+                  vz: Math.sin(ang) * 155,
+                  dmg: Math.round(e.atk * 0.9),
+                  color: e.phase === 3 ? '#ffe066' : '#a88bff',
+                  glyph: '🌟',
+                  life: 2.5,
+                });
+              }
+              this._spawnFloatingText(e.x, e.z - 70, e.phase === 3 ? 'JUMI STARBURST!' : 'PRISM BLINK!', '#9be0ff', true);
+            } else {
+              e.orbCd = e.phase === 3 ? 1.8 : e.phase === 2 ? 2.2 : 3.3;
+              const spread =
+                e.phase === 3
+                  ? [-0.54, -0.36, -0.18, 0, 0.18, 0.36, 0.54]
+                  : e.phase === 2
+                    ? [-0.45, -0.22, 0, 0.22, 0.45]
+                    : [-0.26, 0, 0.26];
+              const dirX = p.x >= e.x ? 1 : -1;
+              const orbColor = e.isFinale ? (e.phase === 3 ? '#ffe066' : '#72efdd') : '#ff6b8b';
+              const orbGlyph = e.isFinale ? '✦' : '✿';
+              for (const ang of spread) {
+                this.projectiles.push({
+                  fromPlayer: false,
+                  x: e.x + dirX * 26,
+                  z: e.z,
+                  vx: dirX * Math.cos(ang) * (e.phase >= 2 ? 255 : 210),
+                  vz: Math.sin(ang) * 145,
+                  dmg: Math.round(e.atk * 0.85),
+                  color: orbColor,
+                  glyph: orbGlyph,
+                  life: 2.6,
+                });
+              }
+              const callout = e.isFinale
+                ? e.phase === 3 ? 'MANA NOVA!' : e.phase === 2 ? 'STAR TEMPEST!' : 'STARLIGHT VOLLEY!'
+                : e.phase === 2 ? 'ROSE TEMPEST!' : 'ROSE VOLLEY!';
+              this._spawnFloatingText(e.x, e.z - 68, callout, orbColor, true);
+            }
+          }
+        }
+
+        const chillMult = e.chillTimer > 0 ? 0.55 : 1.0;
+        const dx = p.x - e.x;
+        const dz = p.z - e.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (e.state === 'chase') {
+          e.facing = dx >= 0 ? 1 : -1;
+          const trigX = e.isBoss ? 128 : 98;
+          if (Math.abs(dx) <= trigX && Math.abs(dz) <= 28) {
+            e.state = 'windup';
+            e.stateTimer = e.isBoss && e.phase === 2 ? e.windupSec * 0.8 : e.windupSec;
+            e.didHitThisLunge = false;
+          } else if (dist > 1) {
+            e.x = clamp(e.x + (dx / dist) * e.speed * chillMult * dt, ARENA.minX, ARENA.maxX);
+            e.z = clamp(e.z + (dz / dist) * (e.speed * 0.72) * chillMult * dt, ARENA.minZ, ARENA.maxZ);
+          }
+        } else if (e.state === 'windup') {
+          e.stateTimer -= dt;
+          if (e.stateTimer <= 0) {
+            e.state = 'lunge';
+            e.stateTimer = e.isBoss ? 0.34 : 0.26;
+            e.vy = e.isBoss ? 90 : 110;
+          }
+        } else if (e.state === 'lunge') {
+          e.stateTimer -= dt;
+          e.x = clamp(e.x + e.facing * e.lungeSpeed * chillMult * dt, ARENA.minX, ARENA.maxX);
+          const hitR = e.isBoss ? 56 : 44;
+          if (!e.didHitThisLunge && Math.abs(e.x - p.x) <= hitR && Math.abs(e.z - p.z) <= ARENA.depthHitTol) {
+            e.didHitThisLunge = true;
+            this._hitPlayer(e.atk, e);
+          } else if (
+            !e.didHitThisLunge &&
+            this.companion &&
+            !this.companion.downed &&
+            Math.abs(e.x - this.companion.x) <= hitR &&
+            Math.abs(e.z - this.companion.z) <= ARENA.depthHitTol
+          ) {
+            e.didHitThisLunge = true;
+            this.damageCompanion(e.atk);
+          }
+          if (e.stateTimer <= 0) {
+            e.state = 'recover';
+            e.stateTimer = e.isBoss && e.phase === 2 ? 0.42 : 0.58;
+          }
+        } else if (e.state === 'recover') {
+          e.stateTimer -= dt;
+          if (e.stateTimer <= 0) e.state = 'chase';
+        }
+      }
+    }
+
+    _updateProjectiles(dt) {
+      const p = this.player;
+      const kept = [];
+      for (const pr of this.projectiles) {
+        pr.x += pr.vx * dt;
+        pr.z = clamp(pr.z + pr.vz * dt, ARENA.minZ - 20, ARENA.maxZ + 20);
+        pr.life -= dt;
+        if (pr.life <= 0 || pr.x < 10 || pr.x > 950) continue;
+
+        let consumed = false;
+        if (pr.fromPlayer) {
+          for (const prop of this.arenaProps || []) {
+            if (prop.intact && Math.abs(prop.x - pr.x) <= 28 && Math.abs(prop.z - pr.z) <= 32) {
+              this._smashProp(prop);
+            }
+          }
+          for (const e of this.enemies) {
+            if (e.hp <= 0) continue;
+            if (pr.hitIds && pr.hitIds.has(e.id)) continue;
+            if (Math.abs(e.x - pr.x) <= e.radius + 16 && Math.abs(e.z - pr.z) <= 32) {
+              if (pr.hitIds) pr.hitIds.add(e.id);
+              this._damageEnemy(e, pr.dmg, pr.vx >= 0 ? 1 : -1, false, true);
+              if (pr.bonusStagger && e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
+                e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + pr.bonusStagger);
+                if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
+              }
+              if (pr.appliesBurn) {
+                e.burnTimer = Math.max(e.burnTimer, 2.2);
+                e.burnTick = 0.55;
+              }
+              if (!pr.piercing) {
+                consumed = true;
+                break;
+              }
+            }
+          }
+        } else {
+          if (Math.abs(p.x - pr.x) <= 26 && Math.abs(p.z - pr.z) <= 28) {
+            const parryWin = 0.24 + (this.heroStats.parryWindowBonus || 0);
+            // Perfect Parry reflects boss orbs right back! Mirror Charm widens window & boosts DMG +50%!
+            if (p.state === 'guard' && p.guardTime <= parryWin) {
+              this.stats.parriesLanded += 1;
+              pr.fromPlayer = true;
+              pr.vx = -pr.vx * 1.45;
+              if (this.heroStats.parryWindowBonus > 0) pr.dmg = Math.round(pr.dmg * 1.5);
+              pr.color = '#ffe066';
+              p.st = Math.min(100, p.st + 25);
+              if (this.audio) this.audio.playParry();
+              this._spawnFloatingText(p.x, p.z - 52, '★ DEFLECT!', '#ffe66d', true);
+            } else {
+              this._hitPlayer(pr.dmg, null);
+              consumed = true;
+            }
+          }
+        }
+        if (!consumed) kept.push(pr);
+      }
+      this.projectiles = kept;
+    }
+
+    _hitPlayer(atkAmt, attackerEnemy) {
+      const p = this.player;
+      if (p.invuln > 0) return;
+      // Jump ability dodges low melee lunges from grounded regular enemies!
+      if (attackerEnemy && !attackerEnemy.isBoss && (p.y || 0) > 26) return;
+
+      if (p.state === 'guard') {
+        if (!p.guardSessionCounted) {
+          p.guardSessionCounted = true;
+          this.recordAbilityUse('guard');
+        }
+        const swordParry = this.heroStats.weaponClass && this.heroStats.weaponClass.id === 'sword' ? 0.08 : 0;
+        const parryWin = 0.24 + swordParry + (this.heroStats.parryWindowBonus || 0);
+        if (p.guardTime <= parryWin) {
+          this.stats.parriesLanded += 1;
+          const stBonus = swordParry > 0 ? 40 : 30;
+          p.st = Math.min(100, p.st + stBonus);
+          if (attackerEnemy) {
+            attackerEnemy.state = 'stun';
+            attackerEnemy.stateTimer = attackerEnemy.isBoss ? 0.85 : 1.2;
+            attackerEnemy.vx = -attackerEnemy.facing * 200;
+            // Step 25: Elemental Parry Counter-Wave deals 1.4x Weapon ATK directly back to the attacker!
+            const counterDmg = Math.round((this.heroStats.totalAtk || 14) * 1.4);
+            this._damageEnemy(attackerEnemy, counterDmg, p.facing, true, true);
+            if (attackerEnemy.isBoss && attackerEnemy.maxStagger > 0 && attackerEnemy.breakTimer <= 0 && attackerEnemy.hp > 0) {
+              attackerEnemy.stagger = Math.min(attackerEnemy.maxStagger, (attackerEnemy.stagger || 0) + 38);
+              if (attackerEnemy.stagger >= attackerEnemy.maxStagger) {
+                this._triggerBossBreak(attackerEnemy);
+              }
+            }
+          }
+          this.hitstop = 0.075;
+          this.shake = 7;
+          this.zoomPulse = 0.055;
+          if (this.onRumble) this.onRumble(110, 0.55, 0.70);
+          this._spawnGroundSigil(p.x, p.z, '#ffe066');
+          if (this.audio) this.audio.playParry();
+          this._spawnBurst(p.x + p.facing * 20, p.z, 22, '#ffe66d', 18);
+          this._spawnFloatingText(p.x, p.z - 52, `★ PARRY COUNTER! +${stBonus} ST`, '#ffe66d', true);
+          return;
+        }
+        const earthWeather = this.weather.id === 'earth' ? 0.9 : 1.0;
+        const chip = Math.max(1, Math.round(atkAmt * 0.25 * earthWeather));
+        p.hp = Math.max(0, p.hp - chip);
+        p.st = Math.min(100, p.st + 8);
+        p.invuln = 0.45;
+        this._spawnFloatingText(p.x, p.z - 44, `GUARD -${chip}`, '#9fd8ff', false);
+        if (p.hp <= 0) this.status = 'defeat';
+        return;
+      }
+
+      p.hp = Math.max(0, p.hp - atkAmt);
+      // Step 30: Miracle Second Wind — survive 1 fatal blow per battle if ST >= 50!
+      if (p.hp <= 0 && !this.secondWindUsed && p.st >= 50) {
+        this.secondWindUsed = true;
+        p.st = Math.max(0, p.st - 50);
+        p.hp = Math.max(18, Math.round(p.maxHp * 0.25));
+        p.invuln = 1.45;
+        p.state = 'idle';
+        this.hitstop = 0.095;
+        this.shake = 10;
+        this.zoomPulse = 0.07;
+        for (const e of this.enemies) {
+          if (e.hp > 0 && Math.hypot(e.x - p.x, e.z - p.z) <= 170) {
+            e.vx = (e.x >= p.x ? 1 : -1) * (e.isBoss ? 120 : 280);
+            if (!e.isBoss) { e.state = 'stun'; e.stateTimer = Math.max(e.stateTimer, 0.9); }
+          }
+        }
+        this._spawnGroundSigil(p.x, p.z, '#ffe066');
+        this._spawnBurst(p.x, p.z, 22, '#ffe066', 24);
+        if (this.audio && this.audio.playSpiritCharm) this.audio.playSpiritCharm();
+        this._spawnFloatingText(p.x, p.z - 62, '✨ SECOND WIND! MIRACLE SURVIVAL!', '#ffe066', true);
+        return;
+      }
+      this.comboCount = 0;
+      this.comboTimer = 0;
+      p.st = Math.min(100, p.st + (TUNING.specialTech.damageTakenStGain || 12));
+      p.invuln = 0.72;
+      p.state = 'hurt';
+      p.attackPhase = 'none';
+      p.stateTimer = 0.20;
+      const knockDir = attackerEnemy ? (p.x >= attackerEnemy.x ? 1 : -1) : -p.facing;
+      this._addDirectionalShake(7.5, knockDir, 0.2);
+      if (this.onRumble) this.onRumble(100, 0.50, 0.35);
+      if (this.audio) this.audio.playHit(false);
+      this._spawnFloatingText(p.x, p.z - 46, `-${atkAmt}`, '#ff6b6b', true);
+      if (p.hp <= 0) this.status = 'defeat';
+    }
+
+    _updateCrystals(dt) {
+      const p = this.player;
+      const c = this.companion;
+      const dropTune = TUNING.drops;
+      const kept = [];
+      for (const cr of this.crystals) {
+        cr.x = clamp(cr.x + (cr.vx || 0) * dt, ARENA.minX, ARENA.maxX);
+        cr.z = clamp(cr.z + (cr.vz || 0) * dt, ARENA.minZ, ARENA.maxZ);
+        cr.vx = (cr.vx || 0) * Math.pow(0.18, dt);
+        cr.vz = (cr.vz || 0) * Math.pow(0.20, dt);
+        if (cr.y > 0 || cr.vy > 0) {
+          cr.y += cr.vy * dt;
+          cr.vy -= dropTune.bounceGravity * dt;
+          if (cr.y <= 0) {
+            cr.y = 0;
+            cr.vy = Math.abs(cr.vy) > 65 ? Math.abs(cr.vy) * dropTune.bounceRestitution : 0;
+          }
+        }
+        const dP = Math.hypot(p.x - cr.x, p.z - cr.z);
+        const dC = Math.hypot(c.x - cr.x, c.z - cr.z);
+        const baseMag = cr.kind === 'xp_crystal' ? dropTune.xpCrystalMagnetRadius : dropTune.coinMagnetRadius;
+        const playerMag = this.allyStance === 'looter' ? baseMag + 55 : baseMag;
+        const petMag = this.allyStance === 'looter' ? 250 : c.species === 'rabite' ? 96 + (c.level || 1) * 6 : 80;
+        if (dP < playerMag || dC < petMag) {
+          const tx = dP <= dC ? p.x : c.x;
+          const tz = dP <= dC ? p.z : c.z;
+          const d = Math.max(1, Math.hypot(tx - cr.x, tz - cr.z));
+          cr.x += ((tx - cr.x) / d) * 340 * dt;
+          cr.z += ((tz - cr.z) / d) * 260 * dt;
+        }
+        if (dP < dropTune.collectRadius || dC < dropTune.collectRadius - 2) this._collectCrystal(cr);
+        else kept.push(cr);
+      }
+      this.crystals = kept;
+    }
+
+    _updateArenaPickups(dt) {
+      const p = this.player;
+      const p2 = this.player2;
+      const kept = [];
+      for (const pk of this.arenaPickups) {
+        pk.bob += dt * 4.5;
+        const hitP1 = Math.hypot(p.x - pk.x, p.z - pk.z) <= 34;
+        const hitP2 = p2 && p2.reviveTimer <= 0 && Math.hypot(p2.x - pk.x, p2.z - pk.z) <= 34;
+        if (hitP1 || hitP2) {
+          p.hp = Math.min(p.maxHp, p.hp + 20);
+          p.st = Math.min(100, p.st + 25);
+          if (p2) p2.hp = Math.min(p2.maxHp, p2.hp + 20);
+          if (this.audio && this.audio.playHeal) this.audio.playHeal();
+          this._spawnBurst(pk.x, pk.z, 18, '#ff9aa2', 14);
+          this._spawnFloatingText(pk.x, pk.z - 42, '+20 HP · +25 ST 🍓', '#ffe066', true);
+        } else {
+          kept.push(pk);
+        }
+      }
+      this.arenaPickups = kept;
+    }
+
+    _collectCrystal(cr) {
+      if (cr.kind === 'xp_crystal') {
+        this.collectedLoot.xp = (this.collectedLoot.xp || 0) + (cr.value || 6);
+        this.stats.xpCrystalsCollected = (this.stats.xpCrystalsCollected || 0) + 1;
+      } else if (cr.kind === 'gold' || cr.kind === 'lucre') {
+        this.collectedLoot.gold += cr.value;
+      } else if (cr.kind === 'material') {
+        this.collectedLoot.materials[cr.id] = (this.collectedLoot.materials[cr.id] || 0) + 1;
+      } else if (cr.kind === 'essence') {
+        this.collectedLoot.essences[cr.id] = (this.collectedLoot.essences[cr.id] || 0) + 1;
+      }
+      const pitchStep = this.crystalPitchStep || 0;
+      this.crystalPitchStep = Math.min(TUNING.drops.maxPitchStep || 10, pitchStep + 1);
+      this.crystalPitchTimer = TUNING.drops.risingPitchWindowSec || 2.2;
+      if (this.audio) this.audio.playCrystal(pitchStep);
+      this._spawnFloatingText(this.player.x, this.player.z - 56, cr.label, cr.color, cr.kind === 'xp_crystal');
+
+      // Step 29: Mana Crystal Surge Chain (every 3 crystals within 3.5s -> +15 ST, +8 HP & 2.5s Speed Rush!)
+      this.crystalChainCount = (this.crystalChainCount || 0) + 1;
+      this.crystalChainTimer = 3.5;
+      if (this.crystalChainCount > 0 && this.crystalChainCount % 3 === 0) {
+        this.player.st = Math.min(100, this.player.st + 15);
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + 8);
+        this.crystalRushTimer = 2.5;
+        this._spawnGroundSigil(this.player.x, this.player.z, '#ffe066');
+        this._spawnBurst(this.player.x, this.player.z, 20, '#ffe066', 14);
+        if (this.audio && this.audio.playCard) this.audio.playCard();
+        this._spawnFloatingText(
+          this.player.x,
+          this.player.z - 72,
+          `✦ CRYSTAL SURGE ×${this.crystalChainCount}! (+15 ST · ⚡RUSH)`,
+          '#ffe066',
+          true
+        );
+      }
+    }
+
+    _spawnBurst(x, z, y, color, count) {
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const spd = 65 + Math.random() * 120;
+        this.particles.push({
+          x, z, y, vx: Math.cos(ang) * spd, vy: 60 + Math.random() * 110,
+          color, size: 3 + Math.random() * 3.5, life: 0.32 + Math.random() * 0.22, maxLife: 0.54,
+        });
+      }
+    }
+
+    _spawnFloatingText(x, y, text, color, big) {
+      this.floatingTexts.push({ x, y, vy: big ? -92 : -66, text, color, big, life: 0.85, maxLife: 0.85 });
+    }
+
+    _updateParticlesAndText(dt) {
+      this.particles = this.particles.filter((pt) => {
+        pt.x += pt.vx * dt;
+        pt.y = Math.max(0, pt.y + pt.vy * dt);
+        pt.vy -= 360 * dt;
+        pt.life -= dt;
+        return pt.life > 0;
+      });
+      this.floatingTexts = this.floatingTexts.filter((ft) => {
+        ft.y += ft.vy * dt;
+        ft.vy += 170 * dt;
+        ft.life -= dt;
+        return ft.life > 0;
+      });
+      this.dissolves = (this.dissolves || []).filter((ds) => {
+        ds.life -= dt;
+        ds.y += (ds.isBoss ? 38 : 52) * dt;
+        return ds.life > 0;
+      });
+    }
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { Combat25D, ARENA };
+  } else {
+    root.LOM = root.LOM || {};
+    root.LOM.Combat25D = Combat25D;
+    root.LOM.ARENA = ARENA;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
