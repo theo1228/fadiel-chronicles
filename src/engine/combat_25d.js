@@ -61,6 +61,7 @@
       const baseEncounter = Schemas.ENCOUNTERS[opts.encounterId] || Schemas.ENCOUNTERS.whispering_woods_glade;
       this.expeditionDepth = opts.expeditionDepth || null;
       this.worldTier = opts.worldTier || 1;
+      this.worldCycle = Math.max(1, Number(opts.worldCycle) || 1);
       this.encounter =
         DungeonExpeditions && this.expeditionDepth
           ? Object.assign({}, baseEncounter, {
@@ -955,6 +956,7 @@
       }
       const nfMult = this.heroStats.noFutureMode ? 1.6 : 1.0;
       const wtMeta = DungeonExpeditions ? DungeonExpeditions.getWorldTierMeta(this.worldTier || 1) : { hpMult: 1.0, atkMult: 1.0 };
+      const cycleScale = 1 + ((this.worldCycle || 1) - 1) * 0.35;
       const boonAtkMult = (this.storyBoon && this.storyBoon.enemyAtkMult) || 1.0;
       const specs = this.encounter.waves[idx] || [];
       const highManaTile = (this.tileModifiers.totalMana || 0) >= 8 || this.activeSeals.includes('crowned_legion');
@@ -963,8 +965,8 @@
         const isElite = highManaTile && !def.isBoss && !def.isDummy && i === 0;
         const scaledHp = def.isDummy
           ? def.maxHp
-          : Math.round(def.maxHp * (this.tileModifiers.enemyHpMult || 1) * nfMult * wtMeta.hpMult * (isElite ? 1.4 : 1.0));
-        const scaledAtk = Math.round(def.atk * (this.tileModifiers.enemyAtkMult || 1) * nfMult * wtMeta.atkMult * boonAtkMult * (isElite ? 1.15 : 1.0));
+          : Math.round(def.maxHp * (this.tileModifiers.enemyHpMult || 1) * nfMult * wtMeta.hpMult * cycleScale * (isElite ? 1.4 : 1.0));
+        const scaledAtk = Math.round(def.atk * (this.tileModifiers.enemyAtkMult || 1) * nfMult * wtMeta.atkMult * cycleScale * boonAtkMult * (isElite ? 1.15 : 1.0));
         const inst = this._makeEnemyInstance(`w${idx}_e${i}`, def, scaledHp, scaledAtk, sp.x, sp.z, i);
         if (isElite) {
           inst.isElite = true;

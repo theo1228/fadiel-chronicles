@@ -986,6 +986,7 @@
         activeCombat = new Combat25D({
           encounterId: 'mythic_boss_rush',
           worldTier: state.worldTier || 1,
+          worldCycle: state.worldCycle || 1,
           tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 80, totalMana: 10, dominantElement: 'light' },
           heroStats: LandMake.getEffectiveHeroStats(state),
           hero: state.hero,
@@ -1010,6 +1011,7 @@
         activeCombat = new Combat25D({
           encounterId: 'pantheon_boss_rush',
           worldTier: state.worldTier || 1,
+          worldCycle: state.worldCycle || 1,
           tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 140, totalMana: 12, dominantElement: 'light' },
           heroStats: LandMake.getEffectiveHeroStats(state),
           hero: state.hero,
@@ -1030,8 +1032,8 @@
     const btnDepth = document.getElementById('btn-expedition-depth');
     if (btnDepth) {
       const dm = window.LOM && window.LOM.DungeonExpeditions
-        ? window.LOM.DungeonExpeditions.getExpeditionDepthMeta(state.expeditionDepth || 'standard')
-        : { shortLabel: '4-Room' };
+        ? window.LOM.DungeonExpeditions.getExpeditionDepthMeta(state.expeditionDepth || 'deep')
+        : { shortLabel: '6-Room' };
       btnDepth.textContent = `🗺 Depth: ${dm.shortLabel}`;
       btnDepth.onclick = () => {
         const next = LandMake.cycleExpeditionDepth(state);
@@ -1051,6 +1053,22 @@
         audio.playSwap();
         showToast(`${next.icon} ${next.name} (HP ×${next.hpMult} · Loot ×${next.rewardMult})!`);
         renderHomeHub();
+      };
+    }
+    const btnCycle = document.getElementById('btn-world-cycle');
+    if (btnCycle) {
+      btnCycle.textContent = `🔄 Cycle ${state.worldCycle || 1} → NG+`;
+      btnCycle.onclick = () => {
+        const ok = typeof window.confirm === 'function'
+          ? window.confirm('Start next World Cycle NG+? Your 6×6 World Map & Quests reset, while Hero Lv, Gear, Pets, Orchard & Gold are kept with +50% Loot/XP!')
+          : true;
+        if (!ok) return;
+        const res = LandMake.startNextWorldCycle(state);
+        audio.playFanfare ? audio.playFanfare() : audio.playSwap();
+        saveState();
+        showToast(`🔄 World Cycle ${res.worldCycle} Begun! (+${(res.worldCycle - 1) * 50}% Loot/XP)`);
+        renderAll();
+        switchScreen('overworld');
       };
     }
     const eff = LandMake.getEffectiveHeroStats(state);
@@ -2712,8 +2730,9 @@
       feelSettings: state.feelSettings,
       storyBoon: storyBoon || null,
       multiRoom: true,
-      expeditionDepth: state.expeditionDepth || 'standard',
+      expeditionDepth: state.expeditionDepth || 'deep',
       worldTier: state.worldTier || 1,
+      worldCycle: state.worldCycle || 1,
       questTitle: activeQuest ? activeQuest.title : art.landName,
       questNpc: activeQuest ? `${activeQuest.npcName} — ${activeQuest.npcRole}` : `${art.icon} Frontier Expedition (Lv.${tile.modifiers.enemyLevel || 1})`,
       questPortrait: activeQuest ? activeQuest.npcPortrait : null,

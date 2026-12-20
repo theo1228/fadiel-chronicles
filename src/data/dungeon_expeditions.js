@@ -33,6 +33,14 @@
       bossTargetRooms: 8,
       rewardMult: 2.4,
     },
+    odyssey: {
+      id: 'odyssey',
+      label: 'Grand Odyssey (14 Rooms · +220% Loot)',
+      shortLabel: '14-Room',
+      targetRooms: 14,
+      bossTargetRooms: 11,
+      rewardMult: 3.2,
+    },
   };
 
   const WORLD_TIERS = {
@@ -41,10 +49,11 @@
     3: { tier: 3, name: 'Tier III · Heroic', hpMult: 1.9, atkMult: 1.55, rewardMult: 2.2, icon: '🔥' },
     4: { tier: 4, name: 'Tier IV · Mythic Nightmare', hpMult: 2.6, atkMult: 1.95, rewardMult: 3.2, icon: '👑' },
     5: { tier: 5, name: 'Tier V · Eternal Sovereign', hpMult: 3.5, atkMult: 2.4, rewardMult: 4.5, icon: '🌌' },
+    6: { tier: 6, name: 'Tier VI · Astral Infinity', hpMult: 4.8, atkMult: 3.0, rewardMult: 6.0, icon: '✦' },
   };
 
   function getWorldTierMeta(tier) {
-    const clamped = Math.max(1, Math.min(5, Math.floor(Number(tier) || 1)));
+    const clamped = Math.max(1, Math.min(6, Math.floor(Number(tier) || 1)));
     return WORLD_TIERS[clamped] || WORLD_TIERS[1];
   }
 

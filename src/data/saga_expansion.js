@@ -651,8 +651,8 @@
       trigger: { requiredArtifacts: ['mailbox', 'celestial_seed', 'void_mirror'] },
       targetArtifactId: 'celestial_seed',
       introLine: 'Bearer of twenty-four Lands, stand before Eternity’s Avatar and etch your fable across the heavens!',
-      outroLine: 'Unmatched brilliance! Your storybook shines eternal across every world tier of Fa’Diel!',
-      rewards: { artifactId: null, materials: { astral_gem: 3 }, essences: { earth: 4, fire: 4, water: 4, wind: 4, light: 5, dark: 5 }, gold: 800 },
+      outroLine: 'Unmatched brilliance! Your storybook shines eternal across every world tier of Fa’Diel! Take the Glass Sands Hourglass to unlock the final twelve Lands!',
+      rewards: { artifactId: 'glass_sands_hourglass', materials: { astral_gem: 3 }, essences: { earth: 4, fire: 4, water: 4, wind: 4, light: 5, dark: 5 }, gold: 800 },
     },
     // Classic Land Sequel Quests (+4 quests)
     {
