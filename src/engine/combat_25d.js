@@ -14,14 +14,27 @@
       ? require('../data/schemas.js')
       : root.LOM.Schemas;
 
-  const TUNING = Schemas.COMBAT_TUNING || {
-    zLaneTolerance: 26,
-    quickCombo: { startupSec: 0.025, activeSec: 0.115, recoverySec: 0.08, finisherRecoverySec: 0.14, comboWindowSec: 0.65, hitstopSec: 0.05, knockbackX: 130, launchY: 88, stGain: 11 },
-    heavyAttack: { startupSec: 0.12, activeSec: 0.14, recoverySec: 0.16, lungeDist: 28, hitstopSec: 0.083, knockbackX: 265, launchY: 255, stGain: 18, guardBreakStagger: 22 },
-    specialTech: { invulnSec: 0.72, durationSec: 0.56, hitstopSec: 0.092, stCost: 100, damageTakenStGain: 12 },
-    drops: { xpCrystalMagnetRadius: 122, coinMagnetRadius: 110, collectRadius: 28, bounceGravity: 540, bounceRestitution: 0.48, risingPitchWindowSec: 2.2, maxPitchStep: 10 },
-    abilitySpark: { defaultThreshold: 3 },
-  };
+  const CombatTuning =
+    typeof module !== 'undefined' && module.exports
+      ? require('../data/combat_tuning.js')
+      : root.LOM.CombatTuning;
+
+  const WorldScaling =
+    typeof module !== 'undefined' && module.exports
+      ? require('../data/world_scaling.js')
+      : root.LOM.WorldScaling;
+
+  const TemperingMath =
+    typeof module !== 'undefined' && module.exports
+      ? require('../data/tempering_math.js')
+      : root.LOM.TemperingMath;
+
+  const CompanionSync =
+    typeof module !== 'undefined' && module.exports
+      ? require('./companion_sync.js')
+      : root.LOM.CompanionSync;
+
+  const TUNING = CombatTuning.COMBAT_TUNING;
   const ARENA = { minX: 56, maxX: 904, minZ: 278, maxZ: 442, depthHitTol: TUNING.zLaneTolerance };
 
   function clamp(v, lo, hi) {
@@ -42,6 +55,7 @@
           instBonus: 0,
           dayLootBonus: 0,
           critChance: 0.12,
+          weaknessMult: 1.25,
         },
         opts.heroStats || {}
       );
@@ -219,6 +233,7 @@
         reviveProgress: 0,
         invuln: 0,
         supportHealCd: 4.5,
+        syncCd: 0,
         x: 155,
         z: 390,
         y: 0,
@@ -315,7 +330,10 @@
       const domEl = this.tileModifiers.dominantElement || 'light';
       const elMeta = Schemas.ELEMENT_META[domEl] || Schemas.ELEMENT_META.light;
       this.weather = (Schemas.MANA_WEATHER && Schemas.MANA_WEATHER[domEl]) || { id: domEl, name: 'Calm Mana Breeze', icon: '✨', color: '#ffe88a', boon: '' };
-      this.stats = { damageDealt: 0, peakHit: 0, critsLanded: 0, airJuggles: 0, shadowsteps: 0, propsSmashed: 0, reactionsTriggered: 0, spiritCallsUsed: 0, parriesLanded: 0, instrumentsPlayed: 0, uniteArtsUsed: 0, spiritsCharmed: 0, totalKills: 0, xpCrystalsCollected: 0, stSparksUnlocked: 0 };
+      this.ambientSpiritHarvested = false;
+      this.companionSyncWindow = null;
+      this.lastCompanionBark = null;
+      this.stats = { damageDealt: 0, peakHit: 0, critsLanded: 0, airJuggles: 0, shadowsteps: 0, propsSmashed: 0, reactionsTriggered: 0, spiritCallsUsed: 0, parriesLanded: 0, instrumentsPlayed: 0, uniteArtsUsed: 0, spiritsCharmed: 0, totalKills: 0, xpCrystalsCollected: 0, stSparksUnlocked: 0, companionSyncFollowUps: 0 };
       this.manaSpirit =
         (this.tileModifiers.totalMana || 0) >= 3 || this.encounter.isBossRush || (this.storyBoon && this.storyBoon.forceSpirit)
           ? {
@@ -395,33 +413,66 @@
 
     /** Step 18 & Milestone 2: Cycle Active Companion Stance ([T] — Aggressive / Defensive / Support) */
     cycleAllyStance() {
-      const order = ['assault', 'guard', 'looter'];
-      const labels = {
-        assault: '⚔ STANCE: AGGRESSIVE (Flank + Knockback Combos)',
-        guard: '🛡 STANCE: DEFENSIVE (Intercept + Synchro Regen)',
-        looter: '✨ STANCE: SUPPORT (Crystal Vacuum + Cheer Heal)',
-      };
-      const next = order[(order.indexOf(this.allyStance) + 1) % order.length];
-      this.allyStance = next;
-      if (this.corral) this.corral.companionStance = next;
-      this._spawnFloatingText(this.companion.x, this.companion.z - 46, labels[next], '#ffe066', true);
+      const res = CompanionSync.cycleStance(this.allyStance);
+      this.allyStance = res.next;
+      if (this.corral) this.corral.companionStance = res.next;
+      this._spawnFloatingText(this.companion.x, this.companion.z - 46, res.toastLabel, '#ffe066', true);
       if (this.audio && this.audio.playSwap) this.audio.playSwap();
-      return next;
+      return res.next;
     }
 
     setAllyStance(mode) {
-      const norm = String(mode || '').toLowerCase();
-      if (norm === 'aggressive' || norm === 'assault') this.allyStance = 'assault';
-      else if (norm === 'defensive' || norm === 'guard') this.allyStance = 'guard';
-      else if (norm === 'support' || norm === 'looter') this.allyStance = 'looter';
+      const norm = CompanionSync.normalizeStance(mode);
+      if (norm) this.allyStance = norm;
       if (this.corral) this.corral.companionStance = this.allyStance;
       return this.allyStance;
     }
 
     getAllyStanceLabel() {
-      if (this.allyStance === 'guard') return '🛡 Defensive';
-      if (this.allyStance === 'looter') return '✨ Support';
-      return '⚔ Aggressive';
+      return CompanionSync.getStanceLabel(this.allyStance);
+    }
+
+    /** Milestone 2: Companion Sync Follow-Up on Hero Heavy Knockbacks & Special Techniques */
+    _triggerCompanionSyncFollowUp(triggerKind, preferredTarget) {
+      const c = this.companion;
+      const target = (preferredTarget && preferredTarget.hp > 0)
+        ? preferredTarget
+        : this.enemies.find((e) => e.hp > 0 && Math.hypot(e.x - this.player.x, e.z - this.player.z) <= 280);
+      if (!CompanionSync.canTriggerSyncFollowUp(c, target)) return false;
+
+      const baseDmg = 10 + (c.level || 1) * 2 + (c.evolved ? 6 : 0);
+      const syncDmg = CompanionSync.computeSyncFollowUpDamage(baseDmg, triggerKind, this.allyStance);
+      const bark = CompanionSync.getSyncFollowUpBark(c.species, triggerKind, this.allyStance);
+      c.syncCd = 2.4;
+      c.lungeTimer = 0.28;
+      c.facing = target.x >= c.x ? 1 : -1;
+      this.lastCompanionBark = bark.text;
+      this.stats.companionSyncFollowUps = (this.stats.companionSyncFollowUps || 0) + 1;
+
+      if (c.species === 'land_dragon') {
+        this.projectiles.push({
+          fromPlayer: true,
+          appliesBurn: true,
+          x: c.x + c.facing * 18,
+          z: c.z,
+          vx: c.facing * 350,
+          vz: 0,
+          dmg: syncDmg,
+          bonusStagger: 12,
+          color: '#ff924c',
+          glyph: '🔥',
+          life: 1.4,
+        });
+      } else {
+        const dashSide = this.player.x <= target.x ? 1 : -1;
+        c.x = clamp(target.x + dashSide * 36, ARENA.minX, ARENA.maxX);
+        c.z = clamp(target.z, ARENA.minZ, ARENA.maxZ);
+        c.facing = target.x >= c.x ? 1 : -1;
+        this._damageEnemy(target, syncDmg, c.facing, false, true, { attackerX: c.x });
+      }
+      this._spawnBurst(c.x, c.z, 16, bark.color, 10);
+      this._spawnFloatingText(c.x, c.z - 50, bark.text, bark.color, true);
+      return true;
     }
 
     damageCompanion(amt) {
@@ -1129,50 +1180,43 @@
     recordAbilityUse(abilityId) {
       if (!abilityId) return null;
       this.abilityUses[abilityId] = (this.abilityUses[abilityId] || 0) + 1;
-      const uses = this.abilityUses[abilityId];
-      const allSTs = Object.values(Schemas.SPECIAL_TECHNIQUES || {});
-      for (const st of allSTs) {
-        if (!st.unlockReq || this.unlockedSTs.includes(st.id)) continue;
-        let matched = false;
-        let isChain = false;
-        if (st.unlockReq.abilityId === abilityId) {
-          const reqUses = st.unlockReq.uses || TUNING.abilitySpark.defaultThreshold || 3;
-          matched = uses >= reqUses;
-        } else if (Array.isArray(st.unlockReq.abilities) && st.unlockReq.abilities.includes(abilityId)) {
-          const reqEach = st.unlockReq.usesEach || 2;
-          matched = st.unlockReq.abilities.every((ab) => (this.abilityUses[ab] || 0) >= reqEach);
-          isChain = true;
-        }
-        if (matched) {
-          this.unlockedSTs.push(st.id);
-          // Auto-slot into the first open ST deck slot if available
-          if (Array.isArray(this.stSlots)) {
-            const openIdx = this.stSlots.indexOf(null);
-            if (openIdx >= 0 && !this.stSlots.includes(st.id)) {
-              this.stSlots[openIdx] = st.id;
-              this.activeSTSlot = openIdx;
-              if (this.heroState) this.heroState.activeSTSlot = openIdx;
-            }
+      const match = CombatTuning.evaluateAbilitySpark(
+        abilityId,
+        this.abilityUses,
+        this.unlockedSTs,
+        Schemas.SPECIAL_TECHNIQUES,
+        TUNING
+      );
+      if (match) {
+        const { st, isChain } = match;
+        this.unlockedSTs.push(st.id);
+        // Auto-slot into the first open ST deck slot if available
+        if (Array.isArray(this.stSlots)) {
+          const openIdx = this.stSlots.indexOf(null);
+          if (openIdx >= 0 && !this.stSlots.includes(st.id)) {
+            this.stSlots[openIdx] = st.id;
+            this.activeSTSlot = openIdx;
+            if (this.heroState) this.heroState.activeSTSlot = openIdx;
           }
-          this.activeSTId = st.id;
-          if (this.heroState) this.heroState.activeSTId = st.id;
-          this.stats.stSparksUnlocked = (this.stats.stSparksUnlocked || 0) + 1;
-          this.player.st = Math.min(100, this.player.st + 35);
-          this.sparkBannerTimer = 2.4;
-          this.sparkBannerText = isChain
-            ? `⚡ SPARK CHAIN! LEARNED ${st.name.toUpperCase()}!`
-            : `💡 SPARK! LEARNED ${st.name.toUpperCase()}!`;
-          this.sparkBannerSub = st.desc;
-          this.hitstop = Math.max(this.hitstop, 0.065);
-          this._triggerFlash(0.14);
-          this.zoomPulse = Math.max(this.zoomPulse, 0.06 * (this.feelSettings.reducedFlash ? 0.4 : 1));
-          if (this.audio && this.audio.playSpark) this.audio.playSpark();
-          this._triggerRumble(120, 0.45, 0.65);
-          this._spawnGroundSigil(this.player.x, this.player.z, st.color || '#ffe066');
-          this._spawnBurst(this.player.x, this.player.z, 34, st.color || '#ffe066', 24);
-          this._spawnFloatingText(this.player.x, this.player.z - 68, isChain ? `⚡ SPARK CHAIN! ${st.name}!` : `💡 SPARK! ${st.name}!`, '#ffe066', true);
-          return st;
         }
+        this.activeSTId = st.id;
+        if (this.heroState) this.heroState.activeSTId = st.id;
+        this.stats.stSparksUnlocked = (this.stats.stSparksUnlocked || 0) + 1;
+        this.player.st = Math.min(100, this.player.st + 35);
+        this.sparkBannerTimer = 2.4;
+        this.sparkBannerText = isChain
+          ? `⚡ SPARK CHAIN! LEARNED ${st.name.toUpperCase()}!`
+          : `💡 SPARK! LEARNED ${st.name.toUpperCase()}!`;
+        this.sparkBannerSub = st.desc;
+        this.hitstop = Math.max(this.hitstop, 0.065);
+        this._triggerFlash(0.14);
+        this.zoomPulse = Math.max(this.zoomPulse, 0.06 * (this.feelSettings.reducedFlash ? 0.4 : 1));
+        if (this.audio && this.audio.playSpark) this.audio.playSpark();
+        this._triggerRumble(120, 0.45, 0.65);
+        this._spawnGroundSigil(this.player.x, this.player.z, st.color || '#ffe066');
+        this._spawnBurst(this.player.x, this.player.z, 34, st.color || '#ffe066', 24);
+        this._spawnFloatingText(this.player.x, this.player.z - 68, isChain ? `⚡ SPARK CHAIN! ${st.name}!` : `💡 SPARK! ${st.name}!`, '#ffe066', true);
+        return st;
       }
       return null;
     }
@@ -1497,10 +1541,7 @@
       p.comboWindow = qt.comboWindowSec;
       p.isDashStrike = wasDashing;
       p.state = 'attack';
-      const startup = qt.startupSec / wc.speedMult;
-      const active = qt.activeSec / wc.speedMult;
-      const recovery = (p.comboStep === 3 ? qt.finisherRecoverySec : qt.recoverySec) / wc.speedMult;
-      p.attackSpec = { kind: 'quick', startup, active, recovery, total: startup + active + recovery };
+      p.attackSpec = CombatTuning.buildQuickAttackSpec(p.comboStep, wc.speedMult, TUNING);
       p.attackElapsed = 0;
       p.attackPhase = 'startup';
       p.stateTimer = p.attackSpec.total;
@@ -1679,10 +1720,7 @@
       p.chargeTime = 0;
       p.chargeFlashPlayed = false;
       p.state = 'heavy';
-      const startup = (isCharged ? ht.startupSec * 0.65 : ht.startupSec) / wc.speedMult;
-      const active = ht.activeSec / wc.speedMult;
-      const recovery = ht.recoverySec / wc.speedMult;
-      p.attackSpec = { kind: 'heavy', startup, active, recovery, total: startup + active + recovery };
+      p.attackSpec = CombatTuning.buildHeavyAttackSpec(isCharged, wc.speedMult, TUNING);
       p.attackElapsed = 0;
       p.attackPhase = 'startup';
       p.didHeavyLunge = false;
@@ -1807,11 +1845,13 @@
       this._spawnFloatingText(p.x, p.z - 54, `♪ ${inst.name}!`, inst.color, true);
       this._spawnBurst(p.x, p.z, 22, inst.color, 12);
 
-      // Step 7: Playing your Instrument charms the hovering Elemental Mana Spirit!
-      if (this.manaSpirit && !this.manaSpirit.charmed) {
+      // Step 7 & Milestone 2: Playing your Instrument charms hovering Spirits OR coaxes Spirit Coins on high-Mana tiles!
+      const hasUncharmedSpirit = Boolean(this.manaSpirit && !this.manaSpirit.charmed);
+      const harvest = WorldScaling.computeSpiritCoinHarvest(this.tileModifiers, hasUncharmedSpirit, this.ambientSpiritHarvested);
+      if (harvest.kind === 'spirit_charm') {
         this.manaSpirit.charmed = true;
         this.stats.spiritsCharmed += 1;
-        this.collectedLoot.spiritCoins = (this.collectedLoot.spiritCoins || 0) + 1;
+        this.collectedLoot.spiritCoins = (this.collectedLoot.spiritCoins || 0) + harvest.coins;
         this.spiritSummonCharges = Math.min(3, (this.spiritSummonCharges || 0) + 1);
         p.st = Math.min(100, p.st + 40);
         if (this.audio && this.audio.playSpiritCharm) this.audio.playSpiritCharm();
@@ -1819,8 +1859,20 @@
         this._spawnFloatingText(
           this.manaSpirit.x,
           this.manaSpirit.z - 52,
-          `✨ CHARMED ${this.manaSpirit.name.toUpperCase()}! +1 COIN!`,
+          `✨ CHARMED ${this.manaSpirit.name.toUpperCase()}! +${harvest.coins} COIN${harvest.bonusHighMana ? ' (HIGH MANA!)' : ''}!`,
           this.manaSpirit.color,
+          true
+        );
+      } else if (harvest.kind === 'ambient_mana') {
+        this.ambientSpiritHarvested = true;
+        this.collectedLoot.spiritCoins = (this.collectedLoot.spiritCoins || 0) + harvest.coins;
+        if (this.audio && this.audio.playSpiritCharm) this.audio.playSpiritCharm();
+        this._spawnBurst(p.x, p.z, 30, '#ffe066', 18);
+        this._spawnFloatingText(
+          p.x,
+          p.z - 70,
+          `✨ MANA COAXED! +${harvest.coins} SPIRIT COIN!`,
+          '#ffe066',
           true
         );
       }
@@ -2091,6 +2143,7 @@
 
       this._spawnBurst(p.x, p.z, 18, stDef.color || '#ffd166', 24);
       this._spawnFloatingText(p.x, p.z - 56, stDef.banner || wc.stName, '#ffe27a', true);
+      this._triggerCompanionSyncFollowUp('special_tech');
       return true;
     }
 
@@ -2788,9 +2841,10 @@
         p.stateTimer -= dt;
         p.attackElapsed = (p.attackElapsed || 0) + dt;
         const spec = p.attackSpec || { startup: 0.02, active: 0.12, recovery: 0.08 };
-        if (p.attackElapsed < spec.startup) {
+        const nextPhase = CombatTuning.getAttackPhase(p.attackElapsed, spec);
+        if (nextPhase === 'startup') {
           p.attackPhase = 'startup';
-        } else if (p.attackElapsed < spec.startup + spec.active) {
+        } else if (nextPhase === 'active') {
           const enteringActive = p.attackPhase !== 'active';
           p.attackPhase = 'active';
           if (p.state === 'heavy' && enteringActive && !p.didHeavyLunge) {
@@ -2898,9 +2952,7 @@
 
       for (const e of this.enemies) {
         if (e.hp <= 0 || p.hitIds.has(e.id)) continue;
-        const dx = (e.x - p.x) * p.facing;
-        const dz = Math.abs(e.z - p.z);
-        if (dx >= -14 && dx <= effRange && dz <= ARENA.depthHitTol) {
+        if (CombatTuning.checkMeleeHitbox(p, e, effRange, ARENA.depthHitTol)) {
           p.hitIds.add(e.id);
           if (isFinisher || p.isDashStrike) {
             this._spawnBurst(e.x, e.z, 22, this._getWeaponColor(), 12);
@@ -2948,10 +3000,17 @@
       const odDmgMult = this.player.overdriveTimer > 0 ? 1.35 : 1.0;
       let totalDmg = Math.round(dmg * styleMult * odDmgMult);
       if (el === 'light' && (e.element === 'dark' || e.isBoss)) totalDmg += 4;
-      const isWeakness = Boolean(el && Schemas.ELEMENT_COUNTERS && Schemas.ELEMENT_COUNTERS[e.element] === el);
-      const isResisted = Boolean(!isWeakness && el && e.element && el === e.element && !e.isDummy);
-      if (isWeakness) totalDmg = Math.round(totalDmg * 1.25);
-      else if (isResisted) totalDmg = Math.max(1, Math.round(totalDmg * 0.78));
+      const weakRes = TemperingMath.computeElementalWeaknessDamage(
+        totalDmg,
+        el,
+        e.element,
+        Schemas.ELEMENT_COUNTERS,
+        this.heroStats.weaknessMult || 1.25,
+        e.isDummy
+      );
+      const isWeakness = weakRes.isWeakness;
+      const isResisted = weakRes.isResisted;
+      totalDmg = weakRes.damage;
       if (this.weather.id === 'fire' && isHeavy) totalDmg = Math.round(totalDmg * 1.1);
 
       // Step 15 & 21: Beat-'em-Up Air-Juggle Bonus (+25% DMG, +50% with Spear passive!) & +3 ST
@@ -2990,6 +3049,9 @@
       }
 
       e.hp = Math.max(0, e.hp - totalDmg);
+      if (isHeavy && !isSpecial && e.hp > 0) {
+        this.companionSyncWindow = { kind: 'heavy_knockback', targetId: e.id, timer: 1.4 };
+      }
       this.stats.damageDealt += totalDmg;
       if (totalDmg > this.stats.peakHit) this.stats.peakHit = totalDmg;
       if (e.isDummy && e.hp <= 500) {
@@ -3270,6 +3332,11 @@
       c.attackCd = Math.max(0, c.attackCd - dt);
       c.lungeTimer = Math.max(0, c.lungeTimer - dt);
       c.supportHealCd = Math.max(0, (c.supportHealCd || 0) - dt);
+      c.syncCd = Math.max(0, (c.syncCd || 0) - dt);
+      if (this.companionSyncWindow) {
+        this.companionSyncWindow.timer -= dt;
+        if (this.companionSyncWindow.timer <= 0) this.companionSyncWindow = null;
+      }
 
       // Downed / Revive Loop: stand near Companion for 1.2s (or use [H] Fruit) to revive immediately!
       if (c.downed) {
@@ -3347,7 +3414,12 @@
 
       if (target && this.allyStance !== 'guard') {
         // Flanking + Player Knockback/Air-Launch Follow-Up Detection!
-        const isKnockbackCombo = !target.isBoss && ((target.y || 0) > 10 || Math.abs(target.vx || 0) > 95);
+        const hasSyncWindow = Boolean(
+          this.companionSyncWindow &&
+            this.companionSyncWindow.targetId === target.id &&
+            this.companionSyncWindow.timer > 0
+        );
+        const isKnockbackCombo = hasSyncWindow || (!target.isBoss && ((target.y || 0) > 10 || Math.abs(target.vx || 0) > 95));
         const flankSide = p.x <= target.x ? 1 : -1; // Position opposite the Hero for 2.5D pincer flanking!
         if (isKnockbackCombo && this.allyStance === 'assault') moveSpd = 230;
 
@@ -3389,7 +3461,11 @@
             const finalDmg = isKnockbackCombo ? Math.round(petDmg * 1.35) : petDmg;
             this._damageEnemy(target, finalDmg, c.facing, c.evolved || isKnockbackCombo, false, { attackerX: c.x });
             if (isKnockbackCombo) {
-              this._spawnFloatingText(c.x, c.z - 48, '★ ALLY FOLLOW-UP!', '#72efdd', true);
+              const bark = CompanionSync.getSyncFollowUpBark(c.species, 'heavy_knockback', this.allyStance);
+              this.lastCompanionBark = bark.text;
+              this.stats.companionSyncFollowUps = (this.stats.companionSyncFollowUps || 0) + 1;
+              this.companionSyncWindow = null;
+              this._spawnFloatingText(c.x, c.z - 48, bark.text, bark.color, true);
             }
             if (c.species === 'polter_box') {
               const goldBonus = c.evolved ? 15 : 5;
@@ -4142,11 +4218,15 @@
         const playerMag = this.allyStance === 'looter' ? baseMag + 55 : baseMag;
         const petMag = this.allyStance === 'looter' ? 250 : c.species === 'rabite' ? 96 + (c.level || 1) * 6 : 80;
         if (dP < playerMag || dC < petMag) {
-          const tx = dP <= dC ? p.x : c.x;
-          const tz = dP <= dC ? p.z : c.z;
-          const d = Math.max(1, Math.hypot(tx - cr.x, tz - cr.z));
-          cr.x += ((tx - cr.x) / d) * 340 * dt;
-          cr.z += ((tz - cr.z) / d) * 260 * dt;
+          const pullToPlayer = dP <= dC;
+          const tx = pullToPlayer ? p.x : c.x;
+          const tz = pullToPlayer ? p.z : c.z;
+          const activeMag = pullToPlayer ? playerMag : petMag;
+          const pull = CombatTuning.computeDropMagnetVector(cr, tx, tz, activeMag, dt);
+          if (pull.magnetized) {
+            cr.x += pull.dx;
+            cr.z += pull.dz;
+          }
         }
         if (dP < dropTune.collectRadius || dC < dropTune.collectRadius - 2) this._collectCrystal(cr);
         else kept.push(cr);
@@ -4187,10 +4267,10 @@
       } else if (cr.kind === 'essence') {
         this.collectedLoot.essences[cr.id] = (this.collectedLoot.essences[cr.id] || 0) + 1;
       }
-      const pitchStep = this.crystalPitchStep || 0;
-      this.crystalPitchStep = Math.min(TUNING.drops.maxPitchStep || 10, pitchStep + 1);
+      const { playStep, nextStep } = CombatTuning.advanceRisingPitchStep(this.crystalPitchStep, TUNING.drops.maxPitchStep);
+      this.crystalPitchStep = nextStep;
       this.crystalPitchTimer = TUNING.drops.risingPitchWindowSec || 2.2;
-      if (this.audio) this.audio.playCrystal(pitchStep);
+      if (this.audio) this.audio.playCrystal(playStep);
       this._spawnFloatingText(this.player.x, this.player.z - 56, cr.label, cr.color, cr.kind === 'xp_crystal');
 
       // Step 29: Mana Crystal Surge Chain (every 3 crystals within 3.5s -> +15 ST, +8 HP & 2.5s Speed Rush!)

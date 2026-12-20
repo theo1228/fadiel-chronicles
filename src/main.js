@@ -620,15 +620,19 @@
             preview.ok && preview.resonances && preview.resonances.length > 0
               ? '<span class="res-hint-pip">★ RES</span>'
               : '';
+          const tierHint =
+            preview.ok && preview.distanceScaling && selectedArtifactId !== 'mailbox'
+              ? `<span class="cell-coord" title="${preview.distanceScaling.tierLabel} · Rare +${preview.distanceScaling.rareDropBonusPct}%">Lv${preview.distanceScaling.enemyLevel}·${preview.distanceScaling.shortBadge}</span>`
+              : '';
           const lensVal = activeManaLens ? tile.mana[activeManaLens] || 0 : 0;
           cell.innerHTML =
             (activeManaLens
               ? lensVal > 0
                 ? `<span class="cell-mana-dot" style="color:${Schemas.ELEMENT_META[activeManaLens].color}">${Schemas.ELEMENT_META[activeManaLens].icon} ${lensVal}</span>`
-                : `<span class="cell-coord">0</span>`
+                : tierHint || `<span class="cell-coord">0</span>`
               : tile.modifiers.totalMana > 0
                 ? `<span class="cell-mana-dot">${Schemas.ELEMENT_META[tile.modifiers.dominantElement].icon} ${tile.modifiers.totalMana}</span>`
-                : `<span class="cell-coord">${c + 1},${r + 1}</span>`) + resHint;
+                : tierHint || `<span class="cell-coord">${c + 1},${r + 1}</span>`) + resHint;
           cell.onclick = () => {
             inspectedCoord = { col: c, row: r };
             if (selectedArtifactId) {
@@ -1268,21 +1272,36 @@
       return `<span class="card-slot" style="border-color:${c.color}">${c.icon} ${c.name}</span>`;
     }).join('');
     const activeSyns = LandMake.getActiveForgeSynergies(q);
+    const curElMeta = w.infusedElement && w.infusedElement !== 'none' && Schemas.ELEMENT_META[w.infusedElement];
+    const affinityLine = `<span>✦ Affinity: <b>${curElMeta ? `${curElMeta.icon} ${curElMeta.label}` : 'Neutral'}</b> · Weakness <b>${(eff.weaknessMult || 1.25).toFixed(2)}×</b> · Coins: <b>${state.spiritCoins || 0}</b></span>`;
     el.homeForgeSynergies.innerHTML =
-      activeSyns.length > 0
+      affinityLine +
+      '<br>' +
+      (activeSyns.length > 0
         ? activeSyns.map((s) => `<b>★ Forge Synergy Active: ${s.icon} ${s.name}</b> (${s.desc})`).join(' · ')
-        : '<i>Tip: Combine Pixie+World Tree, Thorns+Sacred Beast, or Sorcerer+World Tree for Secret Forge Synergies!</i>';
-    el.homeCardsPool.innerHTML = Object.values(Schemas.MYSTIC_CARDS).map((c) => `
-      <button class="craft-opt" data-card="${c.id}">
-        <b style="color:${c.color}">${c.icon} ${c.name}</b> (25g)<br><small>${c.desc}</small>
-      </button>
-    `).join('');
+        : '<i>Tip: Combine Pixie+World Tree, Thorns+Sacred Beast, or Sorcerer+World Tree for Secret Forge Synergies!</i>');
+    el.homeCardsPool.innerHTML = Object.values(Schemas.MYSTIC_CARDS).map((c) => {
+      const cEl = c.element && Schemas.ELEMENT_META[c.element];
+      const elBadge = cEl ? ` <small style="color:${cEl.color}">${cEl.icon}</small>` : '';
+      return `<div style="display:flex;flex-direction:column;gap:4px;">
+        <button class="craft-opt" data-card="${c.id}" data-pay="gold">
+          <b style="color:${c.color}">${c.icon} ${c.name}</b>${elBadge} (25g)<br><small>${c.desc}</small>
+        </button>
+        <button class="craft-opt" data-card="${c.id}" data-pay="coin" style="padding:3px 6px;font-size:0.78rem;">
+          🪙 Temper w/ 1 Spirit Coin (have ${state.spiritCoins || 0})
+        </button>
+      </div>`;
+    }).join('');
     el.homeCardsPool.querySelectorAll('button').forEach((b) => {
       b.onclick = () => {
-        const res = LandMake.slotMysticCard(state, b.dataset.card, 25);
+        const useSpiritCoin = b.dataset.pay === 'coin';
+        const res = LandMake.slotMysticCard(state, b.dataset.card, 25, useSpiritCoin ? { useSpiritCoin: true } : {});
         if (res.ok) {
           audio.playCard();
-          showToast(`♠ Slotted ${res.card.name}!${res.evicted ? ' (Oldest card slid out)' : ''}`);
+          const elNote = res.infusedElement && Schemas.ELEMENT_META[res.infusedElement]
+            ? ` · ${Schemas.ELEMENT_META[res.infusedElement].icon} ${res.weaknessMult.toFixed(2)}× Weak`
+            : '';
+          showToast(`♠ Slotted ${res.card.name}${useSpiritCoin ? ' (1 Spirit Coin)' : ''}!${elNote}${res.evicted ? ' (Oldest card slid out)' : ''}`);
           checkAchievements();
           renderHomeHub();
           renderTopStatus();

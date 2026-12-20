@@ -10,6 +10,16 @@
       ? require('./schemas.js')
       : root.LOM.Schemas;
 
+  const WorldScaling =
+    typeof module !== 'undefined' && module.exports
+      ? require('./world_scaling.js')
+      : root.LOM.WorldScaling;
+
+  const TemperingMath =
+    typeof module !== 'undefined' && module.exports
+      ? require('./tempering_math.js')
+      : root.LOM.TemperingMath;
+
   const GRID_SIZE = 6;
   const SAVE_SCHEMA_VERSION = Schemas.SAVE_SCHEMA_VERSION || 4;
 
@@ -22,9 +32,7 @@
   }
 
   function getDistanceFromHome(state, col, row) {
-    const home = state && state.placedArtifacts && state.placedArtifacts.mailbox;
-    if (!home) return 0;
-    return Math.abs(col - home.col) + Math.abs(row - home.row);
+    return WorldScaling.getDistanceFromHome(state && state.placedArtifacts, col, row);
   }
 
   function createInitialGameState() {
@@ -334,8 +342,7 @@
 
   /** Step 12: Evaluate Active Secret Mystic Card Forge Synergies */
   function getActiveForgeSynergies(cards) {
-    const set = new Set(cards || []);
-    return (Schemas.FORGE_SYNERGIES || []).filter((syn) => syn.requires.every((req) => set.has(req)));
+    return TemperingMath.getActiveForgeSynergies(cards, Schemas.FORGE_SYNERGIES);
   }
 
   function buyShopItem(state, wareId) {
@@ -355,20 +362,8 @@
     return { ok: true, ware };
   }
 
-  function summarizeCardBonuses(cards) {
-    let atkBonus = 0;
-    let stMult = 1.0;
-    let speedMult = 1.0;
-    let instBonus = 0;
-    for (const cid of cards || []) {
-      const c = Schemas.MYSTIC_CARDS[cid];
-      if (!c) continue;
-      atkBonus += c.atkBonus || 0;
-      stMult *= c.stMult || 1.0;
-      speedMult *= c.speedMult || 1.0;
-      instBonus += c.instBonus || 0;
-    }
-    return { atkBonus, stMult, speedMult, instBonus };
+  function summarizeCardBonuses(cards, infusedElement) {
+    return TemperingMath.summarizeCardBonuses(cards, Schemas.MYSTIC_CARDS, infusedElement);
   }
 
   function summarizeResonances(state) {
@@ -762,7 +757,7 @@
   function getEffectiveHeroStats(state) {
     const w = state.hero.weapon;
     const wClass = Schemas.WEAPON_CLASSES[w.classId] || Schemas.WEAPON_CLASSES.sword;
-    const cards = summarizeCardBonuses(w.mysticCards);
+    const cards = summarizeCardBonuses(w.mysticCards, w.infusedElement);
     const day = getManaDay(state);
     const res = summarizeResonances(state);
     const relic = state.hero.relicId ? Schemas.RELICS[state.hero.relicId] : null;
@@ -796,6 +791,8 @@
       weaponMaterial: forged.weaponMaterial,
       armor: forged.armor,
       bladeAura,
+      weaknessMult: cards.weaknessMult,
+      cardElement: cards.cardElement,
       totalDef: forged.totalDef,
       elementResistances: forged.resistances,
       critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus).toFixed(2)),
@@ -1117,18 +1114,50 @@
     return true;
   }
 
-  function slotMysticCard(state, cardId, costGold = 25) {
+  function slotMysticCard(state, cardId, costGold = 25, opts = {}) {
     const card = Schemas.MYSTIC_CARDS[cardId];
     if (!card) return { ok: false, reason: 'Unknown Mystic Card.' };
-    if (state.gold < costGold) return { ok: false, reason: `Need ${costGold}g to slot ${card.name}.` };
-    state.gold -= costGold;
-    const q = state.hero.weapon.mysticCards || [];
-    q.push(cardId);
-    let evicted = null;
-    while (q.length > 3) evicted = q.shift();
+    let costKind = 'gold';
+    if (opts && opts.useSpiritCoin) {
+      if ((state.spiritCoins || 0) < 1) return { ok: false, reason: `Need 1 Spirit Coin to temper ${card.name}.` };
+      state.spiritCoins -= 1;
+      costKind = 'spirit_coin';
+    } else if (opts && opts.useMaterial && card.materialId) {
+      if ((state.materials[card.materialId] || 0) < 1) {
+        const mat = Schemas.MATERIALS[card.materialId];
+        return { ok: false, reason: `Need 1 ${mat ? mat.name : card.materialId} to temper ${card.name}.` };
+      }
+      state.materials[card.materialId] -= 1;
+      costKind = 'material';
+    } else {
+      if (state.gold < costGold) return { ok: false, reason: `Need ${costGold}g to slot ${card.name}.` };
+      state.gold -= costGold;
+    }
+    const pushed = TemperingMath.pushMysticCard(state.hero.weapon.mysticCards || [], cardId, 3);
+    const q = pushed.queue;
+    const evicted = pushed.evicted;
     state.hero.weapon.mysticCards = q;
-    state.diary.push(`Slotted ${card.name} into weapon tempering queue!`);
-    return { ok: true, card, evicted, queue: q };
+    const shouldShiftAffinity = Boolean(
+      card.element &&
+        (!state.hero.weapon.infusedElement ||
+          state.hero.weapon.infusedElement === 'none' ||
+          (opts && (opts.useSpiritCoin || opts.useMaterial || opts.shiftAffinity)))
+    );
+    if (shouldShiftAffinity) {
+      state.hero.weapon.infusedElement = card.element;
+    }
+    const cardSummary = summarizeCardBonuses(q, state.hero.weapon.infusedElement);
+    const costTxt = costKind === 'spirit_coin' ? '1 Spirit Coin' : costKind === 'material' ? card.materialId : `${costGold}g`;
+    state.diary.push(`Slotted ${card.name} (${costTxt}) into weapon tempering queue!`);
+    return {
+      ok: true,
+      card,
+      evicted,
+      queue: q,
+      costKind,
+      infusedElement: state.hero.weapon.infusedElement,
+      weaknessMult: cardSummary.weaknessMult,
+    };
   }
 
   function canPlaceArtifact(state, artifactId, col, row) {
@@ -1183,43 +1212,8 @@
     for (let r = 0; r < GRID_SIZE; r++) {
       for (let c = 0; c < GRID_SIZE; c++) {
         const tile = state.grid[r][c];
-        let total = 0;
-        let domEl = 'light';
-        let domVal = -1;
-        for (const el of Schemas.ELEMENTS) {
-          const v = tile.mana[el];
-          total += v;
-          if (v > domVal) { domVal = v; domEl = el; }
-        }
-        let totalSpirits = 0;
-        let domSpirit = 'wisp';
-        let domSpiritVal = -1;
-        for (const sp of spiritIds) {
-          const v = tile.spirits[sp] || 0;
-          totalSpirits += v;
-          if (v > domSpiritVal) { domSpiritVal = v; domSpirit = sp; }
-        }
         const dist = getDistanceFromHome(state, c, r);
-        const enemyLevel = Math.max(1, 1 + dist * 2);
-        const distHpMult = 1.0 + Math.max(0, dist - 1) * 0.14;
-        const fireDark = tile.mana.fire + tile.mana.dark;
-        const salaShade = (tile.spirits.sala || 0) + (tile.spirits.shade || 0);
-        const auraShade = (tile.spirits.aura || 0) + (tile.spirits.shade || 0);
-        const baseHpMult = 1.0 + Math.max(0, total - 5) * 0.04;
-        tile.modifiers = {
-          dominantElement: domEl,
-          dominantSpirit: domSpirit,
-          totalMana: total,
-          totalSpiritMana: totalSpirits,
-          distanceFromHome: dist,
-          enemyLevel,
-          enemyHpMult: Number((baseHpMult * distHpMult).toFixed(2)),
-          enemyAtkMult: Number((1.0 + fireDark * 0.05 + Math.max(0, dist - 1) * 0.07).toFixed(2)),
-          aggressionMult: Number((1.0 + dist * 0.08 + salaShade * 0.02).toFixed(2)),
-          lootBonusPct: total * 5 + dist * 6,
-          rareDropBonusPct: dist * 12 + auraShade * 4,
-          dangerTier: dist >= 4 || total >= 12 ? 3 : dist >= 2 || total >= 7 ? 2 : 1,
-        };
+        tile.modifiers = WorldScaling.computeTileModifiers(tile.mana, tile.spirits, dist, Schemas.ELEMENTS, spiritIds);
       }
     }
   }
@@ -1602,11 +1596,14 @@
       const m = Schemas.ELEMENT_META[elId];
       return `${m.icon}+${amt} ${m.label}`;
     });
+    const projectedMana = Object.values(art.baseMana || {}).reduce((a, b) => a + b, 0) +
+      ((state.grid[row][col].modifiers && state.grid[row][col].modifiers.totalMana) || 0);
     return {
       ok: true,
       artifact: art,
       resonances,
       radiationSummary: radPairs.join(' · '),
+      distanceScaling: WorldScaling.previewDistanceScaling(state.placedArtifacts, col, row, projectedMana),
     };
   }
 

@@ -2008,14 +2008,15 @@
       }
 
       // Milestone 1 & 3: Bottom-Left Legend of Mana 4-Slot Equipable Abilities HUD Strip (All 9 Abilities + Spark Chain Progress!)
-      if (combat.abilitySlots && combat.abilitySlots.length > 0 && !combat.getActiveBoss()) {
+      if (combat.abilitySlots && combat.abilitySlots.length > 0) {
         const schemas = root.LOM && root.LOM.Schemas;
         const abDefs = (schemas && schemas.EQUIPABLE_ABILITIES) || {};
         const stDefs = Object.values((schemas && schemas.SPECIAL_TECHNIQUES) || {});
+        const hasBoss = Boolean(combat.getActiveBoss && combat.getActiveBoss());
         const slotW = 92;
         const slotH = 36;
         const startX = 14;
-        const startY = this.h - 48;
+        const startY = hasBoss ? this.h - 104 : this.h - 48;
         for (let i = 0; i < Math.min(4, combat.abilitySlots.length); i++) {
           const abId = combat.abilitySlots[i];
           const ab = abDefs[abId];
@@ -2778,7 +2779,9 @@
     _drawTargetReticle(ctx, combat) {
       const target = combat.getNearestEnemy ? combat.getNearestEnemy() : null;
       if (!target) return;
-      const zTol = (root.LOM && root.LOM.Schemas && root.LOM.Schemas.COMBAT_TUNING && root.LOM.Schemas.COMBAT_TUNING.zLaneTolerance) || 26;
+      const zTol = (root.LOM && root.LOM.CombatTuning && root.LOM.CombatTuning.COMBAT_TUNING.zLaneTolerance)
+        || (root.LOM && root.LOM.Schemas && root.LOM.Schemas.COMBAT_TUNING && root.LOM.Schemas.COMBAT_TUNING.zLaneTolerance)
+        || 26;
       const zAligned = Math.abs(target.z - combat.player.z) <= zTol;
       const pulse = 1 + Math.sin(combat.time * 8) * 0.08;
       const rx = (target.radius + 10) * pulse;
@@ -2798,6 +2801,12 @@
         ctx.arc(target.x - rx - 3, target.z + 2, 2.5, 0, Math.PI * 2);
         ctx.arc(target.x + rx + 3, target.z + 2, 2.5, 0, Math.PI * 2);
         ctx.fill();
+      }
+      if (Math.abs(target.x - combat.player.x) <= 190) {
+        // Subtle ground-lane guide ticks beside the Hero's shadow to mirror Z-alignment
+        ctx.fillStyle = zAligned ? '#72efdd' : 'rgba(255, 224, 102, 0.45)';
+        ctx.fillRect(combat.player.x - 22, combat.player.z + 1, 5, 2);
+        ctx.fillRect(combat.player.x + 17, combat.player.z + 1, 5, 2);
       }
       ctx.restore();
     }

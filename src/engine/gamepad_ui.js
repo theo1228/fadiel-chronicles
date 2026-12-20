@@ -1107,6 +1107,8 @@
         guard: g(b.guard),
         jump: `${g(b.guard)}+${g(b.light)}`,
       },
+      instrument: g(b.instrument),
+      stance: 'R-Stick ↓',
     };
   }
 
