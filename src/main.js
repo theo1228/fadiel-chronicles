@@ -987,6 +987,9 @@
           encounterId: 'mythic_boss_rush',
           worldTier: state.worldTier || 1,
           worldCycle: state.worldCycle || 1,
+          instrumentTuning: state.instrumentTuning || {},
+          activeAllyMode: state.activeAllyMode || 'pet',
+          ngPlusMode: state.ngPlusMode || 'normal',
           tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 80, totalMana: 10, dominantElement: 'light' },
           heroStats: LandMake.getEffectiveHeroStats(state),
           hero: state.hero,
@@ -1012,6 +1015,9 @@
           encounterId: 'pantheon_boss_rush',
           worldTier: state.worldTier || 1,
           worldCycle: state.worldCycle || 1,
+          instrumentTuning: state.instrumentTuning || {},
+          activeAllyMode: state.activeAllyMode || 'pet',
+          ngPlusMode: state.ngPlusMode || 'normal',
           tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 140, totalMana: 12, dominantElement: 'light' },
           heroStats: LandMake.getEffectiveHeroStats(state),
           hero: state.hero,
@@ -1070,6 +1076,102 @@
         renderAll();
         switchScreen('overworld');
       };
+    }
+    const btnNgPlus = document.getElementById('btn-ng-plus');
+    if (btnNgPlus && window.LOM && window.LOM.NewGamePlus) {
+      const ngp = window.LOM.NewGamePlus;
+      const unlocked = ngp.isNewGamePlusUnlocked(state);
+      btnNgPlus.textContent = unlocked
+        ? `☠ NG+ (${ngp.getDifficultyProfile(state.ngPlusMode || 'normal').name})`
+        : '🔒 NG+ (Clear Finale)';
+      btnNgPlus.onclick = () => openNewGamePlusModal();
+    }
+    const btnAllyToggle = document.getElementById('btn-ally-mode-toggle');
+    if (btnAllyToggle) {
+      const mode = state.activeAllyMode === 'golem' ? 'golem' : 'pet';
+      btnAllyToggle.textContent = mode === 'golem' ? '⚙ Ally: Golem' : '🐾 Ally: Pet';
+      btnAllyToggle.onclick = () => {
+        const nextMode = state.activeAllyMode === 'golem' ? 'pet' : 'golem';
+        const res = LandMake.setActiveAllyMode(state, nextMode);
+        if (res.ok) {
+          audio.playSwap();
+          showToast(nextMode === 'golem' ? '⚙ Active Ally: Programmed Clockwork Golem!' : '🐾 Active Ally: Monster Corral Pet!');
+          autoSave();
+          renderHomeHub();
+        } else {
+          showToast(res.reason);
+        }
+      };
+    }
+    const golemGridEl = document.getElementById('home-golem-grid');
+    if (golemGridEl && window.LOM && window.LOM.GolemWorkshop) {
+      const gw = window.LOM.GolemWorkshop;
+      gw.ensureGolemWorkshopState(state.golem);
+      const compiled = gw.compileGolemGrid(state.golem.logicGrid);
+      const blockOrder = [null, ...Object.keys(gw.LOGIC_BLOCKS)];
+      const cellsHtml = state.golem.logicGrid.map((bid, idx) => {
+        const blk = bid ? gw.LOGIC_BLOCKS[bid] : null;
+        return `<button class="btn" data-golem-cell="${idx}" style="padding:4px 2px;font-size:0.7rem;min-height:36px;">${blk ? `${blk.icon} ${blk.name.split(' ')[0]}` : '＋ Empty'}</button>`;
+      }).join('');
+      const synStr = compiled.synergies.length > 0
+        ? compiled.synergies.map((s) => `<b>${s.name}</b>`).join(' · ')
+        : 'Place adjacent matching elements or pair blocks for circuits!';
+      golemGridEl.innerHTML = `
+        <div style="margin-bottom:4px;"><b>3×3 Logic-Block Grid</b> (click cell to cycle block) · ATK +${compiled.atkBonus} · DEF +${compiled.defBonus} · Sync +${Math.round(compiled.syncBonusMult * 100)}%${compiled.hasBeam ? ' · ⚡ BEAM' : ''}</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:4px;">${cellsHtml}</div>
+        <div class="muted" style="font-size:0.71rem;">Circuits: ${synStr}${compiled.elementPairCount > 0 ? ` · ${compiled.elementPairCount} Elem Pair(s)` : ''}</div>
+      `;
+      golemGridEl.querySelectorAll('[data-golem-cell]').forEach((btn) => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.golemCell);
+          const cur = state.golem.logicGrid[idx] || null;
+          const next = blockOrder[(blockOrder.indexOf(cur) + 1) % blockOrder.length];
+          const res = LandMake.placeGolemLogicBlock(state, idx, next);
+          if (res.ok) {
+            audio.playSwap();
+            autoSave();
+            renderHomeHub();
+          }
+        };
+      });
+    }
+    const instTunerEl = document.getElementById('home-instrument-tuner');
+    if (instTunerEl && window.LOM && window.LOM.InstrumentMagic) {
+      const im = window.LOM.InstrumentMagic;
+      const tuning = im.ensureInstrumentTuning(state);
+      const rows = Object.values(Schemas.INSTRUMENTS).map((inst) => {
+        const rank = tuning[inst.id] || 0;
+        const equipped = state.hero.activeInstrument === inst.id;
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 0;border-bottom:1px dashed #e2cfa4;">
+          <button class="btn ${equipped ? 'btn-primary' : ''}" data-inst-equip="${inst.id}" style="padding:3px 7px;font-size:0.72rem;">${inst.icon} ${inst.name} ${equipped ? '★' : ''}</button>
+          <span class="muted" style="font-size:0.71rem;">Rank ${rank}/${im.MAX_TUNING_RANK} (+${rank * 12}%)</span>
+          <button class="btn" data-inst-tune="${inst.id}" style="padding:2px 6px;font-size:0.7rem;" ${rank >= im.MAX_TUNING_RANK ? 'disabled' : ''}>✨ Tune (1 Coin)</button>
+        </div>`;
+      }).join('');
+      instTunerEl.innerHTML = `<div style="margin-bottom:4px;"><b>♪ Combat Instrument Magic Tuner</b> · Spirit Coins: <b>${state.spiritCoins || 0}</b></div>${rows}`;
+      instTunerEl.querySelectorAll('[data-inst-equip]').forEach((btn) => {
+        btn.onclick = () => {
+          LandMake.selectInstrument(state, btn.dataset.instEquip);
+          audio.playInstrumentChord(btn.dataset.instEquip, 2);
+          showToast(`♪ Equipped ${Schemas.INSTRUMENTS[btn.dataset.instEquip].name}!`);
+          autoSave();
+          renderHomeHub();
+        };
+      });
+      instTunerEl.querySelectorAll('[data-inst-tune]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.tuneInstrument(state, btn.dataset.instTune, 1);
+          if (res.ok) {
+            audio.playInstrumentChord(btn.dataset.instTune, res.rank);
+            showToast(`♪ Tuned ${Schemas.INSTRUMENTS[btn.dataset.instTune].name} to Rank ${res.rank}!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
     }
     const eff = LandMake.getEffectiveHeroStats(state);
     const day = LandMake.getManaDay(state);
@@ -2517,45 +2619,97 @@
     if (vs) vs.oninput = () => audio.setSfxVolume(vs.value);
   };
 
-  function openBestiaryModal() {
-    const best = state.bestiary || {};
-    const claimed = state.claimedBestiary || [];
-    const rows = Object.values(Schemas.ENEMIES)
-      .filter((en) => !en.isDummy)
-      .map((en) => {
-        const count = best[en.id] || 0;
-        const req = en.isBoss ? 1 : 5;
-        const isDone = claimed.includes(en.id);
-        const canClaim = !isDone && count >= req;
-        const elMeta = Schemas.ELEMENT_META[en.element];
-        const mat = Schemas.MATERIALS[en.drops.material];
-        const imgHtml = en.portrait
-          ? `<img src="${en.portrait}" alt="${en.name}" style="width:46px;height:46px;border-radius:8px;border:2px solid #d9a441;background:#fcfaf5;flex-shrink:0;" />`
-          : '';
-        const actionHtml = isDone
-          ? '<span style="color:#427a48;font-weight:bold;font-size:0.74rem;">★ MASTERED (+1 ATK)</span>'
-          : canClaim
-            ? `<button class="btn btn-primary" data-best-claim="${en.id}" style="padding:3px 7px;font-size:0.72rem;">★ Claim +40g/+1 ATK</button>`
-            : `<span class="muted" style="font-size:0.72rem;">Mastery: ${Math.min(count, req)}/${req}</span>`;
+  function openNewGamePlusModal() {
+    const ngp = window.LOM && window.LOM.NewGamePlus;
+    if (!ngp) return;
+    const modes = ngp.getAvailableModes(state);
+    const unlocked = ngp.isNewGamePlusUnlocked(state);
+    const rows = modes.map((m) => `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px dashed #d5bd8a;text-align:left;">
+        <div>
+          <b>${m.icon} ${m.name}</b> ${m.badge ? `<span style="color:#a45a16;font-size:0.72rem;">(${m.badge})</span>` : ''}<br>
+          <small style="color:#6e5a47;">HP ×${m.hpMult} · ATK ×${m.atkMult} · Aggro ×${m.aggressionMult} · Rare +${m.rareDropBonusPct}%<br>${m.desc}</small>
+        </div>
+        <button class="btn ${m.id === 'no_future' ? 'btn-primary' : ''}" data-ng-mode="${m.id}" ${unlocked ? '' : 'disabled'}>Start</button>
+      </div>
+    `).join('');
+    showStoryModal({
+      icon: '☠',
+      title: `New Game+ Difficulty Modes (Runs: ${state.ngPlusCount || 0})`,
+      speaker: unlocked ? 'Choose your next cycle challenge!' : 'Clear the Mana Sanctuary Finale to unlock!',
+      body: 'Keeps Weapon STs, Tempered Weapons, Golem Logic Grid, Orchard Seeds/Produce, Bestiary & Diary while resetting the 6×6 World Map.',
+      rewardsHtml: `<div>${rows}</div>${(state.masteryBadges || []).length ? `<div style="margin-top:8px;font-size:0.76rem;"><b>Badges:</b> ${state.masteryBadges.join(' · ')}</div>` : ''}`,
+      btnLabel: 'Close',
+    });
+    el.modalRewards.querySelectorAll('[data-ng-mode]').forEach((btn) => {
+      btn.onclick = () => {
+        const res = LandMake.startNewGamePlus(state, btn.dataset.ngMode);
+        if (res.ok) {
+          audio.playTrophy();
+          hideStoryModal();
+          saveState();
+          showToast(`${res.mode.icon} New Game+ #${res.ngPlusCount} [${res.mode.name}] Started!`);
+          renderAll();
+          switchScreen('overworld');
+        } else {
+          showToast(res.reason);
+        }
+      };
+    });
+  }
+
+  let activeCodexTab = 'st';
+  function openCodexModal(tab) {
+    if (tab) activeCodexTab = tab;
+    const codexMod = window.LOM && window.LOM.CodexData;
+    const tabsHtml = `
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <button class="btn ${activeCodexTab === 'st' ? 'btn-primary' : ''}" data-codex-tab="st" style="padding:4px 10px;font-size:0.78rem;">⚔ ST Spark Tree</button>
+        <button class="btn ${activeCodexTab === 'bestiary' ? 'btn-primary' : ''}" data-codex-tab="bestiary" style="padding:4px 10px;font-size:0.78rem;">📘 Bestiary</button>
+      </div>
+    `;
+    let contentHtml = '';
+    if (activeCodexTab === 'st' && codexMod) {
+      const trees = codexMod.buildWeaponSparkCodex(state, Schemas, window.LOM.CombatTuning, window.LOM.WeaponStyles);
+      contentHtml = trees.map((t) => {
+        const items = t.techniques.map((st) => `
+          <div style="padding:4px 6px;border-bottom:1px dashed #e2cfa4;opacity:${st.unlocked ? 1 : 0.72};text-align:left;">
+            <b>${st.icon} ${st.name}</b> ${st.unlocked ? '<span style="color:#427a48;font-size:0.7rem;">UNLOCKED</span>' : '<span style="color:#8b5e34;font-size:0.7rem;">LOCKED</span>'}<br>
+            <small style="color:#6e5a47;">${st.unlocked ? st.desc : st.hint}</small>
+          </div>
+        `).join('');
+        return `<div style="margin-bottom:8px;padding:6px;border:1px solid #d5bd8a;border-radius:8px;background:#fffdf5;">
+          <div style="font-weight:bold;margin-bottom:3px;text-align:left;">${t.icon} ${t.weaponName} (${t.unlockedCount}/${t.totalCount} STs)</div>
+          ${items}
+        </div>`;
+      }).join('');
+    } else if (codexMod) {
+      const foes = codexMod.buildBestiaryCodex(state, Schemas, window.LOM.WeaponStyles);
+      contentHtml = foes.map((en) => {
+        const actionHtml = en.mastered
+          ? '<span style="color:#427a48;font-weight:bold;font-size:0.72rem;">★ MASTERED (+1 ATK)</span>'
+          : en.canClaim
+            ? `<button class="btn btn-primary" data-best-claim="${en.id}" style="padding:3px 7px;font-size:0.7rem;">★ Claim +40g/+1 ATK</button>`
+            : `<span class="muted" style="font-size:0.7rem;">${Math.min(en.encounteredCount, en.masteryReq)}/${en.masteryReq}</span>`;
         return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:5px 0;border-bottom:1px dashed #d5bd8a;">
-          <div style="display:flex;align-items:center;gap:9px;">
-            ${imgHtml}
-            <div>
-              <b>${en.isFinale ? '🌳' : en.isBoss ? '👑' : elMeta.icon} ${en.name}</b> — Defeated: <b>${count}</b><br>
-              <small style="color:#6e5a47;">HP ${en.maxHp} · ATK ${en.atk} · Drops: ${mat ? mat.name : ''} &amp; ${elMeta.label}</small>
-            </div>
+          <div>
+            <b>${en.isFinale ? '🌳' : en.isBoss ? '👑' : '•'} ${en.name}</b> — Weak: <b>${en.weaknessLabel}</b> · Defeated: <b>${en.encounteredCount}</b><br>
+            <small style="color:#6e5a47;">HP ${en.maxHp} · ATK ${en.atk} · Drops: ${en.drops.materialName} &amp; ${en.drops.essenceName}<br>${en.staggerTip}</small>
           </div>
           <div style="flex-shrink:0;">${actionHtml}</div>
         </div>`;
-      })
-      .join('');
+      }).join('');
+    }
     showStoryModal({
-      icon: '📘',
-      title: `Fa'Diel Illustrated Bestiary (+${claimed.length} Mastery ATK)`,
-      speaker: `Boss Rush Clears: ${state.bossRushClears || 0}${state.bossRushBestTime !== null ? ` · Best: ${state.bossRushBestTime}s` : ''}`,
-      body: 'Defeat 5 of any foe (or 1 Boss) to claim a permanent +1 ATK & +40g Bestiary Scholar Bounty!',
-      rewardsHtml: `<div style="max-height:240px;overflow:auto;padding-right:4px;">${rows}</div>`,
-      btnLabel: 'Close Bestiary',
+      icon: activeCodexTab === 'st' ? '⚔' : '📘',
+      title: 'Fa\'Diel Codex — ST Spark Tree & Bestiary',
+      speaker: `Bestiary Mastered: ${(state.claimedBestiary || []).length} (+${(state.claimedBestiary || []).length} ATK) · Boss Rush Clears: ${state.bossRushClears || 0}`,
+      body: 'Use LB/RB or click tabs to switch between Weapon ST Spark Hints and Enemy Weaknesses / Drop Tables.',
+      rewardsHtml: `${tabsHtml}<div style="max-height:260px;overflow:auto;padding-right:4px;">${contentHtml}</div>`,
+      btnLabel: 'Close Codex',
+    });
+    el.modalRewards.querySelectorAll('[data-codex-tab]').forEach((btn) => {
+      btn.onclick = () => openCodexModal(btn.dataset.codexTab);
     });
     el.modalRewards.querySelectorAll('[data-best-claim]').forEach((btn) => {
       btn.onclick = () => {
@@ -2566,13 +2720,24 @@
           renderHomeHub();
           renderTopStatus();
           autoSave();
-          openBestiaryModal();
+          openCodexModal('bestiary');
         }
       };
     });
   }
 
-  el.btnBestiary.onclick = () => openBestiaryModal();
+  function openBestiaryModal() {
+    openCodexModal('bestiary');
+  }
+
+  el.btnBestiary.onclick = () => openCodexModal('st');
+  const btnPauseCodex = document.getElementById('btn-pause-codex');
+  if (btnPauseCodex) {
+    btnPauseCodex.onclick = () => {
+      if (el.pauseSettingsModal) el.pauseSettingsModal.classList.add('hidden');
+      openCodexModal('st');
+    };
+  }
 
   el.btnTrophies.onclick = () => {
     const unlocked = state.achievements || [];
@@ -2733,6 +2898,10 @@
       expeditionDepth: state.expeditionDepth || 'deep',
       worldTier: state.worldTier || 1,
       worldCycle: state.worldCycle || 1,
+      tileMana: tile.mana || null,
+      instrumentTuning: state.instrumentTuning || {},
+      activeAllyMode: state.activeAllyMode || 'pet',
+      ngPlusMode: state.ngPlusMode || 'normal',
       questTitle: activeQuest ? activeQuest.title : art.landName,
       questNpc: activeQuest ? `${activeQuest.npcName} — ${activeQuest.npcRole}` : `${art.icon} Frontier Expedition (Lv.${tile.modifiers.enemyLevel || 1})`,
       questPortrait: activeQuest ? activeQuest.npcPortrait : null,

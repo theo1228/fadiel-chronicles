@@ -88,6 +88,68 @@
     return { text: '★ ALLY FOLLOW-UP!', color: '#72efdd' };
   }
 
+  function getGolemSyncBark(compiledProfile, triggerKind) {
+    const prof = compiledProfile || {};
+    if (prof.hasBeam && triggerKind === 'special_tech') {
+      return { text: '★ GOLEM BEAM SYNC! "Logic overload!"', color: '#72efdd' };
+    }
+    if (prof.primaryRole === 'guard' || prof.primaryRole === 'taunt') {
+      return { text: '★ AEGIS SYNC! "Unit secured!"', color: '#98f5e1' };
+    }
+    if (prof.primaryRole === 'slam') {
+      return { text: '★ SLAM SYNC! "Impact confirmed!"', color: '#ff924c' };
+    }
+    return { text: '★ CLOCKWORK SYNC! "Executing combo!"', color: '#72efdd' };
+  }
+
+  function compileAllyProfile(corral, golem, activeAllyMode) {
+    const gw =
+      typeof module !== 'undefined' && module.exports
+        ? require('../data/golem_workshop.js')
+        : (root.LOM && root.LOM.GolemWorkshop) || null;
+    const useGolem = activeAllyMode === 'golem' && golem && golem.built;
+    if (useGolem && gw && typeof gw.compileGolemGrid === 'function') {
+      const compiled = gw.compileGolemGrid(golem.logicGrid);
+      const tierNames = ['Brass Golem', 'Mythril Golem', 'Adamant Golem'];
+      return {
+        mode: 'golem',
+        name: golem.customGolemName || tierNames[(golem.tier || 1) - 1] || 'Clockwork Golem',
+        tier: golem.tier || 1,
+        primaryRole: compiled.primaryRole,
+        dominantElement: compiled.dominantElement,
+        atkBonus: compiled.atkBonus,
+        defBonus: compiled.defBonus,
+        speedBonus: compiled.speedBonus,
+        staggerBonus: compiled.staggerBonus,
+        aggroPull: compiled.aggroPull,
+        syncBonusMult: compiled.syncBonusMult,
+        hasBeam: compiled.hasBeam,
+        elementPairCount: compiled.elementPairCount,
+        synergies: compiled.synergies,
+        compiled,
+      };
+    }
+    const c = corral || {};
+    const pb = c.traitBonuses || {};
+    return {
+      mode: 'pet',
+      name: c.customPetName || c.activeSpecies || 'Pet',
+      tier: c.petLevel || 1,
+      primaryRole: normalizeStance(c.companionStance) || 'assault',
+      dominantElement: 'earth',
+      atkBonus: pb.atkBonus || 0,
+      defBonus: pb.defBonus || 0,
+      speedBonus: 0,
+      staggerBonus: 0,
+      aggroPull: 0,
+      syncBonusMult: (pb.followUpMult || 1) - 1,
+      hasBeam: false,
+      elementPairCount: 0,
+      synergies: [],
+      compiled: null,
+    };
+  }
+
   const api = {
     STANCE_ORDER,
     normalizeStance,
@@ -97,6 +159,8 @@
     canTriggerSyncFollowUp,
     computeSyncFollowUpDamage,
     getSyncFollowUpBark,
+    getGolemSyncBark,
+    compileAllyProfile,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

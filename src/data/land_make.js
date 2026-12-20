@@ -40,6 +40,21 @@
       ? require('./dungeon_expeditions.js')
       : root.LOM.DungeonExpeditions;
 
+  const InstrumentMagic =
+    typeof module !== 'undefined' && module.exports
+      ? require('./instrument_magic.js')
+      : root.LOM.InstrumentMagic;
+
+  const GolemWorkshop =
+    typeof module !== 'undefined' && module.exports
+      ? require('./golem_workshop.js')
+      : root.LOM.GolemWorkshop;
+
+  const NewGamePlus =
+    typeof module !== 'undefined' && module.exports
+      ? require('./new_game_plus.js')
+      : root.LOM.NewGamePlus;
+
   const GRID_SIZE = 6;
   const SAVE_SCHEMA_VERSION = Schemas.SAVE_SCHEMA_VERSION || 4;
 
@@ -139,6 +154,12 @@
       expeditionDepth: 'deep',
       worldTier: 1,
       worldCycle: 1,
+      instrumentTuning: InstrumentMagic.createDefaultInstrumentTuning(),
+      activeAllyMode: 'pet',
+      ngPlusMode: 'normal',
+      ngPlusCount: 0,
+      masteryBadges: [],
+      unlockedExclusiveCards: [],
       lastFestivalDay: -1,
       loadoutPresets: { A: null, B: null },
       corral: {
@@ -159,6 +180,9 @@
         tier: 1, // 1=Brass, 2=Mythril, 3=Adamant
         logic: 'striker',
         customGolemName: '',
+        logicGrid: GolemWorkshop.createDefaultGolemGrid(),
+        unlockedBlocks: GolemWorkshop.createDefaultUnlockedBlocks(),
+        activeAllyMode: 'pet',
       },
       hero: {
         name: 'Aurelia',
@@ -310,8 +334,16 @@
     return { ok: true, name: cleaned };
   }
 
-  /** Step 11: New Game+ Storybook Prestige — Keep gear/pets/golem/blessings/trophies on a fresh 6x6 parchment! */
-  function startNewGamePlus(state) {
+  /** Step 11 & Milestone 4: New Game+ Storybook Prestige (Normal / Nightmare / No Future) */
+  function startNewGamePlus(state, modeId, opts) {
+    if (modeId) {
+      const res = NewGamePlus.startNewGamePlus(state, modeId, createInitialGameState, opts);
+      if (!res.ok) return res;
+      state.prestigeLoop = (state.prestigeLoop || 0) + 1;
+      recalculateMana(state);
+      evaluateResonances(state);
+      return Object.assign({}, res, { prestigeLoop: state.prestigeLoop });
+    }
     for (let r = 0; r < GRID_SIZE; r++) {
       for (let c = 0; c < GRID_SIZE; c++) {
         state.grid[r][c].artifactId = null;
@@ -332,6 +364,28 @@
     evaluateResonances(state);
     state.diary.push(`✨ Began NEW GAME+ Cycle ${state.prestigeLoop}! Kept all gear, pets, relics & trophies (+100g & +2 Spirit Coins)!`);
     return { ok: true, prestigeLoop: state.prestigeLoop };
+  }
+
+  function isNewGamePlusUnlocked(state) {
+    return NewGamePlus.isNewGamePlusUnlocked(state);
+  }
+
+  function tuneInstrument(state, instId, coinCost = 1) {
+    const res = InstrumentMagic.tuneInstrumentWithCoins(state, instId, coinCost);
+    if (res.ok) {
+      const inst = Schemas.INSTRUMENTS[instId];
+      state.diary.push(`♪ Tuned ${inst ? inst.name : instId} to Rank ${res.rank}/${InstrumentMagic.MAX_TUNING_RANK}!`);
+    }
+    return res;
+  }
+
+  function placeGolemLogicBlock(state, cellIdx, blockId) {
+    if (!state.golem) state.golem = GolemWorkshop.ensureGolemWorkshopState(null);
+    return GolemWorkshop.placeLogicBlock(state.golem, cellIdx, blockId);
+  }
+
+  function setActiveAllyMode(state, mode) {
+    return GolemWorkshop.setActiveAllyMode(state, mode);
   }
 
   function buildOrUpgradeGolem(state, costGold = 60) {
@@ -1356,8 +1410,9 @@
     const luckyMult = 1 + (petBonuses.lootBonusPct || 0) / 100;
     const wtMeta = DungeonExpeditions.getWorldTierMeta(state.worldTier || 1);
     const edMeta = DungeonExpeditions.getExpeditionDepthMeta(state.expeditionDepth || 'deep');
+    const ngProfile = NewGamePlus.getDifficultyProfile(state.ngPlusMode || 'normal');
     const cycleMult = 1 + ((state.worldCycle || 1) - 1) * 0.50;
-    const sagaRewardMult = wtMeta.rewardMult * edMeta.rewardMult * cycleMult;
+    const sagaRewardMult = wtMeta.rewardMult * edMeta.rewardMult * cycleMult * (state.ngPlusMode && state.ngPlusMode !== 'normal' ? ngProfile.goldMult : 1.0);
     state.gold += Math.round((loot.gold || 0) * goldMult * luckyMult * sagaRewardMult);
     if (loot.spiritCoins) state.spiritCoins = (state.spiritCoins || 0) + loot.spiritCoins;
     const levelOutcome = addHeroXp(state, (loot.xp || 25) * (state.noFutureMode ? 1.5 : 1.0) * sagaRewardMult);
@@ -1514,6 +1569,8 @@
         recalculateMana,
         evaluateResonances,
         HomeWorkshops,
+        InstrumentMagic,
+        GolemWorkshop,
       },
       options
     );
@@ -1892,6 +1949,10 @@
     evolvePet,
     renamePet,
     startNewGamePlus,
+    isNewGamePlusUnlocked,
+    tuneInstrument,
+    placeGolemLogicBlock,
+    setActiveAllyMode,
     buildOrUpgradeGolem,
     cycleGolemLogic,
     renameGolem,

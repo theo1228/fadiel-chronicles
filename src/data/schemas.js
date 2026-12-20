@@ -7,7 +7,7 @@
   'use strict';
 
   /** Milestone 4: Versioned Save Schema & Persistence Keys */
-  const SAVE_SCHEMA_VERSION = 6;
+  const SAVE_SCHEMA_VERSION = 7;
   const SAVE_STORAGE_KEY = 'fadiel_chronicles_save_v8';
   const AUDIO_SETTINGS_KEY = 'fadiel_audio_settings_v1';
 
@@ -1493,6 +1493,22 @@
     }
     Object.assign(STORYBOOK_EVENTS, SagaEpilogue.SAGA_EPILOGUE_STORYBOOK_EVENTS || {});
     Object.assign(CACTUS_POEMS, SagaEpilogue.SAGA_EPILOGUE_POEMS || {});
+  }
+
+  const InstrumentMagic =
+    typeof module !== 'undefined' && module.exports
+      ? require('./instrument_magic.js')
+      : (root.LOM && root.LOM.InstrumentMagic) || null;
+  if (InstrumentMagic && InstrumentMagic.EXTRA_INSTRUMENTS) {
+    Object.assign(INSTRUMENTS, InstrumentMagic.EXTRA_INSTRUMENTS);
+  }
+
+  const NewGamePlus =
+    typeof module !== 'undefined' && module.exports
+      ? require('./new_game_plus.js')
+      : (root.LOM && root.LOM.NewGamePlus) || null;
+  if (NewGamePlus && NewGamePlus.EXCLUSIVE_NG_CARDS) {
+    Object.assign(MYSTIC_CARDS, NewGamePlus.EXCLUSIVE_NG_CARDS);
   }
 
   const api = {

@@ -899,7 +899,8 @@
         <button id="btn-coop" class="btn">👥 2P Co-Op: OFF</button>
         <button id="btn-no-future" class="btn">☠ No Future: OFF</button>
         <button id="btn-challenge-seals" class="btn">🔱 Challenge Seals</button>
-        <button id="btn-bestiary" class="btn">📘 Bestiary</button>
+        <button id="btn-bestiary" class="btn">📘 Codex (ST &amp; Bestiary)</button>
+        <button id="btn-ng-plus" class="btn">☠ New Game+ Modes</button>
         <button id="btn-trophies" class="btn">🏅 Trophies</button>
         <button id="btn-gallery" class="btn">🎨 Art Gallery</button>
         <button id="btn-full-diary" class="btn">📖 Full Diary</button>
@@ -990,11 +991,14 @@
       <div class="home-district" data-district="bazaar">
       <h2>⚙ Clockwork Golem Workshop</h2>
       <div id="home-golem-info" style="font-size:0.86rem;line-height:1.55;margin-bottom:8px;"></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
         <button id="btn-build-golem" class="btn btn-primary">⚙ Build / Upgrade (60g)</button>
         <button id="btn-golem-logic" class="btn">◈ Cycle Logic Block</button>
+        <button id="btn-ally-mode-toggle" class="btn">🐾 Ally: Pet</button>
         <button id="btn-rename-golem" class="btn">✍ Name Golem</button>
       </div>
+      <div id="home-golem-grid" style="margin-bottom:10px;padding:8px;border:1px dashed #cfae70;border-radius:8px;background:#fffdf5;font-size:0.78rem;"></div>
+      <div id="home-instrument-tuner" style="margin-bottom:12px;padding:8px;border:1px dashed #cfae70;border-radius:8px;background:#fffdf5;font-size:0.78rem;"></div>
       <hr style="border:none;border-top:1px dashed #d3b479;margin:10px 0;" />
 
       <h2>🏪 Peddler Pip's Traveling Bazaar</h2>
@@ -1102,7 +1106,10 @@
     <div class="modal-card" style="max-width:680px;text-align:left;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
         <h2 style="margin:0;font-size:1.18rem;">⚙ Storybook Pause &amp; Settings</h2>
-        <button id="btn-pause-resume" class="btn btn-primary" style="padding:6px 14px;">▶ Resume Adventure</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="btn-pause-codex" class="btn" style="padding:6px 12px;">📘 Codex</button>
+          <button id="btn-pause-resume" class="btn btn-primary" style="padding:6px 14px;">▶ Resume Adventure</button>
+        </div>
       </div>
 
       <div class="pause-grid">
@@ -1154,25 +1161,29 @@
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
-  <script src="src/data/saga_expansion.js?v=50"></script>
-  <script src="src/data/saga_epilogue.js?v=50"></script>
-  <script src="src/data/dungeon_expeditions.js?v=50"></script>
-  <script src="src/data/weapon_styles.js?v=50"></script>
-  <script src="src/data/combat_tuning.js?v=50"></script>
-  <script src="src/data/home_workshops.js?v=50"></script>
-  <script src="src/data/story_arcs.js?v=50"></script>
-  <script src="src/data/schemas.js?v=50"></script>
-  <script src="src/data/world_scaling.js?v=50"></script>
-  <script src="src/data/tempering_math.js?v=50"></script>
-  <script src="src/data/save_schema.js?v=50"></script>
-  <script src="src/data/land_make.js?v=50"></script>
-  <script src="src/engine/asset_loader.js?v=50"></script>
-  <script src="src/engine/audio.js?v=50"></script>
-  <script src="src/engine/companion_sync.js?v=50"></script>
-  <script src="src/engine/combat_25d.js?v=50"></script>
-  <script src="src/engine/sprites_lom.js?v=50"></script>
-  <script src="src/engine/renderer.js?v=50"></script>
-  <script src="src/engine/gamepad_ui.js?v=50"></script>
-  <script src="src/main.js?v=50"></script>
+  <script src="src/data/saga_expansion.js?v=51"></script>
+  <script src="src/data/saga_epilogue.js?v=51"></script>
+  <script src="src/data/dungeon_expeditions.js?v=51"></script>
+  <script src="src/data/instrument_magic.js?v=51"></script>
+  <script src="src/data/golem_workshop.js?v=51"></script>
+  <script src="src/data/new_game_plus.js?v=51"></script>
+  <script src="src/data/codex_data.js?v=51"></script>
+  <script src="src/data/weapon_styles.js?v=51"></script>
+  <script src="src/data/combat_tuning.js?v=51"></script>
+  <script src="src/data/home_workshops.js?v=51"></script>
+  <script src="src/data/story_arcs.js?v=51"></script>
+  <script src="src/data/schemas.js?v=51"></script>
+  <script src="src/data/world_scaling.js?v=51"></script>
+  <script src="src/data/tempering_math.js?v=51"></script>
+  <script src="src/data/save_schema.js?v=51"></script>
+  <script src="src/data/land_make.js?v=51"></script>
+  <script src="src/engine/asset_loader.js?v=51"></script>
+  <script src="src/engine/audio.js?v=51"></script>
+  <script src="src/engine/companion_sync.js?v=51"></script>
+  <script src="src/engine/combat_25d.js?v=51"></script>
+  <script src="src/engine/sprites_lom.js?v=51"></script>
+  <script src="src/engine/renderer.js?v=51"></script>
+  <script src="src/engine/gamepad_ui.js?v=51"></script>
+  <script src="src/main.js?v=51"></script>
 </body>
 </html>

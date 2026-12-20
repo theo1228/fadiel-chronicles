@@ -1549,9 +1549,26 @@
       } else if (instId === 'drum') {
         this._tone(180, 0.22, 'sawtooth', 0.15, 62);
         [220, 329.63, 440].forEach((f, i) => this._tone(f, 0.18, 'square', 0.08, null, 0.05 + i * 0.05));
+      } else if (instId === 'chime') {
+        [587.33, 739.99, 880, 1174.66, 1479.98].forEach((f, i) => this._tone(f, 0.30, 'sine', 0.10, null, i * 0.045));
       } else {
         [523.25, 659.25, 783.99, 659.25, 1046.5].forEach((f, i) => this._tone(f, 0.20, 'triangle', 0.11, null, i * 0.048));
       }
+    }
+
+    playInstrumentChord(instId, manaLevel = 0) {
+      const im = typeof window !== 'undefined' && window.LOM && window.LOM.InstrumentMagic;
+      if (!im || typeof im.getInstrumentChordSpec !== 'function') {
+        this.playInstrument(instId);
+        return;
+      }
+      const spec = im.getInstrumentChordSpec(instId, manaLevel);
+      if (instId === 'drum') {
+        this._tone(180, 0.22, 'sawtooth', 0.15, 62);
+      }
+      spec.notes.forEach((freq, i) => {
+        this._tone(freq, spec.duration, spec.wave, spec.shimmerGain, null, i * spec.stepDelay);
+      });
     }
 
     playCard() {

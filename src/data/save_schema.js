@@ -26,7 +26,7 @@
     if (!state || typeof state !== 'object') {
       throw new Error('Cannot serialize invalid game state');
     }
-    const ver = typeof schemaVersion === 'number' ? schemaVersion : 6;
+    const ver = typeof schemaVersion === 'number' ? schemaVersion : 7;
     const payload = {
       ...state,
       schemaVersion: ver,
@@ -40,13 +40,15 @@
     const {
       Schemas,
       GRID_SIZE = 6,
-      SAVE_SCHEMA_VERSION = 6,
+      SAVE_SCHEMA_VERSION = 7,
       createInitialGameState,
       emptyMana,
       emptySpirits,
       recalculateMana,
       evaluateResonances,
       HomeWorkshops,
+      InstrumentMagic,
+      GolemWorkshop,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -216,6 +218,34 @@
       if (!parsed.spiritEssences) parsed.spiritEssences = { wisp: 1, shade: 0, dryad: 1, aura: 0, sala: 1, gnome: 0, jinn: 0, undine: 0 };
       if (!parsed.feelSettings) parsed.feelSettings = { shakeIntensity: 'normal', reducedFlash: false };
 
+      // Milestone 4 (Save Schema v7) backfills
+      if (InstrumentMagic && typeof InstrumentMagic.ensureInstrumentTuning === 'function') {
+        InstrumentMagic.ensureInstrumentTuning(parsed);
+      } else if (!parsed.instrumentTuning || typeof parsed.instrumentTuning !== 'object') {
+        parsed.instrumentTuning = { harp: 0, flute: 0, drum: 0, marimba: 0, chime: 0 };
+      }
+      if (GolemWorkshop && typeof GolemWorkshop.ensureGolemWorkshopState === 'function') {
+        parsed.golem = GolemWorkshop.ensureGolemWorkshopState(parsed.golem);
+      } else if (parsed.golem) {
+        if (!Array.isArray(parsed.golem.logicGrid) || parsed.golem.logicGrid.length !== 9) {
+          parsed.golem.logicGrid = ['guard_player', 'heavy_slam', null, null, 'counter_sync', null, null, null, null];
+        }
+        if (!Array.isArray(parsed.golem.unlockedBlocks) || parsed.golem.unlockedBlocks.length === 0) {
+          parsed.golem.unlockedBlocks = ['guard_player', 'flank_enemy', 'heavy_slam', 'elemental_beam', 'counter_sync', 'draw_aggro'];
+        }
+      }
+      if (parsed.activeAllyMode !== 'pet' && parsed.activeAllyMode !== 'golem') {
+        parsed.activeAllyMode = (parsed.golem && parsed.golem.activeAllyMode === 'golem') ? 'golem' : 'pet';
+      }
+      if (parsed.ngPlusMode !== 'normal' && parsed.ngPlusMode !== 'nightmare' && parsed.ngPlusMode !== 'no_future') {
+        parsed.ngPlusMode = parsed.noFutureMode ? 'no_future' : 'normal';
+      }
+      if (typeof parsed.ngPlusCount !== 'number' || !Number.isFinite(parsed.ngPlusCount) || parsed.ngPlusCount < 0) {
+        parsed.ngPlusCount = 0;
+      }
+      if (!Array.isArray(parsed.masteryBadges)) parsed.masteryBadges = [];
+      if (!Array.isArray(parsed.unlockedExclusiveCards)) parsed.unlockedExclusiveCards = [];
+
       parsed.schemaVersion = SAVE_SCHEMA_VERSION;
       recalculateMana(parsed);
       evaluateResonances(parsed);
@@ -258,7 +288,7 @@
   }
 
   function summarizeSavePayload(raw, maxSchemaVersion) {
-    const maxVer = typeof maxSchemaVersion === 'number' ? maxSchemaVersion : 6;
+    const maxVer = typeof maxSchemaVersion === 'number' ? maxSchemaVersion : 7;
     try {
       if (!raw) return null;
       const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;

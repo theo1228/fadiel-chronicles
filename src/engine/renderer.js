@@ -1479,6 +1479,23 @@
     }
 
     _drawProjectile(ctx, pr) {
+      if (pr.isLightBeam) {
+        ctx.save();
+        ctx.globalAlpha = 0.72;
+        const grad = ctx.createLinearGradient(pr.x - 36, pr.z - 22, pr.x + 12, pr.z - 22);
+        grad.addColorStop(0, 'rgba(255,224,102,0)');
+        grad.addColorStop(0.5, '#ffe066');
+        grad.addColorStop(1, '#ffffff');
+        ctx.fillStyle = grad;
+        ctx.fillRect(pr.x - 36, pr.z - 38, 48, 30);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#fffef2';
+        ctx.font = 'bold 20px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('✦', pr.x, pr.z - 16);
+        ctx.restore();
+        return;
+      }
       this._drawShadow(ctx, pr.x, pr.z, 7, 3, 18);
       ctx.save();
       ctx.fillStyle = pr.color;

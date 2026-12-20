@@ -1135,6 +1135,7 @@
           { action: 'Mana Instrument',     prompt: g(b.instrument) },
           { action: 'Unite / Overdrive',   prompt: `${g(b.unite)} / ${g(b.overdrive)}` },
           { action: 'Ring Menu / Pause',   prompt: g(b.ring) },
+          { action: 'Codex Tabs (ST/Foes)', prompt: `${g(b.guard)} / ${g(b.special)}` },
         ],
       };
     }
@@ -1151,6 +1152,7 @@
         { action: 'Overdrive / Unite',   prompt: 'F / R' },
         { action: 'Companion Stance',    prompt: 'T (Cheer: G · Heal: H)' },
         { action: 'Ring Menu / Pause',   prompt: 'Tab / Esc' },
+        { action: 'Codex (ST & Bestiary)', prompt: 'Home / Pause -> Codex' },
       ],
     };
   }

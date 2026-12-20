@@ -49,6 +49,16 @@
       ? require('../data/dungeon_expeditions.js')
       : root.LOM.DungeonExpeditions;
 
+  const InstrumentMagic =
+    typeof module !== 'undefined' && module.exports
+      ? require('../data/instrument_magic.js')
+      : root.LOM.InstrumentMagic;
+
+  const NewGamePlus =
+    typeof module !== 'undefined' && module.exports
+      ? require('../data/new_game_plus.js')
+      : root.LOM.NewGamePlus;
+
   const TUNING = CombatTuning.COMBAT_TUNING;
   const ARENA = { minX: 56, maxX: 904, minZ: 278, maxZ: 442, depthHitTol: TUNING.zLaneTolerance };
 
@@ -62,6 +72,10 @@
       this.expeditionDepth = opts.expeditionDepth || null;
       this.worldTier = opts.worldTier || 1;
       this.worldCycle = Math.max(1, Number(opts.worldCycle) || 1);
+      this.tileMana = opts.tileMana || (opts.tileModifiers && opts.tileModifiers.mana) || null;
+      this.instrumentTuning = opts.instrumentTuning || {};
+      this.activeAllyMode = opts.activeAllyMode === 'golem' ? 'golem' : 'pet';
+      this.ngPlusMode = opts.ngPlusMode || null;
       this.encounter =
         DungeonExpeditions && this.expeditionDepth
           ? Object.assign({}, baseEncounter, {
@@ -274,6 +288,7 @@
             built: true,
             tier: golemOpt.tier || 1,
             logic: golemOpt.logic || 'striker',
+            logicGrid: golemOpt.logicGrid || null,
             name: golemOpt.customGolemName || golemTierNames[(golemOpt.tier || 1) - 1] || 'Brass Golem',
             x: 168,
             z: 332,
@@ -284,6 +299,19 @@
             marchPhase: 0,
           }
         : null;
+      this.allyProfile =
+        CompanionSync && typeof CompanionSync.compileAllyProfile === 'function'
+          ? CompanionSync.compileAllyProfile(opts.corral, this.golem, this.activeAllyMode)
+          : null;
+      if (this.golem && this.allyProfile && this.allyProfile.mode === 'golem') {
+        this.golem.compiled = this.allyProfile.compiled;
+        this.golem.hasBeam = this.allyProfile.hasBeam;
+        this.golem.atkBonus = this.allyProfile.atkBonus;
+        this.golem.defBonus = this.allyProfile.defBonus;
+        this.golem.speedBonus = this.allyProfile.speedBonus;
+        this.golem.staggerBonus = this.allyProfile.staggerBonus;
+        this.golem.aggroPull = this.allyProfile.aggroPull;
+      }
 
       this.synchroActive = false;
       this.synchroTarget = null; // 'pet' | 'golem' | 'p2' | null
@@ -954,7 +982,9 @@
         this._spawnEndlessFloor(this.endlessFloor);
         return;
       }
-      const nfMult = this.heroStats.noFutureMode ? 1.6 : 1.0;
+      const ngProf = this.ngPlusMode && NewGamePlus ? NewGamePlus.getDifficultyProfile(this.ngPlusMode) : null;
+      const nfMult = ngProf ? ngProf.hpMult : (this.heroStats.noFutureMode ? 1.6 : 1.0);
+      const nfAtkMult = ngProf ? ngProf.atkMult : (this.heroStats.noFutureMode ? 1.6 : 1.0);
       const wtMeta = DungeonExpeditions ? DungeonExpeditions.getWorldTierMeta(this.worldTier || 1) : { hpMult: 1.0, atkMult: 1.0 };
       const cycleScale = 1 + ((this.worldCycle || 1) - 1) * 0.35;
       const boonAtkMult = (this.storyBoon && this.storyBoon.enemyAtkMult) || 1.0;
@@ -966,7 +996,7 @@
         const scaledHp = def.isDummy
           ? def.maxHp
           : Math.round(def.maxHp * (this.tileModifiers.enemyHpMult || 1) * nfMult * wtMeta.hpMult * cycleScale * (isElite ? 1.4 : 1.0));
-        const scaledAtk = Math.round(def.atk * (this.tileModifiers.enemyAtkMult || 1) * nfMult * wtMeta.atkMult * cycleScale * boonAtkMult * (isElite ? 1.15 : 1.0));
+        const scaledAtk = Math.round(def.atk * (this.tileModifiers.enemyAtkMult || 1) * nfAtkMult * wtMeta.atkMult * cycleScale * boonAtkMult * (isElite ? 1.15 : 1.0));
         const inst = this._makeEnemyInstance(`w${idx}_e${i}`, def, scaledHp, scaledAtk, sp.x, sp.z, i);
         if (isElite) {
           inst.isElite = true;
@@ -1877,8 +1907,29 @@
       p.instCd = 1.0;
       this.stats.instrumentsPlayed += 1;
       const bonus = this.heroStats.instBonus || 0;
-      if (this.audio) this.audio.playInstrument(inst.id);
-      this._spawnFloatingText(p.x, p.z - 54, `♪ ${inst.name}!`, inst.color, true);
+      const activeTarget = this.enemies.find((e) => e.hp > 0 && e.isBoss) || this.enemies.find((e) => e.hp > 0) || null;
+      const spell = InstrumentMagic
+        ? InstrumentMagic.computeInstrumentSpell(inst.id, {
+            tileMana: this.tileMana,
+            tileModifiers: this.tileModifiers,
+            tuningLevel: (this.instrumentTuning && this.instrumentTuning[inst.id]) || 0,
+            weatherId: this.weather && this.weather.id,
+            baseBonus: inst.id === 'harp' ? bonus * 2 : bonus,
+            targetElement: activeTarget ? activeTarget.element : null,
+            elementCounters: Schemas.ELEMENT_COUNTERS,
+          })
+        : null;
+      if (this.audio) {
+        if (typeof this.audio.playInstrumentChord === 'function') {
+          this.audio.playInstrumentChord(inst.id, spell ? spell.manaLevel : 0);
+        } else {
+          this.audio.playInstrument(inst.id);
+        }
+      }
+      const label = spell && spell.manaLevel > 0
+        ? `♪ ${spell.name} (Mana Lv.${spell.manaLevel})!`
+        : `♪ ${inst.name}!`;
+      this._spawnFloatingText(p.x, p.z - 54, label, inst.color, true);
       this._spawnBurst(p.x, p.z, 22, inst.color, 12);
 
       // Step 7 & Milestone 2: Playing your Instrument charms hovering Spirits OR coaxes Spirit Coins on high-Mana tiles!
@@ -1914,16 +1965,21 @@
       }
 
       if (inst.id === 'harp') {
-        const wMult = this.weather.id === 'water' ? 1.15 : 1.0;
-        const heal = Math.round((24 + bonus * 2) * wMult);
+        const heal = spell ? spell.power : Math.round((24 + bonus * 2) * (this.weather.id === 'water' ? 1.15 : 1.0));
         p.hp = Math.min(p.maxHp, p.hp + heal);
         if (this.companion) this.healOrReviveCompanion(Math.round(heal * 0.8));
         this._spawnFloatingText(p.x, p.z - 34, `+${heal} HP`, '#6ad191', false);
         for (const e of this.enemies) {
-          if (e.hp > 0) e.chillTimer = 3.5 * wMult;
+          if (e.hp <= 0) continue;
+          e.chillTimer = 3.5 * (spell ? spell.weatherMult : 1.0);
+          if (e.isBoss && spell && e.maxStagger > 0 && e.breakTimer <= 0) {
+            const weakHit = Schemas.ELEMENT_COUNTERS[inst.element] === e.element;
+            e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + (weakHit ? spell.stagger : Math.round(spell.stagger * 0.6)));
+            if (e.stagger >= e.maxStagger || (weakHit && spell.instantBreak)) this._triggerBossBreak(e);
+          }
         }
       } else if (inst.id === 'flute') {
-        const noteDmg = 14 + bonus;
+        const noteDmg = spell ? spell.power : (14 + bonus);
         for (let i = 0; i < 4; i++) {
           const ang = -0.35 + i * 0.23;
           this.projectiles.push({
@@ -1933,6 +1989,7 @@
             vx: p.facing * Math.cos(ang) * 340,
             vz: Math.sin(ang) * 120,
             dmg: noteDmg,
+            bonusStagger: spell ? Math.round(spell.stagger * 0.5) : 12,
             color: inst.color,
             glyph: '♪',
             life: 1.5,
@@ -1940,24 +1997,60 @@
         }
       } else if (inst.id === 'drum') {
         this.shake = 8;
-        const dmg = 28 + bonus;
+        const dmg = spell ? spell.power : (28 + bonus);
         for (const e of this.enemies) {
           if (e.hp <= 0) continue;
           if (Math.abs(e.x - p.x) <= 175 && Math.abs(e.z - p.z) <= 84) {
             this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
             e.burnTimer = 2.6;
             e.burnTick = 0.6;
+            if (e.isBoss && spell && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
+              const weakHit = Schemas.ELEMENT_COUNTERS[inst.element] === e.element;
+              e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + spell.stagger);
+              if (e.stagger >= e.maxStagger || (weakHit && spell.instantBreak)) this._triggerBossBreak(e);
+            }
+          }
+        }
+      } else if (inst.id === 'chime') {
+        this.shake = 7;
+        const dmg = spell ? spell.power : (30 + bonus);
+        this.projectiles.push({
+          fromPlayer: true,
+          piercing: true,
+          hitIds: new Set(),
+          x: p.x + p.facing * 26,
+          z: p.z,
+          vx: p.facing * 520,
+          vz: 0,
+          dmg,
+          bonusStagger: spell ? spell.stagger : 36,
+          color: '#ffe066',
+          glyph: '✦',
+          isLightBeam: true,
+          life: 1.15,
+        });
+        this._spawnGroundSigil(p.x + p.facing * 60, p.z, '#ffe066');
+        for (const e of this.enemies) {
+          if (e.hp <= 0 || !e.isBoss) continue;
+          if (Math.abs(e.x - p.x) <= 320 && Math.abs(e.z - p.z) <= 80 && spell && e.breakTimer <= 0) {
+            const weakHit = Schemas.ELEMENT_COUNTERS[inst.element] === e.element;
+            if (weakHit && spell.instantBreak) this._triggerBossBreak(e);
           }
         }
       } else if (inst.id === 'marimba') {
         this.collectedLoot.gold += 15;
-        const dmg = 16 + bonus;
+        const dmg = spell ? spell.power : (16 + bonus);
         for (const e of this.enemies) {
           if (e.hp <= 0) continue;
           if (Math.abs(e.x - p.x) <= 210 && Math.abs(e.z - p.z) <= 95) {
             this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
             e.state = 'stun';
             e.stateTimer = 1.5;
+            if (e.isBoss && spell && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
+              const weakHit = Schemas.ELEMENT_COUNTERS[inst.element] === e.element;
+              e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + spell.stagger);
+              if (e.stagger >= e.maxStagger || (weakHit && spell.instantBreak)) this._triggerBossBreak(e);
+            }
           }
         }
       }
@@ -3667,8 +3760,10 @@
       let tz = clamp(p.z - 22, ARENA.minZ, ARENA.maxZ);
 
       const odMult = g.tier >= 3 ? 0.75 : 1.0; // Tier 3 Adamant Golem Overdrive (+25% faster attacks!)
+      const gridAtkBonus = g.atkBonus || 0;
+      const useBeam = g.logic === 'laser' || Boolean(g.hasBeam);
       if (target) {
-        if (g.logic === 'laser') {
+        if (useBeam) {
           tx = clamp(target.x + (g.x < target.x ? -180 : 180), ARENA.minX, ARENA.maxX);
           tz = target.z;
           const dxE = Math.abs(target.x - g.x);
@@ -3678,7 +3773,7 @@
             g.punchAnim = 0.30;
             g.facing = target.x >= g.x ? 1 : -1;
             const tamerMult = (this.heroStats && this.heroStats.allyAtkMult) || 1.0;
-            const dmg = Math.round((12 + g.tier * 4) * tamerMult);
+            const dmg = Math.round((12 + g.tier * 4 + gridAtkBonus) * tamerMult);
             this.projectiles.push({
               fromPlayer: true,
               piercing: true,
@@ -3688,6 +3783,7 @@
               vx: g.facing * 450,
               vz: 0,
               dmg,
+              bonusStagger: g.staggerBonus || 0,
               color: '#48e5e0',
               glyph: '⚡',
               life: 1.25,
