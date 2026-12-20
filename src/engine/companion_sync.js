@@ -68,10 +68,13 @@
     return Boolean(companion && !companion.downed && (companion.syncCd || 0) <= 0 && target && target.hp > 0);
   }
 
-  function computeSyncFollowUpDamage(basePetDmg, triggerKind, stance) {
+  function computeSyncFollowUpDamage(basePetDmg, triggerKind, stance, personalityBonuses) {
+    const pb = personalityBonuses || {};
     let mult = triggerKind === 'special_tech' ? 1.50 : 1.35;
     if (normalizeStance(stance) === 'assault') mult += 0.10;
-    return Math.max(1, Math.round((basePetDmg || 8) * mult));
+    const traitMult = pb.followUpMult || 1.0;
+    const base = (basePetDmg || 8) + (pb.atkBonus || 0);
+    return Math.max(1, Math.round(base * mult * traitMult));
   }
 
   function getSyncFollowUpBark(species, triggerKind, stance) {

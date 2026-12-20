@@ -34,6 +34,16 @@
       ? require('./companion_sync.js')
       : root.LOM.CompanionSync;
 
+  const WeaponStyles =
+    typeof module !== 'undefined' && module.exports
+      ? require('../data/weapon_styles.js')
+      : root.LOM.WeaponStyles;
+
+  const HomeWorkshops =
+    typeof module !== 'undefined' && module.exports
+      ? require('../data/home_workshops.js')
+      : root.LOM.HomeWorkshops;
+
   const TUNING = CombatTuning.COMBAT_TUNING;
   const ARENA = { minX: 56, maxX: 904, minZ: 278, maxZ: 442, depthHitTol: TUNING.zLaneTolerance };
 
@@ -441,7 +451,8 @@
       if (!CompanionSync.canTriggerSyncFollowUp(c, target)) return false;
 
       const baseDmg = 10 + (c.level || 1) * 2 + (c.evolved ? 6 : 0);
-      const syncDmg = CompanionSync.computeSyncFollowUpDamage(baseDmg, triggerKind, this.allyStance);
+      const petTraits = HomeWorkshops ? HomeWorkshops.summarizePetPersonalityBonuses(this.corral) : null;
+      const syncDmg = CompanionSync.computeSyncFollowUpDamage(baseDmg, triggerKind, this.allyStance, petTraits);
       const bark = CompanionSync.getSyncFollowUpBark(c.species, triggerKind, this.allyStance);
       c.syncCd = 2.4;
       c.lungeTimer = 0.28;
@@ -1185,7 +1196,8 @@
         this.abilityUses,
         this.unlockedSTs,
         Schemas.SPECIAL_TECHNIQUES,
-        TUNING
+        TUNING,
+        this.heroStats && this.heroStats.weaponClass && this.heroStats.weaponClass.id
       );
       if (match) {
         const { st, isChain } = match;
@@ -1221,14 +1233,18 @@
       return null;
     }
 
-    /** Return currently active Special Technique metadata (Active ST Deck slot or Sparked ST, else Weapon default ST) */
+    /** Return currently active Special Technique metadata (Active ST Deck slot, Sparked ST, or Weapon Style ST) */
     getActiveSTDef() {
-      const sts = Schemas.SPECIAL_TECHNIQUES || {};
+      const sts = Object.assign(
+        {},
+        Schemas.SPECIAL_TECHNIQUES || {},
+        (WeaponStyles && WeaponStyles.WEAPON_STYLE_STS) || {}
+      );
       if (this.activeSTId && sts[this.activeSTId]) return sts[this.activeSTId];
       const slottedId = Array.isArray(this.stSlots) ? this.stSlots[this.activeSTSlot || 0] : null;
       if (slottedId && sts[slottedId]) return sts[slottedId];
       const wc = this.heroStats && this.heroStats.weaponClass;
-      const byWeapon = Object.values(sts).find((s) => s.weaponClass === (wc && wc.id));
+      const byWeapon = Object.values(Schemas.SPECIAL_TECHNIQUES || {}).find((s) => s.weaponClass === (wc && wc.id));
       return byWeapon || sts.solar_cyclone || { id: 'solar_cyclone', name: 'Solar Cyclone', banner: (wc && wc.stName) || '★ SOLAR CYCLONE ★', icon: '☀', dmgMult: 2.4, hits: 1 };
     }
 
@@ -1541,7 +1557,9 @@
       p.comboWindow = qt.comboWindowSec;
       p.isDashStrike = wasDashing;
       p.state = 'attack';
-      p.attackSpec = CombatTuning.buildQuickAttackSpec(p.comboStep, wc.speedMult, TUNING);
+      p.attackSpec = WeaponStyles
+        ? WeaponStyles.buildStyledQuickSpec(wc.id, p.comboStep, wc.speedMult, TUNING)
+        : CombatTuning.buildQuickAttackSpec(p.comboStep, wc.speedMult, TUNING);
       p.attackElapsed = 0;
       p.attackPhase = 'startup';
       p.stateTimer = p.attackSpec.total;
@@ -1720,7 +1738,9 @@
       p.chargeTime = 0;
       p.chargeFlashPlayed = false;
       p.state = 'heavy';
-      p.attackSpec = CombatTuning.buildHeavyAttackSpec(isCharged, wc.speedMult, TUNING);
+      p.attackSpec = WeaponStyles
+        ? WeaponStyles.buildStyledHeavySpec(wc.id, isCharged, wc.speedMult, TUNING)
+        : CombatTuning.buildHeavyAttackSpec(isCharged, wc.speedMult, TUNING);
       p.attackElapsed = 0;
       p.attackPhase = 'startup';
       p.didHeavyLunge = false;
@@ -1957,7 +1977,90 @@
       this._checkShortcutWallHit(true, true, p.x, p.z, 230, 140);
 
       const dmg = Math.round(this.heroStats.totalAtk * (stDef.dmgMult || (wc.id === 'hammer' ? 2.7 : 2.4)));
-      if (stDef.id === 'dragon_dive') {
+      if (stDef.id === 'blade_tempest') {
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 220 && Math.abs(e.z - p.z) <= 95) {
+            for (let h = 0; h < 3; h++) {
+              if (e.hp > 0) this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, h === 2, true);
+            }
+          }
+        }
+      } else if (stDef.id === 'skewer_comet') {
+        p.x = clamp(p.x + p.facing * 125, ARENA.minX, ARENA.maxX);
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 290 && Math.abs(e.z - p.z) <= 68) {
+            for (let h = 0; h < 2; h++) {
+              if (e.hp > 0) this._damageEnemy(e, Math.round(dmg * 0.58), p.facing, h === 1, true, { breaksGuard: h === 1 });
+            }
+          }
+        }
+      } else if (stDef.id === 'whirlwind_kick') {
+        p.vy = 190;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 205 && Math.abs(e.z - p.z) <= 92) {
+            for (let h = 0; h < 3; h++) {
+              if (e.hp > 0) this._damageEnemy(e, dmg, p.facing, h === 2, true);
+            }
+            if (e.hp > 0) { e.state = 'stun'; e.stateTimer = Math.max(e.stateTimer || 0, 1.3); }
+          }
+        }
+      } else if (stDef.id === 'meteor_upper') {
+        p.vy = 230;
+        p.x = clamp(p.x + p.facing * 75, ARENA.minX, ARENA.maxX);
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 175 && Math.abs(e.z - p.z) <= 85) {
+            this._damageEnemy(e, dmg, p.facing, true, true, { breaksGuard: true });
+            if (!e.isBoss && e.hp > 0) e.vy = Math.max(e.vy || 0, 320);
+          }
+        }
+      } else if (stDef.id === 'moonbeam_arrow') {
+        for (const ang of [-0.18, 0, 0.18]) {
+          this.projectiles.push({
+            fromPlayer: true,
+            piercing: true,
+            hitIds: new Set(),
+            x: p.x + p.facing * 24,
+            z: p.z,
+            vx: p.facing * Math.cos(ang) * 540,
+            vz: Math.sin(ang) * 140,
+            dmg: Math.round(dmg * 0.55),
+            color: '#9be0ff',
+            glyph: '☾',
+            life: 1.35,
+          });
+        }
+        for (const e of this.enemies) {
+          if (e.hp > 0) e.chillTimer = Math.max(e.chillTimer || 0, 2.8);
+        }
+      } else if (stDef.id === 'astral_sanctuary') {
+        p.hp = Math.min(p.maxHp, p.hp + 22);
+        this.projectiles = this.projectiles.filter((pr) => pr.fromPlayer);
+        this._spawnFloatingText(p.x, p.z - 40, '+22 HP 🔮', '#c77dff', false);
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 235 && Math.abs(e.z - p.z) <= 105) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+          }
+        }
+      } else if (stDef.id === 'seismic_crush') {
+        p.vy = 220;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 265 && Math.abs(e.z - p.z) <= 118) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true, { breaksGuard: true });
+            e.state = 'stun';
+            e.stateTimer = Math.max(e.stateTimer || 0, 1.8);
+            if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
+              e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + 46);
+              if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
+            }
+          }
+        }
+      } else if (stDef.id === 'dragon_dive') {
         // Spark Chain (Lunge + Jump): Soaring draconic plunge shockwave + Burn + Boss Guard-Break!
         p.vy = 260;
         p.x = clamp(p.x + p.facing * 120, ARENA.minX, ARENA.maxX);
@@ -3041,7 +3144,7 @@
       if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
         const hammerMult = wc.id === 'hammer' ? 1.45 : 1.0;
         const chargeStag = isHeavy && this.player.isChargedStrike ? 1.9 : 1.0;
-        const stagGain = Math.round(((isSpecial ? 26 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 10 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag);
+        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag);
         e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + stagGain);
         if (e.stagger >= e.maxStagger) {
           this._triggerBossBreak(e);
@@ -3082,8 +3185,9 @@
         }
       }
       if (!e.isBoss || isHeavy) {
+        const styleStun = WeaponStyles ? (WeaponStyles.getStyleProfile(wc.id).stunBonus || 0) : 0;
         e.state = 'stun';
-        e.stateTimer = (isHeavy ? 0.45 : 0.24) * (e.isBoss ? 0.55 : 1.0);
+        e.stateTimer = ((isHeavy ? 0.45 : 0.24) + styleStun) * (e.isBoss ? 0.55 : 1.0);
       }
 
       // Hammer bonus stun & Elemental Tempering Procs (+ Step 27 Explosive Elemental Reactions!)
@@ -3139,29 +3243,47 @@
         e.phase = 2;
         e.speed *= 1.18;
         e.orbCd = 0.4;
+        const shift = WeaponStyles ? WeaponStyles.getBossPhaseShift(e.type, 2) : null;
+        if (shift && shift.element) {
+          e.element = shift.element;
+          e.phaseShiftFlash = 1.0;
+        }
         this.shake = 10;
-        this.specialBannerTimer = 1.3;
-        this.specialBannerText = e.isSuperboss ? '🌟 PHASE II: PRISM BLINK! 🌟' : '✦ PHASE II: CELESTIAL GALE! ✦';
+        this.specialBannerTimer = 1.6;
+        this.specialBannerText = (shift && shift.banner) || (e.isSuperboss ? '🌟 PHASE II: PRISM BLINK! 🌟' : '✦ PHASE II: CELESTIAL GALE! ✦');
         if (this.audio) this.audio.playBossRoar();
-        this._spawnBurst(e.x, e.z, 26, '#72efdd', 24);
+        const sCol = shift && Schemas.ELEMENT_META[shift.element] ? Schemas.ELEMENT_META[shift.element].color : '#72efdd';
+        this._spawnBurst(e.x, e.z, 26, sCol, 28);
       } else if (e.isBoss && isThreePhase && e.phase === 2 && e.hp > 0 && e.hp <= e.maxHp * 0.30) {
         e.phase = 3;
         e.speed *= 1.18;
         e.orbCd = 0.3;
+        const shift = WeaponStyles ? WeaponStyles.getBossPhaseShift(e.type, 3) : null;
+        if (shift && shift.element) {
+          e.element = shift.element;
+          e.phaseShiftFlash = 1.0;
+        }
         this.shake = 12;
-        this.specialBannerTimer = 1.5;
-        this.specialBannerText = e.isSuperboss ? '💎 PHASE III: JUMI OVERDRIVE! 💎' : '🌳 PHASE III: MANA TREE AWAKENING! 🌳';
+        this.specialBannerTimer = 1.6;
+        this.specialBannerText = (shift && shift.banner) || (e.isSuperboss ? '💎 PHASE III: JUMI OVERDRIVE! 💎' : '🌳 PHASE III: MANA TREE AWAKENING! 🌳');
         if (this.audio) this.audio.playBossRoar();
-        this._spawnBurst(e.x, e.z, 30, '#ffe066', 32);
+        const sCol = shift && Schemas.ELEMENT_META[shift.element] ? Schemas.ELEMENT_META[shift.element].color : '#ffe066';
+        this._spawnBurst(e.x, e.z, 30, sCol, 32);
       } else if (e.isBoss && !isThreePhase && e.phase === 1 && e.hp > 0 && e.hp <= e.maxHp * frenzyThresh) {
         e.phase = 2;
         e.speed *= 1.25;
         e.orbCd = 0.4;
+        const shift = WeaponStyles ? WeaponStyles.getBossPhaseShift(e.type, 2) : null;
+        if (shift && shift.element) {
+          e.element = shift.element;
+          e.phaseShiftFlash = 1.0;
+        }
         this.shake = 10;
-        this.specialBannerTimer = 1.3;
-        this.specialBannerText = '👑 PHASE II: CRIMSON ENCORE! 👑';
+        this.specialBannerTimer = 1.6;
+        this.specialBannerText = (shift && shift.banner) || '👑 PHASE II: CRIMSON ENCORE! 👑';
         if (this.audio) this.audio.playBossRoar();
-        this._spawnBurst(e.x, e.z, 26, '#ff6b8b', 22);
+        const sCol = shift && Schemas.ELEMENT_META[shift.element] ? Schemas.ELEMENT_META[shift.element].color : '#ff6b8b';
+        this._spawnBurst(e.x, e.z, 26, sCol, 24);
       }
 
       if (!isSpecial) {
@@ -3370,7 +3492,9 @@
       const evoMult = c.evolved ? 1.35 : 1.0;
       const stanceAtk = this.allyStance === 'assault' ? 1.25 : 1.0;
       const tamerMult = (this.heroStats && this.heroStats.allyAtkMult) || 1.0;
-      const petDmg = Math.max(5, Math.round(this.heroStats.totalAtk * (0.40 + c.level * 0.05) * evoMult * stanceAtk * tamerMult));
+      const petTraits = HomeWorkshops ? HomeWorkshops.summarizePetPersonalityBonuses(this.corral) : null;
+      const petAtkBonus = petTraits ? petTraits.atkBonus : 0;
+      const petDmg = Math.max(5, Math.round(this.heroStats.totalAtk * (0.40 + c.level * 0.05) * evoMult * stanceAtk * tamerMult) + petAtkBonus);
       let tx = p.x - p.facing * (this.allyStance === 'guard' ? 36 : 54);
       let tz = clamp(p.z + (this.allyStance === 'guard' ? 12 : 18), ARENA.minZ, ARENA.maxZ);
       let moveSpd = 158;

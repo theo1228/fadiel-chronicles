@@ -1019,16 +1019,62 @@
         : c.activeSpecies === 'land_dragon'
           ? 'assets/characters/pet_land_dragon.jpg'
           : 'assets/characters/pet_rabite.jpg';
+    const hw = window.LOM && window.LOM.HomeWorkshops;
+    const petTraits = hw ? hw.summarizePetPersonalityBonuses(c) : { dominantTrait: 'balanced', atkBonus: 0, defBonus: 0, lootBonusPct: 0 };
+    const plotsHtml = hw && o
+      ? (o.plots || [null, null, null]).map((pl, idx) => {
+          if (!pl) {
+            const firstSeed = Object.keys(hw.SEED_CATALOG).find((sid) => (o.seeds && o.seeds[sid] > 0));
+            return firstSeed
+              ? `<button class="craft-opt" data-m3-plant="${idx}" data-seed="${firstSeed}" style="padding:3px 6px;font-size:0.74rem;">${hw.SEED_CATALOG[firstSeed].icon} Plant P${idx + 1}</button>`
+              : `<span class="muted" style="font-size:0.72rem;">P${idx + 1}: Empty</span>`;
+          }
+          const pDef = hw.PRODUCE_CATALOG[pl.produceId];
+          if (pl.stage >= pl.maxStage) {
+            return `<button class="craft-opt" data-m3-harvest="${idx}" style="padding:3px 6px;font-size:0.74rem;border-color:#ffe066;">${pDef ? pDef.icon : '✨'} Pick P${idx + 1}</button>`;
+          }
+          return `<span class="muted" style="font-size:0.74rem;">${pDef ? pDef.icon : '🌱'} P${idx + 1} (${pl.stage}/${pl.maxStage})</span>`;
+        }).join(' ')
+      : '';
+    const produceHtml = hw && o && o.produceBag
+      ? Object.values(hw.PRODUCE_CATALOG).filter((p) => (o.produceBag[p.id] || 0) > 0).map((p) => (
+          `<button class="craft-opt" data-m3-feed="${p.id}" style="padding:3px 6px;font-size:0.74rem;">${p.icon} Feed ${p.name} (×${o.produceBag[p.id]})</button>`
+        )).join(' ')
+      : '';
     el.homeCorralInfo.innerHTML = `
       <div style="display:flex;gap:10px;align-items:center;">
         <img src="${petPortraitSrc}" alt="${curPetName}" style="width:58px;height:58px;border-radius:10px;border:2px solid var(--gold);flex-shrink:0;" />
         <div>
           <div><b>Orchard Ripeness:</b> ${Math.floor(o.ripeness)}% · <b>Basket:</b> ${o.produce} Produce · <b>Eggs:</b> ${c.eggs}</div>
-          <div><b>Active Pet:</b> ${curPetIcon} <b>${curPetName}</b> (Lv.${c.petLevel} · <span style="color:#c84b4b;">${hearts}</span> Bond) — ${curPetDesc}</div>
+          <div><b>Active Pet:</b> ${curPetIcon} <b>${curPetName}</b> (Lv.${c.petLevel} · <span style="color:#c84b4b;">${hearts}</span> Bond · <b>${petTraits.dominantTrait}</b>) — ${curPetDesc}</div>
+          <div class="muted" style="font-size:0.75rem;">Trait Bonuses: +${petTraits.atkBonus} ATK · +${petTraits.defBonus} DEF · +${petTraits.lootBonusPct}% Loot</div>
           <div class="muted">Unlocked: ${c.unlockedSpecies.map((id) => (c.evolved ? Schemas.PET_SPECIES[id].evolvedIcon : Schemas.PET_SPECIES[id].icon) + ' ' + (c.evolved ? Schemas.PET_SPECIES[id].evolvedName : Schemas.PET_SPECIES[id].name)).join(' · ')}</div>
         </div>
       </div>
+      ${plotsHtml ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;align-items:center;"><b>🌱 Plots:</b> ${plotsHtml}</div>` : ''}
+      ${produceHtml ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;align-items:center;"><b>🧺 Raise:</b> ${produceHtml}</div>` : ''}
     `;
+    el.homeCorralInfo.querySelectorAll('[data-m3-plant]').forEach((b) => {
+      b.onclick = () => {
+        const res = LandMake.plantOrchardSeed(state, Number(b.dataset.m3Plant), b.dataset.seed);
+        if (res.ok) { audio.playArtifactPlace(); showToast(`🌱 Planted ${res.seed.name}! Clear dungeons to grow!`); renderHomeHub(); }
+        else showToast(res.reason);
+      };
+    });
+    el.homeCorralInfo.querySelectorAll('[data-m3-harvest]').forEach((b) => {
+      b.onclick = () => {
+        const res = LandMake.harvestOrchardPlot(state, Number(b.dataset.m3Harvest));
+        if (res.ok) { audio.playCrystal(2); showToast(`🧺 Harvested ×${res.quantity} ${res.produceDef.icon} ${res.produceDef.name}!`); renderHomeHub(); }
+        else showToast(res.reason);
+      };
+    });
+    el.homeCorralInfo.querySelectorAll('[data-m3-feed]').forEach((b) => {
+      b.onclick = () => {
+        const res = LandMake.feedProduceToPet(state, b.dataset.m3Feed);
+        if (res.ok) { audio.playHeal(); showToast(`🐾 Fed ${res.produceDef.name}! Personality: ${res.dominantTrait}!`); renderHomeHub(); }
+        else showToast(res.reason);
+      };
+    });
     el.btnHatchPet.textContent = c.eggs > 0 && lockedLeft > 0 ? `🥚 Hatch Egg (${c.eggs})` : '🔄 Swap Active Pet';
     el.btnEvolvePet.textContent = c.evolved ? '★ Ascended MAX' : `✨ Evolve (Lv.5 · 80g)`;
 
@@ -1311,8 +1357,15 @@
       };
     });
 
-    // Journal
-    el.homeQuests.innerHTML = Schemas.QUESTS.map((q) => {
+    // Journal (+ Milestone 3 Story Arc Progress Summary)
+    const sa = window.LOM && window.LOM.StoryArcs ? window.LOM.StoryArcs.getArcProgressSummary(state) : null;
+    const arcsHtml = sa
+      ? `<div style="margin-bottom:8px;padding:6px 8px;border-radius:8px;background:rgba(255,250,236,0.9);border:1px solid #d5bd8a;font-size:0.78rem;">` +
+        `<b>📖 Story Arcs (${sa.completedCount}/${sa.totalArcs}) · Secrets (${sa.secretsCount}/${sa.totalSecrets}):</b><br>` +
+        sa.arcs.map((a) => `${a.icon} ${a.title}: <b>${a.doneCount}/${a.totalCount}</b>${a.complete ? ' ★' : ''}`).join(' · ') +
+        `</div>`
+      : '';
+    el.homeQuests.innerHTML = arcsHtml + Schemas.QUESTS.map((q) => {
       const done = state.completedQuests.includes(q.id);
       const act = state.activeQuests.includes(q.id);
       const tag = done ? '★ CLEAR' : act ? '! ACTIVE' : '◇ DORMANT';
@@ -2908,6 +2961,16 @@
     }
     if (outcome.bossEggDrop) {
       rewardHtml += '<div class="artifact-reward">🥚 BOSS BONUS: Obtained a <b>Mystery Monster Egg</b> for your Corral!</div>';
+    }
+    if (outcome.newlyCompletedArcs && outcome.newlyCompletedArcs.length > 0) {
+      for (const arc of outcome.newlyCompletedArcs) {
+        rewardHtml += `<div class="artifact-reward"><b>${arc.finaleBanner}</b><br><small>${arc.epilogue} (+${arc.rewardGold}g &amp; Rare Seed!)</small></div>`;
+      }
+    }
+    if (outcome.newlyUnlockedSecrets && outcome.newlyUnlockedSecrets.length > 0) {
+      for (const sec of outcome.newlyUnlockedSecrets) {
+        rewardHtml += `<div class="artifact-reward">${sec.icon} <b>SECRET UNLOCKED: ${sec.title}</b> (+${sec.rewardGold}g!)</div>`;
+      }
     }
     if (newArt) {
       const artThumb = newArt.iconImg

@@ -373,7 +373,7 @@
     return 'recovery';
   }
 
-  function evaluateAbilitySpark(abilityId, abilityUses, unlockedSTs, specialTechniques, tuning) {
+  function evaluateAbilitySpark(abilityId, abilityUses, unlockedSTs, specialTechniques, tuning, weaponClassId) {
     if (!abilityId) return null;
     const usesMap = abilityUses || {};
     const unlocked = unlockedSTs || [];
@@ -391,6 +391,15 @@
         if (st.unlockReq.abilities.every((ab) => (usesMap[ab] || 0) >= reqEach)) {
           return { st, isChain: true };
         }
+      }
+    }
+    if (weaponClassId) {
+      const ws =
+        typeof module !== 'undefined' && module.exports
+          ? require('./weapon_styles.js')
+          : root.LOM && root.LOM.WeaponStyles;
+      if (ws && typeof ws.evaluateWeaponStyleSpark === 'function') {
+        return ws.evaluateWeaponStyleSpark(weaponClassId, abilityId, usesMap, unlocked);
       }
     }
     return null;

@@ -7,7 +7,7 @@
   'use strict';
 
   /** Milestone 4: Versioned Save Schema & Persistence Keys */
-  const SAVE_SCHEMA_VERSION = 4;
+  const SAVE_SCHEMA_VERSION = 5;
   const SAVE_STORAGE_KEY = 'fadiel_chronicles_save_v8';
   const AUDIO_SETTINGS_KEY = 'fadiel_audio_settings_v1';
 
@@ -62,9 +62,14 @@
     typeof module !== 'undefined' && module.exports
       ? require('./combat_tuning.js')
       : (root.LOM && root.LOM.CombatTuning) || {};
+  const WeaponStyles =
+    typeof module !== 'undefined' && module.exports
+      ? require('./weapon_styles.js')
+      : (root.LOM && root.LOM.WeaponStyles) || {};
   const COMBAT_TUNING = CombatTuning.COMBAT_TUNING;
   const EQUIPABLE_ABILITIES = CombatTuning.EQUIPABLE_ABILITIES;
   const SPECIAL_TECHNIQUES = CombatTuning.SPECIAL_TECHNIQUES;
+  const WEAPON_STYLE_STS = WeaponStyles.WEAPON_STYLE_STS || {};
 
   const ELEMENTS = ['earth', 'fire', 'water', 'wind', 'light', 'dark'];
 
@@ -1461,6 +1466,7 @@
     COMBAT_TUNING,
     EQUIPABLE_ABILITIES,
     SPECIAL_TECHNIQUES,
+    WEAPON_STYLE_STS,
     ELEMENTS,
     MANA_SPIRITS,
     MANA_SPIRIT_META,

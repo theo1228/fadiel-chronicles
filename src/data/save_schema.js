@@ -26,7 +26,7 @@
     if (!state || typeof state !== 'object') {
       throw new Error('Cannot serialize invalid game state');
     }
-    const ver = typeof schemaVersion === 'number' ? schemaVersion : 4;
+    const ver = typeof schemaVersion === 'number' ? schemaVersion : 5;
     const payload = {
       ...state,
       schemaVersion: ver,
@@ -40,12 +40,13 @@
     const {
       Schemas,
       GRID_SIZE = 6,
-      SAVE_SCHEMA_VERSION = 4,
+      SAVE_SCHEMA_VERSION = 5,
       createInitialGameState,
       emptyMana,
       emptySpirits,
       recalculateMana,
       evaluateResonances,
+      HomeWorkshops,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -186,9 +187,22 @@
       if (parsed.hero && parsed.hero.activeSTSlot === undefined) parsed.hero.activeSTSlot = 0;
       if (parsed.hero && parsed.hero.activeSTId === undefined) parsed.hero.activeSTId = null;
       if (parsed.hero && parsed.hero.weapon) {
+        if (!parsed.hero.weapon.classId) parsed.hero.weapon.classId = 'sword';
         if (!parsed.hero.weapon.materialId) parsed.hero.weapon.materialId = 'iron';
         if (!parsed.hero.weapon.spiritInfusions) parsed.hero.weapon.spiritInfusions = emptySpirits();
       }
+      if (HomeWorkshops && typeof HomeWorkshops.ensureOrchardState === 'function') {
+        parsed.orchard = HomeWorkshops.ensureOrchardState(parsed.orchard);
+        HomeWorkshops.ensureCorralPersonality(parsed.corral);
+      } else {
+        if (!Array.isArray(parsed.orchard.plots) || parsed.orchard.plots.length !== 3) parsed.orchard.plots = [null, null, null];
+        if (!parsed.orchard.seeds || typeof parsed.orchard.seeds !== 'object') parsed.orchard.seeds = { round_seed: 2, crooked_seed: 1, spiny_seed: 1, oblong_seed: 0 };
+        if (!parsed.orchard.produceBag || typeof parsed.orchard.produceBag !== 'object') parsed.orchard.produceBag = { dialaurel: 1, spiny_carrot: 1, gold_clover: 0, bellgrapes: 0 };
+        if (!parsed.corral.personality) parsed.corral.personality = { aggressive: 0, protective: 0, lucky: 0 };
+        if (!parsed.corral.traitBonuses) parsed.corral.traitBonuses = { atkBonus: 0, defBonus: 0, lootBonusPct: 0 };
+      }
+      if (!Array.isArray(parsed.completedArcs)) parsed.completedArcs = [];
+      if (!Array.isArray(parsed.unlockedSecretEncounters)) parsed.unlockedSecretEncounters = [];
       if (parsed.hero && !parsed.hero.armor) {
         parsed.hero.armor = {
           name: 'Traveler Tunic', materialId: 'iron', baseDef: 2, temperBonusDef: 0, hpBonus: 0,
@@ -241,7 +255,7 @@
   }
 
   function summarizeSavePayload(raw, maxSchemaVersion) {
-    const maxVer = typeof maxSchemaVersion === 'number' ? maxSchemaVersion : 4;
+    const maxVer = typeof maxSchemaVersion === 'number' ? maxSchemaVersion : 5;
     try {
       if (!raw) return null;
       const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;

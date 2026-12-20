@@ -25,6 +25,16 @@
       ? require('./save_schema.js')
       : root.LOM.SaveSchema;
 
+  const HomeWorkshops =
+    typeof module !== 'undefined' && module.exports
+      ? require('./home_workshops.js')
+      : root.LOM.HomeWorkshops;
+
+  const StoryArcs =
+    typeof module !== 'undefined' && module.exports
+      ? require('./story_arcs.js')
+      : root.LOM.StoryArcs;
+
   const GRID_SIZE = 6;
   const SAVE_SCHEMA_VERSION = Schemas.SAVE_SCHEMA_VERSION || 4;
 
@@ -118,7 +128,9 @@
       forgeMaterials: { iron: 2, dior_wood: 1, mythril: 0, lorimar_iron: 0, dragonbone: 0 },
       spiritEssences: { wisp: 1, shade: 0, dryad: 1, aura: 0, sala: 1, gnome: 0, jinn: 0, undine: 0 },
       feelSettings: { shakeIntensity: 'normal', reducedFlash: false },
-      orchard: { ripeness: 100, produce: 2 },
+      orchard: HomeWorkshops.createDefaultOrchard(),
+      completedArcs: [],
+      unlockedSecretEncounters: [],
       lastFestivalDay: -1,
       loadoutPresets: { A: null, B: null },
       corral: {
@@ -131,6 +143,8 @@
         customPetName: '',
         evolved: false,
         companionStance: 'assault',
+        personality: HomeWorkshops.createDefaultPersonality(),
+        traitBonuses: HomeWorkshops.createDefaultTraitBonuses(),
       },
       golem: {
         built: false,
@@ -1236,9 +1250,10 @@
       state.diary.push(`World Resonance Awakened: ${r.icon} ${r.name} (${r.desc})!`);
     }
     const unlockedQuests = evaluateQuests(state);
+    const unlockedSecrets = evaluateSecretEncounters(state);
     const art = Schemas.ARTIFACTS[artifactId];
     state.diary.push(`Placed ${art.name} at (${col + 1},${row + 1}) -> ${art.landName} bloomed onto the map!`);
-    return { ok: true, tile: state.grid[row][col], unlockedQuests, unlockedResonances };
+    return { ok: true, tile: state.grid[row][col], unlockedQuests, unlockedResonances, unlockedSecrets };
   }
 
   function getActiveQuestForLand(state, artifactId) {
@@ -1254,7 +1269,16 @@
     if (pos) state.grid[pos.row][pos.col].cleared = true;
     addWeaponMasteryXp(state, state.hero.weapon.classId, 25);
     advanceManaDay(state);
-    if (state.orchard) state.orchard.ripeness = Math.min(100, state.orchard.ripeness + 35);
+    if (state.orchard) {
+      state.orchard.ripeness = Math.min(100, state.orchard.ripeness + 35);
+      HomeWorkshops.ensureOrchardState(state.orchard);
+    }
+    const orchardGrowth = HomeWorkshops.advanceOrchardGrowth(state.orchard, 1);
+    const seedKeys = Object.keys(HomeWorkshops.SEED_CATALOG);
+    const droppedSeedId = seedKeys[(state.daysPassed || 0) % seedKeys.length];
+    if (state.orchard && state.orchard.seeds) {
+      state.orchard.seeds[droppedSeedId] = (state.orchard.seeds[droppedSeedId] || 0) + 1;
+    }
     let bossEggDrop = false;
     let finaleClearedNow = false;
     let superbossClearedNow = false;
@@ -1276,7 +1300,9 @@
 
     const loot = battleLoot || { gold: 0, materials: {}, essences: {} };
     const goldMult = state.noFutureMode ? 2.0 : 1.0;
-    state.gold += Math.round((loot.gold || 0) * goldMult);
+    const petBonuses = HomeWorkshops.summarizePetPersonalityBonuses(state.corral);
+    const luckyMult = 1 + (petBonuses.lootBonusPct || 0) / 100;
+    state.gold += Math.round((loot.gold || 0) * goldMult * luckyMult);
     if (loot.spiritCoins) state.spiritCoins = (state.spiritCoins || 0) + loot.spiritCoins;
     const levelOutcome = addHeroXp(state, (loot.xp || 25) * (state.noFutureMode ? 1.5 : 1.0));
     for (const [mId, qty] of Object.entries(loot.materials || {})) {
@@ -1318,7 +1344,71 @@
         `Completed "${quest.title}"! ${awardedArtifact ? 'Earned Artifact: ' + awardedArtifact.name + '!' : 'Earned legendary spoils!'}`
       );
     }
-    return { questCompleted: quest, awardedArtifact, bossEggDrop, finaleCleared: finaleClearedNow, superbossCleared: superbossClearedNow, levelOutcome };
+    const newlyCompletedArcs = evaluateStoryArcs(state);
+    const newlyUnlockedSecrets = evaluateSecretEncounters(state);
+    return {
+      questCompleted: quest,
+      awardedArtifact,
+      bossEggDrop,
+      finaleCleared: finaleClearedNow,
+      superbossCleared: superbossClearedNow,
+      levelOutcome,
+      orchardGrowth,
+      droppedSeedId,
+      newlyCompletedArcs,
+      newlyUnlockedSecrets,
+    };
+  }
+
+  /** Milestone 3: Trent's Seed Orchard & Monster Corral Personality Raising wrappers */
+  function plantOrchardSeed(state, plotIdx, seedId) {
+    const res = HomeWorkshops.plantSeed(state.orchard, plotIdx, seedId);
+    if (res.ok) state.diary.push(`Planted ${res.seed.icon} ${res.seed.name} in Orchard Plot ${plotIdx + 1}!`);
+    return res;
+  }
+
+  function harvestOrchardPlot(state, plotIdx) {
+    const res = HomeWorkshops.harvestPlot(state.orchard, plotIdx);
+    if (res.ok) state.diary.push(`Harvested ×${res.quantity} ${res.produceDef.icon} ${res.produceDef.name} from Plot ${plotIdx + 1}!`);
+    return res;
+  }
+
+  function feedProduceToPet(state, produceId) {
+    const res = HomeWorkshops.feedProduceToPet(state.orchard, state.corral, produceId);
+    if (res.ok) {
+      const pName = (state.corral && state.corral.customPetName) || (Schemas.PET_SPECIES[state.corral.activeSpecies]?.name || 'Pet');
+      state.diary.push(`Fed ${res.produceDef.icon} ${res.produceDef.name} to ${pName} (Personality: ${res.dominantTrait})!`);
+    }
+    return res;
+  }
+
+  function evaluateStoryArcs(state) {
+    if (!Array.isArray(state.completedArcs)) state.completedArcs = [];
+    const evalRes = StoryArcs.evaluateStoryArcs(state.completedQuests, state.completedArcs);
+    state.completedArcs = evalRes.completedArcIds;
+    for (const arc of evalRes.newlyCompletedArcs) {
+      state.gold += arc.rewardGold || 0;
+      if (arc.rewardSeed && state.orchard) {
+        HomeWorkshops.ensureOrchardState(state.orchard);
+        state.orchard.seeds[arc.rewardSeed] = (state.orchard.seeds[arc.rewardSeed] || 0) + 1;
+      }
+      state.diary.push(`${arc.finaleBanner} — ${arc.epilogue} (+${arc.rewardGold}g!)`);
+    }
+    return evalRes.newlyCompletedArcs;
+  }
+
+  function evaluateSecretEncounters(state) {
+    if (!Array.isArray(state.unlockedSecretEncounters)) state.unlockedSecretEncounters = [];
+    const res = StoryArcs.evaluateSecretEncounters(state);
+    state.unlockedSecretEncounters = res.unlocked;
+    for (const sec of res.newlyUnlocked) {
+      state.gold += sec.rewardGold || 0;
+      if (sec.rewardMaterial) {
+        state.materials[sec.rewardMaterial] = (state.materials[sec.rewardMaterial] || 0) + 1;
+      }
+      state.diary.push(`Unlocked ${sec.icon} ${sec.title}! (+${sec.rewardGold}g & rare spoil!)`);
+    }
+    return res.newlyUnlocked;
   }
 
   function restAtHome(state) {
@@ -1367,6 +1457,7 @@
         emptySpirits,
         recalculateMana,
         evaluateResonances,
+        HomeWorkshops,
       },
       options
     );
@@ -1735,6 +1826,11 @@
     getManaDay,
     advanceManaDay,
     harvestOrchard,
+    plantOrchardSeed,
+    harvestOrchardPlot,
+    feedProduceToPet,
+    evaluateStoryArcs,
+    evaluateSecretEncounters,
     feedPet,
     hatchOrSwapPet,
     evolvePet,

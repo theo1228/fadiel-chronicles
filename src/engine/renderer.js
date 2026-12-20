@@ -1616,16 +1616,33 @@
 
     /** Step 16: Painted Ground Danger Telegraphs for Enemy/Boss Lunges (Parry & Shadowstep readability!) */
     _drawEnemyTelegraphs(ctx, combat) {
+      const zTol = (root.LOM && root.LOM.CombatTuning && root.LOM.CombatTuning.COMBAT_TUNING.zLaneTolerance) || 26;
+      const elMetaMap = (root.LOM && root.LOM.Schemas && root.LOM.Schemas.ELEMENT_META) || {};
       for (const e of combat.enemies || []) {
         if (e.hp <= 0 || e.state !== 'windup') continue;
         const reach = e.isBoss ? 128 : 90;
         const cx = e.x + e.facing * (reach * 0.48);
         const pulse = 0.5 + 0.5 * Math.sin(combat.time * 26);
+        const elCol = (e.isBoss && elMetaMap[e.element] && elMetaMap[e.element].color) || '#ff8fa3';
         ctx.save();
+        if (e.isBoss) {
+          // Ground-projected Z-lane telegraph corridor tinted by active Boss Phase Element
+          const laneX = e.facing > 0 ? e.x - 10 : e.x - reach - 36;
+          const laneW = reach + 46;
+          const laneY = e.z - zTol;
+          const laneH = zTol * 2;
+          ctx.fillStyle = `rgba(255, 77, 109, ${0.14 + pulse * 0.12})`;
+          ctx.fillRect(laneX, laneY, laneW, laneH);
+          ctx.strokeStyle = elCol;
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([8, 5]);
+          ctx.strokeRect(laneX, laneY, laneW, laneH);
+          ctx.setLineDash([]);
+        }
         ctx.fillStyle = e.isBoss
           ? `rgba(255, 77, 109, ${0.18 + pulse * 0.16})`
           : `rgba(232, 93, 53, ${0.16 + pulse * 0.14})`;
-        ctx.strokeStyle = e.isBoss ? '#ff8fa3' : '#ffd166';
+        ctx.strokeStyle = e.isBoss ? elCol : '#ffd166';
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
