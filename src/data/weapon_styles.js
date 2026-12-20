@@ -239,7 +239,15 @@
   }
 
   function getBossPhaseShift(bossType, targetPhase) {
-    const prof = BOSS_PHASE_SHIFTS[bossType];
+    const sagaShifts =
+      (typeof module !== 'undefined' && module.exports
+        ? require('./saga_expansion.js').SAGA_BOSS_PHASE_SHIFTS
+        : root.LOM && root.LOM.SagaExpansion && root.LOM.SagaExpansion.SAGA_BOSS_PHASE_SHIFTS) || {};
+    const epilogueShifts =
+      (typeof module !== 'undefined' && module.exports
+        ? require('./saga_epilogue.js').SAGA_EPILOGUE_BOSS_PHASE_SHIFTS
+        : root.LOM && root.LOM.SagaEpilogue && root.LOM.SagaEpilogue.SAGA_EPILOGUE_BOSS_PHASE_SHIFTS) || {};
+    const prof = BOSS_PHASE_SHIFTS[bossType] || sagaShifts[bossType] || epilogueShifts[bossType];
     if (!prof) return null;
     if (targetPhase === 2 && prof.phase2Element) {
       return { element: prof.phase2Element, banner: prof.phase2Banner };
@@ -249,6 +257,17 @@
     }
     return null;
   }
+
+  const _initSagaShifts =
+    (typeof module !== 'undefined' && module.exports
+      ? require('./saga_expansion.js').SAGA_BOSS_PHASE_SHIFTS
+      : root.LOM && root.LOM.SagaExpansion && root.LOM.SagaExpansion.SAGA_BOSS_PHASE_SHIFTS) || null;
+  if (_initSagaShifts) Object.assign(BOSS_PHASE_SHIFTS, _initSagaShifts);
+  const _initEpilogueShifts =
+    (typeof module !== 'undefined' && module.exports
+      ? require('./saga_epilogue.js').SAGA_EPILOGUE_BOSS_PHASE_SHIFTS
+      : root.LOM && root.LOM.SagaEpilogue && root.LOM.SagaEpilogue.SAGA_EPILOGUE_BOSS_PHASE_SHIFTS) || null;
+  if (_initEpilogueShifts) Object.assign(BOSS_PHASE_SHIFTS, _initEpilogueShifts);
 
   const api = {
     WEAPON_STYLE_PROFILES,

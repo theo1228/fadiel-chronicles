@@ -78,6 +78,32 @@
     },
   ];
 
+  const SagaExpansion =
+    typeof module !== 'undefined' && module.exports
+      ? require('./saga_expansion.js')
+      : (root.LOM && root.LOM.SagaExpansion) || null;
+  if (SagaExpansion) {
+    if (Array.isArray(SagaExpansion.SAGA_ARCS)) {
+      STORY_ARCS.push(...SagaExpansion.SAGA_ARCS);
+    }
+    if (Array.isArray(SagaExpansion.SAGA_SECRET_ENCOUNTERS)) {
+      SECRET_ENCOUNTERS.push(...SagaExpansion.SAGA_SECRET_ENCOUNTERS);
+    }
+  }
+
+  const SagaEpilogue =
+    typeof module !== 'undefined' && module.exports
+      ? require('./saga_epilogue.js')
+      : (root.LOM && root.LOM.SagaEpilogue) || null;
+  if (SagaEpilogue) {
+    if (Array.isArray(SagaEpilogue.SAGA_EPILOGUE_ARCS)) {
+      STORY_ARCS.push(...SagaEpilogue.SAGA_EPILOGUE_ARCS);
+    }
+    if (Array.isArray(SagaEpilogue.SAGA_EPILOGUE_SECRET_ENCOUNTERS)) {
+      SECRET_ENCOUNTERS.push(...SagaEpilogue.SAGA_EPILOGUE_SECRET_ENCOUNTERS);
+    }
+  }
+
   function evaluateStoryArcs(completedQuests, prevCompletedArcs) {
     const doneSet = new Set(completedQuests || []);
     const prevSet = new Set(prevCompletedArcs || []);

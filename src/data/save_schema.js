@@ -26,7 +26,7 @@
     if (!state || typeof state !== 'object') {
       throw new Error('Cannot serialize invalid game state');
     }
-    const ver = typeof schemaVersion === 'number' ? schemaVersion : 5;
+    const ver = typeof schemaVersion === 'number' ? schemaVersion : 6;
     const payload = {
       ...state,
       schemaVersion: ver,
@@ -40,7 +40,7 @@
     const {
       Schemas,
       GRID_SIZE = 6,
-      SAVE_SCHEMA_VERSION = 5,
+      SAVE_SCHEMA_VERSION = 6,
       createInitialGameState,
       emptyMana,
       emptySpirits,
@@ -203,6 +203,8 @@
       }
       if (!Array.isArray(parsed.completedArcs)) parsed.completedArcs = [];
       if (!Array.isArray(parsed.unlockedSecretEncounters)) parsed.unlockedSecretEncounters = [];
+      if (parsed.expeditionDepth !== 'standard' && parsed.expeditionDepth !== 'deep' && parsed.expeditionDepth !== 'abyssal') parsed.expeditionDepth = 'standard';
+      if (typeof parsed.worldTier !== 'number' || parsed.worldTier < 1 || parsed.worldTier > 5) parsed.worldTier = 1;
       if (parsed.hero && !parsed.hero.armor) {
         parsed.hero.armor = {
           name: 'Traveler Tunic', materialId: 'iron', baseDef: 2, temperBonusDef: 0, hpBonus: 0,
@@ -255,7 +257,7 @@
   }
 
   function summarizeSavePayload(raw, maxSchemaVersion) {
-    const maxVer = typeof maxSchemaVersion === 'number' ? maxSchemaVersion : 5;
+    const maxVer = typeof maxSchemaVersion === 'number' ? maxSchemaVersion : 6;
     try {
       if (!raw) return null;
       const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;

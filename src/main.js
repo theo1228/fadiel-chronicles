@@ -979,6 +979,80 @@
 
   function renderHomeHub() {
     const w = state.hero.weapon;
+    const btnMythic = document.getElementById('btn-mythic-rush');
+    if (btnMythic) {
+      btnMythic.onclick = () => {
+        activeEncounterArtifactId = null;
+        activeCombat = new Combat25D({
+          encounterId: 'mythic_boss_rush',
+          worldTier: state.worldTier || 1,
+          tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 80, totalMana: 10, dominantElement: 'light' },
+          heroStats: LandMake.getEffectiveHeroStats(state),
+          hero: state.hero,
+          corral: state.corral,
+          golem: state.golem,
+          orchard: state.orchard,
+          spiritCoins: state.spiritCoins || 0,
+          coopEnabled: state.coopEnabled,
+          feelSettings: state.feelSettings,
+          onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+          audio,
+        });
+        if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+        keysDown.clear();
+        switchScreen('combat');
+      };
+    }
+    const btnPantheon = document.getElementById('btn-pantheon-rush');
+    if (btnPantheon) {
+      btnPantheon.onclick = () => {
+        activeEncounterArtifactId = null;
+        activeCombat = new Combat25D({
+          encounterId: 'pantheon_boss_rush',
+          worldTier: state.worldTier || 1,
+          tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 140, totalMana: 12, dominantElement: 'light' },
+          heroStats: LandMake.getEffectiveHeroStats(state),
+          hero: state.hero,
+          corral: state.corral,
+          golem: state.golem,
+          orchard: state.orchard,
+          spiritCoins: state.spiritCoins || 0,
+          coopEnabled: state.coopEnabled,
+          feelSettings: state.feelSettings,
+          onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+          audio,
+        });
+        if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+        keysDown.clear();
+        switchScreen('combat');
+      };
+    }
+    const btnDepth = document.getElementById('btn-expedition-depth');
+    if (btnDepth) {
+      const dm = window.LOM && window.LOM.DungeonExpeditions
+        ? window.LOM.DungeonExpeditions.getExpeditionDepthMeta(state.expeditionDepth || 'standard')
+        : { shortLabel: '4-Room' };
+      btnDepth.textContent = `🗺 Depth: ${dm.shortLabel}`;
+      btnDepth.onclick = () => {
+        const next = LandMake.cycleExpeditionDepth(state);
+        audio.playSwap();
+        showToast(`🗺 Expedition Depth: ${next.label}`);
+        renderHomeHub();
+      };
+    }
+    const btnTier = document.getElementById('btn-world-tier');
+    if (btnTier) {
+      const tm = window.LOM && window.LOM.DungeonExpeditions
+        ? window.LOM.DungeonExpeditions.getWorldTierMeta(state.worldTier || 1)
+        : { icon: '📖', name: 'Tier I · Storybook' };
+      btnTier.textContent = `${tm.icon} ${tm.name}`;
+      btnTier.onclick = () => {
+        const next = LandMake.cycleWorldTier(state);
+        audio.playSwap();
+        showToast(`${next.icon} ${next.name} (HP ×${next.hpMult} · Loot ×${next.rewardMult})!`);
+        renderHomeHub();
+      };
+    }
     const eff = LandMake.getEffectiveHeroStats(state);
     const day = LandMake.getManaDay(state);
     const inf = w.infusedElement ? Schemas.ELEMENT_META[w.infusedElement] : null;
@@ -2638,6 +2712,8 @@
       feelSettings: state.feelSettings,
       storyBoon: storyBoon || null,
       multiRoom: true,
+      expeditionDepth: state.expeditionDepth || 'standard',
+      worldTier: state.worldTier || 1,
       questTitle: activeQuest ? activeQuest.title : art.landName,
       questNpc: activeQuest ? `${activeQuest.npcName} — ${activeQuest.npcRole}` : `${art.icon} Frontier Expedition (Lv.${tile.modifiers.enemyLevel || 1})`,
       questPortrait: activeQuest ? activeQuest.npcPortrait : null,

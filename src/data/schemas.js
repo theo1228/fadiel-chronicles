@@ -7,7 +7,7 @@
   'use strict';
 
   /** Milestone 4: Versioned Save Schema & Persistence Keys */
-  const SAVE_SCHEMA_VERSION = 5;
+  const SAVE_SCHEMA_VERSION = 6;
   const SAVE_STORAGE_KEY = 'fadiel_chronicles_save_v8';
   const AUDIO_SETTINGS_KEY = 'fadiel_audio_settings_v1';
 
@@ -1457,6 +1457,43 @@
       lines: 'Starlight knight twinkled like a storybook crown!\nHero shone the brightest in all Fa\'Diel town!',
     },
   };
+
+  const SagaExpansion =
+    typeof module !== 'undefined' && module.exports
+      ? require('./saga_expansion.js')
+      : (root.LOM && root.LOM.SagaExpansion) || null;
+  if (SagaExpansion) {
+    Object.assign(ARTIFACTS, SagaExpansion.SAGA_ARTIFACTS || {});
+    Object.assign(ARTIFACT_SPIRIT_PROFILES, SagaExpansion.SAGA_SPIRIT_PROFILES || {});
+    if (Array.isArray(SagaExpansion.SAGA_RESONANCES)) {
+      WORLD_RESONANCES.push(...SagaExpansion.SAGA_RESONANCES);
+    }
+    Object.assign(ENEMIES, SagaExpansion.SAGA_ENEMIES || {});
+    Object.assign(ENCOUNTERS, SagaExpansion.SAGA_ENCOUNTERS || {});
+    if (Array.isArray(SagaExpansion.SAGA_QUESTS)) {
+      QUESTS.push(...SagaExpansion.SAGA_QUESTS);
+    }
+    Object.assign(STORYBOOK_EVENTS, SagaExpansion.SAGA_STORYBOOK_EVENTS || {});
+    Object.assign(CACTUS_POEMS, SagaExpansion.SAGA_CACTUS_POEMS || {});
+  }
+
+  const SagaEpilogue =
+    typeof module !== 'undefined' && module.exports
+      ? require('./saga_epilogue.js')
+      : (root.LOM && root.LOM.SagaEpilogue) || null;
+  if (SagaEpilogue) {
+    Object.assign(ARTIFACTS, SagaEpilogue.SAGA_EPILOGUE_ARTIFACTS || {});
+    if (Array.isArray(SagaEpilogue.SAGA_EPILOGUE_RESONANCES)) {
+      WORLD_RESONANCES.push(...SagaEpilogue.SAGA_EPILOGUE_RESONANCES);
+    }
+    Object.assign(ENEMIES, SagaEpilogue.SAGA_EPILOGUE_ENEMIES || {});
+    Object.assign(ENCOUNTERS, SagaEpilogue.SAGA_EPILOGUE_ENCOUNTERS || {});
+    if (Array.isArray(SagaEpilogue.SAGA_EPILOGUE_QUESTS)) {
+      QUESTS.push(...SagaEpilogue.SAGA_EPILOGUE_QUESTS);
+    }
+    Object.assign(STORYBOOK_EVENTS, SagaEpilogue.SAGA_EPILOGUE_STORYBOOK_EVENTS || {});
+    Object.assign(CACTUS_POEMS, SagaEpilogue.SAGA_EPILOGUE_POEMS || {});
+  }
 
   const api = {
     SAVE_SCHEMA_VERSION,

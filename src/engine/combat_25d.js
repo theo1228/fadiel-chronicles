@@ -44,6 +44,11 @@
       ? require('../data/home_workshops.js')
       : root.LOM.HomeWorkshops;
 
+  const DungeonExpeditions =
+    typeof module !== 'undefined' && module.exports
+      ? require('../data/dungeon_expeditions.js')
+      : root.LOM.DungeonExpeditions;
+
   const TUNING = CombatTuning.COMBAT_TUNING;
   const ARENA = { minX: 56, maxX: 904, minZ: 278, maxZ: 442, depthHitTol: TUNING.zLaneTolerance };
 
@@ -53,7 +58,15 @@
 
   class Combat25D {
     constructor(opts) {
-      this.encounter = Schemas.ENCOUNTERS[opts.encounterId] || Schemas.ENCOUNTERS.whispering_woods_glade;
+      const baseEncounter = Schemas.ENCOUNTERS[opts.encounterId] || Schemas.ENCOUNTERS.whispering_woods_glade;
+      this.expeditionDepth = opts.expeditionDepth || null;
+      this.worldTier = opts.worldTier || 1;
+      this.encounter =
+        DungeonExpeditions && this.expeditionDepth
+          ? Object.assign({}, baseEncounter, {
+              waves: DungeonExpeditions.expandEncounterWaves(baseEncounter, { expeditionDepth: this.expeditionDepth }),
+            })
+          : baseEncounter;
       this.artifact = Schemas.ARTIFACTS[this.encounter.artifactId] || Schemas.ARTIFACTS.mossy_stone;
       this.tileModifiers = opts.tileModifiers || { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'earth' };
       this.heroStats = Object.assign(
@@ -941,6 +954,7 @@
         return;
       }
       const nfMult = this.heroStats.noFutureMode ? 1.6 : 1.0;
+      const wtMeta = DungeonExpeditions ? DungeonExpeditions.getWorldTierMeta(this.worldTier || 1) : { hpMult: 1.0, atkMult: 1.0 };
       const boonAtkMult = (this.storyBoon && this.storyBoon.enemyAtkMult) || 1.0;
       const specs = this.encounter.waves[idx] || [];
       const highManaTile = (this.tileModifiers.totalMana || 0) >= 8 || this.activeSeals.includes('crowned_legion');
@@ -949,8 +963,8 @@
         const isElite = highManaTile && !def.isBoss && !def.isDummy && i === 0;
         const scaledHp = def.isDummy
           ? def.maxHp
-          : Math.round(def.maxHp * (this.tileModifiers.enemyHpMult || 1) * nfMult * (isElite ? 1.4 : 1.0));
-        const scaledAtk = Math.round(def.atk * (this.tileModifiers.enemyAtkMult || 1) * nfMult * boonAtkMult * (isElite ? 1.15 : 1.0));
+          : Math.round(def.maxHp * (this.tileModifiers.enemyHpMult || 1) * nfMult * wtMeta.hpMult * (isElite ? 1.4 : 1.0));
+        const scaledAtk = Math.round(def.atk * (this.tileModifiers.enemyAtkMult || 1) * nfMult * wtMeta.atkMult * boonAtkMult * (isElite ? 1.15 : 1.0));
         const inst = this._makeEnemyInstance(`w${idx}_e${i}`, def, scaledHp, scaledAtk, sp.x, sp.z, i);
         if (isElite) {
           inst.isElite = true;

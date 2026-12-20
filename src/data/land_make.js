@@ -35,6 +35,11 @@
       ? require('./story_arcs.js')
       : root.LOM.StoryArcs;
 
+  const DungeonExpeditions =
+    typeof module !== 'undefined' && module.exports
+      ? require('./dungeon_expeditions.js')
+      : root.LOM.DungeonExpeditions;
+
   const GRID_SIZE = 6;
   const SAVE_SCHEMA_VERSION = Schemas.SAVE_SCHEMA_VERSION || 4;
 
@@ -131,6 +136,8 @@
       orchard: HomeWorkshops.createDefaultOrchard(),
       completedArcs: [],
       unlockedSecretEncounters: [],
+      expeditionDepth: 'standard',
+      worldTier: 1,
       lastFestivalDay: -1,
       loadoutPresets: { A: null, B: null },
       corral: {
@@ -465,19 +472,40 @@
 
   function getWeaponMasteryLevel(state, classId) {
     const xp = (state.weaponMastery && state.weaponMastery[classId]) || 0;
-    return Math.min(5, 1 + Math.floor(xp / 25));
+    if (xp <= 100) return Math.min(5, 1 + Math.floor(xp / 25));
+    if (xp >= 400) return 10;
+    if (xp >= 320) return 9;
+    if (xp >= 250) return 8;
+    if (xp >= 190) return 7;
+    if (xp >= 140) return 6;
+    return 5;
   }
 
   function addWeaponMasteryXp(state, classId, xpGain = 25) {
     if (!state.weaponMastery) state.weaponMastery = { sword: 0, spear: 0, hammer: 0, bow: 0, gloves: 0, staff: 0 };
     const before = getWeaponMasteryLevel(state, classId);
-    state.weaponMastery[classId] = Math.min(100, (state.weaponMastery[classId] || 0) + xpGain);
+    state.weaponMastery[classId] = Math.min(400, (state.weaponMastery[classId] || 0) + xpGain);
     const after = getWeaponMasteryLevel(state, classId);
     if (after > before) {
       const wc = Schemas.WEAPON_CLASSES[classId];
-      state.diary.push(`⚔ ${wc ? wc.name : classId} Mastery rose to Lv.${after}/5!`);
+      state.diary.push(`⚔ ${wc ? wc.name : classId} Mastery rose to Lv.${after}/10!`);
     }
     return { level: after, leveledUp: after > before };
+  }
+
+  function cycleExpeditionDepth(state) {
+    const order = ['standard', 'deep', 'abyssal'];
+    const curIdx = order.indexOf(state.expeditionDepth || 'standard');
+    const next = order[(curIdx + 1) % order.length];
+    state.expeditionDepth = next;
+    return DungeonExpeditions.getExpeditionDepthMeta(next);
+  }
+
+  function cycleWorldTier(state) {
+    const cur = Math.max(1, Math.min(5, state.worldTier || 1));
+    const next = (cur % 5) + 1;
+    state.worldTier = next;
+    return DungeonExpeditions.getWorldTierMeta(next);
   }
 
   function cycleHeroOutfit(state) {
@@ -551,16 +579,16 @@
     return 40 + (Math.max(1, level) - 1) * 35;
   }
 
-  /** Step 13: Award Hero XP & Level Up (Lv.1 -> Lv.20: +6 Max HP & +1 ATK per level!) */
+  /** Step 13 & Grand Saga: Award Hero XP & Level Up (Lv.1 -> Lv.60: +6 Max HP & +1 ATK per level!) */
   function addHeroXp(state, xpGain) {
     const h = state.hero;
     if (!h) return { leveledUp: false, level: 1, levelsGained: 0 };
     if (!h.level) h.level = 1;
     if (!h.xp) h.xp = 0;
     const before = h.level;
-    if (h.level < 20) {
+    if (h.level < 60) {
       h.xp += Math.max(0, Math.round(xpGain || 0));
-      while (h.level < 20 && h.xp >= getXpForNextLevel(h.level)) {
+      while (h.level < 60 && h.xp >= getXpForNextLevel(h.level)) {
         h.xp -= getXpForNextLevel(h.level);
         h.level += 1;
       }
@@ -1302,9 +1330,12 @@
     const goldMult = state.noFutureMode ? 2.0 : 1.0;
     const petBonuses = HomeWorkshops.summarizePetPersonalityBonuses(state.corral);
     const luckyMult = 1 + (petBonuses.lootBonusPct || 0) / 100;
-    state.gold += Math.round((loot.gold || 0) * goldMult * luckyMult);
+    const wtMeta = DungeonExpeditions.getWorldTierMeta(state.worldTier || 1);
+    const edMeta = DungeonExpeditions.getExpeditionDepthMeta(state.expeditionDepth || 'standard');
+    const sagaRewardMult = wtMeta.rewardMult * edMeta.rewardMult;
+    state.gold += Math.round((loot.gold || 0) * goldMult * luckyMult * sagaRewardMult);
     if (loot.spiritCoins) state.spiritCoins = (state.spiritCoins || 0) + loot.spiritCoins;
-    const levelOutcome = addHeroXp(state, (loot.xp || 25) * (state.noFutureMode ? 1.5 : 1.0));
+    const levelOutcome = addHeroXp(state, (loot.xp || 25) * (state.noFutureMode ? 1.5 : 1.0) * sagaRewardMult);
     for (const [mId, qty] of Object.entries(loot.materials || {})) {
       state.materials[mId] = (state.materials[mId] || 0) + qty;
     }
@@ -1853,6 +1884,8 @@
     claimSpiritBlessing,
     getWeaponMasteryLevel,
     addWeaponMasteryXp,
+    cycleExpeditionDepth,
+    cycleWorldTier,
     getXpForNextLevel,
     addHeroXp,
     cycleHeroOutfit,
