@@ -104,6 +104,19 @@
     }
   }
 
+  const GrandChronicle =
+    typeof module !== 'undefined' && module.exports
+      ? require('./grand_chronicle.js')
+      : (root.LOM && root.LOM.GrandChronicle) || null;
+  if (GrandChronicle) {
+    if (Array.isArray(GrandChronicle.CHRONICLE_ARCS)) {
+      STORY_ARCS.push(...GrandChronicle.CHRONICLE_ARCS);
+    }
+    if (Array.isArray(GrandChronicle.CHRONICLE_SECRET_ENCOUNTERS)) {
+      SECRET_ENCOUNTERS.push(...GrandChronicle.CHRONICLE_SECRET_ENCOUNTERS);
+    }
+  }
+
   function evaluateStoryArcs(completedQuests, prevCompletedArcs) {
     const doneSet = new Set(completedQuests || []);
     const prevSet = new Set(prevCompletedArcs || []);

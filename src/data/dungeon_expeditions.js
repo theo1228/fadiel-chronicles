@@ -41,6 +41,14 @@
       bossTargetRooms: 11,
       rewardMult: 3.2,
     },
+    eternal: {
+      id: 'eternal',
+      label: 'Eternal Odyssey (20 Rooms · +350% Loot)',
+      shortLabel: '20-Room',
+      targetRooms: 20,
+      bossTargetRooms: 16,
+      rewardMult: 4.5,
+    },
   };
 
   const WORLD_TIERS = {
@@ -50,10 +58,14 @@
     4: { tier: 4, name: 'Tier IV · Mythic Nightmare', hpMult: 2.6, atkMult: 1.95, rewardMult: 3.2, icon: '👑' },
     5: { tier: 5, name: 'Tier V · Eternal Sovereign', hpMult: 3.5, atkMult: 2.4, rewardMult: 4.5, icon: '🌌' },
     6: { tier: 6, name: 'Tier VI · Astral Infinity', hpMult: 4.8, atkMult: 3.0, rewardMult: 6.0, icon: '✦' },
+    7: { tier: 7, name: 'Tier VII · Astral Mythos', hpMult: 6.4, atkMult: 3.7, rewardMult: 8.0, icon: '🌠' },
+    8: { tier: 8, name: 'Tier VIII · Void Sovereign', hpMult: 8.5, atkMult: 4.5, rewardMult: 10.5, icon: '🌑' },
+    9: { tier: 9, name: 'Tier IX · Celestial Apex', hpMult: 11.5, atkMult: 5.4, rewardMult: 12.8, icon: '☀' },
+    10: { tier: 10, name: 'Tier X · Infinite Legend', hpMult: 15.0, atkMult: 6.5, rewardMult: 15.0, icon: '♾' },
   };
 
   function getWorldTierMeta(tier) {
-    const clamped = Math.max(1, Math.min(6, Math.floor(Number(tier) || 1)));
+    const clamped = Math.max(1, Math.min(10, Math.floor(Number(tier) || 1)));
     return WORLD_TIERS[clamped] || WORLD_TIERS[1];
   }
 
@@ -92,6 +104,14 @@
       'abyssal_kraken_thalassa',
       'eclipse_empress_nyx',
       'mana_sovereign_radiance',
+      'grand_lich_mordecai',
+      'leviathan_empress_scyla',
+      'solar_colossus_helios',
+      'clockwork_god_aion',
+      'abyssal_dragon_nyxar',
+      'world_eater_fenrir',
+      'celestial_archon_seraphiel',
+      'infinite_mana_emperor',
     ]);
     const hasBoss = lastWave.some((sp) => sp && bossIds.has(sp.type));
     const target = hasBoss ? depthCfg.bossTargetRooms : depthCfg.targetRooms;

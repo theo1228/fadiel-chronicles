@@ -268,6 +268,11 @@
       ? require('./saga_epilogue.js').SAGA_EPILOGUE_BOSS_PHASE_SHIFTS
       : root.LOM && root.LOM.SagaEpilogue && root.LOM.SagaEpilogue.SAGA_EPILOGUE_BOSS_PHASE_SHIFTS) || null;
   if (_initEpilogueShifts) Object.assign(BOSS_PHASE_SHIFTS, _initEpilogueShifts);
+  const _initChronicleShifts =
+    (typeof module !== 'undefined' && module.exports
+      ? require('./grand_chronicle.js').CHRONICLE_BOSS_PHASE_SHIFTS
+      : root.LOM && root.LOM.GrandChronicle && root.LOM.GrandChronicle.CHRONICLE_BOSS_PHASE_SHIFTS) || null;
+  if (_initChronicleShifts) Object.assign(BOSS_PHASE_SHIFTS, _initChronicleShifts);
 
   const api = {
     WEAPON_STYLE_PROFILES,

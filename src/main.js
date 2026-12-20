@@ -1035,6 +1035,34 @@
         switchScreen('combat');
       };
     }
+    const btnEternal = document.getElementById('btn-eternal-rush');
+    if (btnEternal) {
+      btnEternal.onclick = () => {
+        activeEncounterArtifactId = null;
+        activeCombat = new Combat25D({
+          encounterId: 'eternal_20_boss_rush',
+          worldTier: state.worldTier || 1,
+          worldCycle: state.worldCycle || 1,
+          instrumentTuning: state.instrumentTuning || {},
+          activeAllyMode: state.activeAllyMode || 'pet',
+          ngPlusMode: state.ngPlusMode || 'normal',
+          tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 260, totalMana: 16, dominantElement: 'light' },
+          heroStats: LandMake.getEffectiveHeroStats(state),
+          hero: state.hero,
+          corral: state.corral,
+          golem: state.golem,
+          orchard: state.orchard,
+          spiritCoins: state.spiritCoins || 0,
+          coopEnabled: state.coopEnabled,
+          feelSettings: state.feelSettings,
+          onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+          audio,
+        });
+        if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+        keysDown.clear();
+        switchScreen('combat');
+      };
+    }
     const btnDepth = document.getElementById('btn-expedition-depth');
     if (btnDepth) {
       const dm = window.LOM && window.LOM.DungeonExpeditions

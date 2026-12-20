@@ -205,8 +205,8 @@
       }
       if (!Array.isArray(parsed.completedArcs)) parsed.completedArcs = [];
       if (!Array.isArray(parsed.unlockedSecretEncounters)) parsed.unlockedSecretEncounters = [];
-      if (parsed.expeditionDepth !== 'standard' && parsed.expeditionDepth !== 'deep' && parsed.expeditionDepth !== 'abyssal' && parsed.expeditionDepth !== 'odyssey') parsed.expeditionDepth = 'standard';
-      if (typeof parsed.worldTier !== 'number' || parsed.worldTier < 1 || parsed.worldTier > 6) parsed.worldTier = 1;
+      if (parsed.expeditionDepth !== 'standard' && parsed.expeditionDepth !== 'deep' && parsed.expeditionDepth !== 'abyssal' && parsed.expeditionDepth !== 'odyssey' && parsed.expeditionDepth !== 'eternal') parsed.expeditionDepth = 'standard';
+      if (typeof parsed.worldTier !== 'number' || parsed.worldTier < 1 || parsed.worldTier > 10) parsed.worldTier = 1;
       if (typeof parsed.worldCycle !== 'number' || !Number.isFinite(parsed.worldCycle) || parsed.worldCycle < 1) parsed.worldCycle = 1;
       if (parsed.hero && !parsed.hero.armor) {
         parsed.hero.armor = {

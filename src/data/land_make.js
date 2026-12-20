@@ -528,7 +528,7 @@
   function getWeaponMasteryLevel(state, classId) {
     const xp = (state.weaponMastery && state.weaponMastery[classId]) || 0;
     if (xp <= 100) return Math.min(5, 1 + Math.floor(xp / 25));
-    if (xp >= 1000) return 15;
+    if (xp >= 1000) return Math.min(25, 15 + Math.floor((xp - 1000) / 200));
     if (xp >= 860) return 14;
     if (xp >= 730) return 13;
     if (xp >= 610) return 12;
@@ -544,17 +544,17 @@
   function addWeaponMasteryXp(state, classId, xpGain = 25) {
     if (!state.weaponMastery) state.weaponMastery = { sword: 0, spear: 0, hammer: 0, bow: 0, gloves: 0, staff: 0 };
     const before = getWeaponMasteryLevel(state, classId);
-    state.weaponMastery[classId] = Math.min(1000, (state.weaponMastery[classId] || 0) + xpGain);
+    state.weaponMastery[classId] = Math.min(3000, (state.weaponMastery[classId] || 0) + xpGain);
     const after = getWeaponMasteryLevel(state, classId);
     if (after > before) {
       const wc = Schemas.WEAPON_CLASSES[classId];
-      state.diary.push(`⚔ ${wc ? wc.name : classId} Mastery rose to Lv.${after}/15!`);
+      state.diary.push(`⚔ ${wc ? wc.name : classId} Mastery rose to Lv.${after}/25!`);
     }
     return { level: after, leveledUp: after > before };
   }
 
   function cycleExpeditionDepth(state) {
-    const order = ['standard', 'deep', 'abyssal', 'odyssey'];
+    const order = ['standard', 'deep', 'abyssal', 'odyssey', 'eternal'];
     const curIdx = order.indexOf(state.expeditionDepth || 'deep');
     const next = order[(curIdx + 1) % order.length];
     state.expeditionDepth = next;
@@ -562,8 +562,8 @@
   }
 
   function cycleWorldTier(state) {
-    const cur = Math.max(1, Math.min(6, state.worldTier || 1));
-    const next = (cur % 6) + 1;
+    const cur = Math.max(1, Math.min(10, state.worldTier || 1));
+    const next = (cur % 10) + 1;
     state.worldTier = next;
     return DungeonExpeditions.getWorldTierMeta(next);
   }
@@ -657,16 +657,16 @@
     return 40 + (Math.max(1, level) - 1) * 35;
   }
 
-  /** Step 13 & Grand Saga: Award Hero XP & Level Up (Lv.1 -> Lv.99: +6 Max HP & +1 ATK per level!) */
+  /** Step 13 & Grand Chronicle: Award Hero XP & Level Up (Lv.1 -> Lv.200: +6 Max HP & +1 ATK per level!) */
   function addHeroXp(state, xpGain) {
     const h = state.hero;
     if (!h) return { leveledUp: false, level: 1, levelsGained: 0 };
     if (!h.level) h.level = 1;
     if (!h.xp) h.xp = 0;
     const before = h.level;
-    if (h.level < 99) {
+    if (h.level < 200) {
       h.xp += Math.max(0, Math.round(xpGain || 0));
-      while (h.level < 99 && h.xp >= getXpForNextLevel(h.level)) {
+      while (h.level < 200 && h.xp >= getXpForNextLevel(h.level)) {
         h.xp -= getXpForNextLevel(h.level);
         h.level += 1;
       }

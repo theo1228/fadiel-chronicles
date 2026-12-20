@@ -1495,6 +1495,21 @@
     Object.assign(CACTUS_POEMS, SagaEpilogue.SAGA_EPILOGUE_POEMS || {});
   }
 
+  const GrandChronicle =
+    typeof module !== 'undefined' && module.exports
+      ? require('./grand_chronicle.js')
+      : (root.LOM && root.LOM.GrandChronicle) || null;
+  if (GrandChronicle) {
+    if (Array.isArray(GrandChronicle.CHRONICLE_RESONANCES)) {
+      WORLD_RESONANCES.push(...GrandChronicle.CHRONICLE_RESONANCES);
+    }
+    Object.assign(ENEMIES, GrandChronicle.CHRONICLE_ENEMIES || {});
+    Object.assign(ENCOUNTERS, GrandChronicle.CHRONICLE_ENCOUNTERS || {});
+    if (Array.isArray(GrandChronicle.CHRONICLE_QUESTS)) {
+      QUESTS.push(...GrandChronicle.CHRONICLE_QUESTS);
+    }
+  }
+
   const InstrumentMagic =
     typeof module !== 'undefined' && module.exports
       ? require('./instrument_magic.js')
