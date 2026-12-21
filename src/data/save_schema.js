@@ -49,6 +49,7 @@
       HomeWorkshops,
       InstrumentMagic,
       GolemWorkshop,
+      StoryGuests,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -214,7 +215,18 @@
           forgeLevel: 0, spiritInfusions: emptySpirits(), resistances: emptyMana(), history: [],
         };
       }
-      if (!parsed.forgeMaterials) parsed.forgeMaterials = { iron: 2, dior_wood: 1, mythril: 0, lorimar_iron: 0, dragonbone: 0 };
+      if (!parsed.forgeMaterials) parsed.forgeMaterials = { iron: 2, dior_wood: 1, mythril: 0, lorimar_iron: 0, dragonbone: 0, obsidian: 0, alumina: 0, adamantite: 0 };
+      if (parsed.forgeMaterials.obsidian === undefined) parsed.forgeMaterials.obsidian = 0;
+      if (parsed.forgeMaterials.alumina === undefined) parsed.forgeMaterials.alumina = 0;
+      if (parsed.forgeMaterials.adamantite === undefined) parsed.forgeMaterials.adamantite = 0;
+      if (parsed.hero && parsed.hero.weapon) {
+        if (typeof parsed.hero.weapon.forgeEnergy !== 'number' || !Number.isFinite(parsed.hero.weapon.forgeEnergy)) {
+          parsed.hero.weapon.forgeEnergy = 0;
+        }
+        if (!parsed.hero.weapon.forgeBonus || typeof parsed.hero.weapon.forgeBonus !== 'object') {
+          parsed.hero.weapon.forgeBonus = { atk: 0, critBonus: 0, stMultBonus: 0 };
+        }
+      }
       if (!parsed.spiritEssences) parsed.spiritEssences = { wisp: 1, shade: 0, dryad: 1, aura: 0, sala: 1, gnome: 0, jinn: 0, undine: 0 };
       if (!parsed.feelSettings) parsed.feelSettings = { shakeIntensity: 'normal', reducedFlash: false };
 
@@ -245,6 +257,14 @@
       }
       if (!Array.isArray(parsed.masteryBadges)) parsed.masteryBadges = [];
       if (!Array.isArray(parsed.unlockedExclusiveCards)) parsed.unlockedExclusiveCards = [];
+
+      // Phase 4: Dual-Party Story Guests backfill & retroactive unlock from completedQuests
+      if (StoryGuests && typeof StoryGuests.ensureGuestState === 'function') {
+        StoryGuests.ensureGuestState(parsed);
+        StoryGuests.unlockGuestsForCompletedQuests(parsed);
+      } else if (!parsed.storyGuests || typeof parsed.storyGuests !== 'object') {
+        parsed.storyGuests = { unlocked: [], activeGuestId: null, bondXp: {} };
+      }
 
       parsed.schemaVersion = SAVE_SCHEMA_VERSION;
       recalculateMana(parsed);

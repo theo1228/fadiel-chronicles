@@ -648,6 +648,66 @@
       },
       "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
       "technical_checks_passed": true
+    },
+    {
+      "id": "bg_madora_beach",
+      "path": "assets/backgrounds/madora_beach.jpg",
+      "role": "2.5D battle stage background (Madora Beach, Polpota Harbor)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 vertical lane crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_fieg_snowfields",
+      "path": "assets/backgrounds/fieg_snowfields.jpg",
+      "role": "2.5D battle stage background (Fieg Snowfields, Norn Peaks)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 vertical lane crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_ulkan_crystal_mines",
+      "path": "assets/backgrounds/ulkan_crystal_mines.jpg",
+      "role": "2.5D battle stage background (Ulkan Mines, Mekiv Caverns, Mekiv Deepway)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 vertical lane crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_tower_of_leires",
+      "path": "assets/backgrounds/tower_of_leires.jpg",
+      "role": "2.5D battle stage background (Tower of Leires, Celestial Observatory)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 vertical lane crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
     }
   ]
 }

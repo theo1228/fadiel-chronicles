@@ -55,6 +55,11 @@
       ? require('./new_game_plus.js')
       : root.LOM.NewGamePlus;
 
+  const StoryGuests =
+    typeof module !== 'undefined' && module.exports
+      ? require('./story_guests.js')
+      : root.LOM.StoryGuests;
+
   const GRID_SIZE = 6;
   const SAVE_SCHEMA_VERSION = Schemas.SAVE_SCHEMA_VERSION || 4;
 
@@ -145,7 +150,7 @@
         astral_gem: 0,
       },
       essences: { earth: 1, fire: 0, water: 0, wind: 1, light: 0, dark: 0 },
-      forgeMaterials: { iron: 2, dior_wood: 1, mythril: 0, lorimar_iron: 0, dragonbone: 0 },
+      forgeMaterials: { iron: 2, dior_wood: 1, mythril: 0, lorimar_iron: 0, dragonbone: 0, obsidian: 0, alumina: 0, adamantite: 0 },
       spiritEssences: { wisp: 1, shade: 0, dryad: 1, aura: 0, sala: 1, gnome: 0, jinn: 0, undine: 0 },
       feelSettings: { shakeIntensity: 'normal', reducedFlash: false },
       orchard: HomeWorkshops.createDefaultOrchard(),
@@ -158,6 +163,7 @@
       activeAllyMode: 'pet',
       ngPlusMode: 'normal',
       ngPlusCount: 0,
+      storyGuests: StoryGuests ? StoryGuests.createDefaultGuestState() : { unlocked: [], activeGuestId: null, bondXp: {} },
       masteryBadges: [],
       unlockedExclusiveCards: [],
       lastFestivalDay: -1,
@@ -891,6 +897,7 @@
     const bestiaryAtk = Array.isArray(state.claimedBestiary) ? state.claimedBestiary.length : 0;
     const forged = summarizeForgedEquipment(state.hero);
     const bladeAura = getWeaponBladeAura(w);
+    const fBonus = (w && w.forgeBonus) || { atk: 0, critBonus: 0, stMultBonus: 0 };
     return {
       weaponClass: wClass,
       masteryLv,
@@ -903,11 +910,12 @@
       cardElement: cards.cardElement,
       totalDef: forged.totalDef,
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0)).toFixed(2)),
       totalAtk:
         wClass.baseAtk +
         (w.temperBonusAtk || 0) +
         forged.weaponAtkBonus +
+        (fBonus.atk || 0) +
         cards.atkBonus +
         (day.atkBonus || 0) +
         res.atkBonus +
@@ -926,7 +934,8 @@
         masterySt *
         synSt *
         con.stMult *
-        forged.weaponStMult,
+        forged.weaponStMult *
+        (1 + (fBonus.stMultBonus || 0)),
       speedMult:
         wClass.speedMult *
         cards.speedMult *
@@ -1222,9 +1231,41 @@
     return true;
   }
 
+  function getHomeManaForgeBonus(state) {
+    const homePos = state && state.placedArtifacts && state.placedArtifacts.mailbox;
+    const homeTile = homePos && state.grid && state.grid[homePos.row] ? state.grid[homePos.row][homePos.col] : null;
+    return TemperingMath.computeHomeManaForgeBonus(homeTile);
+  }
+
+  function previewMysticCardSlot(state, cardId) {
+    if (!state || !state.hero || !state.hero.weapon) return null;
+    const homeBonus = getHomeManaForgeBonus(state);
+    return TemperingMath.previewMysticCardSlot(
+      state.hero.weapon,
+      cardId,
+      Schemas.MYSTIC_CARDS,
+      Schemas.FORGE_SYNERGIES,
+      homeBonus.energyGainBonus
+    );
+  }
+
+  function tuneInstrumentWithMaterial(state, instId) {
+    if (!InstrumentMagic || typeof InstrumentMagic.tuneInstrumentWithMaterial !== 'function') {
+      return { ok: false, reason: 'Instrument workshop unavailable.' };
+    }
+    const res = InstrumentMagic.tuneInstrumentWithMaterial(state, instId);
+    if (res.ok) {
+      const inst = Schemas.INSTRUMENTS && Schemas.INSTRUMENTS[instId];
+      state.diary.push(`Forged & tuned ${inst ? inst.name : instId} to Rank ${res.rank} using ${res.recipe.label}!`);
+    }
+    return res;
+  }
+
   function slotMysticCard(state, cardId, costGold = 25, opts = {}) {
     const card = Schemas.MYSTIC_CARDS[cardId];
     if (!card) return { ok: false, reason: 'Unknown Mystic Card.' };
+    const homeBonus = getHomeManaForgeBonus(state);
+    const discountedGold = Math.max(5, Math.round(costGold * (1 - homeBonus.goldDiscountPct / 100)));
     let costKind = 'gold';
     if (opts && opts.useSpiritCoin) {
       if ((state.spiritCoins || 0) < 1) return { ok: false, reason: `Need 1 Spirit Coin to temper ${card.name}.` };
@@ -1238,8 +1279,8 @@
       state.materials[card.materialId] -= 1;
       costKind = 'material';
     } else {
-      if (state.gold < costGold) return { ok: false, reason: `Need ${costGold}g to slot ${card.name}.` };
-      state.gold -= costGold;
+      if (state.gold < discountedGold) return { ok: false, reason: `Need ${discountedGold}g to slot ${card.name}.` };
+      state.gold -= discountedGold;
     }
     const pushed = TemperingMath.pushMysticCard(state.hero.weapon.mysticCards || [], cardId, 3);
     const q = pushed.queue;
@@ -1254,15 +1295,22 @@
     if (shouldShiftAffinity) {
       state.hero.weapon.infusedElement = card.element;
     }
+    const energyRes = TemperingMath.applyEssenceEnergyStep(state.hero.weapon, card, homeBonus.energyGainBonus);
     const cardSummary = summarizeCardBonuses(q, state.hero.weapon.infusedElement);
-    const costTxt = costKind === 'spirit_coin' ? '1 Spirit Coin' : costKind === 'material' ? card.materialId : `${costGold}g`;
-    state.diary.push(`Slotted ${card.name} (${costTxt}) into weapon tempering queue!`);
+    const costTxt = costKind === 'spirit_coin' ? '1 Spirit Coin' : costKind === 'material' ? card.materialId : `${discountedGold}g`;
+    state.diary.push(`Slotted ${card.name} (${costTxt}, +${energyRes.gain} Energy) into weapon tempering queue!`);
+    if (energyRes.crossedThresholds.length > 0) {
+      state.diary.push(`⚒ Essence Overcharge [${energyRes.crossedThresholds.join('/')}]! Permanent +${energyRes.bonusAdded.atk} ATK!`);
+    }
     return {
       ok: true,
       card,
       evicted,
       queue: q,
       costKind,
+      goldSpent: costKind === 'gold' ? discountedGold : 0,
+      homeBonus,
+      energy: energyRes,
       infusedElement: state.hero.weapon.infusedElement,
       weaknessMult: cardSummary.weaknessMult,
     };
@@ -1422,9 +1470,18 @@
     for (const [eId, qty] of Object.entries(loot.essences || {})) {
       state.essences[eId] = (state.essences[eId] || 0) + qty + (state.noFutureMode ? 1 : 0);
     }
-    if (!state.forgeMaterials) state.forgeMaterials = { iron: 2, dior_wood: 1, mythril: 0, lorimar_iron: 0, dragonbone: 0 };
+    if (!state.forgeMaterials) state.forgeMaterials = { iron: 2, dior_wood: 1, mythril: 0, lorimar_iron: 0, dragonbone: 0, obsidian: 0, alumina: 0, adamantite: 0 };
     for (const [fmId, qty] of Object.entries(loot.forgeMaterials || {})) {
       state.forgeMaterials[fmId] = (state.forgeMaterials[fmId] || 0) + qty;
+    }
+    // Frontier & Boss Lands also drop new LoM Forge Materials (Obsidian, Alumina, Adamantite)
+    const tileDist = (pos && state.grid[pos.row] && state.grid[pos.row][pos.col] && state.grid[pos.row][pos.col].modifiers && state.grid[pos.row][pos.col].modifiers.distanceFromHome) || 0;
+    if (artDef?.landType === 'finale' || artDef?.landType === 'secret_boss') {
+      state.forgeMaterials.adamantite = (state.forgeMaterials.adamantite || 0) + 1;
+    } else if (artDef?.landType === 'boss') {
+      state.forgeMaterials.alumina = (state.forgeMaterials.alumina || 0) + 1;
+    } else if (tileDist >= 2) {
+      state.forgeMaterials.obsidian = (state.forgeMaterials.obsidian || 0) + 1;
     }
     if (!state.spiritEssences) state.spiritEssences = emptySpirits();
     for (const [spId, qty] of Object.entries(loot.spiritEssences || {})) {
@@ -1457,6 +1514,21 @@
     }
     const newlyCompletedArcs = evaluateStoryArcs(state);
     const newlyUnlockedSecrets = evaluateSecretEncounters(state);
+    let newlyUnlockedGuests = [];
+    let guestXpResult = null;
+    if (StoryGuests) {
+      StoryGuests.ensureGuestState(state);
+      newlyUnlockedGuests = StoryGuests.unlockGuestsForCompletedQuests(state);
+      for (const gDef of newlyUnlockedGuests) {
+        state.diary.push(`Recruited Story Guest ${gDef.icon} ${gDef.name} (${gDef.roleLabel})! ${gDef.barkJoin}`);
+      }
+      if (state.storyGuests && state.storyGuests.activeGuestId) {
+        guestXpResult = StoryGuests.awardGuestBattleXp(state, state.storyGuests.activeGuestId, 30);
+        if (guestXpResult && guestXpResult.leveledUp) {
+          state.diary.push(`${guestXpResult.guestName} bonded up to Guest Lv.${guestXpResult.level}!`);
+        }
+      }
+    }
     return {
       questCompleted: quest,
       awardedArtifact,
@@ -1468,6 +1540,8 @@
       droppedSeedId,
       newlyCompletedArcs,
       newlyUnlockedSecrets,
+      newlyUnlockedGuests,
+      guestXpResult,
     };
   }
 
@@ -1571,6 +1645,7 @@
         HomeWorkshops,
         InstrumentMagic,
         GolemWorkshop,
+        StoryGuests,
       },
       options
     );
@@ -1931,8 +2006,27 @@
     return { ok: true, slotId, preset, stats: getEffectiveHeroStats(state) };
   }
 
+  function setActiveStoryGuest(state, guestId) {
+    if (!StoryGuests) return { ok: false, reason: 'Story Guests unavailable.' };
+    const res = StoryGuests.setActiveGuest(state, guestId);
+    if (res.ok && res.guest) {
+      state.diary.push(`Invited ${res.guest.icon} ${res.guest.name} to travel alongside your party!`);
+    }
+    return res;
+  }
+
+  function getStoryGuestProfile(state) {
+    if (!StoryGuests || !state) return null;
+    const gState = StoryGuests.ensureGuestState(state);
+    if (!gState.activeGuestId) return null;
+    return StoryGuests.getGuestCombatProfile(gState.activeGuestId, gState.bondXp[gState.activeGuestId] || 0);
+  }
+
   const api = {
     GRID_SIZE,
+    StoryGuests,
+    setActiveStoryGuest,
+    getStoryGuestProfile,
     createInitialGameState,
     getNeighbors,
     getDistanceFromHome,
@@ -2003,6 +2097,9 @@
     selectInstrument,
     cycleInstrument,
     slotMysticCard,
+    getHomeManaForgeBonus,
+    previewMysticCardSlot,
+    tuneInstrumentWithMaterial,
     canPlaceArtifact,
     previewArtifactPlacement,
     relocateArtifact,

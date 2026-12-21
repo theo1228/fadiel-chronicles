@@ -677,6 +677,8 @@
         cell.onmouseenter = () => {
           inspectedCoord = { col: c, row: r };
           renderTileInspector();
+          renderLeyLines();
+          updatePlacementAuraPreview();
         };
 
         el.gridContainer.appendChild(cell);
@@ -684,6 +686,7 @@
     }
 
     renderLeyLines();
+    updatePlacementAuraPreview();
     renderTileInspector();
     renderOverworldQuests();
     renderWorldResonances();
@@ -711,16 +714,48 @@
   window.addEventListener('gamepadconnected', () => setTimeout(fitOverworldGridToViewport, 80));
   window.addEventListener('gamepaddisconnected', () => setTimeout(fitOverworldGridToViewport, 80));
 
-  /** Step 17: Draw glowing animated SVG Golden Ley-Lines connecting resonant adjacent Lands! */
+  /** Phase 3: Highlight orthogonal neighbor tiles with live Mana Aura preview rings when hovering a placeable cell */
+  function updatePlacementAuraPreview() {
+    if (!el.gridContainer) return;
+    el.gridContainer.querySelectorAll('.grid-cell').forEach((node) => {
+      node.classList.remove('preview-aura', 'preview-target');
+      node.style.removeProperty('--preview-aura-color');
+      node.style.removeProperty('--preview-aura-fill');
+    });
+    if (!selectedArtifactId || !inspectedCoord) return;
+    const { col, row } = inspectedCoord;
+    const tile = state.grid[row] && state.grid[row][col];
+    if (!tile || tile.artifactId) return;
+    const pv = LandMake.previewArtifactPlacement(state, selectedArtifactId, col, row);
+    if (!pv.ok || !pv.artifact) return;
+
+    const elMeta = Schemas.ELEMENT_META && Schemas.ELEMENT_META[pv.artifact.primaryElement];
+    const auraColor = (elMeta && elMeta.color) || '#56c271';
+    const targetNode = el.gridContainer.querySelector(`.grid-cell[data-col="${col}"][data-row="${row}"]`);
+    if (targetNode) targetNode.classList.add('preview-target');
+
+    const neighbors = [
+      [col - 1, row],
+      [col + 1, row],
+      [col, row - 1],
+      [col, row + 1],
+    ];
+    for (const [nc, nr] of neighbors) {
+      if (nc < 0 || nc >= LandMake.GRID_SIZE || nr < 0 || nr >= LandMake.GRID_SIZE) continue;
+      const nb = el.gridContainer.querySelector(`.grid-cell[data-col="${nc}"][data-row="${nr}"]`);
+      if (!nb) continue;
+      nb.classList.add('preview-aura');
+      nb.style.setProperty('--preview-aura-color', auraColor);
+      nb.style.setProperty('--preview-aura-fill', `${auraColor}44`);
+    }
+  }
+
+  /** Step 17 + Phase 3: Draw active Golden Ley-Lines AND live dashed Emerald preview connections on hover! */
   function renderLeyLines() {
     if (!el.leylineOverlay) return;
-    const pairs = LandMake.getActiveResonancePairs(state);
-    if (pairs.length === 0) {
-      el.leylineOverlay.innerHTML = '';
-      return;
-    }
     const cellCenter = (idx) => idx * 100 + 50;
-    el.leylineOverlay.innerHTML = pairs
+    const pairs = LandMake.getActiveResonancePairs(state);
+    const activeSvg = pairs
       .map(({ from, to }) => {
         const x1 = cellCenter(from.col);
         const y1 = cellCenter(from.row);
@@ -734,6 +769,44 @@
         `;
       })
       .join('');
+
+    let previewSvg = '';
+    if (selectedArtifactId && inspectedCoord) {
+      const tile = state.grid[inspectedCoord.row] && state.grid[inspectedCoord.row][inspectedCoord.col];
+      if (tile && !tile.artifactId) {
+        const pv = LandMake.previewArtifactPlacement(state, selectedArtifactId, inspectedCoord.col, inspectedCoord.row);
+        if (pv.ok) {
+          const cx = cellCenter(inspectedCoord.col);
+          const cy = cellCenter(inspectedCoord.row);
+          const elMeta = Schemas.ELEMENT_META && Schemas.ELEMENT_META[pv.artifact.primaryElement];
+          const auraCol = (elMeta && elMeta.color) || '#56c271';
+          // Subtle orthogonal mana radiation tendrils
+          const radDirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+          for (const [dc, dr] of radDirs) {
+            const nc = inspectedCoord.col + dc;
+            const nr = inspectedCoord.row + dr;
+            if (nc < 0 || nc >= LandMake.GRID_SIZE || nr < 0 || nr >= LandMake.GRID_SIZE) continue;
+            previewSvg += `<line x1="${cx}" y1="${cy}" x2="${cellCenter(nc)}" y2="${cellCenter(nr)}" stroke="${auraCol}" stroke-width="3" stroke-dasharray="4 6" opacity="0.65" />`;
+          }
+          // Glowing dashed emerald resonance preview lines to matching adjacent Lands
+          for (const rDef of pv.resonances || []) {
+            const partnerIds = [rDef.anchor, ...(rDef.partners || [])];
+            for (const pId of partnerIds) {
+              const pPos = state.placedArtifacts && state.placedArtifacts[pId];
+              if (!pPos) continue;
+              if (Math.abs(pPos.col - inspectedCoord.col) + Math.abs(pPos.row - inspectedCoord.row) === 1) {
+                const px = cellCenter(pPos.col);
+                const py = cellCenter(pPos.row);
+                previewSvg += `<line class="ley-line-preview" x1="${cx}" y1="${cy}" x2="${px}" y2="${py}" />`;
+                previewSvg += `<circle cx="${(cx + px) / 2}" cy="${(cy + py) / 2}" r="7" fill="#a8f0b8" stroke="#1f5c2d" stroke-width="2" />`;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    el.leylineOverlay.innerHTML = activeSvg + previewSvg;
   }
 
   function renderQuickTravel() {
@@ -845,6 +918,12 @@
     const distTag = (tile.modifiers.distanceFromHome || 0) > 0
       ? ` · Dist ${tile.modifiers.distanceFromHome} (Lv.${tile.modifiers.enemyLevel || 1} · Rare +${tile.modifiers.rareDropBonusPct || 0}%)`
       : '';
+    const domElKey = tile.modifiers.dominantElement || 'light';
+    const domElLv = (tile.mana && tile.mana[domElKey]) || 0;
+    const spellBonusPct = domElLv * 14;
+    const forgeHintHtml = domElLv > 0
+      ? `<div style="font-size:0.74rem;color:#5b421f;background:#fff4d4;border:1px solid #d9b86c;border-radius:6px;padding:4px 7px;margin:5px 0;">🎵 <b>${(Schemas.ELEMENT_META[domElKey] && Schemas.ELEMENT_META[domElKey].label) || domElKey} Spell Power: +${spellBonusPct}%</b> · Loot +${tile.modifiers.lootBonusPct || 0}%</div>`
+      : '';
 
     el.inspectorBox.innerHTML = `
       ${previewHtml}
@@ -858,6 +937,7 @@
             ? `Radiated Mana: ${tile.modifiers.totalMana} · Dominant Spirit: ${domSp ? `${domSp.icon} ${domSp.name}` : 'Wisp'}${distTag}`
             : 'Uncharted parchment. Place an adjacent Artifact here.'
       }</div>
+      ${forgeHintHtml}
       ${placementPreviewHtml}
       <div style="display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;">${spiritChips}</div>
       <div class="mana-grid">${manaBars}</div>
@@ -995,6 +1075,7 @@
           hero: state.hero,
           corral: state.corral,
           golem: state.golem,
+          storyGuest: LandMake.getStoryGuestProfile(state),
           orchard: state.orchard,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
@@ -1023,6 +1104,7 @@
           hero: state.hero,
           corral: state.corral,
           golem: state.golem,
+          storyGuest: LandMake.getStoryGuestProfile(state),
           orchard: state.orchard,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
@@ -1051,6 +1133,7 @@
           hero: state.hero,
           corral: state.corral,
           golem: state.golem,
+          storyGuest: LandMake.getStoryGuestProfile(state),
           orchard: state.orchard,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
@@ -1170,10 +1253,15 @@
       const rows = Object.values(Schemas.INSTRUMENTS).map((inst) => {
         const rank = tuning[inst.id] || 0;
         const equipped = state.hero.activeInstrument === inst.id;
-        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 0;border-bottom:1px dashed #e2cfa4;">
+        const recipe = im.INSTRUMENT_TUNE_RECIPES && im.INSTRUMENT_TUNE_RECIPES[inst.id];
+        const matTitle = recipe ? `Tune using 1 ${recipe.label}` : 'Tune with Material + Essence';
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:5px;padding:3px 0;border-bottom:1px dashed #e2cfa4;flex-wrap:wrap;">
           <button class="btn ${equipped ? 'btn-primary' : ''}" data-inst-equip="${inst.id}" style="padding:3px 7px;font-size:0.72rem;">${inst.icon} ${inst.name} ${equipped ? '★' : ''}</button>
           <span class="muted" style="font-size:0.71rem;">Rank ${rank}/${im.MAX_TUNING_RANK} (+${rank * 12}%)</span>
-          <button class="btn" data-inst-tune="${inst.id}" style="padding:2px 6px;font-size:0.7rem;" ${rank >= im.MAX_TUNING_RANK ? 'disabled' : ''}>✨ Tune (1 Coin)</button>
+          <span style="display:flex;gap:4px;">
+            <button class="btn" data-inst-tune="${inst.id}" style="padding:2px 6px;font-size:0.7rem;" ${rank >= im.MAX_TUNING_RANK ? 'disabled' : ''}>✨ Coin</button>
+            <button class="btn" data-inst-mat-tune="${inst.id}" title="${matTitle}" style="padding:2px 6px;font-size:0.7rem;" ${rank >= im.MAX_TUNING_RANK ? 'disabled' : ''}>⚒ Mat+Ess</button>
+          </span>
         </div>`;
       }).join('');
       instTunerEl.innerHTML = `<div style="margin-bottom:4px;"><b>♪ Combat Instrument Magic Tuner</b> · Spirit Coins: <b>${state.spiritCoins || 0}</b></div>${rows}`;
@@ -1192,6 +1280,20 @@
           if (res.ok) {
             audio.playInstrumentChord(btn.dataset.instTune, res.rank);
             showToast(`♪ Tuned ${Schemas.INSTRUMENTS[btn.dataset.instTune].name} to Rank ${res.rank}!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+      instTunerEl.querySelectorAll('[data-inst-mat-tune]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.tuneInstrumentWithMaterial(state, btn.dataset.instMatTune);
+          if (res.ok) {
+            audio.playInstrumentChord(btn.dataset.instMatTune, res.rank);
+            showToast(`⚒ Forged ${Schemas.INSTRUMENTS[btn.dataset.instMatTune].name} to Rank ${res.rank} (${res.recipe.label})!`);
             autoSave();
             renderHomeHub();
             renderTopStatus();
@@ -1299,6 +1401,42 @@
     });
     el.btnHatchPet.textContent = c.eggs > 0 && lockedLeft > 0 ? `🥚 Hatch Egg (${c.eggs})` : '🔄 Swap Active Pet';
     el.btnEvolvePet.textContent = c.evolved ? '★ Ascended MAX' : `✨ Evolve (Lv.5 · 80g)`;
+
+    // Phase 4 & 5: Story Guest Party Slot (1 Guest fights alongside 1 Pet or Golem!)
+    const sgBox = document.getElementById('home-story-guests');
+    const sgMod = LandMake.StoryGuests || (window.LOM && window.LOM.StoryGuests);
+    if (sgBox && sgMod) {
+      const gs = sgMod.ensureGuestState(state);
+      const guestCards = Object.values(sgMod.STORY_GUESTS).map((def) => {
+        const unlocked = gs.unlocked.includes(def.id);
+        const active = gs.activeGuestId === def.id;
+        const lv = sgMod.getGuestLevel(gs.bondXp[def.id] || 0);
+        if (!unlocked) {
+          return `<div style="opacity:0.62;border:1px dashed #c8b288;border-radius:8px;padding:6px 8px;margin-top:5px;font-size:0.76rem;">🔒 <b>${def.icon} ${def.name}</b> — ${def.roleLabel} <br><small>Complete episode to recruit!</small></div>`;
+        }
+        return `<button class="craft-opt ${active ? 'active-craft' : ''}" data-sg-pick="${def.id}" style="width:100%;text-align:left;margin-top:5px;padding:6px 8px;${active ? 'border-color:#c8553d;background:#fff1d6;' : ''}">` +
+          `<b>${active ? '★ ' : ''}${def.icon} ${def.name}</b> (Lv.${lv}) · ${def.roleLabel}` +
+          `</button>`;
+      }).join('');
+      const dismissBtn = gs.activeGuestId
+        ? `<button class="craft-opt" data-sg-pick="" style="margin-top:5px;padding:4px 8px;font-size:0.75rem;">Rest Guest at Hearth</button>`
+        : '';
+      sgBox.innerHTML = `<div style="margin-bottom:4px;">Travel with <b>1 Story Guest</b> + your <b>Pet/Golem</b>!</div>${guestCards}${dismissBtn}`;
+      sgBox.querySelectorAll('[data-sg-pick]').forEach((btn) => {
+        btn.onclick = () => {
+          const id = btn.dataset.sgPick || null;
+          const res = LandMake.setActiveStoryGuest(state, id);
+          if (res.ok) {
+            audio.playCard();
+            showToast(res.guest ? `🤝 ${res.guest.icon} ${res.guest.name} joined your party!` : 'Story Guest resting at Home.');
+            renderHomeHub();
+            autoSave();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+    }
 
     // Step 3, 12 & 28: Clockwork Golem Workshop (+ Overdrive, Custom Name & Painted Portrait!)
     const g = state.golem;
@@ -1542,18 +1680,43 @@
     const activeSyns = LandMake.getActiveForgeSynergies(q);
     const curElMeta = w.infusedElement && w.infusedElement !== 'none' && Schemas.ELEMENT_META[w.infusedElement];
     const affinityLine = `<span>✦ Affinity: <b>${curElMeta ? `${curElMeta.icon} ${curElMeta.label}` : 'Neutral'}</b> · Weakness <b>${(eff.weaknessMult || 1.25).toFixed(2)}×</b> · Coins: <b>${state.spiritCoins || 0}</b></span>`;
+    const homeBonus = LandMake.getHomeManaForgeBonus ? LandMake.getHomeManaForgeBonus(state) : { goldDiscountPct: 0, energyGainBonus: 0, totalMana: 0 };
+    const cardGoldCost = Math.max(5, Math.round(25 * (1 - homeBonus.goldDiscountPct / 100)));
     el.homeForgeSynergies.innerHTML =
       affinityLine +
       '<br>' +
       (activeSyns.length > 0
         ? activeSyns.map((s) => `<b>★ Forge Synergy Active: ${s.icon} ${s.name}</b> (${s.desc})`).join(' · ')
-        : '<i>Tip: Combine Pixie+World Tree, Thorns+Sacred Beast, or Sorcerer+World Tree for Secret Forge Synergies!</i>');
+        : '<i>Combine 2 matching Cards (e.g. Sun God+Moon Goddess, Volcano+Thorns, Ancient Oak+Spring Nymph) for 8 Secret Synergies!</i>');
+
+    // Essence Energy Gauge (0-100 with 40 / 70 / 100 Overcharge Thresholds!)
+    const energyEl = document.getElementById('home-forge-energy');
+    const fEnergy = Math.max(0, Math.min(100, Math.round(Number(w.forgeEnergy) || 0)));
+    const fBon = w.forgeBonus || { atk: 0, critBonus: 0, stMultBonus: 0 };
+    if (energyEl) {
+      energyEl.innerHTML =
+        `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">` +
+        `<span>🔥 <b>Essence Energy: ${fEnergy}/100</b> (Overcharge @ 40 / 70 / 100)</span>` +
+        `<span>🏡 Home Mana ${homeBonus.totalMana}: <b>-${homeBonus.goldDiscountPct}% Gold · +${homeBonus.energyGainBonus} Energy</b></span>` +
+        `</div>` +
+        `<div style="position:relative;height:10px;border-radius:6px;background:#e8d6b3;border:1px solid #c9a45f;margin:5px 0;overflow:hidden;">` +
+        `<div style="height:100%;width:${fEnergy}%;background:linear-gradient(90deg,#f5b841,#e05834);transition:width 0.2s;"></div>` +
+        `<span style="position:absolute;left:40%;top:0;bottom:0;width:2px;background:#33251a55;"></span>` +
+        `<span style="position:absolute;left:70%;top:0;bottom:0;width:2px;background:#33251a55;"></span>` +
+        `</div>` +
+        `<div class="muted" style="font-size:0.74rem;">Permanent Overcharge Bonuses: <b>+${fBon.atk || 0} ATK</b> · <b>+${Math.round((fBon.critBonus || 0) * 100)}% Crit</b> · <b>+${Math.round((fBon.stMultBonus || 0) * 100)}% ST</b></div>`;
+    }
+    const cardPreviewEl = document.getElementById('home-card-preview');
+    if (cardPreviewEl) {
+      cardPreviewEl.innerHTML = 'Hover or focus a Mystic Card to preview <b>ATK / ST / Speed</b> deltas, Energy Overcharge &amp; Synergies.';
+    }
+
     el.homeCardsPool.innerHTML = Object.values(Schemas.MYSTIC_CARDS).map((c) => {
       const cEl = c.element && Schemas.ELEMENT_META[c.element];
       const elBadge = cEl ? ` <small style="color:${cEl.color}">${cEl.icon}</small>` : '';
       return `<div style="display:flex;flex-direction:column;gap:4px;">
         <button class="craft-opt" data-card="${c.id}" data-pay="gold">
-          <b style="color:${c.color}">${c.icon} ${c.name}</b>${elBadge} (25g)<br><small>${c.desc}</small>
+          <b style="color:${c.color}">${c.icon} ${c.name}</b>${elBadge} (${cardGoldCost}g)<br><small>${c.desc}</small>
         </button>
         <button class="craft-opt" data-card="${c.id}" data-pay="coin" style="padding:3px 6px;font-size:0.78rem;">
           🪙 Temper w/ 1 Spirit Coin (have ${state.spiritCoins || 0})
@@ -1561,6 +1724,25 @@
       </div>`;
     }).join('');
     el.homeCardsPool.querySelectorAll('button').forEach((b) => {
+      const showPreview = () => {
+        if (!cardPreviewEl || !LandMake.previewMysticCardSlot) return;
+        const pv = LandMake.previewMysticCardSlot(state, b.dataset.card);
+        if (!pv) return;
+        const fmt = (n, suffix = '') => `${n >= 0 ? '+' : ''}${n}${suffix}`;
+        const synTxt = pv.newSynergies.length > 0
+          ? ` · <b style="color:#2d7a42;">★ Awakens: ${pv.newSynergies.map((s) => s.name).join(', ')}!</b>`
+          : '';
+        const ovTxt = pv.crossedThresholds.length > 0
+          ? ` · <b style="color:#c8553d;">⚡ Overcharge [${pv.crossedThresholds.join('/')}] (+${pv.thresholdBonus.atk} ATK)!</b>`
+          : '';
+        const evTxt = pv.evictedCard ? ` · Slides out: <i>${pv.evictedCard.name}</i>` : '';
+        cardPreviewEl.innerHTML =
+          `<b>Preview ${pv.card.icon} ${pv.card.name}:</b> ` +
+          `ATK <b>${fmt(pv.atkDelta)}</b> · ST <b>${fmt(pv.stDeltaPct, '%')}</b> · Spd <b>${fmt(pv.speedDeltaPct, '%')}</b> · Music <b>${fmt(pv.instDelta)}</b> · ` +
+          `Energy ${pv.prevEnergy}→<b>${pv.nextEnergy}</b> (+${pv.gain})${evTxt}${synTxt}${ovTxt}`;
+      };
+      b.onmouseenter = showPreview;
+      b.onfocus = showPreview;
       b.onclick = () => {
         const useSpiritCoin = b.dataset.pay === 'coin';
         const res = LandMake.slotMysticCard(state, b.dataset.card, 25, useSpiritCoin ? { useSpiritCoin: true } : {});
@@ -1569,10 +1751,14 @@
           const elNote = res.infusedElement && Schemas.ELEMENT_META[res.infusedElement]
             ? ` · ${Schemas.ELEMENT_META[res.infusedElement].icon} ${res.weaknessMult.toFixed(2)}× Weak`
             : '';
-          showToast(`♠ Slotted ${res.card.name}${useSpiritCoin ? ' (1 Spirit Coin)' : ''}!${elNote}${res.evicted ? ' (Oldest card slid out)' : ''}`);
+          const ovNote = res.energy && res.energy.crossedThresholds.length > 0
+            ? ` · ⚡ Overcharge [${res.energy.crossedThresholds.join('/')}] +${res.energy.bonusAdded.atk} ATK!`
+            : '';
+          showToast(`♠ Slotted ${res.card.name}${useSpiritCoin ? ' (1 Spirit Coin)' : ` (${res.goldSpent}g)`}!${elNote}${ovNote}${res.evicted ? ' (Oldest slid out)' : ''}`);
           checkAchievements();
           renderHomeHub();
           renderTopStatus();
+          autoSave();
         } else {
           showToast(res.reason);
         }
@@ -2419,6 +2605,7 @@
       hero: state.hero,
       corral: state.corral,
       golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
@@ -2441,6 +2628,7 @@
       hero: state.hero,
       corral: state.corral,
       golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
@@ -2463,6 +2651,7 @@
       hero: state.hero,
       corral: state.corral,
       golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       spiritCoins: Math.max(2, state.spiritCoins || 0),
       coopEnabled: state.coopEnabled,
@@ -2917,6 +3106,7 @@
       hero: state.hero,
       corral: state.corral,
       golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
@@ -3263,6 +3453,14 @@
       for (const sec of outcome.newlyUnlockedSecrets) {
         rewardHtml += `<div class="artifact-reward">${sec.icon} <b>SECRET UNLOCKED: ${sec.title}</b> (+${sec.rewardGold}g!)</div>`;
       }
+    }
+    if (outcome.newlyUnlockedGuests && outcome.newlyUnlockedGuests.length > 0) {
+      for (const gDef of outcome.newlyUnlockedGuests) {
+        rewardHtml += `<div class="artifact-reward">🤝 <b>STORY GUEST RECRUITED: ${gDef.icon} ${gDef.name}</b> (${gDef.roleLabel})!<br><small>${gDef.barkJoin}</small></div>`;
+      }
+    }
+    if (outcome.guestXpResult && outcome.guestXpResult.leveledUp) {
+      rewardHtml += `<div class="artifact-reward">★ <b>GUEST BOND UP!</b> ${outcome.guestXpResult.guestName} reached <b>Lv.${outcome.guestXpResult.level}</b>!</div>`;
     }
     if (newArt) {
       const artThumb = newArt.iconImg
@@ -4171,6 +4369,8 @@
       }
     }
     renderTileInspector();
+    renderLeyLines();
+    updatePlacementAuraPreview();
   }
 
   if (GamepadUI && GamepadUI.GamepadMenuController) {

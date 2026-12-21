@@ -119,6 +119,9 @@
       this.paused = false;
       this.ringMenuOpen = false;
       this.ringCursor = 0;
+      this.ringAngle = 0;
+      this.ringTargetAngle = 0;
+      this.ringOpenProgress = 0;
       this.waveIdx = 0;
       this.multiRoom = Boolean(opts.multiRoom) && !this.encounter.isEndless && !this.encounter.isDojo;
       this.roomCleared = false;
@@ -175,6 +178,7 @@
       this.zoomPulse = 0;
       this.specialBannerTimer = 0;
       this.specialBannerText = '';
+      this.specialBannerColor = '#ffe066';
       this.sparkBannerTimer = 0;
       this.sparkBannerText = '';
       this.sparkBannerSub = '';
@@ -324,6 +328,49 @@
             ? 'looter'
             : 'assault'; // Step 18 + Milestone 4 persisted stance!
       this.guardHealTimer = 4.0;
+
+      // Phase 4: Optional Recruitable Story Guest (fights simultaneously alongside Pet or Golem!)
+      const sg = opts.storyGuest;
+      this.storyGuest = sg && sg.id
+        ? {
+            id: sg.id,
+            name: sg.name,
+            icon: sg.icon || '✨',
+            portrait: sg.portrait || null,
+            role: sg.role || 'support',
+            roleLabel: sg.roleLabel || 'Ally',
+            element: sg.element || 'light',
+            color: sg.color || '#e6b85c',
+            accent: sg.accent || '#ffe066',
+            level: sg.level || 1,
+            hp: sg.hp || 90,
+            maxHp: sg.maxHp || 90,
+            atk: sg.atk || 11,
+            actionCd: 1.2,
+            baseActionCd: sg.actionCd || 2.8,
+            supportCd: 3.8,
+            baseSupportCd: sg.supportCd || 7.0,
+            x: 120,
+            z: 356,
+            y: 0,
+            facing: 1,
+            bobPhase: 0,
+            lungeTimer: 0,
+            downed: false,
+            reviveProgress: 0,
+            invuln: 0,
+            syncCd: 0,
+            hitFlash: 0,
+            scaleX: 1,
+            scaleY: 1,
+            barkAction: sg.barkAction || '',
+            barkAttack: sg.barkAttack || '',
+            barkRevive: sg.barkRevive || '',
+            syncBark: sg.syncBark || '',
+            uniteArt: sg.uniteArt || null,
+            lastBark: '',
+          }
+        : null;
       this.petCheerCd = 0; // Step 28: Active Pet Cheer Surge ([G] key, 11s cooldown!)
       this.spiritSummonCharges = 1 + Math.min(2, opts.spiritCoins || 0); // Step 29: Elemental Spirit Call ([C] key!)
       this.spiritSummonCd = 0;
@@ -525,6 +572,87 @@
       }
       this._spawnBurst(c.x, c.z, 16, bark.color, 10);
       this._spawnFloatingText(c.x, c.z - 50, bark.text, bark.color, true);
+      // Also trigger Story Guest Sync Follow-Up if active & off cooldown!
+      this._triggerGuestSyncFollowUp(triggerKind, target);
+      return true;
+    }
+
+    /** Overlapping hit-stop guard: never shorten a longer active freeze! */
+    _applyHitstop(durationSec) {
+      const d = Math.max(0, Number(durationSec) || 0);
+      this.hitstop = Math.max(this.hitstop || 0, d);
+    }
+
+    /** Trigger Story Guest Sync Follow-Up on Hero Heavy Knockbacks & Special Techniques */
+    _triggerGuestSyncFollowUp(triggerKind, preferredTarget) {
+      const g = this.storyGuest;
+      if (!g || g.downed || (g.syncCd || 0) > 0) return false;
+      const target = (preferredTarget && preferredTarget.hp > 0)
+        ? preferredTarget
+        : this.enemies.find((e) => e.hp > 0 && Math.hypot(e.x - this.player.x, e.z - this.player.z) <= 300);
+      if (!target) return false;
+
+      g.syncCd = 3.2;
+      g.lungeTimer = 0.28;
+      g.scaleX = 1.24;
+      g.scaleY = 0.80;
+      g.facing = target.x >= g.x ? 1 : -1;
+      const mult = triggerKind === 'special_tech' ? 1.45 : 1.25;
+      const syncDmg = Math.max(1, Math.round((g.atk || 11) * mult));
+      const barkTxt = g.syncBark || `${g.icon} SYNC!`;
+      g.lastBark = barkTxt;
+      this.stats.companionSyncFollowUps = (this.stats.companionSyncFollowUps || 0) + 1;
+
+      if (g.role === 'caster' || g.role === 'striker') {
+        this.projectiles.push({
+          fromPlayer: true,
+          x: g.x + g.facing * 20,
+          z: g.z,
+          vx: g.facing * 390,
+          vz: 0,
+          dmg: syncDmg,
+          bonusStagger: 10,
+          color: g.accent || g.color,
+          glyph: g.icon || '✦',
+          life: 1.15,
+        });
+      } else {
+        const dashSide = this.player.x <= target.x ? 1 : -1;
+        g.x = clamp(target.x + dashSide * 44, ARENA.minX, ARENA.maxX);
+        g.z = clamp(target.z, ARENA.minZ, ARENA.maxZ);
+        g.facing = target.x >= g.x ? 1 : -1;
+        this._damageEnemy(target, syncDmg, g.facing, false, true, {
+          attackerX: g.x,
+          breaksGuard: g.role === 'tinker',
+        });
+        if (g.role === 'tinker' && target.isBoss) {
+          target.stagger = (target.stagger || 0) + 14;
+        }
+      }
+      this._spawnBurst(g.x, g.z - 14, 14, g.accent || '#ffe066', 10);
+      this._spawnFloatingText(g.x, g.z - 54, barkTxt, g.accent || '#ffe066', true);
+      return true;
+    }
+
+    /** Fair Enemy Damage Against Story Guests (capped at 28% maxHp per hit — never 1-shot!) */
+    damageStoryGuest(amt) {
+      const g = this.storyGuest;
+      if (!g || g.downed || (g.invuln || 0) > 0) return false;
+      const roleMit = g.role === 'guard' ? 0.55 : g.role === 'support' ? 0.72 : 0.78;
+      const raw = Math.max(1, Math.round((Number(amt) || 6) * roleMit));
+      const maxHitCap = Math.max(1, Math.round(g.maxHp * 0.28));
+      const dmg = Math.min(raw, maxHitCap);
+      g.hp = Math.max(0, g.hp - dmg);
+      g.invuln = 0.85;
+      g.hitFlash = 0.22;
+      g.scaleX = 1.28;
+      g.scaleY = 0.74;
+      this._spawnFloatingText(g.x, g.z - 42, `-${dmg}`, '#ffb3ba', false);
+      if (g.hp <= 0) {
+        g.downed = true;
+        g.reviveProgress = 0;
+        this._spawnFloatingText(g.x, g.z - 56, `💫 ${g.name} DOWN!`, '#ffe066', true);
+      }
       return true;
     }
 
@@ -872,6 +1000,9 @@
       this.paused = this.ringMenuOpen;
       if (this.ringMenuOpen) {
         this.ringCursor = 0;
+        this.ringAngle = 0;
+        this.ringTargetAngle = 0;
+        this.ringOpenProgress = 0;
         this.clearActionBuffer();
       }
       if (this.audio && this.audio.playRingOpen) this.audio.playRingOpen();
@@ -905,6 +1036,7 @@
       if (!this.ringMenuOpen) return this.ringCursor;
       const step = dir < 0 ? -1 : 1;
       this.ringCursor = ((this.ringCursor || 0) + step + 8) % 8;
+      this.ringTargetAngle = (this.ringTargetAngle || 0) - step * ((Math.PI * 2) / 8);
       if (this.audio && this.audio.playSwap) this.audio.playSwap();
       return this.ringCursor;
     }
@@ -959,6 +1091,12 @@
       this._spawnFloatingText(this.player.x, this.player.z - 48, `+${healAmt} HP 🍇`, '#7ef2a6', true);
       if (this.companion) {
         this.healOrReviveCompanion(healAmt);
+      }
+      if (this.storyGuest) {
+        this.storyGuest.hp = Math.min(this.storyGuest.maxHp, this.storyGuest.hp + healAmt);
+        this.storyGuest.downed = false;
+        this.storyGuest.reviveProgress = 0;
+        this._spawnFloatingText(this.storyGuest.x, this.storyGuest.z - 46, `+${healAmt} HP 🍇`, '#7ef2a6', false);
       }
       if (this.player2) {
         this.player2.hp = Math.min(this.player2.maxHp, this.player2.hp + healAmt);
@@ -2072,12 +2210,13 @@
       p.stateTimer = stTune.durationSec;
       p.invuln = stTune.invulnSec;
       p.hitIds.clear();
-      this.hitstop = stTune.hitstopSec;
+      this._applyHitstop(stTune.hitstopSec);
       this._triggerFlash(0.14);
       this._addDirectionalShake(12, p.facing, 0.35);
       this.zoomPulse = 0.075 * (this.feelSettings.reducedFlash ? 0.4 : 1);
       this.specialBannerTimer = 1.35;
       this.specialBannerText = stDef.banner || wc.stName;
+      this.specialBannerColor = stDef.color || this._getWeaponColor() || '#ffe066';
       this._spawnGroundSigil(p.x, p.z, stDef.color || this._getWeaponColor());
       if (this.audio) this.audio.playSpecial();
       for (const prop of this.arenaProps || []) {
@@ -2370,14 +2509,76 @@
       p.state = 'special';
       p.stateTimer = 0.56;
       p.invuln = 0.80;
-      this.hitstop = 0.09;
+      this._applyHitstop(0.09);
       this.shake = 13;
       this.specialBannerTimer = 1.4;
       if (this.audio && this.audio.playUniteArt) this.audio.playUniteArt();
 
       const base = this.heroStats.totalAtk;
       let artName = '★ RABITE METEOR RAIN ★';
-      if (this.synchroTarget === 'p2' && this.player2) {
+      if (this.synchroTarget === 'guest' && this.storyGuest && !this.storyGuest.downed) {
+        const g = this.storyGuest;
+        const ua = g.uniteArt || {
+          id: 'guest_harmony',
+          name: `${g.name} Finale`,
+          banner: `${g.icon} UNITE: ${g.name.toUpperCase()} FINALE! ${g.icon}`,
+          color: g.accent || '#ffe066',
+          kind: 'burst',
+          dmgMult: 2.6,
+          healAmt: 18,
+          stGain: 12,
+          stagger: 26,
+        };
+        artName = ua.banner;
+        this.specialBannerColor = ua.color || g.accent || '#ffe066';
+        g.lungeTimer = 0.42;
+        g.scaleX = 1.32;
+        g.scaleY = 0.78;
+        const dmg = Math.round(base * (ua.dmgMult || 2.6));
+        if (ua.healAmt > 0) {
+          p.hp = Math.min(p.maxHp, p.hp + ua.healAmt);
+          g.hp = Math.min(g.maxHp, g.hp + Math.round(ua.healAmt * 0.8));
+          this._spawnFloatingText(p.x, p.z - 38, `+${ua.healAmt} HP`, '#7ef2a6', true);
+        }
+        if (ua.stGain > 0) {
+          p.st = Math.min(100, p.st + ua.stGain);
+        }
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true, {
+            breaksGuard: ua.kind === 'stagger_break' || ua.kind === 'broadside_break',
+          });
+          if (ua.kind === 'burn_burst') {
+            e.burnTimer = 4.0;
+            e.burnTick = 0.5;
+          } else if (ua.kind === 'stun_guard') {
+            e.state = 'stun';
+            e.stateTimer = Math.max(e.stateTimer || 0, 2.0);
+          }
+          if (e.isBoss && ua.stagger) {
+            e.stagger = (e.stagger || 0) + ua.stagger;
+          }
+        }
+        if (ua.kind === 'gale_volley' || ua.kind === 'broadside_break') {
+          for (let i = -1; i <= 1; i++) {
+            this.projectiles.push({
+              fromPlayer: true,
+              piercing: true,
+              hitIds: new Set(),
+              x: g.x + p.facing * 20,
+              z: clamp(g.z + i * 24, ARENA.minZ, ARENA.maxZ),
+              vx: p.facing * 490,
+              vz: 0,
+              dmg: Math.round(dmg * 0.45),
+              color: ua.color || '#9be0ff',
+              glyph: g.icon || '✦',
+              life: 1.15,
+            });
+          }
+        }
+        this._spawnBurst(g.x, g.z - 16, 26, ua.color || '#ffe066', 28);
+        this._spawnFloatingText(g.x, g.z - 60, g.syncBark || ua.name, ua.color || '#ffe066', true);
+      } else if (this.synchroTarget === 'p2' && this.player2) {
         artName = '★ TWIN STARLIGHT CROSS ★';
         const dmg = Math.round(base * 2.8);
         p.hp = Math.min(p.maxHp, p.hp + 30);
@@ -2687,6 +2888,7 @@
       this._updatePlayer2(step, inp.p2 || null);
       this._updateCompanion(step);
       this._updateGolem(step);
+      this._updateStoryGuest(step);
       this._updateSynchro();
       this._updateEnemies(step);
       this._updateProjectiles(step);
@@ -3740,6 +3942,147 @@
         : Math.abs(Math.sin(c.hopPhase)) * (c.lungeTimer > 0 ? 18 : 8);
     }
 
+    /** Phase 4: Distinct Story Guest AI (Support / Striker / Guard / Caster / Tinker) + Revive Recovery */
+    _updateStoryGuest(dt) {
+      const g = this.storyGuest;
+      if (!g) return;
+      const p = this.player;
+      g.bobPhase += dt * 5.2;
+      g.actionCd = Math.max(0, (g.actionCd || 0) - dt);
+      g.supportCd = Math.max(0, (g.supportCd || 0) - dt);
+      g.syncCd = Math.max(0, (g.syncCd || 0) - dt);
+      g.lungeTimer = Math.max(0, (g.lungeTimer || 0) - dt);
+      g.invuln = Math.max(0, (g.invuln || 0) - dt);
+      g.hitFlash = Math.max(0, (g.hitFlash || 0) - dt);
+      // Smooth elastic squash-and-stretch settle back to (1, 1)
+      const settle = Math.min(1, dt * 11);
+      g.scaleX = (g.scaleX || 1) + (1 - (g.scaleX || 1)) * settle;
+      g.scaleY = (g.scaleY || 1) + (1 - (g.scaleY || 1)) * settle;
+
+      // Downed revive loop: standing near your Story Guest restores them in 1.2s
+      if (g.downed) {
+        const distHero = Math.hypot(p.x - g.x, p.z - g.z);
+        if (distHero <= 78) {
+          g.reviveProgress = Math.min(1.2, (g.reviveProgress || 0) + dt);
+          if (g.reviveProgress >= 1.2) {
+            g.downed = false;
+            g.reviveProgress = 0;
+            g.hp = Math.round(g.maxHp * 0.65);
+            g.invuln = 1.6;
+            this._spawnBurst(g.x, g.z, 18, g.accent || '#ffe066', 14);
+            this._spawnFloatingText(g.x, g.z - 54, `${g.icon} REVIVED!`, '#ffe066', true);
+            if (this.audio && this.audio.playHeal) this.audio.playHeal();
+          }
+        } else {
+          g.reviveProgress = Math.max(0, (g.reviveProgress || 0) - dt * 0.5);
+        }
+        return;
+      }
+
+      // Passive gentle recovery outside direct danger
+      if (g.hp < g.maxHp) {
+        g.hp = Math.min(g.maxHp, g.hp + dt * 1.1);
+      }
+
+      let nearest = null;
+      let nearestDist = 420;
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        const d = Math.hypot(e.x - g.x, e.z - g.z);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearest = e;
+        }
+      }
+
+      // Role-specific positioning target
+      let tx = p.x - p.facing * 88;
+      let tz = clamp(p.z + 18, ARENA.minZ, ARENA.maxZ);
+      if (nearest) {
+        if (g.role === 'guard') {
+          tx = (p.x + nearest.x) * 0.5;
+          tz = clamp(nearest.z, ARENA.minZ, ARENA.maxZ);
+        } else if (g.role === 'striker' || g.role === 'tinker') {
+          tx = nearest.x + (g.x < nearest.x ? -52 : 52);
+          tz = clamp(nearest.z, ARENA.minZ, ARENA.maxZ);
+        } else if (g.role === 'caster') {
+          tx = clamp(nearest.x + (g.x < nearest.x ? -165 : 165), ARENA.minX, ARENA.maxX);
+          tz = clamp(nearest.z, ARENA.minZ, ARENA.maxZ);
+        }
+      }
+
+      const dx = tx - g.x;
+      const dz = tz - g.z;
+      const dist = Math.hypot(dx, dz);
+      const speed = g.role === 'caster' || g.role === 'striker' ? 168 : 148;
+      if (dist > 14) {
+        g.x = clamp(g.x + (dx / dist) * speed * dt, ARENA.minX, ARENA.maxX);
+        g.z = clamp(g.z + (dz / dist) * speed * 0.72 * dt, ARENA.minZ, ARENA.maxZ);
+        g.facing = dx >= 0 ? 1 : -1;
+      } else if (nearest) {
+        g.facing = nearest.x >= g.x ? 1 : -1;
+      }
+
+      // Role support aura / tea heal / bard ST boost
+      if (g.supportCd <= 0) {
+        if (g.role === 'support' && p.hp < p.maxHp * 0.88) {
+          g.supportCd = g.baseSupportCd;
+          g.scaleX = 1.18;
+          g.scaleY = 0.86;
+          const healAmt = 10 + Math.floor((g.level || 1) * 1.5);
+          p.hp = Math.min(p.maxHp, p.hp + healAmt);
+          p.st = Math.min(100, p.st + 6);
+          this._spawnBurst(p.x, p.z, 16, g.accent || '#7ef2a6', 10);
+          const lbl = g.id === 'sister_prism' ? `${g.icon} +${healAmt} PRISM WARD!` : `${g.icon} +${healAmt} HP TEA!`;
+          this._spawnFloatingText(g.x, g.z - 52, lbl, g.accent || '#7ef2a6', false);
+          if (this.audio && this.audio.playHeal) this.audio.playHeal();
+        } else if (g.role === 'caster') {
+          g.supportCd = g.baseSupportCd;
+          p.st = Math.min(100, p.st + 8);
+          this._spawnFloatingText(g.x, g.z - 52, `${g.icon} ♪ +8 ST ARIA`, '#c8f2ff', false);
+        } else if (g.role === 'guard' && p.hp < p.maxHp) {
+          g.supportCd = g.baseSupportCd;
+          p.hp = Math.min(p.maxHp, p.hp + 6);
+          this._spawnFloatingText(g.x, g.z - 52, `${g.icon} LILY GUARD!`, '#a8e6cf', false);
+        }
+      }
+
+      // Distinct Guest Attack Action
+      if (nearest && g.actionCd <= 0) {
+        const range = g.role === 'caster' || g.role === 'striker' ? 235 : 88;
+        if (nearestDist <= range && Math.abs(nearest.z - g.z) <= 54) {
+          g.actionCd = g.baseActionCd;
+          g.lungeTimer = 0.24;
+          g.facing = nearest.x >= g.x ? 1 : -1;
+          if (g.role === 'caster' || g.role === 'striker') {
+            this.projectiles.push({
+              fromPlayer: true,
+              x: g.x + g.facing * 18,
+              z: g.z,
+              vx: g.facing * (g.role === 'caster' ? 350 : 290),
+              vz: 0,
+              dmg: g.atk,
+              color: g.accent || g.color,
+              glyph: g.role === 'caster' ? '♪' : '🔥',
+              life: 1.0,
+            });
+          } else {
+            this._damageEnemy(nearest, g.atk, g.facing, false, false, {
+              breaksGuard: g.role === 'tinker',
+            });
+            if (g.role === 'tinker' && nearest.isBoss) {
+              nearest.stagger = (nearest.stagger || 0) + 14;
+              this._spawnFloatingText(g.x, g.z - 54, '⚙ +STAGGER!', '#ffe066', false);
+            } else if (g.role === 'guard') {
+              nearest.state = 'stun';
+              nearest.stateTimer = Math.max(nearest.stateTimer || 0, 0.35);
+            }
+          }
+          this._spawnBurst(g.x + g.facing * 14, g.z - 16, 12, g.accent || g.color, 6);
+        }
+      }
+    }
+
     _updateGolem(dt) {
       const g = this.golem;
       if (!g) return;
@@ -3926,16 +4269,23 @@
       const p = this.player;
       const dPet = Math.hypot(p.x - this.companion.x, p.z - this.companion.z);
       const dGolem = this.golem ? Math.hypot(p.x - this.golem.x, p.z - this.golem.z) : Infinity;
+      const dGuest = this.storyGuest && !this.storyGuest.downed
+        ? Math.hypot(p.x - this.storyGuest.x, p.z - this.storyGuest.z)
+        : Infinity;
       const dP2 = this.player2 && this.player2.reviveTimer <= 0
         ? Math.hypot(p.x - this.player2.x, p.z - this.player2.z)
         : Infinity;
       const wasActive = this.synchroActive;
-      if (dP2 <= 86 || dPet <= 82 || dGolem <= 88) {
+      const minD = Math.min(dP2, dPet, dGolem, dGuest);
+      if (minD <= 88) {
         this.synchroActive = true;
-        if (dP2 <= dPet && dP2 <= dGolem) this.synchroTarget = 'p2';
-        else this.synchroTarget = dPet <= dGolem ? 'pet' : 'golem';
+        if (dP2 <= 86 && dP2 === minD) this.synchroTarget = 'p2';
+        else if (dGuest <= 88 && dGuest === minD) this.synchroTarget = 'guest';
+        else if (dGolem <= 88 && dGolem === minD) this.synchroTarget = 'golem';
+        else this.synchroTarget = 'pet';
         if (!wasActive && this.time > 0.3) {
-          this._spawnFloatingText((p.x + this.companion.x) / 2, p.z - 42, '♥ SYNCHRO!', '#ffd1dc', false);
+          const synchActor = this.synchroTarget === 'guest' && this.storyGuest ? this.storyGuest : this.companion;
+          this._spawnFloatingText((p.x + synchActor.x) / 2, p.z - 42, '♥ SYNCHRO!', '#ffd1dc', false);
         }
       } else {
         this.synchroActive = false;
@@ -4232,6 +4582,15 @@
           ) {
             e.didHitThisLunge = true;
             this.damageCompanion(e.atk);
+          } else if (
+            !e.didHitThisLunge &&
+            this.storyGuest &&
+            !this.storyGuest.downed &&
+            Math.abs(e.x - this.storyGuest.x) <= hitR &&
+            Math.abs(e.z - this.storyGuest.z) <= ARENA.depthHitTol
+          ) {
+            e.didHitThisLunge = true;
+            this.damageStoryGuest(e.atk);
           }
           if (e.stateTimer <= 0) {
             e.state = 'recover';

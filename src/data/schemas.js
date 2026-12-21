@@ -30,6 +30,10 @@
       { id: 'bg_ss_buccaneer',       src: 'assets/backgrounds/ss_buccaneer.jpg' },
       { id: 'bg_junkyard_clockwork', src: 'assets/backgrounds/junkyard_clockwork.jpg' },
       { id: 'bg_jumi_starlight',     src: 'assets/backgrounds/jumi_starlight_core.jpg' },
+      { id: 'bg_madora_beach',       src: 'assets/backgrounds/madora_beach.jpg' },
+      { id: 'bg_fieg_snowfields',    src: 'assets/backgrounds/fieg_snowfields.jpg' },
+      { id: 'bg_ulkan_crystal_mines',src: 'assets/backgrounds/ulkan_crystal_mines.jpg' },
+      { id: 'bg_tower_of_leires',    src: 'assets/backgrounds/tower_of_leires.jpg' },
     ],
     portraits: [
       { id: 'portrait_hero',         src: 'assets/characters/hero_portrait.jpg' },
@@ -202,15 +206,21 @@
 
   /** Legend of Mana 3-Slot Mystic Tempering Cards (with Elemental Affinity & Weakness Bonus) */
   const MYSTIC_CARDS = {
-    pixie:        { id: 'pixie',        name: 'Pixie Card',      icon: '🧚', color: '#55b884', element: 'wind',  weaknessBonus: 0.10, materialId: 'moss_fiber',   atkBonus: 0, stMult: 1.05, speedMult: 1.15, instBonus: 0, desc: '+15% Move Speed, Wind Affinity & +10% Earth Weakness' },
-    sorcerer:     { id: 'sorcerer',     name: 'Sorcerer Card',   icon: '🪄', color: '#3ea2d4', element: 'dark',  weaknessBonus: 0.12, materialId: 'star_quartz',  atkBonus: 0, stMult: 1.05, speedMult: 1.00, instBonus: 6, desc: '+6 Music Power, Dark Affinity & +12% Light Weakness' },
-    bed_of_thorns:{ id: 'bed_of_thorns',name: 'Bed of Thorns',   icon: '🌹', color: '#c84b4b', element: 'fire',  weaknessBonus: 0.12, materialId: 'ember_ash',    atkBonus: 5, stMult: 1.00, speedMult: 1.00, instBonus: 0, desc: '+5 Weapon ATK, Fire Affinity & +12% Water Weakness' },
-    sacred_beast: { id: 'sacred_beast', name: 'Sacred Beast',    icon: '🦁', color: '#e8b931', element: 'earth', weaknessBonus: 0.10, materialId: 'dragon_scale', atkBonus: 2, stMult: 1.25, speedMult: 1.00, instBonus: 0, desc: '+2 ATK, +25% ST, Earth Affinity & +10% Wind Weakness' },
-    world_tree:   { id: 'world_tree',   name: 'World Tree Card', icon: '🌳', color: '#845ec2', element: 'light', weaknessBonus: 0.12, materialId: 'star_quartz',  atkBonus: 3, stMult: 1.15, speedMult: 1.08, instBonus: 4, desc: '+3 ATK, +15% ST, Light Affinity & +12% Dark Weakness' },
-    ocean_spirit: { id: 'ocean_spirit', name: 'Ocean Spirit',    icon: '🌊', color: '#4db8ff', element: 'water', weaknessBonus: 0.12, materialId: 'moon_dew',     atkBonus: 2, stMult: 1.10, speedMult: 1.04, instBonus: 3, desc: '+2 ATK, Water Affinity & +12% Fire Weakness' },
+    pixie:        { id: 'pixie',        name: 'Pixie Card',      icon: '🧚', color: '#55b884', element: 'wind',  weaknessBonus: 0.10, energyGain: 28, materialId: 'moss_fiber',   atkBonus: 0, stMult: 1.05, speedMult: 1.15, instBonus: 0, desc: '+15% Move Speed, Wind Affinity & +10% Earth Weakness' },
+    sorcerer:     { id: 'sorcerer',     name: 'Sorcerer Card',   icon: '🪄', color: '#3ea2d4', element: 'dark',  weaknessBonus: 0.12, energyGain: 32, materialId: 'star_quartz',  atkBonus: 0, stMult: 1.05, speedMult: 1.00, instBonus: 6, desc: '+6 Music Power, Dark Affinity & +12% Light Weakness' },
+    bed_of_thorns:{ id: 'bed_of_thorns',name: 'Bed of Thorns',   icon: '🌹', color: '#c84b4b', element: 'fire',  weaknessBonus: 0.12, energyGain: 34, materialId: 'cinder_shard', atkBonus: 5, stMult: 1.00, speedMult: 1.00, instBonus: 0, desc: '+5 Weapon ATK, Fire Affinity & +12% Water Weakness' },
+    sacred_beast: { id: 'sacred_beast', name: 'Sacred Beast',    icon: '🦁', color: '#e8b931', element: 'earth', weaknessBonus: 0.10, energyGain: 30, materialId: 'dragon_scale', atkBonus: 2, stMult: 1.25, speedMult: 1.00, instBonus: 0, desc: '+2 ATK, +25% ST, Earth Affinity & +10% Wind Weakness' },
+    world_tree:   { id: 'world_tree',   name: 'World Tree Card', icon: '🌳', color: '#845ec2', element: 'light', weaknessBonus: 0.12, energyGain: 38, materialId: 'star_quartz',  atkBonus: 3, stMult: 1.15, speedMult: 1.08, instBonus: 4, desc: '+3 ATK, +15% ST, Light Affinity & +12% Dark Weakness' },
+    ocean_spirit: { id: 'ocean_spirit', name: 'Ocean Spirit',    icon: '🌊', color: '#4db8ff', element: 'water', weaknessBonus: 0.12, energyGain: 30, materialId: 'moon_dew',     atkBonus: 2, stMult: 1.10, speedMult: 1.04, instBonus: 3, desc: '+2 ATK, Water Affinity & +12% Fire Weakness' },
+    sun_god:      { id: 'sun_god',      name: 'Sun God Card',    icon: '☀',  color: '#f5b841', element: 'light', weaknessBonus: 0.12, energyGain: 35, materialId: 'star_quartz',  atkBonus: 6, stMult: 1.12, speedMult: 1.02, instBonus: 3, desc: '+6 ATK, +12% ST, Light Affinity & +12% Dark Weakness' },
+    moon_goddess: { id: 'moon_goddess', name: 'Moon Goddess',    icon: '☾',  color: '#8f8be8', element: 'dark',  weaknessBonus: 0.12, energyGain: 34, materialId: 'star_quartz',  atkBonus: 4, stMult: 1.14, speedMult: 1.04, instBonus: 8, desc: '+4 ATK, +14% ST, +8 Music, Dark Affinity & +12% Light Weakness' },
+    volcano:      { id: 'volcano',      name: 'Volcano Card',    icon: '🌋', color: '#e05834', element: 'fire',  weaknessBonus: 0.10, energyGain: 36, materialId: 'cinder_shard', atkBonus: 7, stMult: 1.08, speedMult: 1.00, instBonus: 0, desc: '+7 ATK, +8% ST, Fire Affinity & +10% Water Weakness' },
+    spring_nymph: { id: 'spring_nymph', name: 'Spring Nymph',    icon: '💧', color: '#58c4d9', element: 'water', weaknessBonus: 0.10, energyGain: 28, materialId: 'moon_dew',     atkBonus: 3, stMult: 1.06, speedMult: 1.12, instBonus: 8, desc: '+3 ATK, +12% Speed, +8 Music, Water Affinity' },
+    ancient_oak:  { id: 'ancient_oak',  name: 'Ancient Oak',     icon: '🪵', color: '#6b9c5a', element: 'earth', weaknessBonus: 0.10, energyGain: 32, materialId: 'moss_fiber',   atkBonus: 4, stMult: 1.16, speedMult: 1.00, instBonus: 2, desc: '+4 ATK, +16% ST, Earth Affinity & +10% Wind Weakness' },
+    zephyr_king:  { id: 'zephyr_king',  name: 'Zephyr King',     icon: '🌬', color: '#78d5c9', element: 'wind',  weaknessBonus: 0.12, energyGain: 30, materialId: 'moss_fiber',   atkBonus: 3, stMult: 1.08, speedMult: 1.18, instBonus: 3, desc: '+3 ATK, +18% Speed, Wind Affinity & +12% Earth Weakness' },
   };
 
-  /** Step 12: Secret 2-Card Mystic Tempering Forge Synergies */
+  /** Secret 2-Card Mystic Tempering Forge Synergies (8 total!) */
   const FORGE_SYNERGIES = [
     {
       id: 'faerie_canopy', name: 'Faerie Canopy', icon: '🌿',
@@ -229,6 +239,36 @@
       requires: ['sorcerer', 'world_tree'],
       atkBonus: 0, critBonus: 0, stMult: 1.15, speedMult: 1.0, instBonus: 12,
       desc: 'Sorcerer + World Tree -> +12 Instrument Power & +15% ST',
+    },
+    {
+      id: 'eclipse_hymn', name: 'Eclipse Hymn', icon: '🌗',
+      requires: ['sun_god', 'moon_goddess'],
+      atkBonus: 5, critBonus: 0.05, stMult: 1.18, speedMult: 1.0, instBonus: 10,
+      desc: 'Sun God + Moon Goddess -> +5 ATK, +18% ST & +10 Music',
+    },
+    {
+      id: 'magma_core', name: 'Magma Core', icon: '🌋',
+      requires: ['volcano', 'bed_of_thorns'],
+      atkBonus: 9, critBonus: 0.10, stMult: 1.0, speedMult: 1.0, instBonus: 0,
+      desc: 'Volcano + Bed of Thorns -> +9 Blazing ATK & +10% Crit',
+    },
+    {
+      id: 'verdant_ward', name: 'Verdant Ward', icon: '🌱',
+      requires: ['ancient_oak', 'spring_nymph'],
+      atkBonus: 4, critBonus: 0.0, stMult: 1.12, speedMult: 1.14, instBonus: 6,
+      desc: 'Ancient Oak + Spring Nymph -> +4 ATK, +14% Speed & +12% ST',
+    },
+    {
+      id: 'tempest_crown', name: 'Tempest Crown', icon: '👑',
+      requires: ['zephyr_king', 'sacred_beast'],
+      atkBonus: 5, critBonus: 0.10, stMult: 1.0, speedMult: 1.16, instBonus: 0,
+      desc: 'Zephyr King + Sacred Beast -> +5 ATK, +16% Speed & +10% Crit',
+    },
+    {
+      id: 'prism_sanctuary', name: 'Prism Sanctuary', icon: '💎',
+      requires: ['ocean_spirit', 'sun_god'],
+      atkBonus: 4, critBonus: 0.0, stMult: 1.16, speedMult: 1.0, instBonus: 12,
+      desc: 'Ocean Spirit + Sun God -> +4 ATK, +16% ST & +12 Music',
     },
   ];
 
@@ -881,6 +921,27 @@
       color: '#f4a261', auraBase: '#ffd166',
       desc: 'Legendary wyrm ivory (+12 ATK / +8% Crit · Armor +12 DEF, +36 HP)',
     },
+    obsidian: {
+      id: 'obsidian', name: 'Obsidian', icon: '🖤', tier: 3, costGold: 72,
+      weaponAtkBonus: 7, critBonus: 0.08, stMultBonus: 0.06,
+      armorDefBonus: 5, armorHpBonus: 10,
+      color: '#4c3f59', auraBase: '#a970ff',
+      desc: 'Volcanic glass edge (+7 ATK / +8% Crit · Armor +5 DEF, +10 HP)',
+    },
+    alumina: {
+      id: 'alumina', name: 'Alumina', icon: '✨', tier: 4, costGold: 95,
+      weaponAtkBonus: 8, critBonus: 0.04, stMultBonus: 0.15,
+      armorDefBonus: 8, armorHpBonus: 24,
+      color: '#c9e0ff', auraBase: '#fff3b0',
+      desc: 'Radiant prism alloy (+8 ATK / +15% ST · Armor +8 DEF, +24 HP)',
+    },
+    adamantite: {
+      id: 'adamantite', name: 'Adamantite', icon: '💠', tier: 5, costGold: 145,
+      weaponAtkBonus: 14, critBonus: 0.10, stMultBonus: 0.18,
+      armorDefBonus: 14, armorHpBonus: 42,
+      color: '#4cc9a6', auraBase: '#72efdd',
+      desc: 'Apex Legend of Mana metal (+14 ATK / +10% Crit / +18% ST · +14 DEF)',
+    },
   };
 
   /** Milestone 3: Full 8-Spirit Blacksmithing Infusion Recipes (Wisp..Undine) */
@@ -986,6 +1047,9 @@
     { id: 'buy_mythril',  name: 'Mythril Ingot',       icon: '🔷', cost: 60, kind: 'forgeMaterial', itemId: 'mythril',      desc: 'Silvery Alloy for High-Crit Forging' },
     { id: 'buy_lorimar',  name: 'Lorimar Iron Bar',    icon: '🧊', cost: 80, kind: 'forgeMaterial', itemId: 'lorimar_iron', desc: 'Glacial Iron for Heavy Armor & Blades' },
     { id: 'buy_dragbone', name: 'Dragonbone Fossil',   icon: '🦴', cost: 110,kind: 'forgeMaterial', itemId: 'dragonbone',   desc: 'Legendary Wyrm Bone for Mythic Forging' },
+    { id: 'buy_obsidian', name: 'Obsidian Shard',      icon: '🖤', cost: 70, kind: 'forgeMaterial', itemId: 'obsidian',     desc: 'Volcanic Glass for High-Crit Blades & Drums' },
+    { id: 'buy_alumina',  name: 'Alumina Bar',         icon: '✨', cost: 92, kind: 'forgeMaterial', itemId: 'alumina',      desc: 'Radiant Alloy for ST Forging & Chimes' },
+    { id: 'buy_adamant',  name: 'Adamantite Ore',      icon: '💠', cost: 140,kind: 'forgeMaterial', itemId: 'adamantite',   desc: 'Apex Mana Metal for Sovereign Gear' },
   ];
 
   const NPC_BANTER = [
@@ -1508,6 +1572,15 @@
     if (Array.isArray(GrandChronicle.CHRONICLE_QUESTS)) {
       QUESTS.push(...GrandChronicle.CHRONICLE_QUESTS);
     }
+  }
+
+  const FairytaleChronicles =
+    typeof module !== 'undefined' && module.exports
+      ? require('./fairytale_chronicles.js')
+      : (root.LOM && root.LOM.FairytaleChronicles) || null;
+  if (FairytaleChronicles) {
+    Object.assign(STORYBOOK_EVENTS, FairytaleChronicles.CHRONICLE_STORYBOOK_EVENTS || {});
+    Object.assign(CACTUS_POEMS, FairytaleChronicles.CHRONICLE_POEMS || {});
   }
 
   const InstrumentMagic =

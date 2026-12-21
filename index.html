@@ -215,6 +215,23 @@
       filter: drop-shadow(0 0 4px rgba(232, 165, 38, 0.9));
       animation: leyFlow 1.8s linear infinite;
     }
+    .ley-line-preview {
+      stroke: #56c271;
+      stroke-width: 4.5;
+      stroke-linecap: round;
+      stroke-dasharray: 7 7;
+      opacity: 0.92;
+      filter: drop-shadow(0 0 5px rgba(72, 180, 96, 0.78));
+      animation: leyFlow 1.2s linear infinite;
+    }
+    .grid-cell.preview-aura {
+      box-shadow: 0 0 0 2.5px var(--preview-aura-color, #56c271), inset 0 0 18px var(--preview-aura-fill, rgba(86, 194, 113, 0.34)) !important;
+      transition: box-shadow 0.12s ease;
+    }
+    .grid-cell.preview-target {
+      border-color: #429e58 !important;
+      box-shadow: 0 0 14px rgba(86, 194, 113, 0.58) !important;
+    }
     @keyframes leyFlow {
       from { stroke-dashoffset: 36; }
       to { stroke-dashoffset: 0; }
@@ -922,6 +939,8 @@
       <div class="muted">Active 3-Slot Mystic Card Queue:</div>
       <div id="home-cards-queue" class="card-queue"></div>
       <div id="home-forge-synergies" style="font-size:0.78rem;color:#4f7a53;margin-bottom:8px;"></div>
+      <div id="home-forge-energy" style="margin-bottom:8px;padding:7px 9px;border-radius:8px;border:1px solid #d9b86c;background:#fff8e6;font-size:0.78rem;"></div>
+      <div id="home-card-preview" class="muted" style="margin-bottom:8px;padding:6px 8px;border-radius:8px;border:1px dashed #cfae70;background:#fffdf5;font-size:0.76rem;min-height:28px;"></div>
       <div id="home-cards-pool" class="craft-grid"></div>
       <div class="muted">1. Choose Monster Material:</div>
       <div id="temper-materials" class="craft-grid" style="grid-template-columns:repeat(2,1fr);"></div>
@@ -986,6 +1005,9 @@
         <button id="btn-brew-elixir" class="btn" title="1 Water + 1 Earth Essence -> +2 Orchard Produce & +20 HP">🧪 Brew Fruit Elixir (1💧+1◆)</button>
         <button id="btn-brew-charm" class="btn" title="1 Fire + 1 Wind Essence -> +1 Spirit Coin">✨ Forge Spirit Coin (1🔥+1🍃)</button>
       </div>
+      <hr style="border:none;border-top:1px dashed #d3b479;margin:10px 0;" />
+      <h2>🤝 Story Guest Party Slot</h2>
+      <div id="home-story-guests" class="muted" style="font-size:0.82rem;line-height:1.5;"></div>
       </div>
       <hr class="home-district-sep" style="border:none;border-top:1px dashed #d3b479;margin:10px 0;" />
 
@@ -1165,6 +1187,7 @@
   <script src="src/data/saga_expansion.js?v=52"></script>
   <script src="src/data/saga_epilogue.js?v=52"></script>
   <script src="src/data/grand_chronicle.js?v=52"></script>
+  <script src="src/data/fairytale_chronicles.js?v=52"></script>
   <script src="src/data/dungeon_expeditions.js?v=52"></script>
   <script src="src/data/instrument_magic.js?v=52"></script>
   <script src="src/data/golem_workshop.js?v=52"></script>
@@ -1174,6 +1197,7 @@
   <script src="src/data/combat_tuning.js?v=52"></script>
   <script src="src/data/home_workshops.js?v=52"></script>
   <script src="src/data/story_arcs.js?v=52"></script>
+  <script src="src/data/story_guests.js?v=52"></script>
   <script src="src/data/schemas.js?v=52"></script>
   <script src="src/data/world_scaling.js?v=52"></script>
   <script src="src/data/tempering_math.js?v=52"></script>

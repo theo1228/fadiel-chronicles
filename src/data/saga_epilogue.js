@@ -85,7 +85,7 @@
       baseMana: { earth: 1, fire: 5, water: 0, wind: 1, light: 1, dark: 1 },
       radiation: { fire: 3, dark: 1, wind: 1 },
       encounterId: 'tower_of_leires_ascent',
-      bgImage: 'assets/backgrounds/ancient_ruins.jpg',
+      bgImage: 'assets/backgrounds/tower_of_leires.jpg',
       palette: { sky: '#4b1d1d', washA: '#b83b3b', washB: '#ff9a3c', ground: '#5c2c24' },
       flavor: 'Charred pages whose ink turns molten whenever whispered aloud.',
     },
@@ -100,7 +100,7 @@
       baseMana: { earth: 1, fire: 0, water: 2, wind: 5, light: 2, dark: 0 },
       radiation: { wind: 3, light: 2, water: 1 },
       encounterId: 'norn_peaks_ridge',
-      bgImage: 'assets/backgrounds/ss_buccaneer.jpg',
+      bgImage: 'assets/backgrounds/fieg_snowfields.jpg',
       palette: { sky: '#d8f3dc', washA: '#74c69d', washB: '#b7e4c7', ground: '#52796f' },
       flavor: 'High above the cloud-sea, three gale sisters keep watch over time.',
     },
@@ -115,7 +115,7 @@
       baseMana: { earth: 5, fire: 0, water: 2, wind: 0, light: 1, dark: 2 },
       radiation: { earth: 3, water: 1, dark: 1 },
       encounterId: 'mekiv_deepway_chasm',
-      bgImage: 'assets/backgrounds/jumi_starlight_core.jpg',
+      bgImage: 'assets/backgrounds/ulkan_crystal_mines.jpg',
       palette: { sky: '#1e352f', washA: '#3c6e71', washB: '#80ed99', ground: '#2f4858' },
       flavor: 'Its carved needle hums along ancient jade veins under the continent.',
     },
@@ -130,7 +130,7 @@
       baseMana: { earth: 1, fire: 0, water: 5, wind: 2, light: 1, dark: 2 },
       radiation: { water: 3, wind: 2, dark: 1 },
       encounterId: 'polpota_harbor_quay',
-      bgImage: 'assets/backgrounds/ss_buccaneer.jpg',
+      bgImage: 'assets/backgrounds/madora_beach.jpg',
       palette: { sky: '#1d3557', washA: '#457b9d', washB: '#a8dadc', ground: '#2a3d4f' },
       flavor: 'Forged to tether the dread Kraken Thalassa beneath lantern-lit docks.',
     },
@@ -175,7 +175,7 @@
       baseMana: { earth: 0, fire: 1, water: 2, wind: 2, light: 2, dark: 5 },
       radiation: { dark: 3, light: 2, wind: 1 },
       encounterId: 'celestial_observatory_dome',
-      bgImage: 'assets/backgrounds/jumi_starlight_core.jpg',
+      bgImage: 'assets/backgrounds/tower_of_leires.jpg',
       palette: { sky: '#0f1024', washA: '#4c1d95', washB: '#c084fc', ground: '#241c3a' },
       flavor: 'Where Eclipse Empress Nyx traces constellations across midnight glass.',
     },
@@ -336,28 +336,28 @@
       ],
     },
     tower_of_leires_ascent: {
-      id: 'tower_of_leires_ascent', title: 'Tower of Leires — Crimson Stair', bgImage: 'assets/backgrounds/ancient_ruins.jpg',
+      id: 'tower_of_leires_ascent', title: 'Tower of Leires — Crimson Stair', bgImage: 'assets/backgrounds/tower_of_leires.jpg',
       waves: [
         [{ type: 'tower_pyromancer', x: 640, z: 335 }, { type: 'sand_wurm', x: 760, z: 375 }],
         [{ type: 'tower_pyromancer', x: 620, z: 325 }, { type: 'tower_pyromancer', x: 730, z: 365 }, { type: 'crater_drake', x: 820, z: 395 }],
       ],
     },
     norn_peaks_ridge: {
-      id: 'norn_peaks_ridge', title: 'Norn Peaks — Gale Summit', bgImage: 'assets/backgrounds/ss_buccaneer.jpg',
+      id: 'norn_peaks_ridge', title: 'Norn Peaks — Gale Summit', bgImage: 'assets/backgrounds/fieg_snowfields.jpg',
       waves: [
         [{ type: 'norn_valkyrie', x: 640, z: 335 }, { type: 'clockwork_harpy', x: 760, z: 380 }],
         [{ type: 'norn_valkyrie', x: 620, z: 320 }, { type: 'norn_valkyrie', x: 725, z: 360 }, { type: 'celestial_seraph', x: 820, z: 395 }],
       ],
     },
     mekiv_deepway_chasm: {
-      id: 'mekiv_deepway_chasm', title: 'Mekiv Deepway — Jade Chasm', bgImage: 'assets/backgrounds/jumi_starlight_core.jpg',
+      id: 'mekiv_deepway_chasm', title: 'Mekiv Deepway — Jade Chasm', bgImage: 'assets/backgrounds/ulkan_crystal_mines.jpg',
       waves: [
         [{ type: 'deepway_basilisk', x: 640, z: 335 }, { type: 'abyssal_nautilus', x: 760, z: 375 }],
         [{ type: 'deepway_basilisk', x: 620, z: 325 }, { type: 'junkyard_golem', x: 730, z: 365 }, { type: 'deepway_basilisk', x: 820, z: 395 }],
       ],
     },
     polpota_harbor_quay: {
-      id: 'polpota_harbor_quay', title: 'Polpota Harbor — Kraken Pier', bgImage: 'assets/backgrounds/ss_buccaneer.jpg',
+      id: 'polpota_harbor_quay', title: 'Polpota Harbor — Kraken Pier', bgImage: 'assets/backgrounds/madora_beach.jpg',
       waves: [
         [{ type: 'harbor_corsair', x: 640, z: 335 }, { type: 'abyssal_nautilus', x: 760, z: 375 }],
         [{ type: 'abyssal_kraken_thalassa', x: 700, z: 355 }],
@@ -378,7 +378,7 @@
       ],
     },
     celestial_observatory_dome: {
-      id: 'celestial_observatory_dome', title: 'Celestial Observatory — Starlight Dome', bgImage: 'assets/backgrounds/jumi_starlight_core.jpg',
+      id: 'celestial_observatory_dome', title: 'Celestial Observatory — Starlight Dome', bgImage: 'assets/backgrounds/tower_of_leires.jpg',
       waves: [
         [{ type: 'celestial_seraph', x: 640, z: 335 }, { type: 'norn_valkyrie', x: 760, z: 375 }],
         [{ type: 'eclipse_empress_nyx', x: 700, z: 355 }],

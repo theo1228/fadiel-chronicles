@@ -90,12 +90,14 @@
   }
 
   function drawGroundedShadow(ctx, x, z, rx, ry, y) {
-    const scale = Math.max(0.42, 1 - (y || 0) / 140);
+    const elev = Math.max(0, y || 0);
+    const scale = Math.max(0.38, 1 - elev / 150);
+    const alphaScale = Math.max(0.35, 1 - elev / 200);
     ctx.save();
-    const g = ctx.createRadialGradient(x, z + 5, 1, x, z + 5, rx * scale);
-    g.addColorStop(0, 'rgba(34, 22, 14, 0.42)');
-    g.addColorStop(0.7, 'rgba(38, 24, 15, 0.24)');
-    g.addColorStop(1, 'rgba(38, 24, 15, 0)');
+    const g = ctx.createRadialGradient(x, z + 5, 1, x, z + 5, Math.max(2, rx * scale));
+    g.addColorStop(0, `rgba(42, 26, 15, ${(0.44 * alphaScale).toFixed(3)})`);
+    g.addColorStop(0.68, `rgba(48, 30, 17, ${(0.24 * alphaScale).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(48, 30, 17, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.ellipse(x, z + 5, rx * scale * 1.15, ry * scale * 1.15, 0, 0, Math.PI * 2);
@@ -3256,6 +3258,454 @@
     ctx.restore();
   }
 
+  /**
+   * Articulated hand-inked watercolor sprites for all 8 recruitable Story Guests.
+   * Supports facing, walk bob, lunge swing, hit flash, squash-and-stretch, downed wobble & revive ring.
+   */
+  function drawStoryGuest(ctx, g, t) {
+    if (!g) return;
+    const isHit = (g.hitFlash || 0) > 0;
+    const facing = g.facing < 0 ? -1 : 1;
+    const bob = g.downed ? 0 : Math.sin(g.bobPhase || t * 5) * 2.8;
+    const swing = (g.lungeTimer || 0) > 0 ? Math.sin(Math.min(1, g.lungeTimer / 0.24) * Math.PI) : 0;
+    const elev = g.y || 0;
+    const sx = (g.scaleX || 1) * facing;
+    const sy = g.scaleY || 1;
+
+    drawGroundedShadow(ctx, g.x, g.z, 20, 7.5, elev);
+
+    ctx.save();
+    ctx.translate(g.x + facing * swing * 12, g.z - elev + bob);
+    if (g.downed) {
+      ctx.globalAlpha = 0.65;
+      ctx.rotate(facing * 0.28 + Math.sin(t * 6) * 0.04);
+      ctx.translate(0, 6);
+    }
+    ctx.scale(sx, sy);
+
+    // Soft role aura
+    if (!g.downed) {
+      const aura = ctx.createRadialGradient(0, -18, 4, 0, -18, 28);
+      aura.addColorStop(0, `${g.accent || '#ffe066'}55`);
+      aura.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, -18, 28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    const fillTone = (hex) => (isHit ? '#fffdf5' : hex);
+    const id = g.id;
+
+    if (id === 'sir_kettleton') {
+      // Saucer base & brass feet
+      ctx.fillStyle = fillTone('#f4ead2');
+      ctx.beginPath();
+      ctx.ellipse(0, -2, 17, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Round gleaming teapot body
+      ctx.fillStyle = fillTone('#e6b85c');
+      ctx.beginPath();
+      ctx.ellipse(0, -18, 15, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Curved handle (back) & spout (front)
+      ctx.strokeStyle = isHit ? '#fffdf5' : '#9c6e24';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(-13, -18, 7, Math.PI * 0.6, Math.PI * 1.4, false);
+      ctx.stroke();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.fillStyle = fillTone('#f0cb75');
+      ctx.beginPath();
+      ctx.moveTo(12, -16);
+      ctx.quadraticCurveTo(22, -18, 23 - swing * 2, -26);
+      ctx.lineTo(18, -28);
+      ctx.quadraticCurveTo(16, -22, 10, -22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Steam puff at spout
+      ctx.fillStyle = 'rgba(240, 255, 252, 0.85)';
+      ctx.beginPath();
+      ctx.arc(22, -31 - Math.sin(t * 7) * 2, 3.6 + swing * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Crowned teapot lid & monocle eye
+      ctx.fillStyle = fillTone('#fff5d6');
+      ctx.beginPath();
+      ctx.ellipse(0, -30, 10, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath();
+      ctx.arc(0, -35, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      drawManaEye(ctx, 5.5, -19, 3, 3.4, '#2f6f78', g.downed ? 'hurt' : 'normal', 1);
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(5.5, -19, 5, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (id === 'peddler_pip') {
+      // Boots & rounded ember-merchant pack
+      ctx.fillStyle = fillTone('#4e3629');
+      ctx.beginPath();
+      ctx.roundRect(-9, -6, 7, 7, 3);
+      ctx.roundRect(2, -6, 7, 7, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = fillTone('#8c5132');
+      ctx.beginPath();
+      ctx.roundRect(-19, -30, 11, 18, 4);
+      ctx.fill();
+      ctx.stroke();
+      // Crimson merchant coat
+      ctx.fillStyle = fillTone('#d96b43');
+      ctx.beginPath();
+      ctx.moveTo(-12, -4);
+      ctx.quadraticCurveTo(-11, -26, 0, -28);
+      ctx.quadraticCurveTo(11, -26, 12, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Head & jolly beret
+      ctx.fillStyle = fillTone('#fce5cf');
+      ctx.beginPath();
+      ctx.arc(1, -35, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = fillTone('#a83a28');
+      ctx.beginPath();
+      ctx.ellipse(-1, -43, 12, 5.5, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      drawManaEye(ctx, 5, -35, 2.4, 2.8, '#8a3d1f', g.downed ? 'hurt' : 'normal', 1);
+      // Swinging cinder lantern weapon
+      const armAng = -0.35 + swing * 1.1;
+      ctx.save();
+      ctx.translate(8, -22);
+      ctx.rotate(armAng);
+      ctx.fillStyle = fillTone('#ffd166');
+      ctx.beginPath();
+      ctx.arc(12, 0, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 146, 76, 0.55)';
+      ctx.beginPath();
+      ctx.arc(12, 0, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (id === 'baron_ribbit') {
+      // Frog boots
+      ctx.fillStyle = fillTone('#3e7a4d');
+      ctx.beginPath();
+      ctx.ellipse(-6, -2, 6, 3.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(6, -2, 6, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Tabard armor tunic
+      ctx.fillStyle = fillTone('#5c9e6e');
+      ctx.beginPath();
+      ctx.roundRect(-12, -28, 24, 24, 7);
+      ctx.fill();
+      ctx.stroke();
+      // Frog knight head & proud feather plume
+      ctx.fillStyle = fillTone('#78bf80');
+      ctx.beginPath();
+      ctx.ellipse(0, -34, 13, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = fillTone('#e8d9a8');
+      ctx.beginPath();
+      ctx.arc(6, -42, 4.5, 0, Math.PI * 2);
+      ctx.arc(-4, -42, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#2d4c2b';
+      ctx.beginPath();
+      ctx.arc(7, -42, 2, 0, Math.PI * 2);
+      ctx.arc(-3, -42, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = fillTone('#d9a441');
+      ctx.beginPath();
+      ctx.moveTo(-6, -45);
+      ctx.quadraticCurveTo(-18, -56, -12, -40);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Lily-pad shield
+      ctx.fillStyle = fillTone('#8be09e');
+      ctx.beginPath();
+      ctx.ellipse(12, -18, 8, 11, 0.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Rapier thrust on lunge
+      ctx.save();
+      ctx.translate(6, -20);
+      ctx.rotate(-0.18 + swing * 0.45);
+      ctx.fillStyle = '#f0f4ff';
+      ctx.fillRect(4, -2, 22 + swing * 8, 3.2);
+      ctx.strokeRect(4, -2, 22 + swing * 8, 3.2);
+      ctx.restore();
+    } else if (id === 'pippin') {
+      // Fluttering translucent faerie wings
+      const flap = Math.sin(t * 15) * 0.35;
+      ctx.save();
+      ctx.globalAlpha = g.downed ? 0.4 : 0.72;
+      ctx.fillStyle = '#d4f3ff';
+      ctx.translate(-6, -24);
+      ctx.rotate(-0.5 + flap);
+      ctx.beginPath();
+      ctx.ellipse(-8, -6, 13, 6.5, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.rotate(1.0 - flap * 2);
+      ctx.beginPath();
+      ctx.ellipse(-6, 6, 10, 5, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      // Breezy bard tunic (floating slightly above shadow)
+      ctx.fillStyle = fillTone('#7ab8d9');
+      ctx.beginPath();
+      ctx.moveTo(-10, -8);
+      ctx.quadraticCurveTo(-8, -28, 0, -30);
+      ctx.quadraticCurveTo(8, -28, 10, -8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Head & windswept hair
+      ctx.fillStyle = fillTone('#fff0de');
+      ctx.beginPath();
+      ctx.arc(1, -37, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = fillTone('#53a0c2');
+      ctx.beginPath();
+      ctx.arc(-1, -40, 9.5, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      drawManaEye(ctx, 5, -37, 2.3, 2.7, '#2f6ea8', g.downed ? 'hurt' : 'normal', 1);
+      // Golden wind flute
+      ctx.save();
+      ctx.translate(6, -26);
+      ctx.rotate(-0.2 + swing * 0.55);
+      ctx.fillStyle = '#ffe066';
+      ctx.fillRect(0, -1.8, 18, 3.6);
+      ctx.strokeRect(0, -1.8, 18, 3.6);
+      ctx.restore();
+    } else if (id === 'prof_cogsworth') {
+      // Boots & tweed horologist coat
+      ctx.fillStyle = fillTone('#3f3328');
+      ctx.beginPath();
+      ctx.roundRect(-9, -6, 7, 7, 2);
+      ctx.roundRect(2, -6, 7, 7, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = fillTone('#b59255');
+      ctx.beginPath();
+      ctx.roundRect(-12, -29, 24, 24, 6);
+      ctx.fill();
+      ctx.stroke();
+      // Head + top hat with spinning brass gear
+      ctx.fillStyle = fillTone('#fce5cf');
+      ctx.beginPath();
+      ctx.arc(0, -35, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = fillTone('#42362a');
+      ctx.fillRect(-12, -43, 24, 4);
+      ctx.fillRect(-8, -55, 16, 13);
+      ctx.strokeRect(-8, -55, 16, 13);
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath();
+      ctx.arc(6, -47, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      drawManaEye(ctx, 4.5, -35, 2.3, 2.6, '#5c4621', g.downed ? 'hurt' : 'normal', 1);
+      // Oversized clockwork wrench
+      ctx.save();
+      ctx.translate(8, -20);
+      ctx.rotate(-0.55 + swing * 1.45);
+      ctx.fillStyle = fillTone('#d4b46c');
+      ctx.fillRect(0, -2.6, 22, 5.2);
+      ctx.strokeRect(0, -2.6, 22, 5.2);
+      ctx.beginPath();
+      ctx.arc(22, 0, 5.5, 0.5, Math.PI * 2 - 0.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (id === 'captain_dune') {
+      // Flowing desert cloak
+      ctx.fillStyle = fillTone('#c89b54');
+      ctx.beginPath();
+      ctx.moveTo(-14, -4);
+      ctx.quadraticCurveTo(-13, -27, 0, -30);
+      ctx.quadraticCurveTo(13, -27, 13, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Cream sash
+      ctx.fillStyle = fillTone('#f5e6c4');
+      ctx.fillRect(-10, -16, 20, 4.5);
+      // Head & flowing turban
+      ctx.fillStyle = fillTone('#ecd0b2');
+      ctx.beginPath();
+      ctx.arc(1, -36, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = fillTone('#f2ead5');
+      ctx.beginPath();
+      ctx.ellipse(0, -44, 12.5, 6.5, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath();
+      ctx.arc(6, -44, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      drawManaEye(ctx, 5, -36, 2.3, 2.7, '#755020', g.downed ? 'hurt' : 'normal', 1);
+      // Curved sand scimitar
+      ctx.save();
+      ctx.translate(8, -20);
+      ctx.rotate(-0.5 + swing * 1.55);
+      ctx.fillStyle = '#e8f1ff';
+      ctx.beginPath();
+      ctx.moveTo(0, -2);
+      ctx.quadraticCurveTo(16, -9, 25, 2);
+      ctx.quadraticCurveTo(14, -2, 0, 2.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (id === 'sister_prism') {
+      // Stained-glass crystalline mantle
+      ctx.fillStyle = fillTone('#9dbfe6');
+      ctx.beginPath();
+      ctx.moveTo(-14, -4);
+      ctx.quadraticCurveTo(-11, -28, 0, -32);
+      ctx.quadraticCurveTo(11, -28, 14, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = fillTone('#fff3b0');
+      ctx.beginPath();
+      ctx.moveTo(0, -26);
+      ctx.lineTo(6, -12);
+      ctx.lineTo(0, -4);
+      ctx.lineTo(-6, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Floating prism halo
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, -52 + Math.sin(t * 4) * 1.6, 12, 3.8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = INK;
+      // Head & veil
+      ctx.fillStyle = fillTone('#fce5cf');
+      ctx.beginPath();
+      ctx.arc(0, -38, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      drawManaEye(ctx, 4.5, -38, 2.3, 2.8, '#4a6fb5', g.downed ? 'hurt' : 'normal', 1);
+      // Radiant prism staff
+      ctx.save();
+      ctx.translate(10, -18);
+      ctx.rotate(-0.15 + swing * 0.4);
+      ctx.fillStyle = '#e8c474';
+      ctx.fillRect(-1.5, -22, 3, 34);
+      ctx.strokeRect(-1.5, -22, 3, 34);
+      ctx.fillStyle = '#fff5b8';
+      ctx.beginPath();
+      ctx.moveTo(0, -31);
+      ctx.lineTo(6, -24);
+      ctx.lineTo(0, -17);
+      ctx.lineTo(-6, -24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // first_mate_bones — skeletal corsair coat, feathered tricorn hat & spectral anchor
+      ctx.fillStyle = fillTone('#5f6f8a');
+      ctx.beginPath();
+      ctx.roundRect(-12, -29, 24, 25, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#d9b56c';
+      ctx.fillRect(-11, -18, 22, 3.5);
+      // Skull head
+      ctx.fillStyle = fillTone('#f4f1ea');
+      ctx.beginPath();
+      ctx.arc(0, -36, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Tricorn hat + feather
+      ctx.fillStyle = fillTone('#2e3440');
+      ctx.beginPath();
+      ctx.moveTo(-15, -41);
+      ctx.quadraticCurveTo(0, -56, 15, -41);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#9be0ff';
+      ctx.beginPath();
+      ctx.ellipse(-9, -48, 7, 3, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Glowing eye socket
+      ctx.fillStyle = g.downed ? '#666' : '#72efdd';
+      ctx.beginPath();
+      ctx.arc(4.5, -36, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      // Spectral anchor swing
+      ctx.save();
+      ctx.translate(9, -20);
+      ctx.rotate(-0.4 + swing * 1.4);
+      ctx.fillStyle = '#9be0ff';
+      ctx.fillRect(0, -2.5, 22, 5);
+      ctx.strokeRect(0, -2.5, 22, 5);
+      ctx.beginPath();
+      ctx.arc(21, 0, 7, -Math.PI * 0.65, Math.PI * 0.65);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // Compact overhead nameplate, mini HP bar & Revive progress ring
+    ctx.save();
+    ctx.translate(g.x, g.z - elev - 56 + bob * 0.5);
+    ctx.fillStyle = 'rgba(42, 30, 20, 0.80)';
+    ctx.beginPath();
+    ctx.roundRect(-25, 0, 50, 6, 3);
+    ctx.fill();
+    const hpPct = Math.max(0, Math.min(1, g.hp / Math.max(1, g.maxHp)));
+    ctx.fillStyle = g.downed ? '#888' : '#7ef2a6';
+    ctx.beginPath();
+    ctx.roundRect(-24, 1, 48 * hpPct, 4, 2);
+    ctx.fill();
+
+    ctx.font = 'bold 9.5px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = g.downed ? '#ffe066' : '#fff8e6';
+    ctx.fillText(
+      g.downed ? `💫 REVIVE ${Math.round(((g.reviveProgress || 0) / 1.2) * 100)}%` : `${g.icon} ${g.name}`,
+      0,
+      -4
+    );
+    ctx.restore();
+  }
+
   const api = {
     AssetLoader,
     assets,
@@ -3263,6 +3713,7 @@
     drawPlayer2,
     drawPet,
     drawGolem,
+    drawStoryGuest,
     drawEnemy,
     drawManaSpirit,
     drawHeroWeapon,

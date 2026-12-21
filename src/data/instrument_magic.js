@@ -90,6 +90,35 @@
 
   const MAX_TUNING_RANK = 5;
 
+  const INSTRUMENT_TUNE_RECIPES = {
+    harp:    { forgeMaterial: 'alumina',    essence: 'water', label: 'Alumina + Water Essence' },
+    flute:   { forgeMaterial: 'dior_wood',  essence: 'wind',  label: 'Dior Wood + Wind Essence' },
+    drum:    { forgeMaterial: 'obsidian',   essence: 'fire',  label: 'Obsidian + Fire Essence' },
+    marimba: { forgeMaterial: 'adamantite', essence: 'earth', label: 'Adamantite + Earth Essence' },
+    chime:   { forgeMaterial: 'alumina',    essence: 'light', label: 'Alumina + Light Essence' },
+  };
+
+  function tuneInstrumentWithMaterial(state, instId) {
+    if (!state || !INSTRUMENT_SPELLS[instId]) {
+      return { ok: false, reason: 'Unknown instrument.' };
+    }
+    const recipe = INSTRUMENT_TUNE_RECIPES[instId];
+    const tuning = ensureInstrumentTuning(state);
+    const cur = tuning[instId] || 0;
+    if (cur >= MAX_TUNING_RANK) {
+      return { ok: false, reason: `Already tuned to max Rank ${MAX_TUNING_RANK}!`, rank: cur };
+    }
+    const fm = state.forgeMaterials || {};
+    const es = state.essences || {};
+    if ((fm[recipe.forgeMaterial] || 0) < 1 || (es[recipe.essence] || 0) < 1) {
+      return { ok: false, reason: `Need 1 ${recipe.label} to tune.` };
+    }
+    fm[recipe.forgeMaterial] -= 1;
+    es[recipe.essence] -= 1;
+    tuning[instId] = cur + 1;
+    return { ok: true, instId, rank: tuning[instId], recipe };
+  }
+
   function createDefaultInstrumentTuning() {
     return { harp: 0, flute: 0, drum: 0, marimba: 0, chime: 0 };
   }
@@ -202,9 +231,11 @@
     MAX_TUNING_RANK,
     EXTRA_INSTRUMENTS,
     INSTRUMENT_SPELLS,
+    INSTRUMENT_TUNE_RECIPES,
     createDefaultInstrumentTuning,
     ensureInstrumentTuning,
     tuneInstrumentWithCoins,
+    tuneInstrumentWithMaterial,
     getRoomElementMana,
     computeInstrumentSpell,
     getInstrumentChordSpec,

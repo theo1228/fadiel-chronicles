@@ -109,6 +109,9 @@
       if (combat.golem) {
         drawables.push({ z: combat.golem.z, fn: () => this._drawGolem(ctx, combat.golem, combat) });
       }
+      if (combat.storyGuest) {
+        drawables.push({ z: combat.storyGuest.z, fn: () => this._drawStoryGuest(ctx, combat.storyGuest, combat) });
+      }
       if (combat.player2) {
         drawables.push({ z: combat.player2.z, fn: () => this._drawPlayer2(ctx, combat.player2, combat) });
       }
@@ -163,6 +166,7 @@
         ctx.fillRect(0, 0, this.w, this.h);
         ctx.restore();
       }
+      this._drawPaperGrain(ctx);
       this._drawVignette(ctx, combat);
       this._drawCombatHUD(ctx, combat);
       if (combat.ringMenuOpen) {
@@ -657,26 +661,62 @@
 
     _drawRingMenuOverlay(ctx, combat) {
       const cx = this.w / 2;
-      const cy = this.h / 2;
+      const cy = this.h / 2 - 14;
+      // Smooth real-time visual easing for the rotating Ring Command wheel while paused
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const visualDt = Math.min(0.05, Math.max(0.008, this._lastRingMs ? (nowMs - this._lastRingMs) / 1000 : 0.016));
+      this._lastRingMs = nowMs;
+      const easeRate = 1 - Math.exp(-13 * visualDt);
+      combat.ringAngle = (combat.ringAngle || 0) + ((combat.ringTargetAngle || 0) - (combat.ringAngle || 0)) * easeRate;
+      combat.ringOpenProgress = Math.min(1, (combat.ringOpenProgress || 0) + visualDt * 5.2);
+      const openEase = 1 - Math.pow(1 - combat.ringOpenProgress, 3);
+      const wheelScale = 0.72 + openEase * 0.28;
+      const rot = combat.ringAngle || 0;
+
       ctx.save();
-      ctx.fillStyle = 'rgba(26, 18, 12, 0.56)';
+      ctx.fillStyle = `rgba(32, 22, 14, ${(0.56 * openEase).toFixed(3)})`;
       ctx.fillRect(0, 0, this.w, this.h);
 
-      // Rotating golden storybook ring
+      // Rotating golden storybook ring + decorative compass ticks
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
       ctx.strokeStyle = '#ffe066';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([10, 6]);
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash([12, 7]);
       ctx.beginPath();
-      ctx.arc(cx, cy, 108, 0, Math.PI * 2);
+      ctx.arc(0, 0, 114 * wheelScale, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(232, 196, 116, 0.5)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 146 * wheelScale, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let t = 0; t < 8; t++) {
+        const ta = -Math.PI / 2 + t * (Math.PI / 4);
+        ctx.fillStyle = t === 0 ? '#ffe066' : 'rgba(255, 224, 102, 0.65)';
+        ctx.beginPath();
+        ctx.arc(Math.cos(ta) * 114 * wheelScale, Math.sin(ta) * 114 * wheelScale, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Top pointer arrow showing active Ring Command slot
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 68 * wheelScale);
+      ctx.lineTo(cx - 7, cy - 82 * wheelScale);
+      ctx.lineTo(cx + 7, cy - 82 * wheelScale);
+      ctx.closePath();
+      ctx.fill();
 
       // Center Ring Menu Banner
-      ctx.fillStyle = 'rgba(42, 30, 20, 0.92)';
+      ctx.fillStyle = 'rgba(42, 30, 20, 0.94)';
       ctx.strokeStyle = '#e8c474';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 56 * wheelScale, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#ffe8a3';
@@ -691,31 +731,35 @@
       const stanceLbl = combat.allyStance === 'guard' ? '🛡 Guard' : combat.allyStance === 'looter' ? '✨ Support' : '⚔ Assault';
       const shakeLbl = (combat.feelSettings && combat.feelSettings.shakeIntensity) || 'normal';
       const flashLbl = combat.feelSettings && combat.feelSettings.reducedFlash ? 'Calm' : 'Full';
+      // Exact clockwise order matching combat.getRingMenuAction()
       const nodes = [
-        { idx: 0, ang: -Math.PI / 2,        icon: combat.heroStats.weaponClass.icon, lbl: `[Q] ${combat.heroStats.weaponClass.name}` },
-        { idx: 1, ang: -Math.PI / 4,        icon: '🍇', lbl: `[H] Fruit (×${produceCnt})` },
-        { idx: 2, ang: 0,                   icon: '🐾', lbl: `[T] ${stanceLbl}` },
-        { idx: 6, ang: Math.PI / 4,         icon: '⚡', lbl: 'Ability/ST Deck' },
-        { idx: 5, ang: Math.PI / 2,         icon: '▶',  lbl: '[Tab] Resume' },
-        { idx: 7, ang: (3 * Math.PI) / 4,   icon: '⚙', lbl: `Feel: ${shakeLbl}/${flashLbl}` },
-        { idx: 4, ang: Math.PI,             icon: '🗺', lbl: 'Retreat to Map' },
-        { idx: 3, ang: (-3 * Math.PI) / 4,  icon: '🎵', lbl: '[E] Instrument' },
+        { idx: 0, baseAng: -Math.PI / 2,        icon: combat.heroStats.weaponClass.icon, lbl: `[Q] ${combat.heroStats.weaponClass.name}` },
+        { idx: 1, baseAng: -Math.PI / 4,        icon: '🍇', lbl: `[H] Fruit (×${produceCnt})` },
+        { idx: 2, baseAng: 0,                   icon: '🐾', lbl: `[T] ${stanceLbl}` },
+        { idx: 3, baseAng: Math.PI / 4,         icon: '🎵', lbl: '[E] Instrument' },
+        { idx: 4, baseAng: Math.PI / 2,         icon: '🗺', lbl: 'Retreat to Map' },
+        { idx: 5, baseAng: (3 * Math.PI) / 4,   icon: '▶',  lbl: '[Tab] Resume' },
+        { idx: 6, baseAng: Math.PI,             icon: '⚡', lbl: 'Ability/ST Deck' },
+        { idx: 7, baseAng: (-3 * Math.PI) / 4,  icon: '⚙', lbl: `Feel: ${shakeLbl}/${flashLbl}` },
       ];
       const activeIdx = combat.ringCursor || 0;
       for (const nd of nodes) {
         const isSel = nd.idx === activeIdx;
-        const nx = cx + Math.cos(nd.ang) * 176;
-        const ny = cy + Math.sin(nd.ang) * 108 - 18;
+        const ang = nd.baseAng + rot;
+        const nx = cx + Math.cos(ang) * 180 * wheelScale;
+        const ny = cy + Math.sin(ang) * 108 * wheelScale;
+        const pillW = isSel ? 172 : 156;
+        const pillH = isSel ? 40 : 35;
         ctx.save();
         if (isSel) {
-          ctx.shadowColor = 'rgba(255, 224, 102, 0.9)';
-          ctx.shadowBlur = 14;
+          ctx.shadowColor = 'rgba(255, 224, 102, 0.92)';
+          ctx.shadowBlur = 16;
         }
         ctx.fillStyle = isSel ? '#fff3c4' : 'rgba(255, 249, 232, 0.92)';
         ctx.strokeStyle = isSel ? '#c8553d' : '#d9a441';
-        ctx.lineWidth = isSel ? 3.5 : 2.2;
+        ctx.lineWidth = isSel ? 3.5 : 2.1;
         ctx.beginPath();
-        ctx.roundRect(nx - 82, ny - 19, 164, 38, 12);
+        ctx.roundRect(nx - pillW / 2, ny - pillH / 2, pillW, pillH, 12);
         ctx.fill();
         ctx.stroke();
         ctx.shadowBlur = 0;
@@ -806,12 +850,16 @@
       const ally =
         combat.synchroTarget === 'p2' && combat.player2
           ? combat.player2
-          : combat.synchroTarget === 'golem' && combat.golem
-            ? combat.golem
-            : combat.companion;
+          : combat.synchroTarget === 'guest' && combat.storyGuest
+            ? combat.storyGuest
+            : combat.synchroTarget === 'golem' && combat.golem
+              ? combat.golem
+              : combat.companion;
       if (!ally) return;
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 232, 128, 0.75)';
+      ctx.strokeStyle = combat.synchroTarget === 'guest' && combat.storyGuest
+        ? (combat.storyGuest.accent || 'rgba(255, 232, 128, 0.85)')
+        : 'rgba(255, 232, 128, 0.75)';
       ctx.lineWidth = 3;
       ctx.setLineDash([7, 5]);
       ctx.lineDashOffset = -combat.time * 28;
@@ -981,6 +1029,89 @@
         ctx.stroke();
       }
 
+      ctx.restore();
+    }
+
+    /** Articulated Legend of Mana sprite for all 8 Story Guests (fallback medallion if SpritesLoM absent) */
+    _drawStoryGuest(ctx, g, combat) {
+      if (!g) return;
+      if (root.LOM && root.LOM.SpritesLoM && root.LOM.SpritesLoM.drawStoryGuest) {
+        root.LOM.SpritesLoM.drawStoryGuest(ctx, g, (combat && combat.time) || 0);
+        return;
+      }
+      const bob = g.downed ? 0 : Math.sin(g.bobPhase || 0) * 3.5;
+      const lungeX = g.lungeTimer > 0 ? g.facing * Math.sin(g.lungeTimer * 13) * 10 : 0;
+      const x = g.x + lungeX;
+      const y = g.z - (g.y || 0) + bob;
+
+      // Grounded soft shadow
+      ctx.save();
+      ctx.fillStyle = 'rgba(42, 26, 15, 0.30)';
+      ctx.beginPath();
+      ctx.ellipse(g.x, g.z + 5, 19, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(x, y - 28);
+      if (g.downed) ctx.globalAlpha = 0.55;
+
+      // Warm watercolor halo aura
+      const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, 26);
+      aura.addColorStop(0, `${g.accent || '#ffe066'}88`);
+      aura.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cloaked parchment body base + portrait medallion
+      ctx.fillStyle = g.color || '#d9a441';
+      ctx.strokeStyle = '#33251a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-14, 10, 28, 20, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      const img = g.portrait ? this._getBgImage(g.portrait) : null;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, -2, 18, 0, Math.PI * 2);
+      ctx.clip();
+      if (img) {
+        ctx.drawImage(img, -18, -20, 36, 36);
+      } else {
+        ctx.fillStyle = '#fff5dc';
+        ctx.fillRect(-18, -20, 36, 36);
+        ctx.font = '20px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(g.icon || '✨', 0, 5);
+      }
+      ctx.restore();
+
+      // Gold portrait ring
+      ctx.strokeStyle = g.downed ? '#999' : '#ffe066';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, -2, 18, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Nameplate & mini HP bar
+      ctx.fillStyle = 'rgba(42, 30, 20, 0.78)';
+      ctx.beginPath();
+      ctx.roundRect(-24, -33, 48, 6, 3);
+      ctx.fill();
+      const hpPct = Math.max(0, Math.min(1, g.hp / Math.max(1, g.maxHp)));
+      ctx.fillStyle = g.downed ? '#888' : '#7ef2a6';
+      ctx.beginPath();
+      ctx.roundRect(-23, -32, 46 * hpPct, 4, 2);
+      ctx.fill();
+
+      ctx.font = 'bold 9.5px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = g.downed ? '#ffe066' : '#fff8e6';
+      ctx.fillText(g.downed ? `💫 REVIVE ${Math.round(((g.reviveProgress || 0) / 1.2) * 100)}%` : `${g.icon} ${g.name}`, 0, -37);
       ctx.restore();
     }
 
@@ -1969,13 +2100,56 @@
       }
     }
 
+    _ensurePaperGrainCanvas() {
+      if (this._paperGrainCanvas || typeof document === 'undefined') return this._paperGrainCanvas || null;
+      try {
+        const c = document.createElement('canvas');
+        c.width = 160;
+        c.height = 160;
+        const g = c.getContext('2d');
+        if (!g) return null;
+        // Deterministic cold-press watercolor paper tooth (no per-frame noise!)
+        let seed = 1337;
+        const rand = () => {
+          seed = (seed * 16807) % 2147483647;
+          return (seed - 1) / 2147483646;
+        };
+        g.fillStyle = 'rgba(248, 238, 214, 0.0)';
+        g.fillRect(0, 0, 160, 160);
+        for (let i = 0; i < 650; i++) {
+          const x = rand() * 160;
+          const y = rand() * 160;
+          const w = 1 + rand() * 3.5;
+          const h = 1 + rand() * 1.5;
+          g.fillStyle = rand() > 0.5 ? 'rgba(92, 62, 34, 0.055)' : 'rgba(255, 249, 232, 0.08)';
+          g.fillRect(x, y, w, h);
+        }
+        this._paperGrainCanvas = c;
+        return c;
+      } catch {
+        return null;
+      }
+    }
+
+    _drawPaperGrain(ctx) {
+      const grain = this._ensurePaperGrainCanvas();
+      if (!grain) return;
+      ctx.save();
+      const pat = ctx.createPattern(grain, 'repeat');
+      if (pat) {
+        ctx.fillStyle = pat;
+        ctx.fillRect(0, 0, this.w, this.h);
+      }
+      ctx.restore();
+    }
+
     _drawVignette(ctx, combat) {
       const boss = combat && combat.getActiveBoss ? combat.getActiveBoss() : null;
       const bossEnraged = Boolean(boss && boss.phase >= 2);
-      const grad = ctx.createRadialGradient(this.w / 2, this.h / 2, 230, this.w / 2, this.h / 2, 560);
-      grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(0.75, 'rgba(48, 32, 18, 0.08)');
-      grad.addColorStop(1, bossEnraged ? 'rgba(92, 22, 48, 0.38)' : 'rgba(54, 36, 20, 0.28)');
+      const grad = ctx.createRadialGradient(this.w / 2, this.h / 2, 235, this.w / 2, this.h / 2, 565);
+      grad.addColorStop(0, 'rgba(255, 244, 214, 0.02)');
+      grad.addColorStop(0.74, 'rgba(68, 44, 22, 0.07)');
+      grad.addColorStop(1, bossEnraged ? 'rgba(96, 26, 48, 0.34)' : 'rgba(72, 46, 22, 0.24)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, this.w, this.h);
     }
@@ -2409,6 +2583,58 @@
         ctx.fillText(`${combat.weather.icon} ${combat.weather.name} · ${combat.weather.boon}`, this.w - 294, 91);
       }
 
+      // Compact Story Guest Party HUD Plaque (top-right, directly below Weather/Main plaque)
+      if (combat.storyGuest) {
+        const sg = combat.storyGuest;
+        const gy = combat.weather ? 104 : 78;
+        const gx = this.w - 236;
+        const gw = 222;
+        const gh = 42;
+        const guestSynched = combat.synchroActive && combat.synchroTarget === 'guest';
+        const guestUniteReady = guestSynched && combat.player.st >= 60 && !sg.downed;
+        ctx.save();
+        ctx.fillStyle = 'rgba(42, 31, 24, 0.84)';
+        ctx.strokeStyle = sg.downed ? '#ff6b6b' : guestUniteReady ? '#ffe066' : (sg.accent || '#d9a441');
+        ctx.lineWidth = guestUniteReady ? 2.2 : 1.5;
+        ctx.beginPath();
+        ctx.roundRect(gx, gy, gw, gh, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        const sgImg = sg.portrait ? this._getBgImage(sg.portrait) : null;
+        if (sgImg) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(gx + 6, gy + 5, 32, 32, 6);
+          ctx.clip();
+          ctx.drawImage(sgImg, gx + 6, gy + 5, 32, 32);
+          ctx.restore();
+        }
+        const tx = sgImg ? gx + 45 : gx + 10;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fff5dc';
+        ctx.font = 'bold 10.5px Georgia, serif';
+        ctx.fillText(`${sg.icon} ${sg.name} Lv.${sg.level || 1}`, tx, gy + 15);
+
+        const gHpRatio = Math.max(0, Math.min(1, (sg.hp || 0) / Math.max(1, sg.maxHp || 1)));
+        ctx.fillStyle = '#241a15';
+        ctx.fillRect(tx, gy + 20, gw - (tx - gx) - 10, 5);
+        ctx.fillStyle = sg.downed ? '#ff6b6b' : '#7ef2a6';
+        ctx.fillRect(tx, gy + 20, (gw - (tx - gx) - 10) * gHpRatio, 5);
+
+        ctx.font = 'bold 9.2px sans-serif';
+        ctx.fillStyle = sg.downed ? '#ff9aa2' : guestUniteReady ? '#ffe066' : guestSynched ? '#98f5e1' : '#d5c7ad';
+        const statusTxt = sg.downed
+          ? `💫 DOWN — Stand near (${Math.round(((sg.reviveProgress || 0) / 1.2) * 100)}%)`
+          : guestUniteReady
+            ? `★ [R] ${sg.uniteArt ? sg.uniteArt.name : 'Guest Unite'}!`
+            : guestSynched
+              ? '♥ SYNCHRO LINKED (Need 60 ST)'
+              : sg.roleLabel || 'Story Guest';
+        ctx.fillText(statusTxt, tx, gy + 36);
+        ctx.restore();
+      }
+
       // Step 15: Active Fairytale Crossroads Boon Pill
       if (combat.storyBoon && combat.storyBoon.label) {
         ctx.fillStyle = 'rgba(42, 31, 24, 0.80)';
@@ -2556,19 +2782,44 @@
         ctx.restore();
       } else if (combat.specialBannerTimer > 0) {
         ctx.save();
-        const stGrad = ctx.createLinearGradient(0, 110, this.w, 110);
-        stGrad.addColorStop(0, 'rgba(34, 22, 14, 0.1)');
-        stGrad.addColorStop(0.2, 'rgba(42, 26, 14, 0.88)');
-        stGrad.addColorStop(0.8, 'rgba(42, 26, 14, 0.88)');
-        stGrad.addColorStop(1, 'rgba(34, 22, 14, 0.1)');
+        const accent = combat.specialBannerColor || '#ffe066';
+        const enterPct = Math.min(1, (1.35 - Math.min(1.35, combat.specialBannerTimer)) / 0.14);
+        const popScale = 1 + (1 - enterPct) * 0.16;
+        const alpha = Math.min(1, combat.specialBannerTimer / 0.25);
+        ctx.globalAlpha = alpha;
+        // Subtle elemental diagonal storybook speedlines (respects reducedFlash)
+        if (!(combat.feelSettings && combat.feelSettings.reducedFlash)) {
+          ctx.strokeStyle = accent;
+          ctx.globalAlpha = alpha * 0.22;
+          ctx.lineWidth = 2;
+          for (let i = 0; i < 12; i++) {
+            const sx = ((i * 97 + combat.time * 420) % (this.w + 180)) - 90;
+            ctx.beginPath();
+            ctx.moveTo(sx, 106);
+            ctx.lineTo(sx + 68, 164);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = alpha;
+        }
+        const stGrad = ctx.createLinearGradient(0, 108, this.w, 108);
+        stGrad.addColorStop(0, 'rgba(34, 22, 14, 0.06)');
+        stGrad.addColorStop(0.18, 'rgba(46, 30, 16, 0.90)');
+        stGrad.addColorStop(0.5, 'rgba(66, 42, 20, 0.94)');
+        stGrad.addColorStop(0.82, 'rgba(46, 30, 16, 0.90)');
+        stGrad.addColorStop(1, 'rgba(34, 22, 14, 0.06)');
         ctx.fillStyle = stGrad;
-        ctx.fillRect(0, 110, this.w, 52);
-        ctx.fillStyle = '#ffe066';
-        ctx.fillRect(0, 110, this.w, 2.5);
-        ctx.fillRect(0, 160, this.w, 2.5);
+        ctx.fillRect(0, 108, this.w, 56);
+        ctx.fillStyle = accent;
+        ctx.fillRect(0, 108, this.w, 3);
+        ctx.fillRect(0, 161, this.w, 3);
+        ctx.translate(this.w / 2, 144);
+        ctx.scale(popScale, popScale);
         ctx.font = 'bold 26px Georgia, serif';
         ctx.textAlign = 'center';
-        ctx.fillText(combat.specialBannerText, this.w / 2, 144);
+        ctx.shadowColor = accent;
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = '#fff9e6';
+        ctx.fillText(combat.specialBannerText, 0, 0);
         ctx.restore();
       } else if (combat.waveBannerTimer > 0) {
         ctx.fillStyle = 'rgba(34, 22, 14, 0.62)';
