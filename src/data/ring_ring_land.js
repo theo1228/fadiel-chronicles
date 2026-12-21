@@ -285,9 +285,12 @@
 
   function _simulateAutoBattle(state, run, foe, rng) {
     const pet = getEffectivePetCombatStats(state, run.petSpecies);
-    let pHp = Math.max(12, run.hp);
-    let eHp = foe.hp;
+    const startPetHp = Math.max(12, run.hp);
+    const startFoeHp = foe.hp;
+    let pHp = startPetHp;
+    let eHp = startFoeHp;
     let rounds = 0;
+    const timeline = [];
     const petFirst = pet.spd >= 5;
     while (pHp > 0 && eHp > 0 && rounds < 16) {
       rounds += 1;
@@ -295,18 +298,22 @@
       const pDmg = Math.max(4, Math.round((pet.atk - foe.def * 0.5) * (pCrit ? 1.55 : 1.0)));
       const eDmg = Math.max(2, Math.round(foe.atk - pet.def * 0.55));
       if (petFirst) {
-        eHp -= pDmg;
+        eHp = Math.max(0, eHp - pDmg);
+        timeline.push({ round: rounds, actor: 'pet', dmg: pDmg, crit: pCrit, petHp: pHp, foeHp: eHp });
         if (eHp <= 0) break;
-        pHp -= eDmg;
+        pHp = Math.max(0, pHp - eDmg);
+        timeline.push({ round: rounds, actor: 'foe', dmg: eDmg, crit: false, petHp: pHp, foeHp: eHp });
       } else {
-        pHp -= eDmg;
+        pHp = Math.max(0, pHp - eDmg);
+        timeline.push({ round: rounds, actor: 'foe', dmg: eDmg, crit: false, petHp: pHp, foeHp: eHp });
         if (pHp <= 0) break;
-        eHp -= pDmg;
+        eHp = Math.max(0, eHp - pDmg);
+        timeline.push({ round: rounds, actor: 'pet', dmg: pDmg, crit: pCrit, petHp: pHp, foeHp: eHp });
       }
     }
     const won = eHp <= 0 || pHp >= eHp;
     run.hp = won ? Math.max(Math.round(run.maxHp * 0.35), pHp) : Math.round(run.maxHp * 0.5);
-    return { won, rounds, remainingHp: run.hp, foe };
+    return { won, rounds, remainingHp: run.hp, startPetHp, startFoeHp, maxPetHp: run.maxHp, timeline, foe };
   }
 
   function _resolveNodeEvent(state, board, run, node, card, rng) {
@@ -470,6 +477,7 @@
 
     let remaining = card.steps;
     let firstBranch = Math.max(0, Number(branchChoiceIdx) || 0);
+    const pathSteps = [run.nodeId];
     while (remaining > 0 && run.status === 'active') {
       const curNode = board.nodes.find((n) => n.id === run.nodeId);
       if (!curNode || !curNode.next || curNode.next.length === 0) break;
@@ -478,6 +486,7 @@
       const nextId = curNode.next[pickIdx];
       run.nodeId = nextId;
       run.visitedNodes.push(nextId);
+      pathSteps.push(nextId);
       const nextNode = board.nodes.find((n) => n.id === nextId);
       remaining -= 1;
       // Always stop on boss/goal or final landed tile
@@ -492,7 +501,19 @@
     } else {
       run.cards = [];
     }
-    return { ok: true, run, board, chosenCard: card, events };
+    return { ok: true, run, board, chosenCard: card, events, pathSteps };
+  }
+
+  function retreatExpedition(state) {
+    ensureRingLandState(state);
+    const run = state.ringRingLand.activeRun;
+    if (!run || run.status !== 'active') {
+      return { ok: false, reason: 'No active expedition to retreat from.' };
+    }
+    run.status = 'retreated';
+    run.cards = [];
+    run.log.push('🏳 Returned safely to Home Corral with all gathered rewards.');
+    return { ok: true, run };
   }
 
   function quickResolveExpedition(state, boardId, petSpecies, rng) {
@@ -528,6 +549,7 @@
     getNextBranchOptions,
     startExpedition,
     advanceTurn,
+    retreatExpedition,
     quickResolveExpedition,
   };
 

@@ -196,7 +196,10 @@
     ringLandPetSelect: document.getElementById('ring-land-pet-select'),
     btnRingLandStart: document.getElementById('btn-ring-land-start'),
     btnRingLandQuick: document.getElementById('btn-ring-land-quick'),
+    btnRingLandRetreat: document.getElementById('btn-ring-land-retreat'),
     ringLandSvg: document.getElementById('ring-land-svg'),
+    ringLandBattleCard: document.getElementById('ring-land-battle-card'),
+    ringLandSummaryCard: document.getElementById('ring-land-summary-card'),
     ringLandBranchBar: document.getElementById('ring-land-branch-bar'),
     ringLandCards: document.getElementById('ring-land-cards'),
     ringLandLog: document.getElementById('ring-land-log'),
@@ -3985,6 +3988,104 @@
   const RingRingLand = window.LOM && window.LOM.RingRingLand;
   let rlSelectedBoardId = 'meadow_trail';
   let rlSelectedBranchIdx = 0;
+  let rlAnimNodeId = null;
+  let rlAnimTimers = [];
+  let rlLastBattle = null;
+
+  function clearRlTimers() {
+    for (const tid of rlAnimTimers) clearTimeout(tid);
+    rlAnimTimers = [];
+  }
+
+  function _renderRlSummaryCard(run) {
+    if (!el.ringLandSummaryCard) return;
+    if (!run || run.status !== 'victory') {
+      el.ringLandSummaryCard.classList.add('hidden');
+      return;
+    }
+    const r = run.rewards || {};
+    const statParts = [];
+    if (r.statBoosts) {
+      if (r.statBoosts.atk) statParts.push(`+${r.statBoosts.atk} ATK`);
+      if (r.statBoosts.def) statParts.push(`+${r.statBoosts.def} DEF`);
+      if (r.statBoosts.spd) statParts.push(`+${r.statBoosts.spd} SPD`);
+    }
+    const mats = Object.entries(r.forgeMaterials || {}).map(([k, v]) => `${k}×${v}`).join(', ');
+    const seeds = Object.entries(r.seeds || {}).map(([k, v]) => `${k}×${v}`).join(', ');
+    const unlocked = (run.newlyUnlockedBoards || []).map((b) => `${b.icon} ${b.name}`).join(', ');
+    el.ringLandSummaryCard.classList.remove('hidden');
+    el.ringLandSummaryCard.innerHTML =
+      `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;flex-wrap:wrap;gap:6px;">` +
+      `<b>🏆 ${run.boardName} — EXPEDITION COMPLETE!</b>` +
+      `<span><b>+${r.gold || 0}g</b> · <b>+${r.spiritCoins || 0} Spirit Coin(s)</b> · ${r.battlesWon || 0} Win(s)</span>` +
+      `</div>` +
+      `<div style="font-size:0.76rem;line-height:1.45;">` +
+      `Pet XP: <b>+${r.petXp || 0}</b>` +
+      (r.bondGain ? ` · Bond: <b>+♥${r.bondGain}</b>` : '') +
+      (statParts.length ? ` · Stats: <b>${statParts.join(', ')}</b>` : '') +
+      (mats ? ` · Materials: <b>${mats}</b>` : '') +
+      (seeds ? ` · Seeds: <b>${seeds}</b>` : '') +
+      (r.relicUnlocked ? ` · <b>👑 Relic Unlocked: ${r.relicUnlocked}!</b>` : '') +
+      (unlocked ? `<br><b style="color:#2d7a42;">🔓 New Board Unlocked: ${unlocked}!</b>` : '') +
+      `</div>`;
+  }
+
+  function _renderRlBattleCard(battle, petMeta, stepText) {
+    if (!el.ringLandBattleCard) return;
+    if (!battle) {
+      el.ringLandBattleCard.classList.add('hidden');
+      return;
+    }
+    const pPct = Math.max(0, Math.min(100, Math.round((battle.curPetHp / Math.max(1, battle.maxPetHp)) * 100)));
+    const fPct = Math.max(0, Math.min(100, Math.round((battle.curFoeHp / Math.max(1, battle.startFoeHp)) * 100)));
+    el.ringLandBattleCard.classList.remove('hidden');
+    el.ringLandBattleCard.innerHTML =
+      `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:4px;">` +
+      `<div style="flex:1;"><b>${petMeta.icon} ${petMeta.name}</b> <small>${battle.curPetHp}/${battle.maxPetHp} HP</small>` +
+      `<div style="height:7px;border-radius:4px;background:#e8d3c8;overflow:hidden;border:1px solid #b88a78;"><div style="height:100%;width:${pPct}%;background:#52b788;transition:width 0.2s;"></div></div></div>` +
+      `<span style="font-weight:bold;color:#8a2717;">VS</span>` +
+      `<div style="flex:1;text-align:right;"><small>${battle.curFoeHp}/${battle.startFoeHp} HP</small> <b>${battle.foe.icon} ${battle.foe.name}</b>` +
+      `<div style="height:7px;border-radius:4px;background:#e8d3c8;overflow:hidden;border:1px solid #b88a78;"><div style="height:100%;width:${fPct}%;background:#d94848;transition:width 0.2s;margin-left:auto;"></div></div></div>` +
+      `</div>` +
+      `<div style="text-align:center;font-weight:bold;color:#5c2c24;">${stepText}</div>`;
+  }
+
+  function _playBattleReplay(outcome, petMeta, onDone) {
+    if (!outcome || !Array.isArray(outcome.timeline) || outcome.timeline.length === 0) {
+      if (onDone) onDone();
+      return;
+    }
+    const view = {
+      foe: outcome.foe,
+      startFoeHp: outcome.startFoeHp,
+      maxPetHp: outcome.maxPetHp,
+      curPetHp: outcome.startPetHp,
+      curFoeHp: outcome.startFoeHp,
+    };
+    rlLastBattle = view;
+    _renderRlBattleCard(view, petMeta, `⚔ ${petMeta.icon} engages ${outcome.foe.icon} ${outcome.foe.name}!`);
+    outcome.timeline.forEach((ev, idx) => {
+      const tid = setTimeout(() => {
+        view.curPetHp = ev.petHp;
+        view.curFoeHp = ev.foeHp;
+        const msg = ev.actor === 'pet'
+          ? `Round ${ev.round}: ${petMeta.icon} hits for ${ev.dmg}${ev.crit ? ' ★ CRIT!' : '!'}`
+          : `Round ${ev.round}: ${outcome.foe.icon} strikes for ${ev.dmg}!`;
+        _renderRlBattleCard(view, petMeta, msg);
+        if (audio && audio.playHit) audio.playHit(Boolean(ev.crit));
+      }, 240 * (idx + 1));
+      rlAnimTimers.push(tid);
+    });
+    const endTid = setTimeout(() => {
+      _renderRlBattleCard(
+        view,
+        petMeta,
+        outcome.won ? `🏆 VICTORY vs ${outcome.foe.name}!` : `💫 Tactical Breather vs ${outcome.foe.name}`
+      );
+      if (onDone) onDone();
+    }, 240 * (outcome.timeline.length + 1) + 120);
+    rlAnimTimers.push(endTid);
+  }
 
   function renderRingLandModal() {
     if (!RingRingLand || !el.ringLandModal) return;
@@ -4026,8 +4127,10 @@
     }
     if (el.btnRingLandStart) el.btnRingLandStart.disabled = Boolean(activeRun);
     if (el.btnRingLandQuick) el.btnRingLandQuick.disabled = Boolean(activeRun);
+    if (el.btnRingLandRetreat) el.btnRingLandRetreat.classList.toggle('hidden', !activeRun);
+    _renderRlSummaryCard(rl.activeRun);
 
-    // Draw SVG branching board map
+    // Draw SVG branching board map with actual pet token icon
     if (el.ringLandSvg) {
       const edges = [];
       for (const n of viewBoard.nodes) {
@@ -4041,8 +4144,10 @@
           edges.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${viewBoard.palette.border}" stroke-width="3" stroke-dasharray="6,4" opacity="0.72" />`);
         }
       }
-      const curNodeId = activeRun ? activeRun.nodeId : (rl.activeRun ? rl.activeRun.nodeId : 0);
+      const curNodeId = rlAnimNodeId !== null ? rlAnimNodeId : (activeRun ? activeRun.nodeId : (rl.activeRun ? rl.activeRun.nodeId : 0));
       const visited = new Set((activeRun ? activeRun.visitedNodes : (rl.activeRun && rl.activeRun.visitedNodes)) || [0]);
+      const petId = (activeRun && activeRun.petSpecies) || (rl.activeRun && rl.activeRun.petSpecies) || state.corral.activeSpecies || 'rabite';
+      const petMeta = (Schemas.PET_SPECIES && Schemas.PET_SPECIES[petId]) || { name: petId, icon: '🐾' };
       const nodesSvg = viewBoard.nodes.map((n) => {
         const cx = n.x * 6;
         const cy = n.y * 1.65;
@@ -4056,7 +4161,14 @@
           <text x="${cx}" y="${cy + 29}" text-anchor="middle" font-size="9" fill="#463222" font-weight="bold">${n.label}</text>
         </g>`;
       }).join('');
-      el.ringLandSvg.innerHTML = edges.join('') + nodesSvg;
+      const tokenNode = viewBoard.nodes.find((n) => n.id === curNodeId) || viewBoard.nodes[0];
+      const tokenSvg = tokenNode
+        ? `<g class="${rlAnimNodeId !== null ? 'rl-hopping' : ''}">
+             <circle cx="${tokenNode.x * 6}" cy="${tokenNode.y * 1.65 - 24}" r="11" fill="#fffdf6" stroke="#b85d19" stroke-width="2" />
+             <text x="${tokenNode.x * 6}" y="${tokenNode.y * 1.65 - 20}" text-anchor="middle" font-size="13">${petMeta.icon}</text>
+           </g>`
+        : '';
+      el.ringLandSvg.innerHTML = edges.join('') + nodesSvg + tokenSvg;
       const mapWrap = el.ringLandSvg.parentElement;
       if (mapWrap) {
         mapWrap.style.background = viewBoard.palette.bg;
@@ -4090,29 +4202,52 @@
     // 3 Movement Cards
     if (el.ringLandCards) {
       if (activeRun && activeRun.cards.length > 0) {
+        const animLocked = rlAnimNodeId !== null;
         el.ringLandCards.innerHTML = activeRun.cards.map((c, idx) =>
-          `<button class="btn btn-primary" data-rl-card="${idx}" style="flex:1;min-width:140px;padding:8px 10px;text-align:center;">
+          `<button class="btn btn-primary rl-card-pop" data-rl-card="${idx}" ${animLocked ? 'disabled' : ''} style="flex:1;min-width:140px;padding:8px 10px;text-align:center;">
             <b>${c.icon} ${c.label}</b><br>
             <span style="font-size:0.76rem;">+${c.steps} step${c.steps > 1 ? 's' : ''} · ${c.bonus}</span>
           </button>`
         ).join('');
         el.ringLandCards.querySelectorAll('button').forEach((btn) => {
           btn.onclick = () => {
+            clearRlTimers();
             const cIdx = Number(btn.dataset.rlCard) || 0;
             const res = RingRingLand.advanceTurn(state, cIdx, rlSelectedBranchIdx);
             rlSelectedBranchIdx = 0;
-            if (res.ok) {
+            if (!res.ok) return;
+            const petMeta = (Schemas.PET_SPECIES && Schemas.PET_SPECIES[res.run.petSpecies]) || { name: res.run.petSpecies, icon: '🐾' };
+            const hops = Array.isArray(res.pathSteps) && res.pathSteps.length > 1 ? res.pathSteps.slice(1) : [res.run.nodeId];
+            audio.playCard();
+            const finishTurn = () => {
+              rlAnimNodeId = null;
               if (res.run.status === 'victory') {
                 audio.playVictory();
                 showToast(`🔔 Cleared ${res.board.name}! +${res.run.rewards.gold}g & rare drops!`);
-              } else {
-                audio.playCard();
               }
               autoSave();
               renderTopStatus();
               if (screen === 'home') renderHomeHub();
               renderRingLandModal();
-            }
+            };
+            // Animate pet hopping node-by-node with rising chime!
+            hops.forEach((nid, hIdx) => {
+              const tid = setTimeout(() => {
+                rlAnimNodeId = nid;
+                if (audio.playCrystal) audio.playCrystal(hIdx);
+                renderRingLandModal();
+              }, 170 * hIdx);
+              rlAnimTimers.push(tid);
+            });
+            const afterHopTid = setTimeout(() => {
+              const battleEv = (res.events || []).find((ev) => ev.result && ev.result.outcome && ev.result.outcome.timeline);
+              if (battleEv) {
+                _playBattleReplay(battleEv.result.outcome, petMeta, finishTurn);
+              } else {
+                finishTurn();
+              }
+            }, 170 * hops.length + 60);
+            rlAnimTimers.push(afterHopTid);
           };
         });
       } else {
@@ -4141,10 +4276,29 @@
   }
 
   function closeRingLandModal() {
+    clearRlTimers();
+    rlAnimNodeId = null;
     if (!el.ringLandModal || el.ringLandModal.classList.contains('hidden')) return;
     el.ringLandModal.classList.add('hidden');
     audio.duckMusic(false);
     if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnRingLandRetreat) {
+    el.btnRingLandRetreat.onclick = () => {
+      if (!RingRingLand) return;
+      clearRlTimers();
+      rlAnimNodeId = null;
+      rlLastBattle = null;
+      if (el.ringLandBattleCard) el.ringLandBattleCard.classList.add('hidden');
+      const res = RingRingLand.retreatExpedition(state);
+      if (res.ok) {
+        audio.playSwap();
+        showToast('🏳 Returned safely with all gathered rewards.');
+        autoSave();
+        renderRingLandModal();
+      }
+    };
   }
 
   if (el.btnOpenRingLand) el.btnOpenRingLand.onclick = () => openRingLandModal();
