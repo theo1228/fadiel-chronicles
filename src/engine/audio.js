@@ -292,6 +292,11 @@
   const AUDIO_SETTINGS_KEY =
     (root.LOM && root.LOM.Schemas && root.LOM.Schemas.AUDIO_SETTINGS_KEY) || 'fadiel_audio_settings_v1';
 
+  const BiomeAudio =
+    typeof module !== 'undefined' && module.exports
+      ? require('../data/biome_audio.js')
+      : (root.LOM && root.LOM.BiomeAudio) || null;
+
   class StorybookAudio {
     constructor() {
       this.ctx = null;
@@ -307,6 +312,11 @@
       this.sfxVolume = 0.95;
       this.soundtrackMode = 'rearranged'; // 'rearranged' | 'original' (1999 PS1-inspired synth profile)
       this.noEncounters = false;          // HD Remaster QoL: skip standard non-boss waves
+      this.ambienceEnabled = true;        // Biome ambient SFX bed toggle (routed via sfxBus)
+      this.ambienceId = null;
+      this.ambienceBus = null;
+      this._ambienceNodes = null;
+      this._ambienceDripTimer = null;
       this.combatIntensity = 0; // Step 22: 0=normal, 1=heated, 2=Overdrive/Fever/Boss Phase II-III!
       this.bgmMode = null;
       this.bgmTimer = null;
@@ -378,6 +388,10 @@
         this.sfxBus = this.ctx.createGain();
         this.sfxBus.gain.value = this.sfxVolume * this.sfxVolume;
         this.sfxBus.connect(this.masterBus);
+
+        this.ambienceBus = this.ctx.createGain();
+        this.ambienceBus.gain.value = this.ambienceEnabled ? 1.0 : 0.0;
+        this.ambienceBus.connect(this.sfxBus);
       }
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
       return this.ctx;
@@ -437,7 +451,130 @@
         muted: this.muted,
         soundtrackMode: this.soundtrackMode,
         noEncounters: this.noEncounters,
+        ambienceEnabled: this.ambienceEnabled,
       };
+    }
+
+    /** Biome Ambient SFX Bed Toggle (persisted in fadiel_audio_settings_v1) */
+    getAmbienceEnabled() {
+      return Boolean(this.ambienceEnabled);
+    }
+
+    setAmbienceEnabled(enabled, persist = true) {
+      this.ambienceEnabled = Boolean(enabled);
+      if (this.ambienceBus && this.ctx) {
+        const now = this.ctx.currentTime;
+        this.ambienceBus.gain.cancelScheduledValues(now);
+        this.ambienceBus.gain.setValueAtTime(this.ambienceBus.gain.value, now);
+        this.ambienceBus.gain.linearRampToValueAtTime(this.ambienceEnabled ? 1.0 : 0.0, now + 0.16);
+      }
+      if (!this.ambienceEnabled) {
+        this._teardownAmbienceNodes();
+      } else if (this.ambienceId) {
+        this.startAmbience(this.ambienceId);
+      }
+      if (persist) this.saveAudioSettings();
+      return this.ambienceEnabled;
+    }
+
+    toggleAmbience(persist = true) {
+      return this.setAmbienceEnabled(!this.ambienceEnabled, persist);
+    }
+
+    _teardownAmbienceNodes() {
+      if (this._ambienceDripTimer) {
+        clearInterval(this._ambienceDripTimer);
+        this._ambienceDripTimer = null;
+      }
+      if (this._ambienceNodes) {
+        try {
+          if (this._ambienceNodes.src) this._ambienceNodes.src.stop();
+          if (this._ambienceNodes.lfo) this._ambienceNodes.lfo.stop();
+          if (this._ambienceNodes.out) this._ambienceNodes.out.disconnect();
+        } catch {}
+        this._ambienceNodes = null;
+      }
+    }
+
+    stopAmbience() {
+      this.ambienceId = null;
+      this._teardownAmbienceNodes();
+    }
+
+    startAmbience(ambienceId) {
+      const id = ambienceId || null;
+      if (!id) {
+        this.stopAmbience();
+        return null;
+      }
+      if (this.ambienceId === id && this._ambienceNodes) return id;
+      this.ambienceId = id;
+      this._teardownAmbienceNodes();
+      if (!this.ambienceEnabled || this.muted) return id;
+      const profile = BiomeAudio && BiomeAudio.BIOME_AMBIENCE && BiomeAudio.BIOME_AMBIENCE[id];
+      if (!profile) return id;
+      const ctx = this._ensure();
+      if (!ctx || !this.ambienceBus || typeof ctx.createBuffer !== 'function') return id;
+      try {
+        const rate = ctx.sampleRate || 44100;
+        const len = Math.floor(rate * 2.5);
+        const buf = ctx.createBuffer(1, len, rate);
+        const data = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const white = Math.random() * 2 - 1;
+          last = (last + 0.04 * white) / 1.04; // soft pink/brownish noise bed
+          data[i] = last * 2.2;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = profile.filterType || 'lowpass';
+        filter.frequency.value = profile.freq || 480;
+        filter.Q.value = profile.q || 1.0;
+
+        const lfo = ctx.createOscillator();
+        lfo.type = 'sine';
+        lfo.frequency.value = profile.lfoHz || 0.14;
+        const lfoGain = ctx.createGain();
+        lfoGain.gain.value = profile.lfoDepth || 180;
+        lfo.connect(lfoGain);
+        lfoGain.connect(filter.frequency);
+
+        const out = ctx.createGain();
+        out.gain.value = profile.gain || 0.025;
+
+        src.connect(filter);
+        filter.connect(out);
+        out.connect(this.ambienceBus);
+        src.start();
+        lfo.start();
+        this._ambienceNodes = { src, lfo, filter, out };
+
+        if (profile.dripMs > 0 && typeof setInterval !== 'undefined') {
+          this._ambienceDripTimer = setInterval(() => {
+            if (!this.ambienceEnabled || this.muted || !this.ctx || this.ctx.state !== 'running') return;
+            if (id === 'cave_drips') {
+              this._tone(1180 + Math.random() * 360, 0.11, 'sine', 0.022, 640);
+            } else if (id === 'astral_hum') {
+              const notes = [880, 1108.73, 1318.51, 1661.22];
+              this._tone(notes[Math.floor(Math.random() * notes.length)], 0.7, 'sine', 0.011);
+            } else if (id === 'forest_birds') {
+              const base = 1650 + Math.random() * 520;
+              this._tone(base, 0.08, 'sine', 0.012, base * 1.18);
+              this._tone(base * 1.14, 0.09, 'sine', 0.010, base * 0.96, 0.09);
+            } else if (id === 'sanctuary_chime') {
+              const notes = [1046.5, 1318.51, 1567.98];
+              this._tone(notes[Math.floor(Math.random() * notes.length)], 0.65, 'sine', 0.011);
+            }
+          }, profile.dripMs);
+        }
+      } catch {
+        // Headless / limited audio environments safely ignore ambience node creation
+      }
+      return id;
     }
 
     /** Toggle Rearranged (Chamber Orchestra) vs Original (1999 PS1-inspired retro synth) mid-track without resetting measure! */
@@ -521,6 +658,9 @@
           }
           if (typeof parsed.noEncounters === 'boolean') {
             this.setNoEncounters(parsed.noEncounters, false);
+          }
+          if (typeof parsed.ambienceEnabled === 'boolean') {
+            this.setAmbienceEnabled(parsed.ambienceEnabled, false);
           }
         }
       } catch {
@@ -1345,6 +1485,72 @@
       }
     }
 
+    _tickBiomeTrack(trackId) {
+      const score = BiomeAudio && BiomeAudio.BIOME_TRACKS && BiomeAudio.BIOME_TRACKS[trackId];
+      if (!score) return;
+      const s = this.bgmStep;
+      const bar = Math.floor(s / 4);
+      const beatInBar = s % 4;
+      const stepSec = score.stepMs / 1000;
+
+      if (beatInBar === 0) {
+        if (score.stringChords && score.stringChords[bar]) {
+          this._voiceLegatoStrings(score.stringChords[bar], stepSec * 4.05);
+        }
+        if (score.choirChords && score.choirChords[bar]) {
+          this._voiceChoirPad(score.choirChords[bar], stepSec * 4.0);
+        }
+        if (score.harpArps && score.harpArps[bar]) {
+          this._voiceConcertHarp(score.harpArps[bar]);
+        }
+      }
+      if (score.guitarArps && (beatInBar === 0 || beatInBar === 2) && score.guitarArps[bar]) {
+        score.guitarArps[bar].forEach((f, idx) => this._voiceGuitar(f, stepSec * 1.9, idx * 0.025));
+      }
+      if (score.bass) {
+        for (const [at, freq] of score.bass) {
+          if (at === s) this._voicePizzicato(freq);
+        }
+      }
+      if (score.marimba) {
+        for (const [at, freq] of score.marimba) {
+          if (at === s) this._voiceMarimba(freq);
+        }
+      }
+      if (score.melody) {
+        for (const [at, freq, len] of score.melody) {
+          if (at === s) this._voiceFlute(freq, stepSec * len * 0.96);
+        }
+      }
+      if (score.clarinet) {
+        for (const [at, freq, len] of score.clarinet) {
+          if (at === s) this._voiceClarinet(freq, stepSec * len * 0.94);
+        }
+      }
+      if (score.bassoon) {
+        for (const [at, freq, len] of score.bassoon) {
+          if (at === s) this._voiceBassoon(freq, stepSec * len * 0.94);
+        }
+      }
+      if (score.violin) {
+        for (const [at, freq, len] of score.violin) {
+          if (at === s) this._voiceMournfulViolin(freq, stepSec * len * 1.02);
+        }
+      }
+      if (score.sparkles) {
+        for (const [at, freq] of score.sparkles) {
+          if (at === s) {
+            if (score.musicBox && score.musicBox.includes(at)) this._voiceMusicBox(freq * 0.5);
+            else this._voiceCelesta(freq);
+          }
+        }
+      }
+      if (score.perc) {
+        this._voiceHandPerc(s);
+      }
+      this.bgmStep = (s + 1) % score.totalSteps;
+    }
+
     _startBgmImmediate(target) {
       this._stopExternalBgm();
       if (this.bgmTimer) {
@@ -1457,6 +1663,15 @@
         return;
       }
 
+      if (BiomeAudio && BiomeAudio.BIOME_TRACKS && BiomeAudio.BIOME_TRACKS[target]) {
+        const bScore = BiomeAudio.BIOME_TRACKS[target];
+        this.bgmTimer = setInterval(() => {
+          if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+          this._tickBiomeTrack(target);
+        }, bScore.stepMs);
+        return;
+      }
+
       const pat = BGM_PATTERNS[target];
       this.bgmTimer = setInterval(() => {
         if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
@@ -1476,7 +1691,8 @@
      * plus 'finale', 'superboss', 'ending'.
      */
     crossfadeBgm(mode = 'overworld', durationSec = 0.55) {
-      const target = mode === 'town' || mode === 'ending' || BGM_PATTERNS[mode] ? mode : 'overworld';
+      const isBiomeTrack = Boolean(BiomeAudio && BiomeAudio.BIOME_TRACKS && BiomeAudio.BIOME_TRACKS[mode]);
+      const target = mode === 'town' || mode === 'ending' || isBiomeTrack || BGM_PATTERNS[mode] ? mode : 'overworld';
       if (this.bgmMode === target && (this.bgmTimer || this._externalBgmEl)) return target;
       if (this._crossfadeTimer) {
         clearTimeout(this._crossfadeTimer);
@@ -1540,8 +1756,12 @@
       if (!this.muted) {
         this._ensure();
         if (this._externalBgmEl) this._externalBgmEl.play().catch(() => {});
-      } else if (this._externalBgmEl) {
-        try { this._externalBgmEl.pause(); } catch {}
+        if (this.ambienceId && this.ambienceEnabled) this.startAmbience(this.ambienceId);
+      } else {
+        if (this._externalBgmEl) {
+          try { this._externalBgmEl.pause(); } catch {}
+        }
+        this._teardownAmbienceNodes();
       }
       if (persist) this.saveAudioSettings();
     }

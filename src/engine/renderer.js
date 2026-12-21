@@ -134,6 +134,7 @@
       for (const item of drawables) item.fn();
 
       // Particles, Elemental Mana Weather & parabolic floating damage numbers
+      this._drawBiomeAtmosphere(ctx, combat);
       this._drawWeather(ctx, combat);
       this._drawParticles(ctx, combat.particles);
       this._drawFloatingTexts(ctx, combat.floatingTexts);
@@ -1996,6 +1997,105 @@
       ctx.restore();
     }
 
+    _drawBiomeAtmosphere(ctx, combat) {
+      const ba = typeof window !== 'undefined' && window.LOM && window.LOM.BiomeAudio;
+      if (!ba || typeof ba.getBiomeAtmosphere !== 'function') return;
+      const artId = combat.artifact && combat.artifact.id;
+      const spec = ba.getBiomeAtmosphere(artId);
+      if (!spec) return;
+      const t = combat.time || 0;
+      ctx.save();
+      // Subtle painterly biome atmospheric wash
+      ctx.fillStyle = spec.wash;
+      ctx.fillRect(0, 0, this.w, this.h);
+
+      if (spec.biome === 'desert') {
+        // Sweeping golden sand sheets & warm dust motes
+        ctx.strokeStyle = 'rgba(244, 198, 114, 0.34)';
+        ctx.lineWidth = 2.0;
+        for (let i = 0; i < 6; i++) {
+          const sx = ((i * 210 + t * (120 + i * 18)) % (this.w + 260)) - 130;
+          const sy = 150 + i * 52 + Math.sin(t * 1.4 + i) * 14;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.quadraticCurveTo(sx + 65, sy - 10, sx + 135, sy + 4);
+          ctx.stroke();
+        }
+        ctx.fillStyle = spec.accent;
+        for (let i = 0; i < spec.count; i++) {
+          const px = ((i * 79 + t * (95 + (i % 5) * 16)) % this.w + this.w) % this.w;
+          const py = 120 + ((i * 43 + Math.sin(t * 2 + i) * 18) % 330);
+          ctx.globalAlpha = 0.28 + (i % 3) * 0.14;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.5 + (i % 2), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (spec.biome === 'snow') {
+        // Layered softly swaying snowfall
+        ctx.fillStyle = spec.accent;
+        for (let i = 0; i < spec.count; i++) {
+          const depth = 0.65 + (i % 3) * 0.35;
+          const px = ((i * 91 + Math.sin(t * 0.9 * depth + i) * 28 + t * 22 * depth) % this.w + this.w) % this.w;
+          const py = ((i * 53 + t * 44 * depth) % this.h + this.h) % this.h;
+          ctx.globalAlpha = 0.42 + (i % 3) * 0.18;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.8 * depth, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (spec.biome === 'beach') {
+        // Rising sea-spray sparkles & sunlit aqua glints
+        for (let i = 0; i < spec.count; i++) {
+          const px = ((i * 87 + Math.sin(t * 1.3 + i) * 22 + t * 26) % this.w + this.w) % this.w;
+          const py = 260 + ((i * 39 - t * (16 + (i % 4) * 5)) % 190 + 190) % 190;
+          ctx.globalAlpha = 0.28 + Math.abs(Math.sin(t * 3 + i)) * 0.48;
+          ctx.fillStyle = i % 3 === 0 ? '#fff6b3' : spec.accent;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.8 + (i % 2) * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (spec.biome === 'mines') {
+        // Glowing mineral crystal dust (cyan / emerald / amber)
+        const colors = ['#72efdd', '#ffd166', '#95d5b2'];
+        for (let i = 0; i < spec.count; i++) {
+          const px = (i * 101 + Math.sin(t * 0.7 + i) * 26) % this.w;
+          const py = 70 + ((i * 67 + Math.cos(t * 0.8 + i) * 20) % 360);
+          ctx.globalAlpha = 0.25 + Math.abs(Math.sin(t * 2.4 + i * 1.3)) * 0.55;
+          ctx.fillStyle = colors[i % colors.length];
+          ctx.beginPath();
+          ctx.moveTo(px, py - 3.5);
+          ctx.lineTo(px + 2.5, py);
+          ctx.lineTo(px, py + 3.5);
+          ctx.lineTo(px - 2.5, py);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (spec.biome === 'observatory') {
+        // Twinkling starfield & drifting diagonal shooting starlight streaks
+        for (let i = 0; i < spec.count; i++) {
+          const sx = (i * 73 + 29) % this.w;
+          const sy = 20 + ((i * 41) % 210);
+          ctx.globalAlpha = 0.22 + Math.abs(Math.sin(t * 2.2 + i * 1.7)) * 0.65;
+          ctx.fillStyle = i % 4 === 0 ? '#ffe8a3' : spec.accent;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 1.4 + (i % 3) * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = 'rgba(232, 212, 255, 0.46)';
+        ctx.lineWidth = 1.6;
+        for (let j = 0; j < 2; j++) {
+          const phase = ((t * 0.35 + j * 0.5) % 1);
+          const lx = this.w - phase * (this.w + 180) + j * 90;
+          const ly = 24 + j * 58 + phase * 115;
+          ctx.globalAlpha = Math.sin(phase * Math.PI) * 0.65;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.lineTo(lx + 46, ly - 22);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     _drawWeather(ctx, combat) {
       const w = combat.weather;
       if (!w) return;
@@ -2569,20 +2669,21 @@
         66
       );
 
-      // HD Remaster QoL: Subtle "No Encounters" badge when active
+      // HD Remaster QoL: Subtle "No Encounters" badge (stacked cleanly below Weather & Story Guest plaques — zero overlap!)
       if (combat.noEncounters) {
         ctx.save();
-        ctx.fillStyle = 'rgba(32, 60, 48, 0.88)';
+        const badgeY = 78 + (combat.weather ? 26 : 0) + (combat.storyGuest ? 48 : 0);
+        ctx.fillStyle = 'rgba(32, 60, 48, 0.90)';
         ctx.strokeStyle = '#95d5b2';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.roundRect(this.w - 156, 80, 140, 20, 10);
+        ctx.roundRect(this.w - 154, badgeY, 140, 20, 10);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#d8f3dc';
         ctx.font = 'bold 10px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('🕊 NO ENCOUNTERS', this.w - 86, 94);
+        ctx.fillText('🕊 NO ENCOUNTERS', this.w - 84, badgeY + 14);
         ctx.restore();
       }
 

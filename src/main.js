@@ -185,6 +185,7 @@
     lblVolSfx: document.getElementById('lbl-vol-sfx'),
     btnPauseMute: document.getElementById('btn-pause-mute'),
     btnPauseSoundtrackMode: document.getElementById('btn-pause-soundtrack-mode'),
+    btnPauseAmbience: document.getElementById('btn-pause-ambience'),
     btnPauseNoEncounters: document.getElementById('btn-pause-no-encounters'),
     btnPauseRingLand: document.getElementById('btn-pause-ring-land'),
     btnOpenRingLand: document.getElementById('btn-open-ring-land'),
@@ -384,10 +385,12 @@
     if (next === 'overworld') {
       stopCombatLoop();
       audio.startBgm('overworld');
+      if (audio.startAmbience) audio.startAmbience('sanctuary_chime');
       renderOverworld();
     } else if (next === 'home') {
       stopCombatLoop();
       audio.startBgm('town');
+      if (audio.startAmbience) audio.startAmbience('town_hearth');
       autoSave();
       renderHomeHub();
     } else if (next === 'combat') {
@@ -397,8 +400,10 @@
         if (res.pads[0]) prevPadButtons = GamepadUI.snapshotButtons(res.pads[0]);
         if (res.pads[1]) prevPad2Buttons = GamepadUI.snapshotButtons(res.pads[1]);
       }
-      const bgmTrack =
-        activeEncounterArtifactId === 'home_sparring_dojo'
+      const BiomeAudio = window.LOM && window.LOM.BiomeAudio;
+      const bgmTrack = BiomeAudio && typeof BiomeAudio.resolveBgmTrackForLand === 'function'
+        ? BiomeAudio.resolveBgmTrackForLand(activeEncounterArtifactId)
+        : (activeEncounterArtifactId === 'home_sparring_dojo'
           ? 'town'
           : activeEncounterArtifactId === 'astral_tear' || activeEncounterArtifactId === 'endless_mana_spire'
             ? 'superboss'
@@ -406,8 +411,12 @@
               ? 'finale'
               : activeEncounterArtifactId === 'crown_of_thorns'
                 ? 'boss'
-                : 'combat';
+                : 'combat');
+      const ambId = BiomeAudio && typeof BiomeAudio.resolveAmbienceForLand === 'function'
+        ? BiomeAudio.resolveAmbienceForLand(activeEncounterArtifactId)
+        : 'forest_birds';
       audio.startBgm(bgmTrack);
+      if (audio.startAmbience) audio.startAmbience(ambId);
       startCombatLoop();
     }
     renderTopStatus();
@@ -2825,6 +2834,11 @@
       ['town', '🪗 Hillside Village 3/4 Waltz (Chamber Folk)'],
       ['overworld', '🗺 Overworld Orchestra (Oboe, Horn & Harp)'],
       ['combat', '🌿 Fairytale Forest Dungeon (Marimba, Clarinet & Bassoon)'],
+      ['biome_desert', '🏜 Desert Mirage (Oud, Flute & Frame Drum)'],
+      ['biome_snow', '❄ Fieg Snowfields (Celesta, Flute & Harp)'],
+      ['biome_beach', '🐚 Madora Beach (Guitar, Marimba & Tide Flute)'],
+      ['biome_mines', '💎 Crystal Mines (Marimba, Clarinet & Bassoon)'],
+      ['biome_observatory', '🌙 Starlight Observatory (Choir, Violin & Music Box)'],
       ['boss', '👑 Baroque-Folk Boss (155 BPM Violin & Harpsichord)'],
       ['finale', '🌳 Sanctuary of Mana Finale'],
       ['superboss', '🌟 Jumi Starlight Superboss'],
@@ -3745,6 +3759,10 @@
       const m = audio.getSoundtrackMode();
       el.btnPauseSoundtrackMode.textContent = m === 'original' ? '🕹 OST: Original' : '🎼 OST: Rearranged';
     }
+    if (el.btnPauseAmbience && audio.getAmbienceEnabled) {
+      const on = audio.getAmbienceEnabled();
+      el.btnPauseAmbience.textContent = on ? '🌊 Ambience: ON' : '🔇 Ambience: OFF';
+    }
     if (el.btnPauseNoEncounters && audio.getNoEncounters) {
       const off = audio.getNoEncounters();
       el.btnPauseNoEncounters.textContent = off ? '🕊 Encounters: OFF' : '⚔ Encounters: ON';
@@ -3838,6 +3856,13 @@
       const mode = audio.toggleSoundtrackMode();
       syncAudioButtonsAndSliders();
       showToast(mode === 'original' ? '🕹 Soundtrack: Original 1999 Retro Synth' : '🎼 Soundtrack: Rearranged Chamber Orchestra');
+    };
+  }
+  if (el.btnPauseAmbience) {
+    el.btnPauseAmbience.onclick = () => {
+      const on = audio.toggleAmbience();
+      syncAudioButtonsAndSliders();
+      showToast(on ? '🌊 Biome Ambience ON (wind, surf, drips & chimes)' : '🔇 Biome Ambience muted.');
     };
   }
   if (el.btnPauseNoEncounters) {
