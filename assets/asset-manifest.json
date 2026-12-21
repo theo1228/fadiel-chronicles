@@ -708,6 +708,66 @@
       },
       "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
       "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_kraken_thalassa",
+      "path": "assets/characters/boss_kraken_thalassa.jpg",
+      "role": "1990s JRPG monster manual portrait for Kraken Thalassa (Boss HP Bar, Bestiary & Codex)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 94% square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_eclipse_nyx",
+      "path": "assets/characters/boss_eclipse_nyx.jpg",
+      "role": "1990s JRPG monster manual portrait for Eclipse Empress Nyx (Boss HP Bar, Bestiary & Codex)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 94% square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_clockwork_aion",
+      "path": "assets/characters/boss_clockwork_aion.jpg",
+      "role": "1990s JRPG monster manual portrait for Clockwork God Aion (Boss HP Bar, Bestiary & Codex)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 94% square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_mana_sovereign",
+      "path": "assets/characters/boss_mana_sovereign.jpg",
+      "role": "1990s JRPG monster manual portrait for Mana Sovereign Radiance (Boss HP Bar, Bestiary & Codex)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 94% square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
     }
   ]
 }

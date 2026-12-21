@@ -264,16 +264,19 @@
     },
     abyssal_kraken_thalassa: {
       id: 'abyssal_kraken_thalassa', name: 'Kraken Thalassa', archetype: 'boss', isBoss: true, element: 'water',
+      portrait: 'assets/characters/boss_kraken_thalassa.jpg',
       hp: 840, atk: 33, xp: 380, gold: 360, speed: 98, color: '#1d3557', accent: '#48cae4',
       drops: { material: 'dragon_scale', essence: 'water', gold: 360 },
     },
     eclipse_empress_nyx: {
       id: 'eclipse_empress_nyx', name: 'Eclipse Empress Nyx', archetype: 'boss', isBoss: true, element: 'dark',
+      portrait: 'assets/characters/boss_eclipse_nyx.jpg',
       hp: 940, atk: 36, xp: 440, gold: 420, speed: 126, color: '#3c096c', accent: '#e0aaff',
       drops: { material: 'astral_gem', essence: 'dark', gold: 420 },
     },
     mana_sovereign_radiance: {
       id: 'mana_sovereign_radiance', name: 'Mana Sovereign Radiance', archetype: 'boss', isBoss: true, element: 'light',
+      portrait: 'assets/characters/boss_mana_sovereign.jpg',
       hp: 1120, atk: 40, xp: 560, gold: 520, speed: 122, color: '#f59f00', accent: '#fff9db',
       drops: { material: 'astral_gem', essence: 'light', gold: 520 },
     },

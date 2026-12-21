@@ -42,6 +42,10 @@
       { id: 'portrait_brambelot',    src: 'assets/characters/boss_brambelot.jpg' },
       { id: 'portrait_aurelion',     src: 'assets/characters/boss_aurelion.jpg' },
       { id: 'portrait_jumi',         src: 'assets/characters/boss_jumi_knight.jpg' },
+      { id: 'portrait_kraken',       src: 'assets/characters/boss_kraken_thalassa.jpg' },
+      { id: 'portrait_nyx',          src: 'assets/characters/boss_eclipse_nyx.jpg' },
+      { id: 'portrait_aion',         src: 'assets/characters/boss_clockwork_aion.jpg' },
+      { id: 'portrait_sovereign',    src: 'assets/characters/boss_mana_sovereign.jpg' },
     ],
     sprites: [
       { id: 'hero',                  src: 'assets/sprites/hero.png',                optional: true },
