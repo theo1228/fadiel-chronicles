@@ -718,7 +718,7 @@
       88% { opacity: 0.65; }
       100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
     }
-    #pause-settings-modal, #ring-land-modal {
+    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal {
       position: fixed;
       inset: 0;
       background: rgba(34, 24, 16, 0.68);
@@ -727,6 +727,27 @@
       z-index: 80;
       padding: 12px 16px 60px;
       overflow-y: auto;
+    }
+    #map-weather-tint {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      border-radius: 12px;
+      overflow: hidden;
+      z-index: 2;
+      transition: background 0.45s ease;
+    }
+    .map-mote {
+      position: absolute;
+      font-size: 11px;
+      opacity: 0.6;
+      animation: mapMoteFloat 7s ease-in-out infinite;
+      pointer-events: none;
+      text-shadow: 0 0 6px rgba(255,255,255,0.65);
+    }
+    @keyframes mapMoteFloat {
+      0%, 100% { transform: translate3d(0, 0, 0) scale(0.95); opacity: 0.3; }
+      50% { transform: translate3d(14px, -18px, 0) scale(1.15); opacity: 0.78; }
     }
     .pause-grid {
       display: grid;
@@ -848,6 +869,7 @@
       <div id="mana-lens-bar" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;align-items:center;"></div>
       <div id="land-grid-wrap">
         <div id="land-grid"></div>
+        <div id="map-weather-tint" aria-hidden="true"></div>
         <svg id="leyline-overlay" viewBox="0 0 600 600" preserveAspectRatio="none" aria-hidden="true"></svg>
       </div>
       <div id="quick-travel-bar" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;"></div>
@@ -1133,6 +1155,7 @@
         <h2 style="margin:0;font-size:1.18rem;">⚙ Storybook Pause &amp; Settings</h2>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button id="btn-pause-codex" class="btn" style="padding:6px 12px;">📘 Codex</button>
+          <button id="btn-pause-flowchart" class="btn" style="padding:6px 12px;">🗺 Arc Flowchart</button>
           <button id="btn-pause-resume" class="btn btn-primary" style="padding:6px 14px;">▶ Resume Adventure</button>
         </div>
       </div>
@@ -1214,6 +1237,21 @@
     </div>
   </div>
 
+  <!-- INTERACTIVE STORY ARC & QUEST DEPENDENCY FLOWCHART MODAL -->
+  <div id="quest-flowchart-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Quest and Story Arc Flowchart">
+    <div class="modal-card" style="max-width:780px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">🗺 Story Arc &amp; Quest Flowchart</h2>
+          <div id="qf-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button id="btn-qf-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <div id="qf-filters" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"></div>
+      <div id="qf-body" style="max-height:58vh;overflow-y:auto;padding-right:4px;display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -1236,6 +1274,7 @@
   <script src="src/data/tempering_math.js?v=52"></script>
   <script src="src/data/ring_ring_land.js?v=52"></script>
   <script src="src/data/forge_codex.js?v=52"></script>
+  <script src="src/data/quest_flowchart.js?v=52"></script>
   <script src="src/data/save_schema.js?v=52"></script>
   <script src="src/data/land_make.js?v=52"></script>
   <script src="src/engine/asset_loader.js?v=52"></script>

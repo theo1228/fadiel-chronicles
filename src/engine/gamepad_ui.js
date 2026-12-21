@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const qf = document.getElementById('quest-flowchart-modal');
+        if (qf && !qf.classList.contains('hidden')) return qf;
         const rl = document.getElementById('ring-land-modal');
         if (rl && !rl.classList.contains('hidden')) return rl;
         return document.getElementById('pause-settings-modal');

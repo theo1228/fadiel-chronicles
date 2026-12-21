@@ -200,6 +200,13 @@
     ringLandBranchBar: document.getElementById('ring-land-branch-bar'),
     ringLandCards: document.getElementById('ring-land-cards'),
     ringLandLog: document.getElementById('ring-land-log'),
+    questFlowchartModal: document.getElementById('quest-flowchart-modal'),
+    btnPauseFlowchart: document.getElementById('btn-pause-flowchart'),
+    btnQfClose: document.getElementById('btn-qf-close'),
+    qfSummary: document.getElementById('qf-summary'),
+    qfFilters: document.getElementById('qf-filters'),
+    qfBody: document.getElementById('qf-body'),
+    mapWeatherTint: document.getElementById('map-weather-tint'),
     btnPauseFeelShake: document.getElementById('btn-pause-feel-shake'),
     btnPauseFeelFlash: document.getElementById('btn-pause-feel-flash'),
     pauseControlsTitle: document.getElementById('pause-controls-title'),
@@ -465,8 +472,38 @@
     if (el.manaDayBanner) {
       const day = LandMake.getManaDay(state);
       const em = Schemas.ELEMENT_META[day.element] || Schemas.ELEMENT_META.light;
+      const Qf = window.LOM && window.LOM.QuestFlowchart;
+      const dw = Qf ? Qf.getManaDayWeather(day) : { phase: 'Daylight', icon: day.icon, tint: 'transparent', moteColor: em.color, moteChar: '✦' };
       el.manaDayBanner.style.borderColor = em.color;
-      el.manaDayBanner.innerHTML = `<span><b>${day.icon} ${day.name}</b> — Worldwide Blessing: <b>${day.bonus}</b></span><span class="muted">Shortcuts: <b>[H]</b> Home · <b>[Esc]</b> Close</span>`;
+      el.manaDayBanner.innerHTML =
+        `<span><b>${dw.icon} ${day.name}</b> <span class="muted">(${dw.phase})</span> — <b>${day.bonus}</b></span>` +
+        `<span style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">` +
+        `<button id="btn-ow-next-day" class="btn" style="padding:2px 7px;font-size:0.72rem;" title="Advance the 7-Day Mana Calendar">⏭ Next Day</button>` +
+        `<button id="btn-ow-flowchart" class="btn btn-primary" style="padding:2px 8px;font-size:0.72rem;">🗺 Flowchart</button>` +
+        `</span>`;
+      const btnNextDay = document.getElementById('btn-ow-next-day');
+      if (btnNextDay) {
+        btnNextDay.onclick = () => {
+          LandMake.advanceManaDay(state);
+          audio.playSwap();
+          autoSave();
+          renderOverworld();
+          renderTopStatus();
+        };
+      }
+      const btnOwFlow = document.getElementById('btn-ow-flowchart');
+      if (btnOwFlow) btnOwFlow.onclick = () => openQuestFlowchartModal();
+      if (el.mapWeatherTint) {
+        el.mapWeatherTint.style.background = dw.tint;
+        const motes = [];
+        for (let i = 0; i < 10; i++) {
+          const left = ((i * 29 + 11) % 92) + 4;
+          const top = ((i * 37 + 17) % 86) + 7;
+          const delay = ((i * 0.7) % 5).toFixed(1);
+          motes.push(`<span class="map-mote" style="left:${left}%;top:${top}%;color:${dw.moteColor};animation-delay:${delay}s;">${dw.moteChar}</span>`);
+        }
+        el.mapWeatherTint.innerHTML = motes.join('');
+      }
       if (el.gridContainer) {
         el.gridContainer.style.borderColor = em.color;
         el.gridContainer.style.boxShadow = `inset 0 0 18px ${em.color}33`;
@@ -4113,6 +4150,139 @@
   if (el.btnOpenRingLand) el.btnOpenRingLand.onclick = () => openRingLandModal();
   if (el.btnPauseRingLand) el.btnPauseRingLand.onclick = () => openRingLandModal();
   if (el.btnRingLandClose) el.btnRingLandClose.onclick = () => closeRingLandModal();
+
+  // ==================== INTERACTIVE STORY ARC & QUEST FLOWCHART ====================
+  const QuestFlowchart = window.LOM && window.LOM.QuestFlowchart;
+  let qfFilter = 'all';
+
+  function renderQuestFlowchart() {
+    if (!QuestFlowchart || !el.questFlowchartModal) return;
+    const data = QuestFlowchart.buildQuestFlowchart(state, Schemas, window.LOM && window.LOM.StoryArcs);
+    const t = data.totals;
+    if (el.qfSummary) {
+      el.qfSummary.textContent =
+        `Arcs: ${t.completedArcs}/${t.totalArcs} · Quests: ${t.completedQuests}/${t.totalQuests} (${t.activeQuests} active, ${t.readyQuests} ready now) · Secrets: ${t.unlockedSecrets}/${t.totalSecrets}`;
+    }
+    if (el.qfFilters) {
+      const tabs = [
+        ['all', `All (${t.totalArcs})`],
+        ['ready', `⚡ Ready Now (${t.readyQuests})`],
+        ['active', `Active (${t.activeQuests})`],
+        ['secrets', `✨ Secrets (${t.unlockedSecrets}/${t.totalSecrets})`],
+        ['complete', `✅ Complete (${t.completedArcs})`],
+      ];
+      el.qfFilters.innerHTML = tabs.map(([id, lbl]) =>
+        `<button class="btn ${qfFilter === id ? 'btn-primary' : ''}" data-qf-filter="${id}" style="padding:3px 9px;font-size:0.75rem;">${lbl}</button>`
+      ).join('');
+      el.qfFilters.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          qfFilter = btn.dataset.qfFilter || 'all';
+          audio.playSwap();
+          renderQuestFlowchart();
+        };
+      });
+    }
+    if (!el.qfBody) return;
+    if (qfFilter === 'secrets') {
+      el.qfBody.innerHTML = data.secrets.map((sec) => {
+        const reqChips = sec.requirements.map((r) =>
+          `<span style="display:inline-block;padding:1px 6px;border-radius:6px;font-size:0.7rem;border:1px solid ${r.met ? '#3a8f49' : '#cfae70'};background:${r.met ? '#e6f6e4' : '#fff8e6'};margin-right:4px;">${r.met ? '✓' : '○'} ${r.label}</span>`
+        ).join('');
+        return `<div style="padding:8px 10px;border-radius:9px;border:1.5px solid ${sec.unlocked ? '#4d9b58' : '#d5bd8a'};background:${sec.unlocked ? '#eef9ec' : '#fffdf6'};">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <b>${sec.icon} ${sec.title}</b>
+            <span style="font-size:0.72rem;font-weight:bold;color:${sec.unlocked ? '#2d7a42' : '#8a6b38'};">${sec.unlocked ? '★ UNLOCKED' : '🔒 LOCKED'}</span>
+          </div>
+          <div class="muted" style="font-size:0.74rem;margin:3px 0;">${sec.desc}</div>
+          <div>${reqChips}</div>
+        </div>`;
+      }).join('');
+      return;
+    }
+
+    const filteredArcs = QuestFlowchart.filterFlowchartArcs(data.arcs, qfFilter);
+    if (filteredArcs.length === 0) {
+      el.qfBody.innerHTML = '<div class="muted" style="padding:12px;text-align:center;">No Story Arcs match this filter yet. Place more Artifacts or switch filter tabs!</div>';
+      return;
+    }
+    el.qfBody.innerHTML = filteredArcs.map((arc) => {
+      const epRows = arc.episodes.map((ep, idx) => {
+        const statusCol = ep.status === 'complete' ? '#2d7a42' : ep.status === 'active' ? '#b85d19' : '#6e5a47';
+        const badge = ep.status === 'complete' ? '✅ Clear' : ep.status === 'active' ? '⚡ Active' : '◇ Dormant';
+        const reqChips = ep.requiredArtifacts.map((ra) => {
+          const style = ra.placed
+            ? 'border:1px solid #3a8f49;background:#e6f6e4;color:#255c2f;'
+            : ra.inInventory
+              ? 'border:1px solid #d9822b;background:#fff3e0;color:#8a4b0f;'
+              : 'border:1px solid #d0c3ad;background:#f4efe4;color:#7a6a58;';
+          return `<span style="display:inline-block;padding:1px 6px;border-radius:6px;font-size:0.68rem;${style}">${ra.placed ? '✓' : ra.inInventory ? '🎒' : '🔒'} ${ra.icon} ${ra.name}</span>`;
+        }).join(' ');
+        const actionBtn = ep.canJumpNow
+          ? `<button class="btn btn-primary" data-qf-jump="${ep.targetArtifactId}" style="padding:2px 8px;font-size:0.7rem;">▶ Enter Land</button>`
+          : ep.missingInSatchel
+            ? `<button class="btn" data-qf-select="${ep.missingInSatchel.id}" style="padding:2px 8px;font-size:0.7rem;">🎒 Place ${ep.missingInSatchel.name}</button>`
+            : '';
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:7px;background:#fffdf6;border:1px solid #e3d5b7;flex-wrap:wrap;">
+          <div style="flex:1;min-width:210px;">
+            <span style="font-size:0.76rem;font-weight:bold;color:${statusCol};">${idx > 0 ? '→ ' : ''}${ep.npcIcon} ${ep.title}</span>
+            <span style="font-size:0.68rem;color:${statusCol};margin-left:5px;">[${badge}]</span>
+            <div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap;">${reqChips}</div>
+          </div>
+          ${actionBtn}
+        </div>`;
+      }).join('');
+      return `<div style="padding:8px 10px;border-radius:10px;border:1.5px solid ${arc.complete ? '#4d9b58' : '#cfae70'};background:${arc.complete ? '#f1faf0' : '#faf3e1'};">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:8px;flex-wrap:wrap;">
+          <b style="font-size:0.86rem;">${arc.icon} ${arc.title}</b>
+          <span style="font-size:0.74rem;font-weight:bold;">${arc.doneCount}/${arc.totalCount} (${arc.pct}%)${arc.complete ? ' ★' : ''}</span>
+        </div>
+        <div style="height:6px;border-radius:4px;background:#e4d5b4;margin-bottom:6px;overflow:hidden;">
+          <div style="height:100%;width:${arc.pct}%;background:linear-gradient(90deg,#62a85f,#e0b64e);"></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px;">${epRows}</div>
+      </div>`;
+    }).join('');
+
+    el.qfBody.querySelectorAll('[data-qf-jump]').forEach((btn) => {
+      btn.onclick = () => {
+        const artId = btn.dataset.qfJump;
+        const pos = state.placedArtifacts && state.placedArtifacts[artId];
+        closeQuestFlowchartModal();
+        if (pos && state.grid[pos.row] && state.grid[pos.row][pos.col]) {
+          startDungeonCombat(state.grid[pos.row][pos.col]);
+        }
+      };
+    });
+    el.qfBody.querySelectorAll('[data-qf-select]').forEach((btn) => {
+      btn.onclick = () => {
+        selectedArtifactId = btn.dataset.qfSelect;
+        closeQuestFlowchartModal();
+        switchScreen('overworld');
+        showToast(`🎒 Selected ${Schemas.ARTIFACTS[selectedArtifactId].name} — pick a glowing tile to place it!`);
+      };
+    });
+  }
+
+  function openQuestFlowchartModal() {
+    if (!el.questFlowchartModal || !QuestFlowchart) return;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderQuestFlowchart();
+    el.questFlowchartModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeQuestFlowchartModal() {
+    if (!el.questFlowchartModal || el.questFlowchartModal.classList.contains('hidden')) return;
+    el.questFlowchartModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnPauseFlowchart) el.btnPauseFlowchart.onclick = () => openQuestFlowchartModal();
+  if (el.btnQfClose) el.btnQfClose.onclick = () => closeQuestFlowchartModal();
   if (el.btnRingLandStart) {
     el.btnRingLandStart.onclick = () => {
       if (!RingRingLand) return;
@@ -4491,6 +4661,10 @@
   // Global Keyboard Wiring (+ Milestone 4: Esc toggles Pause/Settings, H opens Home, M returns to Map, T cycles Companion Stance!)
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
+      if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) {
+        closeQuestFlowchartModal();
+        return;
+      }
       if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) {
         closeRingLandModal();
         return;
@@ -4742,6 +4916,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) return 'pause';
         if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) return 'pause';
         if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) return 'pause';
         if (!el.modal.classList.contains('hidden')) return 'modal';
@@ -4753,7 +4928,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) closeRingLandModal();
+        if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) closeQuestFlowchartModal();
+        else if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) closeRingLandModal();
         else closePauseSettingsModal();
       },
       onToast: (msg) => showToast(msg),
