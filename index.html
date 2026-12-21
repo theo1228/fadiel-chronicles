@@ -718,7 +718,7 @@
       88% { opacity: 0.65; }
       100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
     }
-    #pause-settings-modal {
+    #pause-settings-modal, #ring-land-modal {
       position: fixed;
       inset: 0;
       background: rgba(34, 24, 16, 0.68);
@@ -1000,6 +1000,7 @@
         <button id="btn-hatch-pet" class="btn">🥚 Hatch / Swap Pet</button>
         <button id="btn-evolve-pet" class="btn">✨ Evolve Pet (Lv.5)</button>
         <button id="btn-rename-pet" class="btn">✍ Name Pet</button>
+        <button id="btn-open-ring-land" class="btn btn-primary">🎲 Ring Ring Land</button>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
         <button id="btn-brew-elixir" class="btn" title="1 Water + 1 Earth Essence -> +2 Orchard Produce & +20 HP">🧪 Brew Fruit Elixir (1💧+1◆)</button>
@@ -1155,6 +1156,9 @@
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
             <button id="btn-pause-mute" class="btn" style="font-size:0.78rem;padding:4px 10px;">🔊 Mute: OFF</button>
+            <button id="btn-pause-soundtrack-mode" class="btn" style="font-size:0.78rem;padding:4px 10px;">🎼 OST: Rearranged</button>
+            <button id="btn-pause-no-encounters" class="btn" style="font-size:0.78rem;padding:4px 10px;">⚔ Encounters: ON</button>
+            <button id="btn-pause-ring-land" class="btn btn-primary" style="font-size:0.78rem;padding:4px 10px;">🎲 Ring Ring Land</button>
             <button id="btn-pause-feel-shake" class="btn" style="font-size:0.78rem;padding:4px 10px;">📳 Shake: Normal</button>
             <button id="btn-pause-feel-flash" class="btn" style="font-size:0.78rem;padding:4px 10px;">✨ Flash: Standard</button>
           </div>
@@ -1181,6 +1185,33 @@
     </div>
   </div>
 
+  <!-- HD REMASTER: RING RING LAND PET EXPEDITION MODAL -->
+  <div id="ring-land-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Ring Ring Land Pet Expedition">
+    <div class="modal-card" style="max-width:740px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">🎲 Ring Ring Land — Pet Expedition</h2>
+          <div id="ring-land-stats" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button id="btn-ring-land-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <div id="ring-land-boards" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+        <label style="font-size:0.8rem;font-weight:bold;">Pet:
+          <select id="ring-land-pet-select" style="padding:4px 8px;border-radius:7px;border:1.5px solid #cfae70;background:#fffdf6;color:#33251a;"></select>
+        </label>
+        <button id="btn-ring-land-start" class="btn btn-primary" style="padding:5px 12px;">▶ Start Expedition</button>
+        <button id="btn-ring-land-quick" class="btn" style="padding:5px 12px;">⚡ Quick Resolve</button>
+      </div>
+      <div id="ring-land-map-wrap" style="border:2px solid #9c7c48;border-radius:10px;background:#f6f0d6;padding:6px;margin-bottom:8px;">
+        <svg id="ring-land-svg" viewBox="0 0 600 165" style="width:100%;height:155px;display:block;"></svg>
+      </div>
+      <div id="ring-land-branch-bar" style="display:none;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;padding:6px 9px;border-radius:8px;border:1.5px dashed #cfae70;background:#fff8e6;"></div>
+      <div id="ring-land-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;"></div>
+      <div id="ring-land-log" style="max-height:110px;overflow-y:auto;padding:7px 9px;border-radius:8px;border:1px solid #d5bd8a;background:#fffdf6;font-size:0.78rem;line-height:1.45;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -1201,6 +1232,7 @@
   <script src="src/data/schemas.js?v=52"></script>
   <script src="src/data/world_scaling.js?v=52"></script>
   <script src="src/data/tempering_math.js?v=52"></script>
+  <script src="src/data/ring_ring_land.js?v=52"></script>
   <script src="src/data/save_schema.js?v=52"></script>
   <script src="src/data/land_make.js?v=52"></script>
   <script src="src/engine/asset_loader.js?v=52"></script>

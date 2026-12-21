@@ -50,6 +50,7 @@
       InstrumentMagic,
       GolemWorkshop,
       StoryGuests,
+      RingRingLand,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -264,6 +265,13 @@
         StoryGuests.unlockGuestsForCompletedQuests(parsed);
       } else if (!parsed.storyGuests || typeof parsed.storyGuests !== 'object') {
         parsed.storyGuests = { unlocked: [], activeGuestId: null, bondXp: {} };
+      }
+
+      // HD Remaster: Ring Ring Land Pet Expedition backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (RingRingLand && typeof RingRingLand.ensureRingLandState === 'function') {
+        RingRingLand.ensureRingLandState(parsed);
+      } else if (!parsed.ringRingLand || typeof parsed.ringRingLand !== 'object') {
+        parsed.ringRingLand = { unlockedBoards: ['meadow_trail'], totalClears: 0, totalExpeditions: 0, battlesWon: 0, petStats: {}, foundCards: [], lastSummary: null, activeRun: null };
       }
 
       parsed.schemaVersion = SAVE_SCHEMA_VERSION;

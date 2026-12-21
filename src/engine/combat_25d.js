@@ -111,6 +111,10 @@
       }
       this.audio = opts.audio || null;
       this.onRumble = typeof opts.onRumble === 'function' ? opts.onRumble : null;
+      this.noEncounters = opts.noEncounters !== undefined
+        ? Boolean(opts.noEncounters)
+        : Boolean(this.audio && typeof this.audio.getNoEncounters === 'function' && this.audio.getNoEncounters());
+      this.skippedEncounterWaves = 0;
       this.heroState = opts.hero;
       this.orchard = opts.orchard || null;
       this.coopEnabled = Boolean(opts.coopEnabled);
@@ -1060,6 +1064,11 @@
       return this.feelSettings;
     }
 
+    setNoEncounters(flag) {
+      this.noEncounters = Boolean(flag);
+      return this.noEncounters;
+    }
+
     getShakeMultiplier() {
       const mode = (this.feelSettings && this.feelSettings.shakeIntensity) || 'normal';
       if (mode === 'off') return 0;
@@ -1127,8 +1136,24 @@
       const cycleScale = 1 + ((this.worldCycle || 1) - 1) * 0.35;
       const boonAtkMult = (this.storyBoon && this.storyBoon.enemyAtkMult) || 1.0;
       const specs = this.encounter.waves[idx] || [];
+      const isProtectedMode = Boolean(this.encounter.isBossRush || this.encounter.isDojo || this.encounter.isEndless);
+      const filteredSpecs = (this.noEncounters && !isProtectedMode)
+        ? specs.filter((sp) => {
+            const d = Schemas.ENEMIES[sp.type];
+            return Boolean(d && (d.isBoss || d.isDummy));
+          })
+        : specs;
+      if (this.noEncounters && !isProtectedMode && specs.length > 0 && filteredSpecs.length === 0) {
+        this.skippedEncounterWaves += 1;
+        this.roomCleared = true;
+        if (this.dungeonBranch) this.dungeonBranch.cleared[this.dungeonBranch.currentRoomId] = true;
+        if (this.multiRoom && typeof this._refreshRoomExits === 'function') this._refreshRoomExits();
+        this._spawnTreasureChest(480, 360);
+        this._spawnFloatingText(480, 300, '🕊 No Encounters — Calm Passage!', '#a8e6cf', true);
+        return;
+      }
       const highManaTile = (this.tileModifiers.totalMana || 0) >= 8 || this.activeSeals.includes('crowned_legion');
-      specs.forEach((sp, i) => {
+      filteredSpecs.forEach((sp, i) => {
         const def = Schemas.ENEMIES[sp.type] || Schemas.ENEMIES.bramble_slime;
         const isElite = highManaTile && !def.isBoss && !def.isDummy && i === 0;
         const scaledHp = def.isDummy

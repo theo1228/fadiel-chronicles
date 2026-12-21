@@ -305,10 +305,13 @@
       this.masterVolume = 0.90;
       this.musicVolume = 0.85;
       this.sfxVolume = 0.95;
+      this.soundtrackMode = 'rearranged'; // 'rearranged' | 'original' (1999 PS1-inspired synth profile)
+      this.noEncounters = false;          // HD Remaster QoL: skip standard non-boss waves
       this.combatIntensity = 0; // Step 22: 0=normal, 1=heated, 2=Overdrive/Fever/Boss Phase II-III!
       this.bgmMode = null;
       this.bgmTimer = null;
       this.bgmStep = 0;
+      this._reverbWetNode = null;
       this._crossfadeTimer = null;
       this._externalBgmEl = null;
       this._unlocked = false;
@@ -332,7 +335,8 @@
       const conv = ctx.createConvolver();
       conv.buffer = buf;
       const wet = ctx.createGain();
-      wet.gain.value = 0.42;
+      wet.gain.value = this.soundtrackMode === 'original' ? 0.12 : 0.42;
+      this._reverbWetNode = wet;
       conv.connect(wet);
       wet.connect(this.musicDuckBus);
       return conv;
@@ -431,7 +435,62 @@
         musicVolume: this.musicVolume,
         sfxVolume: this.sfxVolume,
         muted: this.muted,
+        soundtrackMode: this.soundtrackMode,
+        noEncounters: this.noEncounters,
       };
+    }
+
+    /** Toggle Rearranged (Chamber Orchestra) vs Original (1999 PS1-inspired retro synth) mid-track without resetting measure! */
+    getSoundtrackMode() {
+      return this.soundtrackMode === 'original' ? 'original' : 'rearranged';
+    }
+
+    setSoundtrackMode(mode, persist = true) {
+      const next = mode === 'original' ? 'original' : 'rearranged';
+      const changed = this.soundtrackMode !== next;
+      this.soundtrackMode = next;
+      if (this._reverbWetNode && this.ctx) {
+        const now = this.ctx.currentTime;
+        const targetWet = next === 'original' ? 0.12 : 0.42;
+        this._reverbWetNode.gain.cancelScheduledValues(now);
+        this._reverbWetNode.gain.setValueAtTime(Math.max(0.01, this._reverbWetNode.gain.value), now);
+        this._reverbWetNode.gain.linearRampToValueAtTime(targetWet, now + 0.18);
+      } else if (this._reverbWetNode) {
+        this._reverbWetNode.gain.value = next === 'original' ? 0.12 : 0.42;
+      }
+      // Subtle seamless crossfade swell on the SAME bgmStep (never restarts the measure)
+      if (changed && this.ctx && this.musicCrossfadeBus && this.bgmMode) {
+        const now = this.ctx.currentTime;
+        this.musicCrossfadeBus.gain.cancelScheduledValues(now);
+        this.musicCrossfadeBus.gain.setValueAtTime(Math.max(0.15, this.musicCrossfadeBus.gain.value), now);
+        this.musicCrossfadeBus.gain.linearRampToValueAtTime(0.42, now + 0.08);
+        this.musicCrossfadeBus.gain.linearRampToValueAtTime(1.0, now + 0.26);
+      }
+      if (persist) this.saveAudioSettings();
+      return this.soundtrackMode;
+    }
+
+    toggleSoundtrackMode(persist = true) {
+      return this.setSoundtrackMode(this.soundtrackMode === 'original' ? 'rearranged' : 'original', persist);
+    }
+
+    /** HD Remaster QoL: Enemy Encounters ON/OFF toggle persisted in fadiel_audio_settings_v1 */
+    getNoEncounters() {
+      return Boolean(this.noEncounters);
+    }
+
+    setNoEncounters(enabled, persist = true) {
+      this.noEncounters = Boolean(enabled);
+      if (persist) this.saveAudioSettings();
+      return this.noEncounters;
+    }
+
+    toggleNoEncounters(persist = true) {
+      return this.setNoEncounters(!this.noEncounters, persist);
+    }
+
+    _modeWave(arrangedWave, originalWave = 'triangle') {
+      return this.soundtrackMode === 'original' ? originalWave : arrangedWave;
     }
 
     saveAudioSettings(storage) {
@@ -457,6 +516,12 @@
           if (typeof parsed.musicVolume === 'number') this.setMusicVolume(parsed.musicVolume, false);
           if (typeof parsed.sfxVolume === 'number') this.setSfxVolume(parsed.sfxVolume, false);
           if (typeof parsed.muted === 'boolean') this.setMuted(parsed.muted, false);
+          if (parsed.soundtrackMode === 'original' || parsed.soundtrackMode === 'rearranged') {
+            this.setSoundtrackMode(parsed.soundtrackMode, false);
+          }
+          if (typeof parsed.noEncounters === 'boolean') {
+            this.setNoEncounters(parsed.noEncounters, false);
+          }
         }
       } catch {
         // Ignore corrupted audio preferences and keep defaults
@@ -486,7 +551,9 @@
       const t0 = ctx.currentTime + delay;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = type;
+      osc.type = bus === 'music'
+        ? this._modeWave(type, type === 'sawtooth' ? 'square' : type === 'sine' ? 'triangle' : type)
+        : type;
       osc.frequency.setValueAtTime(freq, t0);
       if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), t0 + dur);
       gain.gain.setValueAtTime(0.0001, t0);
@@ -518,9 +585,9 @@
       // Dual slightly detuned reed oscillators for authentic musette accordion warmth
       for (const detune of [-4, 4]) {
         const osc = ctx.createOscillator();
-        osc.type = 'sawtooth';
+        osc.type = this._modeWave('sawtooth', 'square');
         osc.frequency.setValueAtTime(freq, t0);
-        osc.detune.value = detune;
+        osc.detune.value = this.soundtrackMode === 'original' ? detune * 0.35 : detune;
         osc.connect(filter);
         osc.start(t0);
         osc.stop(t0 + dur + 0.03);
@@ -648,9 +715,9 @@
 
       for (const f of chord) {
         const osc = ctx.createOscillator();
-        osc.type = 'sawtooth';
+        osc.type = this._modeWave('sawtooth', 'triangle');
         osc.frequency.setValueAtTime(f, t0);
-        osc.detune.value = (Math.random() - 0.5) * 6;
+        osc.detune.value = this.soundtrackMode === 'original' ? 0 : (Math.random() - 0.5) * 6;
         osc.connect(filter);
         osc.start(t0);
         osc.stop(t0 + dur + 0.16);
@@ -676,7 +743,7 @@
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
       const osc = ctx.createOscillator();
-      osc.type = 'sawtooth';
+      osc.type = this._modeWave('sawtooth', 'square');
       osc.frequency.setValueAtTime(freq, t0);
       osc.connect(bp);
       bp.connect(env);
@@ -703,7 +770,7 @@
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
       const osc = ctx.createOscillator();
-      osc.type = 'sawtooth';
+      osc.type = this._modeWave('sawtooth', 'triangle');
       osc.frequency.setValueAtTime(freq, t0);
       osc.connect(lp);
       lp.connect(env);
@@ -943,7 +1010,7 @@
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
       const osc = ctx.createOscillator();
-      osc.type = 'sawtooth';
+      osc.type = this._modeWave('sawtooth', 'square');
       osc.frequency.setValueAtTime(freq, t0);
       osc.connect(lp);
       lp.connect(env);
@@ -1063,9 +1130,9 @@
 
       for (const f of chord) {
         const osc = ctx.createOscillator();
-        osc.type = 'triangle';
+        osc.type = this._modeWave('triangle', 'square');
         osc.frequency.setValueAtTime(f * 2, t0);
-        osc.detune.value = (Math.random() - 0.5) * 8;
+        osc.detune.value = this.soundtrackMode === 'original' ? 0 : (Math.random() - 0.5) * 8;
         osc.connect(formant);
         osc.start(t0);
         osc.stop(t0 + dur + 0.14);

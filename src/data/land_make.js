@@ -60,6 +60,11 @@
       ? require('./story_guests.js')
       : root.LOM.StoryGuests;
 
+  const RingRingLand =
+    typeof module !== 'undefined' && module.exports
+      ? require('./ring_ring_land.js')
+      : root.LOM.RingRingLand;
+
   const GRID_SIZE = 6;
   const SAVE_SCHEMA_VERSION = Schemas.SAVE_SCHEMA_VERSION || 4;
 
@@ -164,6 +169,7 @@
       ngPlusMode: 'normal',
       ngPlusCount: 0,
       storyGuests: StoryGuests ? StoryGuests.createDefaultGuestState() : { unlocked: [], activeGuestId: null, bondXp: {} },
+      ringRingLand: RingRingLand ? RingRingLand.createDefaultRingLandState() : { unlockedBoards: ['meadow_trail'], totalClears: 0, totalExpeditions: 0, battlesWon: 0, petStats: {}, foundCards: [], lastSummary: null, activeRun: null },
       masteryBadges: [],
       unlockedExclusiveCards: [],
       lastFestivalDay: -1,
@@ -1646,6 +1652,7 @@
         InstrumentMagic,
         GolemWorkshop,
         StoryGuests,
+        RingRingLand,
       },
       options
     );

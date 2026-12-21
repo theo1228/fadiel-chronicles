@@ -917,8 +917,24 @@
     if (!e.role) e.role = e.archetype || 'melee';
   }
 
+  const SAGA_EPILOGUE_SPIRIT_PROFILES = {
+    glass_sands_hourglass: { base: { sala: 3, jinn: 2, gnome: 2, wisp: 1 }, radiation: { sala: 2, jinn: 2, gnome: 1 } },
+    sunken_astrolabe:      { base: { undine: 4, shade: 2, wisp: 1 }, radiation: { undine: 3, shade: 1, wisp: 1 } },
+    clockwork_key:         { base: { jinn: 3, gnome: 3, sala: 1, shade: 1 }, radiation: { jinn: 2, gnome: 2, sala: 1 } },
+    ivory_chalice:         { base: { wisp: 4, jinn: 2, aura: 2, undine: 1 }, radiation: { wisp: 3, jinn: 2 } },
+    cinder_tome:           { base: { sala: 4, shade: 2, jinn: 1, gnome: 1 }, radiation: { sala: 3, shade: 1, jinn: 1 } },
+    lotus_prism:           { base: { jinn: 4, undine: 2, wisp: 2, dryad: 1 }, radiation: { jinn: 3, wisp: 2, undine: 1 } },
+    jade_compass:          { base: { gnome: 4, dryad: 2, undine: 2, shade: 1 }, radiation: { gnome: 3, undine: 1, shade: 1 } },
+    astral_anchor:         { base: { undine: 4, jinn: 2, shade: 2, aura: 1 }, radiation: { undine: 3, jinn: 2, shade: 1 } },
+    golden_seed_pod:       { base: { dryad: 4, wisp: 3, undine: 2, aura: 1 }, radiation: { dryad: 3, wisp: 2, undine: 2 } },
+    phoenix_quill:         { base: { sala: 4, jinn: 3, wisp: 2, aura: 1 }, radiation: { sala: 3, jinn: 2, wisp: 1 } },
+    starfall_crown:        { base: { shade: 4, wisp: 2, aura: 2, jinn: 2 }, radiation: { shade: 3, wisp: 2, jinn: 1 } },
+    eternal_prism:         { base: { wisp: 5, shade: 3, dryad: 3, aura: 3, sala: 3, gnome: 3, jinn: 3, undine: 3 }, radiation: { wisp: 3, dryad: 2, aura: 2, sala: 2, gnome: 2, jinn: 2, undine: 2, shade: 2 } },
+  };
+
   const api = {
     SAGA_EPILOGUE_ARTIFACTS,
+    SAGA_EPILOGUE_SPIRIT_PROFILES,
     SAGA_EPILOGUE_ENEMIES,
     SAGA_EPILOGUE_BOSS_PHASE_SHIFTS,
     SAGA_EPILOGUE_ENCOUNTERS,

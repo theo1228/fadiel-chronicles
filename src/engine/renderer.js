@@ -2569,6 +2569,23 @@
         66
       );
 
+      // HD Remaster QoL: Subtle "No Encounters" badge when active
+      if (combat.noEncounters) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(32, 60, 48, 0.88)';
+        ctx.strokeStyle = '#95d5b2';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(this.w - 156, 80, 140, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#d8f3dc';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🕊 NO ENCOUNTERS', this.w - 86, 94);
+        ctx.restore();
+      }
+
       // Step 10: Active Elemental Mana Weather Pill under Top-Right Plaque
       if (combat.weather) {
         ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';

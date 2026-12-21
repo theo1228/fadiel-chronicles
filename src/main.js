@@ -25,7 +25,7 @@
   let screen = 'overworld'; // 'overworld' | 'home' | 'combat'
   let selectedArtifactId = 'mailbox';
   let inspectedCoord = { col: 2, row: 2 };
-  let activeManaLens = null; // Step 23: null (All) or 'earth' | 'fire' | 'water' | 'wind' | 'light' | 'dark'
+  let activeManaLens = null; // null (All) or one of the 8 Mana Spirits ('wisp'|'shade'|'dryad'|'aura'|'sala'|'gnome'|'jinn'|'undine') or legacy element
   let activeCombat = null;
   let activeEncounterArtifactId = null;
   let renderer = null;
@@ -184,6 +184,21 @@
     lblVolMusic: document.getElementById('lbl-vol-music'),
     lblVolSfx: document.getElementById('lbl-vol-sfx'),
     btnPauseMute: document.getElementById('btn-pause-mute'),
+    btnPauseSoundtrackMode: document.getElementById('btn-pause-soundtrack-mode'),
+    btnPauseNoEncounters: document.getElementById('btn-pause-no-encounters'),
+    btnPauseRingLand: document.getElementById('btn-pause-ring-land'),
+    btnOpenRingLand: document.getElementById('btn-open-ring-land'),
+    ringLandModal: document.getElementById('ring-land-modal'),
+    btnRingLandClose: document.getElementById('btn-ring-land-close'),
+    ringLandStats: document.getElementById('ring-land-stats'),
+    ringLandBoards: document.getElementById('ring-land-boards'),
+    ringLandPetSelect: document.getElementById('ring-land-pet-select'),
+    btnRingLandStart: document.getElementById('btn-ring-land-start'),
+    btnRingLandQuick: document.getElementById('btn-ring-land-quick'),
+    ringLandSvg: document.getElementById('ring-land-svg'),
+    ringLandBranchBar: document.getElementById('ring-land-branch-bar'),
+    ringLandCards: document.getElementById('ring-land-cards'),
+    ringLandLog: document.getElementById('ring-land-log'),
     btnPauseFeelShake: document.getElementById('btn-pause-feel-shake'),
     btnPauseFeelFlash: document.getElementById('btn-pause-feel-flash'),
     pauseControlsTitle: document.getElementById('pause-controls-title'),
@@ -449,11 +464,15 @@
       }
     }
     if (el.manaLensBar) {
+      const spiritIds = Schemas.MANA_SPIRITS || ['wisp', 'shade', 'dryad', 'aura', 'sala', 'gnome', 'jinn', 'undine'];
       const lensBtns = [{ id: '', label: '✦ All' }].concat(
-        Schemas.ELEMENTS.map((eId) => ({ id: eId, label: `${Schemas.ELEMENT_META[eId].icon} ${Schemas.ELEMENT_META[eId].label}` }))
+        spiritIds.map((sId) => {
+          const sm = Schemas.MANA_SPIRIT_META[sId];
+          return { id: sId, label: `${sm.icon} ${sm.name}` };
+        })
       );
       el.manaLensBar.innerHTML =
-        '<span class="muted" style="font-size:0.74rem;font-weight:bold;margin-right:2px;">Mana Lens:</span>' +
+        '<span class="muted" style="font-size:0.74rem;font-weight:bold;margin-right:2px;">8-Spirit Lens:</span>' +
         lensBtns
           .map(
             (b) =>
@@ -605,12 +624,17 @@
               cell.classList.add('placeable-resonant');
             }
           }
-          if (activeManaLens) {
-            const lm = Schemas.ELEMENT_META[activeManaLens];
-            const lv = tile.mana[activeManaLens] || 0;
-            if (lv > 0) {
-              const alphaHex = lv >= 4 ? 'aa' : lv >= 2 ? '66' : '38';
-              cell.style.boxShadow = `inset 0 0 22px ${lm.color}${alphaHex}`;
+          const lensMeta = activeManaLens
+            ? (Schemas.MANA_SPIRIT_META && Schemas.MANA_SPIRIT_META[activeManaLens]) || Schemas.ELEMENT_META[activeManaLens]
+            : null;
+          const isSpiritLens = Boolean(activeManaLens && Schemas.MANA_SPIRIT_META && Schemas.MANA_SPIRIT_META[activeManaLens]);
+          const lensVal = activeManaLens
+            ? (isSpiritLens ? ((tile.spirits && tile.spirits[activeManaLens]) || 0) : ((tile.mana && tile.mana[activeManaLens]) || 0))
+            : 0;
+          if (lensMeta) {
+            if (lensVal > 0) {
+              const alphaHex = lensVal >= 4 ? 'aa' : lensVal >= 2 ? '66' : '38';
+              cell.style.boxShadow = `inset 0 0 22px ${lensMeta.color}${alphaHex}`;
             }
           } else if (tile.modifiers.totalMana > 0) {
             const domColor = Schemas.ELEMENT_META[tile.modifiers.dominantElement].color;
@@ -624,11 +648,10 @@
             preview.ok && preview.distanceScaling && selectedArtifactId !== 'mailbox'
               ? `<span class="cell-coord" title="${preview.distanceScaling.tierLabel} · Rare +${preview.distanceScaling.rareDropBonusPct}%">Lv${preview.distanceScaling.enemyLevel}·${preview.distanceScaling.shortBadge}</span>`
               : '';
-          const lensVal = activeManaLens ? tile.mana[activeManaLens] || 0 : 0;
           cell.innerHTML =
-            (activeManaLens
+            (lensMeta
               ? lensVal > 0
-                ? `<span class="cell-mana-dot" style="color:${Schemas.ELEMENT_META[activeManaLens].color}">${Schemas.ELEMENT_META[activeManaLens].icon} ${lensVal}</span>`
+                ? `<span class="cell-mana-dot" style="color:${lensMeta.color}">${lensMeta.icon} ${lensVal}</span>`
                 : tierHint || `<span class="cell-coord">0</span>`
               : tile.modifiers.totalMana > 0
                 ? `<span class="cell-mana-dot">${Schemas.ELEMENT_META[tile.modifiers.dominantElement].icon} ${tile.modifiers.totalMana}</span>`
@@ -2818,6 +2841,9 @@
       body: 'Click any melody below to listen at full volume while relaxing in your Home Treehouse!',
       rewardsHtml:
         `<div id="jukebox-controls" style="display:flex;flex-wrap:wrap;justify-content:center;gap:4px;">${btns}</div>` +
+        `<div style="margin-top:8px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">` +
+        `<button id="btn-jukebox-ost-mode" class="btn btn-primary" style="font-size:0.8rem;padding:4px 12px;">${audio.getSoundtrackMode && audio.getSoundtrackMode() === 'original' ? '🕹 OST: Original (1999 Synth)' : '🎼 OST: Rearranged (Orchestra)'}</button>` +
+        `</div>` +
         `<div style="margin-top:10px;display:flex;justify-content:center;gap:14px;font-size:0.82rem;flex-wrap:wrap;">` +
         `<label>🎵 Music <input id="vol-music" type="range" min="0" max="1" step="0.05" value="${audio.musicVolume}" /></label>` +
         `<label>⚔ SFX <input id="vol-sfx" type="range" min="0" max="1" step="0.05" value="${audio.sfxVolume}" /></label>` +
@@ -2835,6 +2861,15 @@
           showToast(`🎵 Now Playing: ${b.textContent}`);
         };
       });
+    }
+    const ostBtn = el.modalRewards.querySelector('#btn-jukebox-ost-mode');
+    if (ostBtn) {
+      ostBtn.onclick = () => {
+        const mode = audio.toggleSoundtrackMode();
+        ostBtn.textContent = mode === 'original' ? '🕹 OST: Original (1999 Synth)' : '🎼 OST: Rearranged (Orchestra)';
+        syncAudioButtonsAndSliders();
+        showToast(mode === 'original' ? '🕹 Soundtrack: Original 1999 Retro Synth (same measure!)' : '🎼 Soundtrack: Rearranged Chamber Orchestra');
+      };
     }
     const vm = el.modalRewards.querySelector('#vol-music');
     if (vm) vm.oninput = () => audio.setMusicVolume(vm.value);
@@ -3706,6 +3741,15 @@
   function syncAudioButtonsAndSliders() {
     if (el.muteBtn) el.muteBtn.textContent = audio.muted ? '🔇 Audio: OFF' : '🔊 Audio: ON';
     if (el.btnPauseMute) el.btnPauseMute.textContent = audio.muted ? '🔇 Mute: ON' : '🔊 Mute: OFF';
+    if (el.btnPauseSoundtrackMode && audio.getSoundtrackMode) {
+      const m = audio.getSoundtrackMode();
+      el.btnPauseSoundtrackMode.textContent = m === 'original' ? '🕹 OST: Original' : '🎼 OST: Rearranged';
+    }
+    if (el.btnPauseNoEncounters && audio.getNoEncounters) {
+      const off = audio.getNoEncounters();
+      el.btnPauseNoEncounters.textContent = off ? '🕊 Encounters: OFF' : '⚔ Encounters: ON';
+      el.btnPauseNoEncounters.classList.toggle('btn-primary', off);
+    }
     if (el.sliderVolMaster) el.sliderVolMaster.value = String(audio.masterVolume);
     if (el.sliderVolMusic) el.sliderVolMusic.value = String(audio.musicVolume);
     if (el.sliderVolSfx) el.sliderVolSfx.value = String(audio.sfxVolume);
@@ -3787,6 +3831,225 @@
     el.btnPauseMute.onclick = () => {
       el.muteBtn.click();
       syncAudioButtonsAndSliders();
+    };
+  }
+  if (el.btnPauseSoundtrackMode) {
+    el.btnPauseSoundtrackMode.onclick = () => {
+      const mode = audio.toggleSoundtrackMode();
+      syncAudioButtonsAndSliders();
+      showToast(mode === 'original' ? '🕹 Soundtrack: Original 1999 Retro Synth' : '🎼 Soundtrack: Rearranged Chamber Orchestra');
+    };
+  }
+  if (el.btnPauseNoEncounters) {
+    el.btnPauseNoEncounters.onclick = () => {
+      const off = audio.toggleNoEncounters();
+      if (activeCombat && typeof activeCombat.setNoEncounters === 'function') {
+        activeCombat.setNoEncounters(off);
+      }
+      syncAudioButtonsAndSliders();
+      showToast(off ? '🕊 No Encounters ON — Standard waves skipped (Bosses & Dojo stay active!)' : '⚔ Enemy Encounters restored to ON.');
+    };
+  }
+
+  // ==================== RING RING LAND PET EXPEDITION MINI-GAME ====================
+  const RingRingLand = window.LOM && window.LOM.RingRingLand;
+  let rlSelectedBoardId = 'meadow_trail';
+  let rlSelectedBranchIdx = 0;
+
+  function renderRingLandModal() {
+    if (!RingRingLand || !el.ringLandModal) return;
+    RingRingLand.ensureRingLandState(state);
+    const rl = state.ringRingLand;
+    const boards = RingRingLand.getUnlockedBoards(state);
+    if (!boards.some((b) => b.id === rlSelectedBoardId && b.unlocked)) {
+      rlSelectedBoardId = boards[0].id;
+    }
+    const activeRun = rl.activeRun && rl.activeRun.status === 'active' ? rl.activeRun : null;
+    const viewBoard = RingRingLand.getBoard(activeRun ? activeRun.boardId : rlSelectedBoardId);
+    const petBonus = RingRingLand.getPetBonusStats(state, (activeRun && activeRun.petSpecies) || state.corral.activeSpecies);
+
+    if (el.ringLandStats) {
+      el.ringLandStats.textContent =
+        `Clears: ${rl.totalClears} · Battles Won: ${rl.battlesWon} · Active Pet Bonus: +${petBonus.atk} ATK / +${petBonus.def} DEF / +${petBonus.spd} SPD · Bond ♥${state.corral.petBond || 1}`;
+    }
+    if (el.ringLandBoards) {
+      el.ringLandBoards.innerHTML = boards.map((b) => {
+        const isSel = b.id === (activeRun ? activeRun.boardId : rlSelectedBoardId);
+        return `<button class="btn ${isSel ? 'btn-primary' : ''}" data-rl-board="${b.id}" ${b.unlocked && !activeRun ? '' : 'disabled'} title="${b.unlocked ? b.name : b.unlockHint}" style="font-size:0.78rem;padding:4px 10px;">${b.icon} ${b.name}${b.unlocked ? '' : ' 🔒'}</button>`;
+      }).join('');
+      el.ringLandBoards.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          rlSelectedBoardId = btn.dataset.rlBoard;
+          audio.playSwap();
+          renderRingLandModal();
+        };
+      });
+    }
+    if (el.ringLandPetSelect) {
+      const owned = (state.corral && state.corral.unlockedSpecies) || ['rabite'];
+      el.ringLandPetSelect.innerHTML = owned.map((spId) => {
+        const meta = (Schemas.PET_SPECIES && Schemas.PET_SPECIES[spId]) || { name: spId, icon: '🐾' };
+        const sel = spId === ((activeRun && activeRun.petSpecies) || state.corral.activeSpecies) ? 'selected' : '';
+        return `<option value="${spId}" ${sel}>${meta.icon} ${meta.name}</option>`;
+      }).join('');
+      el.ringLandPetSelect.disabled = Boolean(activeRun);
+    }
+    if (el.btnRingLandStart) el.btnRingLandStart.disabled = Boolean(activeRun);
+    if (el.btnRingLandQuick) el.btnRingLandQuick.disabled = Boolean(activeRun);
+
+    // Draw SVG branching board map
+    if (el.ringLandSvg) {
+      const edges = [];
+      for (const n of viewBoard.nodes) {
+        const x1 = n.x * 6;
+        const y1 = n.y * 1.65;
+        for (const nid of n.next || []) {
+          const target = viewBoard.nodes.find((t) => t.id === nid);
+          if (!target) continue;
+          const x2 = target.x * 6;
+          const y2 = target.y * 1.65;
+          edges.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${viewBoard.palette.border}" stroke-width="3" stroke-dasharray="6,4" opacity="0.72" />`);
+        }
+      }
+      const curNodeId = activeRun ? activeRun.nodeId : (rl.activeRun ? rl.activeRun.nodeId : 0);
+      const visited = new Set((activeRun ? activeRun.visitedNodes : (rl.activeRun && rl.activeRun.visitedNodes)) || [0]);
+      const nodesSvg = viewBoard.nodes.map((n) => {
+        const cx = n.x * 6;
+        const cy = n.y * 1.65;
+        const isHere = n.id === curNodeId;
+        const isVis = visited.has(n.id);
+        const fill = isHere ? '#ffe066' : isVis ? '#c9e8b8' : '#fffdf6';
+        const stroke = isHere ? '#b85d19' : viewBoard.palette.accent;
+        return `<g>
+          <circle cx="${cx}" cy="${cy}" r="${isHere ? 18 : 14}" fill="${fill}" stroke="${stroke}" stroke-width="${isHere ? 3.5 : 2}" />
+          <text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="13">${n.icon}</text>
+          <text x="${cx}" y="${cy + 29}" text-anchor="middle" font-size="9" fill="#463222" font-weight="bold">${n.label}</text>
+        </g>`;
+      }).join('');
+      el.ringLandSvg.innerHTML = edges.join('') + nodesSvg;
+      const mapWrap = el.ringLandSvg.parentElement;
+      if (mapWrap) {
+        mapWrap.style.background = viewBoard.palette.bg;
+        mapWrap.style.borderColor = viewBoard.palette.border;
+      }
+    }
+
+    // Branch selector when standing at a fork
+    if (el.ringLandBranchBar) {
+      const branches = activeRun ? RingRingLand.getNextBranchOptions(viewBoard, activeRun.nodeId) : [];
+      if (branches.length > 1) {
+        rlSelectedBranchIdx = Math.min(rlSelectedBranchIdx, branches.length - 1);
+        el.ringLandBranchBar.style.display = 'flex';
+        el.ringLandBranchBar.innerHTML =
+          '<span style="font-size:0.78rem;font-weight:bold;">🔀 Choose Path:</span>' +
+          branches.map((bn, idx) =>
+            `<button class="btn ${idx === rlSelectedBranchIdx ? 'btn-primary' : ''}" data-rl-branch="${idx}" style="font-size:0.78rem;padding:3px 10px;">${bn.icon} ${bn.label}</button>`
+          ).join('');
+        el.ringLandBranchBar.querySelectorAll('button').forEach((btn) => {
+          btn.onclick = () => {
+            rlSelectedBranchIdx = Number(btn.dataset.rlBranch) || 0;
+            audio.playSwap();
+            renderRingLandModal();
+          };
+        });
+      } else {
+        el.ringLandBranchBar.style.display = 'none';
+      }
+    }
+
+    // 3 Movement Cards
+    if (el.ringLandCards) {
+      if (activeRun && activeRun.cards.length > 0) {
+        el.ringLandCards.innerHTML = activeRun.cards.map((c, idx) =>
+          `<button class="btn btn-primary" data-rl-card="${idx}" style="flex:1;min-width:140px;padding:8px 10px;text-align:center;">
+            <b>${c.icon} ${c.label}</b><br>
+            <span style="font-size:0.76rem;">+${c.steps} step${c.steps > 1 ? 's' : ''} · ${c.bonus}</span>
+          </button>`
+        ).join('');
+        el.ringLandCards.querySelectorAll('button').forEach((btn) => {
+          btn.onclick = () => {
+            const cIdx = Number(btn.dataset.rlCard) || 0;
+            const res = RingRingLand.advanceTurn(state, cIdx, rlSelectedBranchIdx);
+            rlSelectedBranchIdx = 0;
+            if (res.ok) {
+              if (res.run.status === 'victory') {
+                audio.playVictory();
+                showToast(`🔔 Cleared ${res.board.name}! +${res.run.rewards.gold}g & rare drops!`);
+              } else {
+                audio.playCard();
+              }
+              autoSave();
+              renderTopStatus();
+              if (screen === 'home') renderHomeHub();
+              renderRingLandModal();
+            }
+          };
+        });
+      } else {
+        el.ringLandCards.innerHTML = '<div class="muted" style="font-size:0.8rem;">Click <b>▶ Start Expedition</b> to draw 3 movement cards, or <b>⚡ Quick Resolve</b> to complete an instant run!</div>';
+      }
+    }
+
+    // Expedition Log
+    if (el.ringLandLog) {
+      const logLines = (rl.activeRun && rl.activeRun.log) || ['Send your Monster Corral pet along branching paths to battle, train, and hunt rare Treasures!'];
+      el.ringLandLog.innerHTML = logLines.slice(-8).map((line) => `<div>• ${line}</div>`).join('');
+      el.ringLandLog.scrollTop = el.ringLandLog.scrollHeight;
+    }
+  }
+
+  function openRingLandModal() {
+    if (!el.ringLandModal || !RingRingLand) return;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    rlSelectedBranchIdx = 0;
+    renderRingLandModal();
+    el.ringLandModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeRingLandModal() {
+    if (!el.ringLandModal || el.ringLandModal.classList.contains('hidden')) return;
+    el.ringLandModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnOpenRingLand) el.btnOpenRingLand.onclick = () => openRingLandModal();
+  if (el.btnPauseRingLand) el.btnPauseRingLand.onclick = () => openRingLandModal();
+  if (el.btnRingLandClose) el.btnRingLandClose.onclick = () => closeRingLandModal();
+  if (el.btnRingLandStart) {
+    el.btnRingLandStart.onclick = () => {
+      if (!RingRingLand) return;
+      const petId = el.ringLandPetSelect ? el.ringLandPetSelect.value : state.corral.activeSpecies;
+      const res = RingRingLand.startExpedition(state, rlSelectedBoardId, petId);
+      if (res.ok) {
+        audio.playCard();
+        autoSave();
+        renderRingLandModal();
+      } else {
+        showToast(res.reason);
+      }
+    };
+  }
+  if (el.btnRingLandQuick) {
+    el.btnRingLandQuick.onclick = () => {
+      if (!RingRingLand) return;
+      const petId = el.ringLandPetSelect ? el.ringLandPetSelect.value : state.corral.activeSpecies;
+      const res = RingRingLand.quickResolveExpedition(state, rlSelectedBoardId, petId);
+      if (res.ok) {
+        audio.playVictory();
+        const r = res.run.rewards;
+        showToast(`⚡ ${res.board.name} Quick Resolve: +${r.gold}g, +${r.spiritCoins} Coin(s), ${r.battlesWon} win(s)!`);
+        autoSave();
+        renderTopStatus();
+        if (screen === 'home') renderHomeHub();
+        renderRingLandModal();
+      } else {
+        showToast(res.reason);
+      }
     };
   }
   if (el.btnPauseFeelShake) {
@@ -4135,6 +4398,10 @@
   // Global Keyboard Wiring (+ Milestone 4: Esc toggles Pause/Settings, H opens Home, M returns to Map, T cycles Companion Stance!)
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
+      if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) {
+        closeRingLandModal();
+        return;
+      }
       if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
         closePauseSettingsModal();
         return;
@@ -4382,6 +4649,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) return 'pause';
         if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) return 'pause';
         if (!el.modal.classList.contains('hidden')) return 'modal';
         if (!el.titleOverlay.classList.contains('hidden')) return 'title';
@@ -4391,7 +4659,10 @@
       },
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
-      onPauseClose: () => closePauseSettingsModal(),
+      onPauseClose: () => {
+        if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) closeRingLandModal();
+        else closePauseSettingsModal();
+      },
       onToast: (msg) => showToast(msg),
       onNavSound: () => audio.playSwap(),
       isRingMenuOpen: () => Boolean(activeCombat && activeCombat.ringMenuOpen),
@@ -4472,14 +4743,15 @@
             return;
           }
         }
-        const order = [null].concat(Schemas.ELEMENTS);
+        const order = [null].concat(Schemas.MANA_SPIRITS || ['wisp', 'shade', 'dryad', 'aura', 'sala', 'gnome', 'jinn', 'undine']);
         const idx = order.indexOf(activeManaLens);
         activeManaLens = order[(idx + 1) % order.length];
         audio.playSwap();
+        const lm = activeManaLens ? (Schemas.MANA_SPIRIT_META && Schemas.MANA_SPIRIT_META[activeManaLens]) : null;
         showToast(
-          activeManaLens
-            ? `✦ Mana Lens: ${Schemas.ELEMENT_META[activeManaLens].icon} ${Schemas.ELEMENT_META[activeManaLens].label}`
-            : '✦ Mana Lens: All Elements'
+          lm
+            ? `✦ Spirit Lens: ${lm.icon} ${lm.name}`
+            : '✦ Spirit Lens: All 8 Spirits'
         );
         renderOverworld();
       },

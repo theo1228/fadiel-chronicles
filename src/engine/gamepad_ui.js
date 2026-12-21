@@ -518,7 +518,11 @@
     }
 
     _getLayerContainer(layer) {
-      if (layer === 'pause') return document.getElementById('pause-settings-modal');
+      if (layer === 'pause') {
+        const rl = document.getElementById('ring-land-modal');
+        if (rl && !rl.classList.contains('hidden')) return rl;
+        return document.getElementById('pause-settings-modal');
+      }
       if (layer === 'modal') return document.getElementById('story-modal');
       if (layer === 'title') return document.getElementById('title-overlay');
       if (layer === 'home') return document.getElementById('home-view');

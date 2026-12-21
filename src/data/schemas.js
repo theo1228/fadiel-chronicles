@@ -1554,6 +1554,7 @@
       : (root.LOM && root.LOM.SagaEpilogue) || null;
   if (SagaEpilogue) {
     Object.assign(ARTIFACTS, SagaEpilogue.SAGA_EPILOGUE_ARTIFACTS || {});
+    Object.assign(ARTIFACT_SPIRIT_PROFILES, SagaEpilogue.SAGA_EPILOGUE_SPIRIT_PROFILES || {});
     if (Array.isArray(SagaEpilogue.SAGA_EPILOGUE_RESONANCES)) {
       WORLD_RESONANCES.push(...SagaEpilogue.SAGA_EPILOGUE_RESONANCES);
     }
