@@ -46,6 +46,9 @@
       { id: 'portrait_nyx',          src: 'assets/characters/boss_eclipse_nyx.jpg' },
       { id: 'portrait_aion',         src: 'assets/characters/boss_clockwork_aion.jpg' },
       { id: 'portrait_sovereign',    src: 'assets/characters/boss_mana_sovereign.jpg' },
+      { id: 'portrait_mordecai',     src: 'assets/characters/boss_lich_mordecai.jpg' },
+      { id: 'portrait_scyla',        src: 'assets/characters/boss_empress_scyla.jpg' },
+      { id: 'portrait_helios',       src: 'assets/characters/boss_colossus_helios.jpg' },
     ],
     sprites: [
       { id: 'hero',                  src: 'assets/sprites/hero.png',                optional: true },
