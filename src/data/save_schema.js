@@ -51,6 +51,7 @@
       GolemWorkshop,
       StoryGuests,
       RingRingLand,
+      ForgeCodex,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -272,6 +273,13 @@
         RingRingLand.ensureRingLandState(parsed);
       } else if (!parsed.ringRingLand || typeof parsed.ringRingLand !== 'object') {
         parsed.ringRingLand = { unlockedBoards: ['meadow_trail'], totalClears: 0, totalExpeditions: 0, battlesWon: 0, petStats: {}, foundCards: [], lastSummary: null, activeRun: null };
+      }
+
+      // Forge Codex Discovery Notebook backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (ForgeCodex && typeof ForgeCodex.ensureForgeCodex === 'function') {
+        ForgeCodex.ensureForgeCodex(parsed);
+      } else if (!parsed.forgeCodex || typeof parsed.forgeCodex !== 'object') {
+        parsed.forgeCodex = { synergies: [], recipes: [], milestonesClaimed: 0, bonusAtk: 0, bonusHp: 0 };
       }
 
       parsed.schemaVersion = SAVE_SCHEMA_VERSION;

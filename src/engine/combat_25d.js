@@ -2809,6 +2809,15 @@
           this.player.hp = Math.min(this.player.maxHp, this.player.hp + 2);
         }
       }
+      // Forge Material Trait: Dior Wood — Woodland Pulse (+1 HP / 4s)
+      const fTraits = this.heroStats && this.heroStats.forgeTraits;
+      if (fTraits && fTraits.regenPer4s > 0 && this.player.hp < this.player.maxHp) {
+        this.woodRegenTimer = (this.woodRegenTimer || 4.0) - step;
+        if (this.woodRegenTimer <= 0) {
+          this.woodRegenTimer = 4.0;
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + fTraits.regenPer4s);
+        }
+      }
       if (this.hitstopFlash > 0) this.hitstopFlash = Math.max(0, this.hitstopFlash - step);
       if (this.crystalPitchTimer > 0) {
         this.crystalPitchTimer = Math.max(0, this.crystalPitchTimer - step);
@@ -3462,6 +3471,23 @@
       }
       if (wc.id === 'spear' && this.player.isDashStrike) {
         totalDmg = Math.round(totalDmg * 1.25);
+      }
+      // Forge Material Traits: Dragonbone / Adamantite Boss & Elite Slayer + Mythril / Adamantite ST surge + Lorimar Chill + Obsidian Burn
+      const hitTraits = this.heroStats && this.heroStats.forgeTraits;
+      if (hitTraits) {
+        if ((e.isBoss || e.isElite) && hitTraits.bossDmgMult > 1.0) {
+          totalDmg = Math.round(totalDmg * hitTraits.bossDmgMult);
+        }
+        if (hitTraits.stGainMult > 1.0) {
+          this.player.st = Math.min(100, this.player.st + Math.max(1, Math.round(4 * (hitTraits.stGainMult - 1.0) * 5)));
+        }
+        if (hitTraits.chillOnHit > 0 && Math.random() < hitTraits.chillOnHit) {
+          e.chillTimer = Math.max(e.chillTimer || 0, 2.5);
+        }
+        if (hitTraits.burnOnHeavy > 0 && isHeavy) {
+          e.burnTimer = Math.max(e.burnTimer || 0, 2.6);
+          e.burnTick = Math.min(e.burnTick || 0.6, 0.6);
+        }
       }
 
       // Step 12, 16 & 21: Lucky Critical Strike (+15% with Bow Hawk Eye!) OR Shadowstep Counter-Crit (+50% DMG!)
@@ -4768,7 +4794,8 @@
           return;
         }
         const earthWeather = this.weather.id === 'earth' ? 0.9 : 1.0;
-        const chip = Math.max(1, Math.round(atkAmt * 0.25 * earthWeather));
+        const guardTraitMit = 1 - ((this.heroStats && this.heroStats.forgeTraits && this.heroStats.forgeTraits.guardMitBonus) || 0);
+        const chip = Math.max(1, Math.round(atkAmt * 0.25 * earthWeather * guardTraitMit));
         p.hp = Math.max(0, p.hp - chip);
         p.st = Math.min(100, p.st + 8);
         p.invuln = 0.45;
@@ -4783,7 +4810,8 @@
       const resistPct = (hitEl && this.heroStats && this.heroStats.elementResistances && this.heroStats.elementResistances[hitEl]) || 0;
       const defReduction = Math.floor(totalDef * 0.35);
       const afterDef = Math.max(1, atkAmt - defReduction);
-      const finalDmg = Math.max(1, Math.round(afterDef * (1 - Math.min(60, resistPct) / 100)));
+      const traitTakenMult = (this.heroStats && this.heroStats.forgeTraits && this.heroStats.forgeTraits.dmgTakenMult) || 1.0;
+      const finalDmg = Math.max(1, Math.round(afterDef * (1 - Math.min(60, resistPct) / 100) * traitTakenMult));
 
       p.hp = Math.max(0, p.hp - finalDmg);
       // Step 30: Miracle Second Wind — survive 1 fatal blow per battle if ST >= 50!

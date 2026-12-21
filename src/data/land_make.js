@@ -65,6 +65,11 @@
       ? require('./ring_ring_land.js')
       : root.LOM.RingRingLand;
 
+  const ForgeCodex =
+    typeof module !== 'undefined' && module.exports
+      ? require('./forge_codex.js')
+      : root.LOM.ForgeCodex;
+
   const GRID_SIZE = 6;
   const SAVE_SCHEMA_VERSION = Schemas.SAVE_SCHEMA_VERSION || 4;
 
@@ -170,6 +175,7 @@
       ngPlusCount: 0,
       storyGuests: StoryGuests ? StoryGuests.createDefaultGuestState() : { unlocked: [], activeGuestId: null, bondXp: {} },
       ringRingLand: RingRingLand ? RingRingLand.createDefaultRingLandState() : { unlockedBoards: ['meadow_trail'], totalClears: 0, totalExpeditions: 0, battlesWon: 0, petStats: {}, foundCards: [], lastSummary: null, activeRun: null },
+      forgeCodex: ForgeCodex ? ForgeCodex.createDefaultForgeCodex() : { synergies: [], recipes: [], milestonesClaimed: 0, bonusAtk: 0, bonusHp: 0 },
       masteryBadges: [],
       unlockedExclusiveCards: [],
       lastFestivalDay: -1,
@@ -904,6 +910,9 @@
     const forged = summarizeForgedEquipment(state.hero);
     const bladeAura = getWeaponBladeAura(w);
     const fBonus = (w && w.forgeBonus) || { atk: 0, critBonus: 0, stMultBonus: 0 };
+    const forgeTraits = ForgeCodex ? ForgeCodex.summarizeActiveTraits(state.hero) : null;
+    const fcBonusAtk = (state.forgeCodex && state.forgeCodex.bonusAtk) || 0;
+    const fcBonusHp = (state.forgeCodex && state.forgeCodex.bonusHp) || 0;
     return {
       weaponClass: wClass,
       masteryLv,
@@ -912,6 +921,9 @@
       weaponMaterial: forged.weaponMaterial,
       armor: forged.armor,
       bladeAura,
+      forgeTraits,
+      forgeCodexBonusAtk: fcBonusAtk,
+      forgeCodexBonusHp: fcBonusHp,
       weaknessMult: cards.weaknessMult,
       cardElement: cards.cardElement,
       totalDef: forged.totalDef,
@@ -922,6 +934,7 @@
         (w.temperBonusAtk || 0) +
         forged.weaponAtkBonus +
         (fBonus.atk || 0) +
+        fcBonusAtk +
         cards.atkBonus +
         (day.atkBonus || 0) +
         res.atkBonus +
@@ -948,7 +961,7 @@
         (relic ? relic.speedMult || 1.0 : 1.0) *
         synSpd *
         (1 + forged.weaponSpeedBonus),
-      instBonus: cards.instBonus + synInst + con.instBonus,
+      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0),
       dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus,
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus,
       allyAtkMult: con.allyAtkMult,
@@ -1106,9 +1119,10 @@
         w.name = rec ? `${mat.name} ${wc.name} [${rec.name}]` : `${mat.name} ${wc.name}`;
       }
       recordErrandProgress(state, { craft: 1 });
+      const codexRes = ForgeCodex ? ForgeCodex.recordRecipeDiscovery(state, 'weapon', materialId, spiritId) : null;
       const aura = getWeaponBladeAura(w);
       state.diary.push(`⚒ Forged ${w.name} (${mat.name}${rec ? ` · ${rec.icon} ${rec.name}` : ''}) — Blade Aura: ${aura.label}!`);
-      return { ok: true, slot: 'weapon', weapon: w, aura, stats: getEffectiveHeroStats(state) };
+      return { ok: true, slot: 'weapon', weapon: w, aura, codexRes, stats: getEffectiveHeroStats(state) };
     }
 
     // Armor Forging
@@ -1145,8 +1159,9 @@
     ar.resistances = forgedSum.resistances;
     evaluateResonances(state);
     recordErrandProgress(state, { craft: 1 });
+    const codexRes = ForgeCodex ? ForgeCodex.recordRecipeDiscovery(state, 'armor', materialId, spiritId) : null;
     state.diary.push(`🛡 Forged ${ar.name} (${forgedSum.totalDef} DEF, +${ar.hpBonus} HP)!`);
-    return { ok: true, slot: 'armor', armor: ar, stats: getEffectiveHeroStats(state) };
+    return { ok: true, slot: 'armor', armor: ar, codexRes, stats: getEffectiveHeroStats(state) };
   }
 
   /** Milestone 3: Swap Equipable Ability into any of the 4 Ability Slots (auto-swaps duplicates) */
@@ -1302,6 +1317,8 @@
       state.hero.weapon.infusedElement = card.element;
     }
     const energyRes = TemperingMath.applyEssenceEnergyStep(state.hero.weapon, card, homeBonus.energyGainBonus);
+    const activeSynsNow = getActiveForgeSynergies(q);
+    const synergyCodexRes = ForgeCodex ? ForgeCodex.recordSynergyDiscoveries(state, activeSynsNow) : null;
     const cardSummary = summarizeCardBonuses(q, state.hero.weapon.infusedElement);
     const costTxt = costKind === 'spirit_coin' ? '1 Spirit Coin' : costKind === 'material' ? card.materialId : `${discountedGold}g`;
     state.diary.push(`Slotted ${card.name} (${costTxt}, +${energyRes.gain} Energy) into weapon tempering queue!`);
@@ -1316,6 +1333,7 @@
       costKind,
       goldSpent: costKind === 'gold' ? discountedGold : 0,
       homeBonus,
+      synergyCodexRes,
       energy: energyRes,
       infusedElement: state.hero.weapon.infusedElement,
       weaknessMult: cardSummary.weaknessMult,
@@ -1653,6 +1671,7 @@
         GolemWorkshop,
         StoryGuests,
         RingRingLand,
+        ForgeCodex,
       },
       options
     );

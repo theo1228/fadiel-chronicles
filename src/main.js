@@ -1769,10 +1769,28 @@
           ? ` · <b style="color:#c8553d;">⚡ Overcharge [${pv.crossedThresholds.join('/')}] (+${pv.thresholdBonus.atk} ATK)!</b>`
           : '';
         const evTxt = pv.evictedCard ? ` · Slides out: <i>${pv.evictedCard.name}</i>` : '';
+        const nextQ = pv.nextQueue || [];
+        const box = (x, label, stroke, fill, dashed) =>
+          `<rect x="${x}" y="4" width="118" height="28" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="1.6" ${dashed ? 'stroke-dasharray="4,3"' : ''}/>` +
+          `<text x="${x + 59}" y="22" text-anchor="middle" font-size="10" fill="#33251a" font-weight="bold">${label}</text>`;
+        const evLabel = pv.evictedCard ? `✕ ${pv.evictedCard.name.slice(0, 12)}` : 'No Evict';
+        const s0 = nextQ[0] && Schemas.MYSTIC_CARDS[nextQ[0]] ? Schemas.MYSTIC_CARDS[nextQ[0]].name.slice(0, 12) : 'Empty';
+        const s1 = nextQ[1] && Schemas.MYSTIC_CARDS[nextQ[1]] ? Schemas.MYSTIC_CARDS[nextQ[1]].name.slice(0, 12) : 'Empty';
+        const s2 = nextQ[2] && Schemas.MYSTIC_CARDS[nextQ[2]] ? Schemas.MYSTIC_CARDS[nextQ[2]].name.slice(0, 12) : pv.card.name.slice(0, 12);
+        const shiftSvg =
+          `<svg viewBox="0 0 540 36" style="width:100%;max-width:520px;height:36px;display:block;margin-top:4px;">` +
+          box(2, evLabel, pv.evictedCard ? '#c8553d' : '#cfae70', pv.evictedCard ? '#ffeae6' : '#f7f1e1', true) +
+          `<text x="128" y="22" text-anchor="middle" font-size="13" fill="#9c7c48">←</text>` +
+          box(136, s0, '#b0915a', '#fffdf5', false) +
+          `<text x="262" y="22" text-anchor="middle" font-size="13" fill="#9c7c48">←</text>` +
+          box(270, s1, '#b0915a', '#fffdf5', false) +
+          `<text x="396" y="22" text-anchor="middle" font-size="13" fill="#2d7a42">←</text>` +
+          box(404, `★ ${s2}`, pv.card.color || '#2d7a42', '#eef9ec', false) +
+          `</svg>`;
         cardPreviewEl.innerHTML =
           `<b>Preview ${pv.card.icon} ${pv.card.name}:</b> ` +
           `ATK <b>${fmt(pv.atkDelta)}</b> · ST <b>${fmt(pv.stDeltaPct, '%')}</b> · Spd <b>${fmt(pv.speedDeltaPct, '%')}</b> · Music <b>${fmt(pv.instDelta)}</b> · ` +
-          `Energy ${pv.prevEnergy}→<b>${pv.nextEnergy}</b> (+${pv.gain})${evTxt}${synTxt}${ovTxt}`;
+          `Energy ${pv.prevEnergy}→<b>${pv.nextEnergy}</b> (+${pv.gain})${evTxt}${synTxt}${ovTxt}${shiftSvg}`;
       };
       b.onmouseenter = showPreview;
       b.onfocus = showPreview;
@@ -1792,7 +1810,10 @@
           const ovNote = res.energy && res.energy.crossedThresholds.length > 0
             ? ` · ⚡ Overcharge [${res.energy.crossedThresholds.join('/')}] +${res.energy.bonusAdded.atk} ATK!`
             : '';
-          showToast(`♠ Slotted ${res.card.name}${useSpiritCoin ? ' (1 Spirit Coin)' : ` (${res.goldSpent}g)`}!${elNote}${ovNote}${res.evicted ? ' (Oldest slid out)' : ''}`);
+          const synDisc = res.synergyCodexRes && res.synergyCodexRes.newlyDiscovered.length > 0
+            ? ` · 📜 NEW Synergy: +${res.synergyCodexRes.coinsEarned} Coin, +${res.synergyCodexRes.goldEarned}g!`
+            : '';
+          showToast(`♠ Slotted ${res.card.name}${useSpiritCoin ? ' (1 Spirit Coin)' : ` (${res.goldSpent}g)`}!${elNote}${ovNote}${synDisc}${res.evicted ? ' (Oldest slid out)' : ''}`);
           checkAchievements();
           renderHomeHub();
           renderTopStatus();
@@ -1936,10 +1957,35 @@
       .map(([k, v]) => `${(Schemas.ELEMENT_META[k] && Schemas.ELEMENT_META[k].icon) || k} ${v}%`)
       .join(' · ');
     const aMatName = (Schemas.FORGE_MATERIALS && Schemas.FORGE_MATERIALS[summary.armor.materialId || 'iron'] && Schemas.FORGE_MATERIALS[summary.armor.materialId || 'iron'].name) || 'Iron';
+    const ForgeCodex = window.LOM && window.LOM.ForgeCodex;
+    const wTrait = ForgeCodex ? ForgeCodex.getMaterialTrait(w.materialId || 'iron') : null;
+    const aTrait = ForgeCodex ? ForgeCodex.getMaterialTrait(summary.armor.materialId || 'iron') : null;
+    const wTraitTxt = wTrait ? ` · Trait: <b>${wTrait.icon} ${wTrait.name}</b> (${wTrait.shortDesc})` : '';
+    const aTraitTxt = aTrait ? ` · Trait: <b>${aTrait.icon} ${aTrait.name}</b> (${aTrait.shortDesc})` : '';
     el.forgeEquipSummary.innerHTML = `
-      <div><b>⚔ Forged Weapon:</b> ${w.name || 'Blade'} (${summary.weaponMaterial.name}) · Spirits: <b>${wSpiritTags.length > 0 ? wSpiritTags.join(' ') : 'None'}</b> · Aura: <span style="color:${wAura.color};background:#2c2119;padding:1px 6px;border-radius:6px;">✦ ${wAura.label}</span></div>
-      <div><b>🛡 Forged Armor:</b> ${summary.armor.name} (${aMatName}) · <b>${summary.totalDef} DEF</b> · <b>+${summary.armor.hpBonus || 0} Max HP</b>${resList ? ` · Resist: ${resList}` : ''}</div>
+      <div><b>⚔ Forged Weapon:</b> ${w.name || 'Blade'} (${summary.weaponMaterial.name}) · Spirits: <b>${wSpiritTags.length > 0 ? wSpiritTags.join(' ') : 'None'}</b> · Aura: <span style="color:${wAura.color};background:#2c2119;padding:1px 6px;border-radius:6px;">✦ ${wAura.label}</span>${wTraitTxt}</div>
+      <div><b>🛡 Forged Armor:</b> ${summary.armor.name} (${aMatName}) · <b>${summary.totalDef} DEF</b> · <b>+${summary.armor.hpBonus || 0} Max HP</b>${resList ? ` · Resist: ${resList}` : ''}${aTraitTxt}</div>
     `;
+    const metersEl = document.getElementById('forge-8-spirit-meters');
+    if (metersEl) {
+      const spList = Schemas.MANA_SPIRITS || ['wisp', 'shade', 'dryad', 'aura', 'sala', 'gnome', 'jinn', 'undine'];
+      metersEl.innerHTML = spList.map((sid) => {
+        const sm = Schemas.MANA_SPIRIT_META[sid] || { name: sid, icon: '✦', color: '#d5bd8a' };
+        const wLv = (w.spiritInfusions && w.spiritInfusions[sid]) || 0;
+        const aLv = (summary.armor.spiritInfusions && summary.armor.spiritInfusions[sid]) || 0;
+        const tot = wLv + aLv;
+        const pct = Math.min(100, tot * 20);
+        return `<div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b style="color:#463222;">${sm.icon} ${sm.name}</b>
+            <span>${tot}</span>
+          </div>
+          <div style="height:6px;border-radius:4px;background:#eadec2;overflow:hidden;border:1px solid #d5bd8a;">
+            <div style="height:100%;width:${pct}%;background:${sm.color};transition:width 0.2s;"></div>
+          </div>
+        </div>`;
+      }).join('');
+    }
     if (el.btnForgeSlotWeapon && el.btnForgeSlotArmor) {
       el.btnForgeSlotWeapon.classList.toggle('btn-primary', chosenForgeSlot === 'weapon');
       el.btnForgeSlotArmor.classList.toggle('btn-primary', chosenForgeSlot === 'armor');
@@ -1948,8 +1994,9 @@
     const matInv = state.forgeMaterials || {};
     el.forge8Materials.innerHTML = Object.values(Schemas.FORGE_MATERIALS || {}).map((m) => {
       const cnt = matInv[m.id] || 0;
+      const tr = ForgeCodex ? ForgeCodex.getMaterialTrait(m.id) : null;
       return `<button class="craft-opt ${chosenForgeMat === m.id ? 'selected' : ''}" data-fmat="${m.id}">
-        <b>${m.icon} ${m.name}</b> (×${cnt})<br><small>${chosenForgeSlot === 'weapon' ? `+${m.weaponAtkBonus || 0} ATK` : `+${m.armorDefBonus || 0} DEF · +${m.armorHpBonus || 0} HP`}</small>
+        <b>${m.icon} ${m.name}</b> (×${cnt})<br><small>${chosenForgeSlot === 'weapon' ? `+${m.weaponAtkBonus || 0} ATK` : `+${m.armorDefBonus || 0} DEF · +${m.armorHpBonus || 0} HP`}${tr ? ` · ${tr.icon} ${tr.shortDesc}` : ''}</small>
       </button>`;
     }).join('');
     el.forge8Materials.querySelectorAll('button').forEach((b) => {
@@ -2130,10 +2177,15 @@
         audio.playTemper();
         const fMat = Schemas.FORGE_MATERIALS[chosenForgeMat];
         const fSp = Schemas.SPIRIT_FORGE_RECIPES[chosenForgeSpirit];
+        const milestoneNote = res.codexRes && res.codexRes.milestoneHit
+          ? ` · 📜 Codex Milestone: +${res.codexRes.bonusAtkAdded} ATK, +${res.codexRes.bonusHpAdded} HP!`
+          : res.codexRes && res.codexRes.isNew
+            ? ` · 📜 New Recipe Logged (${res.codexRes.totalRecipes})`
+            : '';
         showToast(
-          res.slot === 'weapon'
+          (res.slot === 'weapon'
             ? `🔥 Forged ${res.weapon.name} (${fMat.name} + ${fSp.icon} ${fSp.name}) · Aura: ${res.aura.label}!`
-            : `🛡 Forged ${res.armor.name} (${res.stats.totalDef} DEF · +${res.armor.hpBonus} Max HP · ${fSp.icon} ${fSp.name} Resist)!`
+            : `🛡 Forged ${res.armor.name} (${res.stats.totalDef} DEF · +${res.armor.hpBonus} Max HP · ${fSp.icon} ${fSp.name} Resist)!`) + milestoneNote
         );
         checkAchievements();
         renderHomeHub();
@@ -2268,21 +2320,37 @@
   };
 
   el.btnForgeCodex.onclick = () => {
-    const synHtml = Schemas.FORGE_SYNERGIES.map(
-      (s) => `<div><b>${s.icon} ${s.name}:</b> ${s.desc}</div>`
-    ).join('');
+    const ForgeCodex = window.LOM && window.LOM.ForgeCodex;
+    const prog = ForgeCodex ? ForgeCodex.getForgeCodexProgress(state, Schemas.FORGE_SYNERGIES.length) : null;
+    const foundSynSet = new Set((prog && prog.synergyIds) || []);
+    const synHtml = Schemas.FORGE_SYNERGIES.map((s) => {
+      const found = foundSynSet.has(s.id);
+      return `<div>${found ? '✅' : '🔒'} <b>${s.icon} ${s.name}:</b> ${found ? s.desc : `Combine ${s.requires.join(' + ')} (+1 Coin & +25g)`}</div>`;
+    }).join('');
+    const traitHtml = ForgeCodex
+      ? Object.values(ForgeCodex.MATERIAL_TRAITS).map((t) => `<div><b>${t.icon} ${t.name}</b> (${t.id}): ${t.shortDesc}</div>`).join('')
+      : '';
     const elHtml = Schemas.ELEMENTS.map((id) => {
       const m = Schemas.ELEMENT_META[id];
       return `<div><b style="color:${m.color}">${m.icon} ${m.label} (${m.spirit}):</b> ${m.effect}</div>`;
     }).join('');
+    const summaryBanner = prog
+      ? `<div style="padding:7px 9px;border-radius:8px;background:#fff4d4;border:1px solid #d5b262;margin-bottom:8px;font-size:0.8rem;">` +
+        `<b>📜 Discovery Progress:</b> Synergies <b>${prog.synergiesFound}/${prog.synergiesTotal}</b> · ` +
+        `Unique Material×Spirit Recipes <b>${prog.recipesFound}</b> (Next Milestone @ ${prog.nextMilestoneAt}) · ` +
+        `Earned: <b>+${prog.bonusAtk} ATK / +${prog.bonusHp} Max HP</b>` +
+        `</div>`
+      : '';
     showStoryModal({
       icon: '⚒',
-      title: 'Master Blacksmith\'s Forge Codex',
-      speaker: 'Mystic Card Synergies · Elemental Tempering · Weapon Auras',
-      body: 'Combine Monster Materials, Elemental Essences, and 3-Slot Mystic Cards to forge legendary Storybook weapons!',
+      title: 'Master Blacksmith\'s Forge Discovery Notebook',
+      speaker: 'Persisted Synergies · Recipe Milestones · 8 Material Traits',
+      body: 'Awaken each 2-Card Synergy for +1 Spirit Coin & +25g. Every 4 unique Material×Spirit recipes grants permanent +1 ATK & +10 Max HP (up to 4 milestones)!',
       rewardsHtml:
-        `<div style="text-align:left;font-size:0.80rem;line-height:1.5;max-height:240px;overflow:auto;">` +
-        `<div style="margin-bottom:6px;"><b>★ Secret 2-Card Mystic Synergies:</b>${synHtml}</div>` +
+        `<div style="text-align:left;font-size:0.79rem;line-height:1.48;max-height:270px;overflow:auto;">` +
+        summaryBanner +
+        `<div style="margin-bottom:6px;"><b>★ Secret 2-Card Mystic Synergies (${prog ? prog.synergiesFound : 0}/${Schemas.FORGE_SYNERGIES.length}):</b>${synHtml}</div>` +
+        (traitHtml ? `<div style="margin-bottom:6px;"><b>⚒ 8 Active Forge Material Traits:</b>${traitHtml}</div>` : '') +
         `<div style="margin-bottom:6px;"><b>✦ Elemental Infusion &amp; 3rd-Hit Finishers:</b>${elHtml}</div>` +
         `<div><b>✨ Tempered Weapon Aura Tiers:</b> +3 <b>Runed Gold</b> · +6 <b>Mythril</b> · +9 <b>Celestial Cyan</b></div>` +
         `</div>`,
