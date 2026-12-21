@@ -2518,6 +2518,7 @@
       let artName = '★ RABITE METEOR RAIN ★';
       if (this.synchroTarget === 'guest' && this.storyGuest && !this.storyGuest.downed) {
         const g = this.storyGuest;
+        if (this.audio && this.audio.playGuestUniteFanfare) this.audio.playGuestUniteFanfare(g.role);
         const ua = g.uniteArt || {
           id: 'guest_harmony',
           name: `${g.name} Finale`,
@@ -3562,7 +3563,10 @@
         this.shake = 10;
         this.specialBannerTimer = 1.6;
         this.specialBannerText = (shift && shift.banner) || (e.isSuperboss ? '🌟 PHASE II: PRISM BLINK! 🌟' : '✦ PHASE II: CELESTIAL GALE! ✦');
-        if (this.audio) this.audio.playBossRoar();
+        if (this.audio) {
+          this.audio.playBossRoar();
+          if (this.audio.playBossPhaseShift) this.audio.playBossPhaseShift(2, e.element);
+        }
         const sCol = shift && Schemas.ELEMENT_META[shift.element] ? Schemas.ELEMENT_META[shift.element].color : '#72efdd';
         this._spawnBurst(e.x, e.z, 26, sCol, 28);
       } else if (e.isBoss && isThreePhase && e.phase === 2 && e.hp > 0 && e.hp <= e.maxHp * 0.30) {
@@ -3577,7 +3581,10 @@
         this.shake = 12;
         this.specialBannerTimer = 1.6;
         this.specialBannerText = (shift && shift.banner) || (e.isSuperboss ? '💎 PHASE III: JUMI OVERDRIVE! 💎' : '🌳 PHASE III: MANA TREE AWAKENING! 🌳');
-        if (this.audio) this.audio.playBossRoar();
+        if (this.audio) {
+          this.audio.playBossRoar();
+          if (this.audio.playBossPhaseShift) this.audio.playBossPhaseShift(3, e.element);
+        }
         const sCol = shift && Schemas.ELEMENT_META[shift.element] ? Schemas.ELEMENT_META[shift.element].color : '#ffe066';
         this._spawnBurst(e.x, e.z, 30, sCol, 32);
       } else if (e.isBoss && !isThreePhase && e.phase === 1 && e.hp > 0 && e.hp <= e.maxHp * frenzyThresh) {
@@ -3592,7 +3599,10 @@
         this.shake = 10;
         this.specialBannerTimer = 1.6;
         this.specialBannerText = (shift && shift.banner) || '👑 PHASE II: CRIMSON ENCORE! 👑';
-        if (this.audio) this.audio.playBossRoar();
+        if (this.audio) {
+          this.audio.playBossRoar();
+          if (this.audio.playBossPhaseShift) this.audio.playBossPhaseShift(2, e.element);
+        }
         const sCol = shift && Schemas.ELEMENT_META[shift.element] ? Schemas.ELEMENT_META[shift.element].color : '#ff6b8b';
         this._spawnBurst(e.x, e.z, 26, sCol, 24);
       }

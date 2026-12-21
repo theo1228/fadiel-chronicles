@@ -1427,7 +1427,8 @@
           const id = btn.dataset.sgPick || null;
           const res = LandMake.setActiveStoryGuest(state, id);
           if (res.ok) {
-            audio.playCard();
+            if (audio.playGuestRecruit) audio.playGuestRecruit();
+            else audio.playCard();
             showToast(res.guest ? `🤝 ${res.guest.icon} ${res.guest.name} joined your party!` : 'Story Guest resting at Home.');
             renderHomeHub();
             autoSave();
@@ -1747,7 +1748,12 @@
         const useSpiritCoin = b.dataset.pay === 'coin';
         const res = LandMake.slotMysticCard(state, b.dataset.card, 25, useSpiritCoin ? { useSpiritCoin: true } : {});
         if (res.ok) {
-          audio.playCard();
+          if (res.energy && res.energy.crossedThresholds.length > 0 && audio.playOvercharge) {
+            const topTh = res.energy.crossedThresholds[res.energy.crossedThresholds.length - 1];
+            audio.playOvercharge(topTh);
+          } else {
+            audio.playCard();
+          }
           const elNote = res.infusedElement && Schemas.ELEMENT_META[res.infusedElement]
             ? ` · ${Schemas.ELEMENT_META[res.infusedElement].icon} ${res.weaknessMult.toFixed(2)}× Weak`
             : '';

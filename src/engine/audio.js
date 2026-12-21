@@ -1697,6 +1697,61 @@
         this._tone(f, 0.30, 'triangle', 0.12, null, i * 0.09)
       );
     }
+
+    /** Role-voiced chamber-orchestra fanfare for Story Guest Dual-Tech Unite Arts */
+    playGuestUniteFanfare(role = 'support') {
+      const chords = {
+        support: [523.25, 659.25, 783.99, 1046.5, 1318.51],
+        striker: [392.0, 493.88, 587.33, 783.99, 1174.66],
+        guard:   [261.63, 392.0, 523.25, 659.25, 783.99],
+        caster:  [587.33, 739.99, 880.0, 1174.66, 1479.98],
+        tinker:  [440.0, 554.37, 659.25, 880.0, 1318.51],
+      };
+      const notes = chords[role] || chords.support;
+      notes.forEach((f, i) => {
+        this._tone(f, 0.38, 'triangle', 0.12, null, i * 0.048);
+        this._tone(f * 0.5, 0.36, 'sine', 0.08, null, i * 0.048);
+      });
+    }
+
+    /** Warm celesta-and-anvil harmonic chime for Forge Essence Energy Overcharge (40 / 70 / 100) */
+    playOvercharge(threshold = 40) {
+      const base = threshold >= 100 ? 659.25 : threshold >= 70 ? 587.33 : 523.25;
+      const ratios = threshold >= 100 ? [1, 1.25, 1.5, 2.0, 2.5] : [1, 1.25, 1.5, 2.0];
+      ratios.forEach((r, i) => {
+        this._tone(base * r, 0.36, i === 0 ? 'triangle' : 'sine', 0.11, null, i * 0.055);
+      });
+    }
+
+    /** Orchestral brass-like swell + elemental chime for Boss Phase II / III shifts */
+    playBossPhaseShift(phase = 2, element = 'dark') {
+      const rootMap = {
+        fire: 220.0,
+        water: 196.0,
+        earth: 146.83,
+        wind: 246.94,
+        light: 293.66,
+        dark: 164.81,
+      };
+      const root = rootMap[element] || 164.81;
+      const wave = 'triangle';
+      const mults = phase >= 3 ? [1, 1.2, 1.5, 2.0, 2.5] : [1, 1.2, 1.5, 2.0];
+      this._tone(root * 0.5, 0.65, 'sine', 0.16, root * 0.38, 0);
+      mults.forEach((m, i) => {
+        this._tone(root * m, 0.42, wave, 0.11, null, 0.06 + i * 0.06);
+      });
+    }
+
+    /** Whimsical woodwind/harp welcome cadence when recruiting or inviting a Story Guest */
+    playGuestRecruit() {
+      [523.25, 659.25, 783.99, 987.77, 1046.5].forEach((f, i) =>
+        this._tone(f, 0.28, i % 2 === 0 ? 'triangle' : 'sine', 0.10, null, i * 0.055)
+      );
+    }
+
+    static getCueList() {
+      return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
+    }
   }
 
   if (typeof module !== 'undefined' && module.exports) {
