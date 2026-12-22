@@ -130,7 +130,7 @@
       baseMana: { earth: 1, fire: 0, water: 1, wind: 4, light: 2, dark: 0 },
       radiation: { wind: 3, light: 1 },
       encounterId: 'mindas_ruins_courtyard',
-      bgImage: 'assets/backgrounds/ancient_ruins.jpg',
+      bgImage: 'assets/backgrounds/mindas_ruins.jpg',
       palette: { sky: '#e7f4ea', washA: '#7bb59e', washB: '#f4e0b8', ground: '#948870' },
       flavor: 'Weightless as a breeze drifting through skyward stone arches.',
     },

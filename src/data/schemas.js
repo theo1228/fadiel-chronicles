@@ -38,6 +38,9 @@
       { id: 'bg_sunken_spire',       src: 'assets/backgrounds/sunken_spire.jpg' },
       { id: 'bg_gorgon_crater',      src: 'assets/backgrounds/gorgon_crater.jpg' },
       { id: 'bg_celestial_observatory', src: 'assets/backgrounds/celestial_observatory.jpg' },
+      { id: 'bg_mindas_ruins',       src: 'assets/backgrounds/mindas_ruins.jpg' },
+      { id: 'bg_tree_of_mana_roots', src: 'assets/backgrounds/tree_of_mana_roots.jpg' },
+      { id: 'bg_mana_sanctuary_apex',src: 'assets/backgrounds/mana_sanctuary_apex.jpg' },
     ],
     portraits: [
       { id: 'portrait_hero',         src: 'assets/characters/hero_portrait.jpg' },

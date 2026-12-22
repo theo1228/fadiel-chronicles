@@ -3140,64 +3140,126 @@
 
   el.btnGallery.onclick = () => {
     const galleryItems = [
-      ['assets/backgrounds/home_village.jpg', 'Home Treehouse & Hillside Village'],
-      ['assets/backgrounds/whispering_woods.jpg', 'Whispering Woods — Sunlit Glade'],
-      ['assets/backgrounds/ancient_ruins.jpg', 'Singing Meadow — Ancient Forest Ruins'],
-      ['assets/backgrounds/cinder_market.jpg', 'Cinder Market — Spice Courtyard'],
-      ['assets/backgrounds/moonlit_marsh.jpg', 'Moonlit Marsh — Willow Pier'],
-      ['assets/backgrounds/thornspire_keep.jpg', 'Thornspire Keep — Crimson Courtyard'],
-      ['assets/backgrounds/lumina_sanctuary.jpg', 'Lumina Sanctuary — Crystal Cathedral'],
-      ['assets/backgrounds/duma_dunes.jpg', 'Duma Dunes — Twilight Desert Oasis'],
-      ['assets/backgrounds/ss_buccaneer.jpg', 'S.S. Buccaneer — Moonlit Quarterdeck'],
-      ['assets/backgrounds/junkyard_clockwork.jpg', 'Junkyard of Echoes — Clockwork Courtyard'],
-      ['assets/backgrounds/jumi_starlight_core.jpg', 'Jumi Starlight Core — Astral Sanctum'],
-      ['assets/backgrounds/mana_sanctuary.jpg', 'Sanctuary of Mana — World Tree'],
-      ['assets/map/castle_island.jpg', 'Land-Make Floating Castle Diorama'],
-      ['assets/characters/hero_concept_sheet.jpg', 'Aurelia — 1990s JRPG Concept Sheet'],
-      ['assets/characters/teacup_spirit.jpg', 'Mossy Teacup Spirit (Monster Manual)'],
-      ['assets/characters/boss_brambelot.jpg', 'Lord Brambelot, Rose Knight'],
-      ['assets/characters/boss_aurelion.jpg', "Arch-Dragon Aurelion, Mana's Echo"],
-      ['assets/characters/boss_jumi_knight.jpg', "Elazul's Shadow, Jumi Knight"],
-      ['assets/characters/lil_sprout.jpg', "Lil' Sprout, Diary Chronicler"],
-      ['assets/characters/npc_peddler_pip.jpg', 'Peddler Pip, Traveling Cat Merchant'],
-      ['assets/characters/npc_baron_ribbit.jpg', 'Baron Ribbit, Marsh Frog Poet'],
-      ['assets/characters/npc_pippin_faerie.jpg', 'Pippin, Wind Faerie Bard'],
-      ['assets/characters/npc_sister_prism.jpg', 'Sister Prism, Crystal Choir Keeper'],
-      ['assets/characters/npc_captain_dune.jpg', 'Captain Dune, Sandship Navigator'],
-      ['assets/characters/npc_first_mate_bones.jpg', 'First Mate Bones, Polite Buccaneer'],
-      ['assets/characters/npc_prof_cogsworth.jpg', 'Professor Cogsworth, Clockmaker'],
-      ['assets/characters/pet_rabite.jpg', 'Mochi the Rabite (Corral Companion)'],
-      ['assets/characters/pet_polter_box.jpg', 'Polter Box (Corral Companion)'],
-      ['assets/characters/pet_land_dragon.jpg', 'Ember the Land Dragon (Corral Companion)'],
-      ['assets/characters/ally_clockwork_golem.jpg', 'Clockwork Mana Golem (Workshop Ally)'],
-      ['assets/icons/artifact_mailbox.jpg', 'Artifact: Winged Brass Mailbox'],
-      ['assets/icons/artifact_mossy_stone.jpg', 'Artifact: Mossy Stone Tablet'],
-      ['assets/icons/artifact_flame_crystal.jpg', 'Artifact: Ruby Flame Crystal'],
-      ['assets/icons/artifact_sunken_bell.jpg', 'Artifact: Water-Lily Sunken Bell'],
-      ['assets/icons/artifact_amber_harp.jpg', 'Artifact: Golden Amber Harp'],
-      ['assets/icons/artifact_crown_of_thorns.jpg', 'Artifact: Crown of Thorns'],
-      ['assets/icons/artifact_glass_prism.jpg', 'Artifact: Cathedral Glass Prism'],
-      ['assets/icons/artifact_pocket_watch.jpg', 'Artifact: Vine Silver Pocket Watch'],
-      ['assets/icons/artifact_sand_hourglass.jpg', 'Artifact: Winged Sand Hourglass'],
-      ['assets/icons/artifact_mana_seed.jpg', 'Artifact: Luminous Seed of Mana'],
-      ['assets/icons/artifact_ghost_compass.jpg', 'Artifact: Spectral Ghostly Compass'],
-      ['assets/icons/artifact_astral_tear.jpg', 'Artifact: Jumi Astral Tear'],
+      // 23 Unique 960x480 Watercolor Stage Backgrounds
+      ['stages', 'assets/backgrounds/home_village.jpg', 'Home Treehouse & Hillside Village'],
+      ['stages', 'assets/backgrounds/whispering_woods.jpg', 'Whispering Woods — Sunlit Glade'],
+      ['stages', 'assets/backgrounds/ancient_ruins.jpg', 'Singing Meadow — Ancient Forest Ruins'],
+      ['stages', 'assets/backgrounds/cinder_market.jpg', 'Cinder Market — Spice Courtyard'],
+      ['stages', 'assets/backgrounds/moonlit_marsh.jpg', 'Moonlit Marsh — Willow Pier'],
+      ['stages', 'assets/backgrounds/thornspire_keep.jpg', 'Thornspire Keep — Crimson Courtyard'],
+      ['stages', 'assets/backgrounds/lumina_sanctuary.jpg', 'Lumina Sanctuary — Crystal Cathedral'],
+      ['stages', 'assets/backgrounds/duma_dunes.jpg', 'Duma Dunes — Twilight Desert Oasis'],
+      ['stages', 'assets/backgrounds/ss_buccaneer.jpg', 'S.S. Buccaneer — Moonlit Quarterdeck'],
+      ['stages', 'assets/backgrounds/junkyard_clockwork.jpg', 'Junkyard of Echoes — Clockwork Courtyard'],
+      ['stages', 'assets/backgrounds/jumi_starlight_core.jpg', 'Jumi Starlight Core — Astral Sanctum'],
+      ['stages', 'assets/backgrounds/mana_sanctuary.jpg', 'Sanctuary of Mana — World Tree'],
+      ['stages', 'assets/backgrounds/madora_beach.jpg', 'Madora Beach — Singing Cove'],
+      ['stages', 'assets/backgrounds/fieg_snowfields.jpg', 'Fieg Snowfields — Frostbound Pass'],
+      ['stages', 'assets/backgrounds/ulkan_crystal_mines.jpg', 'Ulkan Mines — Crystal Ore Shaft'],
+      ['stages', 'assets/backgrounds/tower_of_leires.jpg', 'Tower of Leires — Mirror Apex'],
+      ['stages', 'assets/backgrounds/polpota_harbor.jpg', 'Polpota Harbor — Lantern Pier'],
+      ['stages', 'assets/backgrounds/sunken_spire.jpg', 'Sunken Spire — Drowned Observatory'],
+      ['stages', 'assets/backgrounds/gorgon_crater.jpg', 'Gorgon Crater — Caldera Rim'],
+      ['stages', 'assets/backgrounds/celestial_observatory.jpg', 'Celestial Observatory — Starlight Dome'],
+      ['stages', 'assets/backgrounds/mindas_ruins.jpg', 'Mindas Ruins — Skyward Courtyard'],
+      ['stages', 'assets/backgrounds/tree_of_mana_roots.jpg', 'Tree of Mana Roots — Golden Vault'],
+      ['stages', 'assets/backgrounds/mana_sanctuary_apex.jpg', 'Mana Sanctuary Apex — World Tree Crown'],
+      // 15 Bespoke Watercolor Boss Portraits (20/20 Boss Coverage)
+      ['bosses', 'assets/characters/boss_brambelot.jpg', 'Lord Brambelot, Rose Knight'],
+      ['bosses', 'assets/characters/boss_aurelion.jpg', "Arch-Dragon Aurelion, Mana's Echo"],
+      ['bosses', 'assets/characters/boss_jumi_knight.jpg', "Elazul's Shadow, Jumi Knight"],
+      ['bosses', 'assets/characters/boss_chrono_sphinx.jpg', 'Chrono Sphinx Aeon'],
+      ['bosses', 'assets/characters/boss_kraken_thalassa.jpg', 'Kraken Thalassa'],
+      ['bosses', 'assets/characters/boss_eclipse_nyx.jpg', 'Eclipse Empress Nyx'],
+      ['bosses', 'assets/characters/boss_mana_sovereign.jpg', 'Mana Sovereign Radiance'],
+      ['bosses', 'assets/characters/boss_lich_mordecai.jpg', 'Grand Lich Mordecai'],
+      ['bosses', 'assets/characters/boss_empress_scyla.jpg', 'Empress Scyla'],
+      ['bosses', 'assets/characters/boss_colossus_helios.jpg', 'Colossus Helios'],
+      ['bosses', 'assets/characters/boss_clockwork_aion.jpg', 'Clockwork God Aion'],
+      ['bosses', 'assets/characters/boss_dragon_nyxar.jpg', 'Abyssal Dragon Nyxar'],
+      ['bosses', 'assets/characters/boss_fenrir.jpg', 'World-Eater Fenrir'],
+      ['bosses', 'assets/characters/boss_seraphiel.jpg', 'Archon Seraphiel'],
+      ['bosses', 'assets/characters/boss_mana_emperor.jpg', 'Infinite Mana Emperor'],
+      // 15 Hero, Storyteller, Monster Manual & Companion Portraits
+      ['characters', 'assets/characters/hero_concept_sheet.jpg', 'Aurelia — 1990s JRPG Concept Sheet'],
+      ['characters', 'assets/characters/hero_portrait.jpg', 'Aurelia — Storybook Bust Portrait'],
+      ['characters', 'assets/characters/teacup_spirit.jpg', 'Mossy Teacup Spirit (Monster Manual)'],
+      ['characters', 'assets/characters/lil_sprout.jpg', "Lil' Sprout, Diary Chronicler"],
+      ['characters', 'assets/characters/npc_peddler_pip.jpg', 'Peddler Pip, Traveling Cat Merchant'],
+      ['characters', 'assets/characters/npc_baron_ribbit.jpg', 'Baron Ribbit, Marsh Frog Poet'],
+      ['characters', 'assets/characters/npc_pippin_faerie.jpg', 'Pippin, Wind Faerie Bard'],
+      ['characters', 'assets/characters/npc_sister_prism.jpg', 'Sister Prism, Crystal Choir Keeper'],
+      ['characters', 'assets/characters/npc_captain_dune.jpg', 'Captain Dune, Sandship Navigator'],
+      ['characters', 'assets/characters/npc_first_mate_bones.jpg', 'First Mate Bones, Polite Buccaneer'],
+      ['characters', 'assets/characters/npc_prof_cogsworth.jpg', 'Professor Cogsworth, Clockmaker'],
+      ['characters', 'assets/characters/pet_rabite.jpg', 'Mochi the Rabite (Corral Companion)'],
+      ['characters', 'assets/characters/pet_polter_box.jpg', 'Polter Box (Corral Companion)'],
+      ['characters', 'assets/characters/pet_land_dragon.jpg', 'Ember the Land Dragon (Corral Companion)'],
+      ['characters', 'assets/characters/ally_clockwork_golem.jpg', 'Clockwork Mana Golem (Workshop Ally)'],
+      // 13 Artifact Medallions & Land-Make Diorama
+      ['artifacts', 'assets/map/castle_island.jpg', 'Land-Make Floating Castle Diorama'],
+      ['artifacts', 'assets/icons/artifact_mailbox.jpg', 'Artifact: Winged Brass Mailbox'],
+      ['artifacts', 'assets/icons/artifact_mossy_stone.jpg', 'Artifact: Mossy Stone Tablet'],
+      ['artifacts', 'assets/icons/artifact_flame_crystal.jpg', 'Artifact: Ruby Flame Crystal'],
+      ['artifacts', 'assets/icons/artifact_sunken_bell.jpg', 'Artifact: Water-Lily Sunken Bell'],
+      ['artifacts', 'assets/icons/artifact_amber_harp.jpg', 'Artifact: Golden Amber Harp'],
+      ['artifacts', 'assets/icons/artifact_crown_of_thorns.jpg', 'Artifact: Crown of Thorns'],
+      ['artifacts', 'assets/icons/artifact_glass_prism.jpg', 'Artifact: Cathedral Glass Prism'],
+      ['artifacts', 'assets/icons/artifact_pocket_watch.jpg', 'Artifact: Vine Silver Pocket Watch'],
+      ['artifacts', 'assets/icons/artifact_sand_hourglass.jpg', 'Artifact: Winged Sand Hourglass'],
+      ['artifacts', 'assets/icons/artifact_mana_seed.jpg', 'Artifact: Luminous Seed of Mana'],
+      ['artifacts', 'assets/icons/artifact_ghost_compass.jpg', 'Artifact: Spectral Ghostly Compass'],
+      ['artifacts', 'assets/icons/artifact_astral_tear.jpg', 'Artifact: Jumi Astral Tear'],
     ];
-    const gridHtml = galleryItems
-      .map(
-        ([src, title]) => `<figure style="margin:0;text-align:center;">
-          <img src="${src}" alt="${title}" style="width:100%;height:86px;object-fit:cover;border-radius:8px;border:2px solid #d9a441;background:#2c2017;" />
+    const counts = {
+      all: galleryItems.length,
+      stages: galleryItems.filter((i) => i[0] === 'stages').length,
+      bosses: galleryItems.filter((i) => i[0] === 'bosses').length,
+      characters: galleryItems.filter((i) => i[0] === 'characters').length,
+      artifacts: galleryItems.filter((i) => i[0] === 'artifacts').length,
+    };
+    const renderCards = (cat) =>
+      galleryItems
+        .filter((item) => cat === 'all' || item[0] === cat)
+        .map(
+          ([, src, title]) => `<figure style="margin:0;text-align:center;">
+          <img src="${src}" alt="${title}" loading="lazy" style="width:100%;height:86px;object-fit:cover;border-radius:8px;border:2px solid #d9a441;background:#2c2017;" />
           <figcaption style="font-size:0.72rem;color:#4a3520;margin-top:2px;">${title}</figcaption>
         </figure>`
+        )
+        .join('');
+    const tabsHtml = [
+      ['all', `All (${counts.all})`],
+      ['stages', `Stages (${counts.stages})`],
+      ['bosses', `Bosses (${counts.bosses})`],
+      ['characters', `Characters (${counts.characters})`],
+      ['artifacts', `Artifacts (${counts.artifacts})`],
+    ]
+      .map(
+        ([cat, label]) =>
+          `<button type="button" class="btn ${cat === 'all' ? 'btn-primary' : ''}" data-gallery-cat="${cat}" style="padding:4px 8px;font-size:0.72rem;">${label}</button>`
       )
       .join('');
     showStoryModal({
       icon: '🎨',
       title: `Fa'Diel Storybook Art Gallery (${galleryItems.length} Paintings)`,
       speaker: '1990s JRPG Traditional Gouache & Watercolor Collection',
-      body: 'Every background, floating diorama, boss illustration, and artifact medallion painted for the realm.',
-      rewardsHtml: `<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:260px;overflow:auto;padding-right:4px;">${gridHtml}</div>`,
+      body: 'Every stage painting, boss illustration, companion portrait, diorama, and artifact medallion crafted for the realm.',
+      rewardsHtml: `<div id="gallery-tabs" style="display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-bottom:8px;">${tabsHtml}</div><div id="gallery-grid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:240px;overflow:auto;padding-right:4px;">${renderCards('all')}</div>`,
       btnLabel: 'Close Gallery',
+    });
+    const tabBtns = Array.from(el.modalRewards.querySelectorAll('[data-gallery-cat]'));
+    const gridEl = el.modalRewards.querySelector('#gallery-grid');
+    tabBtns.forEach((btn) => {
+      btn.onclick = () => {
+        const cat = btn.dataset.galleryCat || 'all';
+        tabBtns.forEach((b) => b.classList.toggle('btn-primary', b === btn));
+        if (gridEl) {
+          gridEl.innerHTML = renderCards(cat);
+          gridEl.scrollTop = 0;
+        }
+        audio.playUiClick();
+      };
     });
   };
 

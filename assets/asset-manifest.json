@@ -948,6 +948,51 @@
       },
       "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
       "technical_checks_passed": true
+    },
+    {
+      "id": "bg_mindas_ruins",
+      "path": "assets/backgrounds/mindas_ruins.jpg",
+      "role": "2.5D battle stage background (Mindas Ruins — Skyward Courtyard)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_tree_of_mana_roots",
+      "path": "assets/backgrounds/tree_of_mana_roots.jpg",
+      "role": "2.5D battle stage background (Tree of Mana Roots — Golden Vault)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_mana_sanctuary_apex",
+      "path": "assets/backgrounds/mana_sanctuary_apex.jpg",
+      "role": "2.5D battle stage background (Mana Sanctuary Apex — World Tree Crown)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
     }
   ]
 }

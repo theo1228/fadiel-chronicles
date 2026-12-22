@@ -145,7 +145,7 @@
       baseMana: { earth: 5, fire: 1, water: 3, wind: 1, light: 3, dark: 0 },
       radiation: { earth: 3, light: 2, water: 2 },
       encounterId: 'mana_roots_labyrinth',
-      bgImage: 'assets/backgrounds/whispering_woods.jpg',
+      bgImage: 'assets/backgrounds/tree_of_mana_roots.jpg',
       palette: { sky: '#f4fce3', washA: '#69db7c', washB: '#ffd43b', ground: '#4d7c4f' },
       flavor: 'A luminous root-seed pulsing directly beneath the World Tree.',
     },
@@ -190,7 +190,7 @@
       baseMana: { earth: 3, fire: 3, water: 3, wind: 3, light: 6, dark: 3 },
       radiation: { light: 3, earth: 2, fire: 2, water: 2, wind: 2, dark: 2 },
       encounterId: 'mana_sanctuary_apex_throne',
-      bgImage: 'assets/backgrounds/mana_sanctuary.jpg',
+      bgImage: 'assets/backgrounds/mana_sanctuary_apex.jpg',
       palette: { sky: '#fff9db', washA: '#74c0fc', washB: '#ffd43b', ground: '#6aa84f' },
       flavor: 'The crowning thirty-sixth Artifact, radiant atop the World Tree summit.',
     },
@@ -368,7 +368,7 @@
       ],
     },
     mana_roots_labyrinth: {
-      id: 'mana_roots_labyrinth', title: 'Tree of Mana Roots — Golden Vault', bgImage: 'assets/backgrounds/whispering_woods.jpg',
+      id: 'mana_roots_labyrinth', title: 'Tree of Mana Roots — Golden Vault', bgImage: 'assets/backgrounds/tree_of_mana_roots.jpg',
       waves: [
         [{ type: 'root_guardian', x: 640, z: 335 }, { type: 'deepway_basilisk', x: 760, z: 375 }],
         [{ type: 'root_guardian', x: 620, z: 325 }, { type: 'norn_valkyrie', x: 730, z: 365 }, { type: 'root_guardian', x: 820, z: 395 }],
@@ -389,7 +389,7 @@
       ],
     },
     mana_sanctuary_apex_throne: {
-      id: 'mana_sanctuary_apex_throne', title: 'Mana Sanctuary Apex — World Tree Crown', bgImage: 'assets/backgrounds/mana_sanctuary.jpg',
+      id: 'mana_sanctuary_apex_throne', title: 'Mana Sanctuary Apex — World Tree Crown', bgImage: 'assets/backgrounds/mana_sanctuary_apex.jpg',
       waves: [
         [{ type: 'root_guardian', x: 620, z: 325 }, { type: 'celestial_seraph', x: 760, z: 375 }],
         [{ type: 'crater_drake', x: 630, z: 330 }, { type: 'deepway_basilisk', x: 750, z: 375 }],
@@ -418,7 +418,7 @@
       ],
     },
     secret_mana_genesis: {
-      id: 'secret_mana_genesis', title: 'Secret: Mana Genesis', bgImage: 'assets/backgrounds/mana_sanctuary.jpg',
+      id: 'secret_mana_genesis', title: 'Secret: Mana Genesis', bgImage: 'assets/backgrounds/mana_sanctuary_apex.jpg',
       waves: [
         [{ type: 'root_guardian', x: 630, z: 330 }, { type: 'crater_drake', x: 760, z: 375 }],
         [{ type: 'mana_sovereign_radiance', x: 700, z: 355 }],

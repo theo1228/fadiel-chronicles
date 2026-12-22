@@ -51,7 +51,7 @@
     chronicle_nyxar: { id: 'chronicle_nyxar', title: 'Abyssal Dragon Roost', bgImage: 'assets/backgrounds/jumi_starlight_core.jpg', waves: [[{ type: 'void_wyrmling', x: 640, z: 335 }, { type: 'eclipse_warden', x: 760, z: 375 }], [{ type: 'abyssal_dragon_nyxar', x: 700, z: 355 }]] },
     chronicle_fenrir: { id: 'chronicle_fenrir', title: 'World-Eater Tundra', bgImage: 'assets/backgrounds/moonlit_marsh.jpg', waves: [[{ type: 'magma_leviathan', x: 640, z: 335 }, { type: 'prismatic_hydra', x: 760, z: 375 }], [{ type: 'world_eater_fenrir', x: 700, z: 355 }]] },
     chronicle_seraphiel: { id: 'chronicle_seraphiel', title: 'Celestial Archon Choir', bgImage: 'assets/backgrounds/lumina_sanctuary.jpg', waves: [[{ type: 'mana_seraphim', x: 640, z: 335 }, { type: 'tempest_valkyrie', x: 760, z: 375 }], [{ type: 'celestial_archon_seraphiel', x: 700, z: 355 }]] },
-    chronicle_emperor: { id: 'chronicle_emperor', title: 'Throne of the Infinite Emperor', bgImage: 'assets/backgrounds/mana_sanctuary.jpg', waves: [[{ type: 'mana_seraphim', x: 620, z: 325 }, { type: 'eclipse_warden', x: 760, z: 375 }], [{ type: 'prismatic_hydra', x: 640, z: 330 }, { type: 'chrono_phantom', x: 760, z: 375 }], [{ type: 'infinite_mana_emperor', x: 700, z: 355 }]] },
+    chronicle_emperor: { id: 'chronicle_emperor', title: 'Throne of the Infinite Emperor', bgImage: 'assets/backgrounds/mana_sanctuary_apex.jpg', waves: [[{ type: 'mana_seraphim', x: 620, z: 325 }, { type: 'eclipse_warden', x: 760, z: 375 }], [{ type: 'prismatic_hydra', x: 640, z: 330 }, { type: 'chrono_phantom', x: 760, z: 375 }], [{ type: 'infinite_mana_emperor', x: 700, z: 355 }]] },
     eternal_20_boss_rush: {
       id: 'eternal_20_boss_rush',
       title: '20-Boss Eternal Pantheon Gauntlet',
