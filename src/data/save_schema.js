@@ -237,7 +237,7 @@
       if (InstrumentMagic && typeof InstrumentMagic.ensureInstrumentTuning === 'function') {
         InstrumentMagic.ensureInstrumentTuning(parsed);
       } else if (!parsed.instrumentTuning || typeof parsed.instrumentTuning !== 'object') {
-        parsed.instrumentTuning = { harp: 0, flute: 0, drum: 0, marimba: 0, chime: 0 };
+        parsed.instrumentTuning = { harp: 0, flute: 0, drum: 0, marimba: 0, chime: 0, cello: 0 };
       }
       if (GolemWorkshop && typeof GolemWorkshop.ensureGolemWorkshopState === 'function') {
         parsed.golem = GolemWorkshop.ensureGolemWorkshopState(parsed.golem);

@@ -28,6 +28,16 @@
       color: '#ffe066',
       desc: 'Radiant Beam: Piercing Wisp light column + heavy Boss Stagger',
     },
+    cello: {
+      id: 'cello',
+      name: "Shade's Cello",
+      element: 'dark',
+      spirit: 'shade',
+      icon: '🌒',
+      stCost: 35,
+      color: '#b185ff',
+      desc: 'Eclipse Nocturne: Dark AoE wave, +12 HP lifesteal drain, 2s Slow & Light-Boss Break',
+    },
   };
 
   const INSTRUMENT_SPELLS = {
@@ -86,6 +96,19 @@
       chord: [587.33, 739.99, 880, 1174.66, 1479.98],
       wave: 'sine',
     },
+    cello: {
+      id: 'cello',
+      element: 'dark',
+      spirit: 'shade',
+      kind: 'eclipse_nocturne',
+      name: 'Shade Eclipse Nocturne',
+      basePower: 26,
+      baseStagger: 34,
+      lifestealHp: 12,
+      slowSec: 2.0,
+      chord: [130.81, 155.56, 196.0, 233.08, 311.13],
+      wave: 'sawtooth',
+    },
   };
 
   const MAX_TUNING_RANK = 5;
@@ -96,6 +119,7 @@
     drum:    { forgeMaterial: 'obsidian',   essence: 'fire',  label: 'Obsidian + Fire Essence' },
     marimba: { forgeMaterial: 'adamantite', essence: 'earth', label: 'Adamantite + Earth Essence' },
     chime:   { forgeMaterial: 'alumina',    essence: 'light', label: 'Alumina + Light Essence' },
+    cello:   { forgeMaterial: 'obsidian',   essence: 'dark',  label: 'Obsidian + Dark Essence' },
   };
 
   function tuneInstrumentWithMaterial(state, instId) {
@@ -120,7 +144,7 @@
   }
 
   function createDefaultInstrumentTuning() {
-    return { harp: 0, flute: 0, drum: 0, marimba: 0, chime: 0 };
+    return { harp: 0, flute: 0, drum: 0, marimba: 0, chime: 0, cello: 0 };
   }
 
   function ensureInstrumentTuning(state) {
@@ -187,8 +211,14 @@
     const tuningMult = 1 + tuningLevel * 0.12;
     const weatherMult = o.weatherId === spell.element ? 1.15 : 1.0;
     const baseBonus = Number(o.baseBonus) || 0;
-    const power = Math.max(1, Math.round((spell.basePower + baseBonus) * manaMult * tuningMult * weatherMult));
     const isWeaknessMatch = Boolean(o.targetElement && counters[spell.element] === o.targetElement);
+    const isLandElementMatch = Boolean(
+      (o.tileModifiers && o.tileModifiers.dominantElement === spell.element) || manaLevel >= 3
+    );
+    const harmonicMastery = Boolean(isWeaknessMatch || isLandElementMatch);
+    const harmonicMult = harmonicMastery ? 1.10 : 1.0;
+    const stRefund = harmonicMastery ? 5 : 0;
+    const power = Math.max(1, Math.round((spell.basePower + baseBonus) * manaMult * tuningMult * weatherMult * harmonicMult));
     const stagger = Math.round(spell.baseStagger * manaMult * (isWeaknessMatch ? 2.2 : 1.0));
     const instantBreak = Boolean(isWeaknessMatch && (manaLevel >= 2 || tuningLevel >= 1));
 
@@ -203,6 +233,11 @@
       manaMult: Number(manaMult.toFixed(3)),
       tuningMult: Number(tuningMult.toFixed(3)),
       weatherMult,
+      harmonicMastery,
+      harmonicMult,
+      stRefund,
+      lifestealHp: spell.lifestealHp || 0,
+      slowSec: spell.slowSec || 0,
       power,
       stagger,
       isWeaknessMatch,

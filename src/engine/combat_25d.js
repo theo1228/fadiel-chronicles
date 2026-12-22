@@ -2082,6 +2082,11 @@
             elementCounters: Schemas.ELEMENT_COUNTERS,
           })
         : null;
+      if (spell && spell.harmonicMastery && spell.stRefund > 0) {
+        p.st = Math.min(100, p.st + spell.stRefund);
+        this.stats.harmonicMasteries = (this.stats.harmonicMasteries || 0) + 1;
+        this._spawnFloatingText(p.x, p.z - 72, `♪ HARMONIC MASTERY! (+10% · +${spell.stRefund} ST)`, '#ffe066', true);
+      }
       if (this.audio) {
         if (typeof this.audio.playInstrumentChord === 'function') {
           this.audio.playInstrumentChord(inst.id, spell ? spell.manaLevel : 0);
@@ -2199,6 +2204,32 @@
             const weakHit = Schemas.ELEMENT_COUNTERS[inst.element] === e.element;
             if (weakHit && spell.instantBreak) this._triggerBossBreak(e);
           }
+        }
+      } else if (inst.id === 'cello') {
+        this.shake = 6;
+        const dmg = spell ? spell.power : (26 + bonus);
+        const drainAmt = (spell && spell.lifestealHp) || 12;
+        const slowDur = (spell && spell.slowSec) || 2.0;
+        let hitAny = false;
+        this._spawnGroundSigil(p.x, p.z, '#9d4edd');
+        this._spawnBurst(p.x, p.z, 24, '#b185ff', 18);
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.abs(e.x - p.x) <= 220 && Math.abs(e.z - p.z) <= 95) {
+            hitAny = true;
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true);
+            e.chillTimer = Math.max(e.chillTimer || 0, slowDur);
+            if (e.isBoss && spell && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
+              const weakHit = Schemas.ELEMENT_COUNTERS[inst.element] === e.element;
+              e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + spell.stagger);
+              if (e.stagger >= e.maxStagger || (weakHit && spell.instantBreak)) this._triggerBossBreak(e);
+            }
+          }
+        }
+        if (hitAny && p.hp > 0) {
+          const healed = Math.min(p.maxHp - p.hp, drainAmt);
+          p.hp = Math.min(p.maxHp, p.hp + drainAmt);
+          this._spawnFloatingText(p.x, p.z - 52, `🌒 +${healed > 0 ? healed : drainAmt} HP DRAIN!`, '#c77dff', true);
         }
       } else if (inst.id === 'marimba') {
         this.collectedLoot.gold += 15;
