@@ -71,6 +71,9 @@
       { id: 'portrait_mana_emperor',  src: 'assets/characters/boss_mana_emperor.jpg' },
       { id: 'portrait_ignis',         src: 'assets/characters/boss_ignis.jpg' },
       { id: 'portrait_malakor',       src: 'assets/characters/boss_malakor.jpg' },
+      { id: 'portrait_veloria',       src: 'assets/characters/boss_veloria.jpg' },
+      { id: 'portrait_noir',          src: 'assets/characters/boss_noir.jpg' },
+      { id: 'portrait_seraphina',     src: 'assets/characters/boss_seraphina.jpg' },
     ],
     sprites: [
       { id: 'hero',                  src: 'assets/sprites/hero.png',                optional: true },

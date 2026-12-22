@@ -321,7 +321,7 @@
     // 5 New Multi-Phase Bosses!
     crystal_wyrm_veloria: {
       id: 'crystal_wyrm_veloria', name: 'Veloria, Crystal Wyrm', element: 'earth',
-      portrait: 'assets/characters/boss_aurelion.jpg',
+      portrait: 'assets/characters/boss_veloria.jpg',
       isBoss: true, hp: 280, atk: 18, speed: 112, radius: 38, color: '#72efdd', accent: '#ffe066',
       drops: { material: 'dragon_scale', essence: 'earth', gold: 130 },
     },
@@ -339,13 +339,13 @@
     },
     mirror_phantom_noir: {
       id: 'mirror_phantom_noir', name: 'Noir, Sovereign of Mirrors', element: 'dark',
-      portrait: 'assets/characters/boss_jumi_knight.jpg',
+      portrait: 'assets/characters/boss_noir.jpg',
       isBoss: true, isFinale: true, hp: 380, atk: 23, speed: 134, radius: 36, color: '#5e548e', accent: '#9be0ff',
       drops: { material: 'astral_gem', essence: 'dark', gold: 210 },
     },
     seraphina_mana_avatar: {
       id: 'seraphina_mana_avatar', name: "Seraphina, Eternity's Avatar", element: 'light',
-      portrait: 'assets/characters/boss_aurelion.jpg',
+      portrait: 'assets/characters/boss_seraphina.jpg',
       isBoss: true, isSuperboss: true, hp: 480, atk: 25, speed: 138, radius: 42, color: '#ffe066', accent: '#c77dff',
       drops: { material: 'astral_gem', essence: 'light', gold: 320 },
     },

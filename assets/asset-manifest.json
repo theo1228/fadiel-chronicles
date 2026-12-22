@@ -1143,6 +1143,51 @@
       },
       "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
       "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_veloria",
+      "path": "assets/characters/boss_veloria.jpg",
+      "role": "1990s JRPG monster manual portrait for Veloria, Crystal Wyrm (Boss HP Bar, Bestiary & Codex)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 94% square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_noir",
+      "path": "assets/characters/boss_noir.jpg",
+      "role": "1990s JRPG monster manual portrait for Noir, Sovereign of Mirrors (Boss HP Bar, Bestiary & Codex)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 94% square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_seraphina",
+      "path": "assets/characters/boss_seraphina.jpg",
+      "role": "1990s JRPG monster manual portrait for Seraphina, Eternity's Avatar (Boss HP Bar, Bestiary & Codex)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 94% square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
     }
   ]
 }
