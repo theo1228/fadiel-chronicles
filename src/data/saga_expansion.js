@@ -327,13 +327,13 @@
     },
     flame_abbot_ignis: {
       id: 'flame_abbot_ignis', name: 'Ignis, Flame Abbot', element: 'fire',
-      portrait: 'assets/characters/boss_brambelot.jpg',
+      portrait: 'assets/characters/boss_ignis.jpg',
       isBoss: true, hp: 300, atk: 20, speed: 118, radius: 36, color: '#ff6b35', accent: '#ffd166',
       drops: { material: 'cinder_shard', essence: 'fire', gold: 145 },
     },
     dread_lord_malakor: {
       id: 'dread_lord_malakor', name: 'Malakor, Gatekeeper of Souls', element: 'dark',
-      portrait: 'assets/characters/boss_brambelot.jpg',
+      portrait: 'assets/characters/boss_malakor.jpg',
       isBoss: true, isFinale: true, hp: 360, atk: 22, speed: 120, radius: 40, color: '#9d4edd', accent: '#ff6b8b',
       drops: { material: 'star_quartz', essence: 'dark', gold: 190 },
     },

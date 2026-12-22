@@ -3343,10 +3343,12 @@
       ['stages', 'assets/backgrounds/citadel_of_eternity.jpg', 'Citadel of Eternity — Astral Throne'],
       ['stages', 'assets/backgrounds/lucemia_spire.jpg', 'Lucemia Spire — Hall of Aeons'],
       ['stages', 'assets/backgrounds/norn_peaks.jpg', 'Norn Peaks — Gale Summit'],
-      // 15 Bespoke Watercolor Boss Portraits (20/20 Boss Coverage)
+      // 17 Bespoke Watercolor Boss Portraits (20/20 Boss Coverage)
       ['bosses', 'assets/characters/boss_brambelot.jpg', 'Lord Brambelot, Rose Knight'],
       ['bosses', 'assets/characters/boss_aurelion.jpg', "Arch-Dragon Aurelion, Mana's Echo"],
       ['bosses', 'assets/characters/boss_jumi_knight.jpg', "Elazul's Shadow, Jumi Knight"],
+      ['bosses', 'assets/characters/boss_ignis.jpg', 'Ignis, Flame Abbot'],
+      ['bosses', 'assets/characters/boss_malakor.jpg', 'Malakor, Gatekeeper of Souls'],
       ['bosses', 'assets/characters/boss_chrono_sphinx.jpg', 'Chrono Sphinx Aeon'],
       ['bosses', 'assets/characters/boss_kraken_thalassa.jpg', 'Kraken Thalassa'],
       ['bosses', 'assets/characters/boss_eclipse_nyx.jpg', 'Eclipse Empress Nyx'],
