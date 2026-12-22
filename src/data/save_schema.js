@@ -246,7 +246,10 @@
           parsed.golem.logicGrid = ['guard_player', 'heavy_slam', null, null, 'counter_sync', null, null, null, null];
         }
         if (!Array.isArray(parsed.golem.unlockedBlocks) || parsed.golem.unlockedBlocks.length === 0) {
-          parsed.golem.unlockedBlocks = ['guard_player', 'flank_enemy', 'heavy_slam', 'elemental_beam', 'counter_sync', 'draw_aggro'];
+          parsed.golem.unlockedBlocks = [
+            'guard_player', 'flank_enemy', 'heavy_slam', 'elemental_beam', 'counter_sync',
+            'draw_aggro', 'mana_dynamo', 'repair_pulse', 'gravity_well', 'overclock_core',
+          ];
         }
       }
       if (parsed.activeAllyMode !== 'pet' && parsed.activeAllyMode !== 'golem') {

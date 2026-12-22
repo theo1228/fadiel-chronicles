@@ -1295,18 +1295,59 @@
       gw.ensureGolemWorkshopState(state.golem);
       const compiled = gw.compileGolemGrid(state.golem.logicGrid);
       const blockOrder = [null, ...Object.keys(gw.LOGIC_BLOCKS)];
+      const linkedCells = new Set();
+      (compiled.activeLinks || []).forEach((lnk) => {
+        linkedCells.add(lnk.a);
+        linkedCells.add(lnk.b);
+      });
+      const presetsHtml = Object.values(gw.TACTICAL_PRESETS || {}).map((pr) =>
+        `<button class="btn" data-golem-preset="${pr.id}" title="${pr.desc}" style="padding:3px 7px;font-size:0.69rem;">${pr.icon} ${pr.name}</button>`
+      ).join('');
       const cellsHtml = state.golem.logicGrid.map((bid, idx) => {
         const blk = bid ? gw.LOGIC_BLOCKS[bid] : null;
-        return `<button class="btn" data-golem-cell="${idx}" style="padding:4px 2px;font-size:0.7rem;min-height:36px;">${blk ? `${blk.icon} ${blk.name.split(' ')[0]}` : '＋ Empty'}</button>`;
+        const isLinked = linkedCells.has(idx);
+        const title = blk ? `${blk.name} (${blk.element}) — ${blk.desc}` : 'Empty Logic Slot (click to cycle)';
+        return `<button class="btn" data-golem-cell="${idx}" title="${title}" style="position:relative;z-index:1;padding:4px 2px;font-size:0.7rem;min-height:38px;${isLinked ? 'border-color:#d49b27;box-shadow:0 0 0 1px rgba(212,155,39,0.35);' : ''}">${blk ? `${blk.icon} ${blk.name.split(' ')[0]}` : '＋ Empty'}</button>`;
       }).join('');
+      const svgLinksHtml = (compiled.activeLinks || []).map((lnk) => {
+        const x1 = (lnk.a % 3) * 100 + 50;
+        const y1 = Math.floor(lnk.a / 3) * 42 + 21;
+        const x2 = (lnk.b % 3) * 100 + 50;
+        const y2 = Math.floor(lnk.b / 3) * 42 + 21;
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        const isSyn = lnk.kind === 'synergy';
+        return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${lnk.color}" stroke-width="${isSyn ? 4.5 : 3}" stroke-opacity="0.72" stroke-linecap="round"${isSyn ? '' : ' stroke-dasharray="5 4"'} />
+          <circle cx="${mx}" cy="${my}" r="${isSyn ? 5.2 : 3.8}" fill="${lnk.color}" stroke="#2b1e14" stroke-width="1.4" />`;
+      }).join('');
+      const perks = [];
+      if (compiled.hasBeam) perks.push('⚡ BEAM');
+      if (compiled.healPulse > 0) perks.push(`💚 +${compiled.healPulse} HP/5s`);
+      if (compiled.stChargeBonus > 0) perks.push(`🔋 +${compiled.stChargeBonus} ST`);
+      if (compiled.gravitySlow > 0) perks.push(`🌀 ${compiled.gravitySlow.toFixed(1)}s SLOW`);
       const synStr = compiled.synergies.length > 0
         ? compiled.synergies.map((s) => `<b>${s.name}</b>`).join(' · ')
         : 'Place adjacent matching elements or pair blocks for circuits!';
       golemGridEl.innerHTML = `
-        <div style="margin-bottom:4px;"><b>3×3 Logic-Block Grid</b> (click cell to cycle block) · ATK +${compiled.atkBonus} · DEF +${compiled.defBonus} · Sync +${Math.round(compiled.syncBonusMult * 100)}%${compiled.hasBeam ? ' · ⚡ BEAM' : ''}</div>
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:4px;">${cellsHtml}</div>
-        <div class="muted" style="font-size:0.71rem;">Circuits: ${synStr}${compiled.elementPairCount > 0 ? ` · ${compiled.elementPairCount} Elem Pair(s)` : ''}</div>
+        <div style="margin-bottom:4px;"><b>3×3 Logic-Block Grid</b> (10 blocks · click cell to cycle) · ATK +${compiled.atkBonus} · DEF +${compiled.defBonus} · SPD +${compiled.speedBonus} · Sync +${Math.round(compiled.syncBonusMult * 100)}%${perks.length ? ` · ${perks.join(' · ')}` : ''}</div>
+        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:5px;align-items:center;"><span class="muted" style="font-size:0.69rem;">Presets:</span>${presetsHtml}</div>
+        <div style="position:relative;margin-bottom:5px;">
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">${cellsHtml}</div>
+          <svg id="golem-circuit-svg" viewBox="0 0 300 126" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;overflow:visible;">${svgLinksHtml}</svg>
+        </div>
+        <div class="muted" style="font-size:0.71rem;">Circuits (${compiled.synergies.length}/6): ${synStr}${compiled.elementPairCount > 0 ? ` · ${compiled.elementPairCount} Elem Pair(s)` : ''}</div>
       `;
+      golemGridEl.querySelectorAll('[data-golem-preset]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.applyGolemPreset(state, btn.dataset.golemPreset);
+          if (res.ok) {
+            audio.playSwap();
+            showToast(`⚙ Loaded ${res.preset.icon} ${res.preset.name} (${res.compiled.synergies.length} circuits)!`);
+            autoSave();
+            renderHomeHub();
+          }
+        };
+      });
       golemGridEl.querySelectorAll('[data-golem-cell]').forEach((btn) => {
         btn.onclick = () => {
           const idx = Number(btn.dataset.golemCell);

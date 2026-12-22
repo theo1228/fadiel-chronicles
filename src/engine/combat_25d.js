@@ -305,6 +305,7 @@
             attackCd: 1.0,
             punchAnim: 0,
             marchPhase: 0,
+            healPulseTimer: 5.0,
           }
         : null;
       this.allyProfile =
@@ -319,6 +320,9 @@
         this.golem.speedBonus = this.allyProfile.speedBonus;
         this.golem.staggerBonus = this.allyProfile.staggerBonus;
         this.golem.aggroPull = this.allyProfile.aggroPull;
+        this.golem.healPulse = this.allyProfile.healPulse || 0;
+        this.golem.stChargeBonus = this.allyProfile.stChargeBonus || 0;
+        this.golem.gravitySlow = this.allyProfile.gravitySlow || 0;
       }
 
       this.synchroActive = false;
@@ -4183,6 +4187,18 @@
       g.punchAnim = Math.max(0, g.punchAnim - dt);
       g.marchPhase += dt * 6.5;
 
+      // Repair Pulse Logic Block: periodic emerald heal for Hero every 5s
+      if ((g.healPulse || 0) > 0 && p.hp > 0) {
+        g.healPulseTimer = (g.healPulseTimer !== undefined ? g.healPulseTimer : 5.0) - dt;
+        if (g.healPulseTimer <= 0) {
+          g.healPulseTimer = 5.0;
+          const healAmt = Math.max(1, Math.round(g.healPulse));
+          p.hp = Math.min(p.maxHp, p.hp + healAmt);
+          this._spawnBurst(p.x, p.z, 8, '#52e5a8', 12);
+          this._spawnFloatingText(g.x, g.z - 62, `💚 +${healAmt} REPAIR PULSE!`, '#52e5a8', false);
+        }
+      }
+
       let target = null;
       let bestDist = 380;
       for (const e of this.enemies) {
@@ -4197,6 +4213,12 @@
       const odMult = g.tier >= 3 ? 0.75 : 1.0; // Tier 3 Adamant Golem Overdrive (+25% faster attacks!)
       const gridAtkBonus = g.atkBonus || 0;
       const useBeam = g.logic === 'laser' || Boolean(g.hasBeam);
+      const awardDynamoSt = () => {
+        if ((g.stChargeBonus || 0) > 0) {
+          p.st = Math.min(100, (p.st || 0) + g.stChargeBonus);
+          this._spawnFloatingText(p.x, p.z - 64, `🔋 +${g.stChargeBonus} ST`, '#ffe066', false);
+        }
+      };
       if (target) {
         if (useBeam) {
           tx = clamp(target.x + (g.x < target.x ? -180 : 180), ARENA.minX, ARENA.maxX);
@@ -4219,10 +4241,12 @@
               vz: 0,
               dmg,
               bonusStagger: g.staggerBonus || 0,
+              gravitySlow: g.gravitySlow || 0,
               color: '#48e5e0',
               glyph: '⚡',
               life: 1.25,
             });
+            awardDynamoSt();
             if (this.audio && this.audio.playGolemLaser) this.audio.playGolemLaser();
             this._spawnFloatingText(g.x, g.z - 56, '⚡ LOGIC BEAM!', '#72efdd', false);
           }
@@ -4234,17 +4258,26 @@
             g.attackCd = 2.15 * odMult;
             g.punchAnim = 0.34;
             g.facing = target.x >= g.x ? 1 : -1;
-            const dmg = 10 + g.tier * 4;
+            const tamerMult = (this.heroStats && this.heroStats.allyAtkMult) || 1.0;
+            const dmg = Math.round((10 + g.tier * 4 + gridAtkBonus) * tamerMult);
             this.shake = Math.max(this.shake, 5.5);
             if (this.audio && this.audio.playGolemPunch) this.audio.playGolemPunch();
             this._spawnBurst(g.x, g.z, 10, '#72efdd', 14);
             this._spawnFloatingText(g.x, g.z - 56, '🛡 AEGIS SLAM!', '#98f5e1', true);
+            awardDynamoSt();
             for (const foe of this.enemies) {
               if (foe.hp <= 0) continue;
               if (Math.abs(foe.x - g.x) <= 115 && Math.abs(foe.z - g.z) <= 68) {
                 this._damageEnemy(foe, dmg, foe.x >= g.x ? 1 : -1, true, true);
                 foe.state = 'stun';
                 foe.stateTimer = Math.max(foe.stateTimer, 1.4);
+                if ((g.gravitySlow || 0) > 0) {
+                  foe.chillTimer = Math.max(foe.chillTimer || 0, g.gravitySlow);
+                }
+                if ((g.staggerBonus || 0) > 0 && foe.isBoss && foe.maxStagger > 0 && foe.breakTimer <= 0 && foe.hp > 0) {
+                  foe.stagger = Math.min(foe.maxStagger, (foe.stagger || 0) + g.staggerBonus);
+                  if (foe.stagger >= foe.maxStagger) this._triggerBossBreak(foe);
+                }
               }
             }
           }
@@ -4257,9 +4290,18 @@
             g.attackCd = 1.65 * odMult;
             g.punchAnim = 0.28;
             g.facing = target.x >= g.x ? 1 : -1;
-            const dmg = 14 + g.tier * 5;
+            const tamerMult = (this.heroStats && this.heroStats.allyAtkMult) || 1.0;
+            const dmg = Math.round((14 + g.tier * 5 + gridAtkBonus) * tamerMult);
             if (this.audio && this.audio.playGolemPunch) this.audio.playGolemPunch();
             this._damageEnemy(target, dmg, g.facing, true, false);
+            if ((g.gravitySlow || 0) > 0) {
+              target.chillTimer = Math.max(target.chillTimer || 0, g.gravitySlow);
+            }
+            if ((g.staggerBonus || 0) > 0 && target.isBoss && target.maxStagger > 0 && target.breakTimer <= 0 && target.hp > 0) {
+              target.stagger = Math.min(target.maxStagger, (target.stagger || 0) + g.staggerBonus);
+              if (target.stagger >= target.maxStagger) this._triggerBossBreak(target);
+            }
+            awardDynamoSt();
             this._spawnFloatingText(g.x, g.z - 56, '🥊 ROCKET PUNCH!', '#ffd166', false);
           }
         }
@@ -4269,8 +4311,10 @@
       const dz = tz - g.z;
       const len = Math.hypot(dx, dz);
       if (len > 8) {
-        g.x = clamp(g.x + (dx / len) * 116 * dt, ARENA.minX, ARENA.maxX);
-        g.z = clamp(g.z + (dz / len) * 86 * dt, ARENA.minZ, ARENA.maxZ);
+        const moveX = 116 + (g.speedBonus || 0) * 1.4;
+        const moveZ = 86 + (g.speedBonus || 0);
+        g.x = clamp(g.x + (dx / len) * moveX * dt, ARENA.minX, ARENA.maxX);
+        g.z = clamp(g.z + (dz / len) * moveZ * dt, ARENA.minZ, ARENA.maxZ);
         if (Math.abs(dx) > 4) g.facing = dx > 0 ? 1 : -1;
       }
     }
@@ -4724,6 +4768,9 @@
               if (pr.appliesBurn) {
                 e.burnTimer = Math.max(e.burnTimer, 2.2);
                 e.burnTick = 0.55;
+              }
+              if ((pr.gravitySlow || 0) > 0) {
+                e.chillTimer = Math.max(e.chillTimer || 0, pr.gravitySlow);
               }
               if (!pr.piercing) {
                 consumed = true;

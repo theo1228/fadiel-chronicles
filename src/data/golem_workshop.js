@@ -40,6 +40,29 @@
       atk: 2, def: 3, speed: 0, stagger: 8, syncMult: 0.06, aggro: 3, beam: false,
       desc: 'Taunts foes toward the Golem to protect the Hero',
     },
+    mana_dynamo: {
+      id: 'mana_dynamo', name: 'Mana Dynamo', icon: '🔋', element: 'light', role: 'dynamo',
+      atk: 2, def: 1, speed: 4, stagger: 4, syncMult: 0.14, aggro: 0, beam: false,
+      stChargeBonus: 4,
+      desc: 'Channels Mana arcs to charge Hero ST on Golem attacks',
+    },
+    repair_pulse: {
+      id: 'repair_pulse', name: 'Repair Pulse', icon: '💚', element: 'water', role: 'mender',
+      atk: 1, def: 3, speed: 0, stagger: 2, syncMult: 0.10, aggro: 0, beam: false,
+      healPulse: 6,
+      desc: 'Emits a soothing Mana pulse every 5s to heal the Hero',
+    },
+    gravity_well: {
+      id: 'gravity_well', name: 'Gravity Well', icon: '🌀', element: 'dark', role: 'control',
+      atk: 3, def: 2, speed: 0, stagger: 12, syncMult: 0.08, aggro: 2, beam: false,
+      gravitySlow: 2.0,
+      desc: 'Warps gravity on Golem hits to chill & slow nearby foes',
+    },
+    overclock_core: {
+      id: 'overclock_core', name: 'Overclock Core', icon: '🔥', element: 'fire', role: 'overclock',
+      atk: 5, def: 0, speed: 22, stagger: 8, syncMult: 0.12, aggro: 0, beam: false,
+      desc: 'Supercharges servos for high-velocity strikes & ATK',
+    },
   };
 
   const NAMED_SYNERGIES = [
@@ -52,6 +75,8 @@
       speedBonus: 0,
       staggerBonus: 0,
       syncBonusMult: 0.15,
+      healPulseBonus: 0,
+      stChargeBonus: 0,
       desc: 'Guard Player + Counter-Sync: +3 DEF & +15% Sync DMG',
     },
     {
@@ -63,6 +88,8 @@
       speedBonus: 0,
       staggerBonus: 12,
       syncBonusMult: 0,
+      healPulseBonus: 0,
+      stChargeBonus: 0,
       desc: 'Draw Aggro + Heavy Slam: +4 ATK & +12 Stagger',
     },
     {
@@ -74,9 +101,77 @@
       speedBonus: 14,
       staggerBonus: 0,
       syncBonusMult: 0,
+      healPulseBonus: 0,
+      stChargeBonus: 0,
       desc: 'Flank Enemy + Elemental Beam: +4 ATK & +14 Speed',
     },
+    {
+      id: 'aegis_mender',
+      name: 'Aegis Mender Circuit',
+      pair: ['guard_player', 'repair_pulse'],
+      atkBonus: 0,
+      defBonus: 4,
+      speedBonus: 0,
+      staggerBonus: 0,
+      syncBonusMult: 0,
+      healPulseBonus: 4,
+      stChargeBonus: 0,
+      desc: 'Guard Player + Repair Pulse: +4 DEF & +4 Repair Pulse HP/5s',
+    },
+    {
+      id: 'starlight_dynamo',
+      name: 'Starlight Dynamo Circuit',
+      pair: ['elemental_beam', 'mana_dynamo'],
+      atkBonus: 4,
+      defBonus: 0,
+      speedBonus: 0,
+      staggerBonus: 0,
+      syncBonusMult: 0.12,
+      healPulseBonus: 0,
+      stChargeBonus: 4,
+      desc: 'Elemental Beam + Mana Dynamo: +4 ATK, +4 ST Charge & +12% Sync',
+    },
+    {
+      id: 'singularity_overdrive',
+      name: 'Singularity Overdrive Circuit',
+      pair: ['gravity_well', 'overclock_core'],
+      atkBonus: 5,
+      defBonus: 0,
+      speedBonus: 14,
+      staggerBonus: 10,
+      syncBonusMult: 0,
+      healPulseBonus: 0,
+      stChargeBonus: 0,
+      desc: 'Gravity Well + Overclock Core: +5 ATK, +14 Speed & +10 Stagger',
+    },
   ];
+
+  const TACTICAL_PRESETS = {
+    aegis_bastion: {
+      id: 'aegis_bastion',
+      name: 'Aegis Bastion',
+      icon: '🛡',
+      logic: 'guardian',
+      desc: 'Iron Bastion + Aegis Mender tank build with Repair Pulse & Gravity slow',
+      grid: ['guard_player', 'counter_sync', null, 'repair_pulse', 'draw_aggro', 'gravity_well', null, null, null],
+    },
+    beam_artillery: {
+      id: 'beam_artillery',
+      name: 'Beam Artillery',
+      icon: '⚡',
+      logic: 'laser',
+      desc: 'Prism Blitz + Starlight Dynamo piercing beam & fast ST battery',
+      grid: ['flank_enemy', 'elemental_beam', 'mana_dynamo', null, 'repair_pulse', 'counter_sync', null, null, null],
+    },
+    overclock_striker: {
+      id: 'overclock_striker',
+      name: 'Overclock Striker',
+      icon: '🔥',
+      logic: 'striker',
+      desc: 'Taunt Crusher + Singularity Overdrive high-speed boss stagger rusher',
+      grid: ['draw_aggro', 'heavy_slam', 'overclock_core', null, 'flank_enemy', 'gravity_well', null, null, null],
+    },
+  };
 
   const ORTHOGONAL_EDGES = [
     [0, 1], [1, 2], [3, 4], [4, 5], [6, 7], [7, 8], // horizontal
@@ -111,8 +206,15 @@
         }
       }
     }
+    const allBlockIds = createDefaultUnlockedBlocks();
     if (!Array.isArray(golem.unlockedBlocks) || golem.unlockedBlocks.length === 0) {
-      golem.unlockedBlocks = createDefaultUnlockedBlocks();
+      golem.unlockedBlocks = allBlockIds;
+    } else {
+      for (const bid of allBlockIds) {
+        if (!golem.unlockedBlocks.includes(bid)) {
+          golem.unlockedBlocks.push(bid);
+        }
+      }
     }
     if (golem.activeAllyMode !== 'pet' && golem.activeAllyMode !== 'golem') {
       golem.activeAllyMode = 'pet';
@@ -129,6 +231,9 @@
     let staggerBonus = 0;
     let aggroPull = 0;
     let syncBonusMult = 0;
+    let healPulse = 0;
+    let stChargeBonus = 0;
+    let gravitySlow = 0;
     let hasBeam = false;
     const roleCounts = {};
     const elementCounts = {};
@@ -144,6 +249,9 @@
       staggerBonus += blk.stagger || 0;
       aggroPull += blk.aggro || 0;
       syncBonusMult += blk.syncMult || 0;
+      healPulse += blk.healPulse || 0;
+      stChargeBonus += blk.stChargeBonus || 0;
+      gravitySlow = Math.max(gravitySlow, blk.gravitySlow || 0);
       if (blk.beam) hasBeam = true;
       roleCounts[blk.role] = (roleCounts[blk.role] || 0) + 1;
       elementCounts[blk.element] = (elementCounts[blk.element] || 0) + 1;
@@ -152,6 +260,7 @@
     let elementPairCount = 0;
     const foundSynergyIds = new Set();
     const synergies = [];
+    const activeLinks = [];
 
     for (const [a, b] of ORTHOGONAL_EDGES) {
       const idA = cells[a];
@@ -161,27 +270,53 @@
       const blkB = LOGIC_BLOCKS[idB];
       if (!blkA || !blkB) continue;
 
+      let matchedSynergy = null;
+      for (const syn of NAMED_SYNERGIES) {
+        const match =
+          (idA === syn.pair[0] && idB === syn.pair[1]) ||
+          (idA === syn.pair[1] && idB === syn.pair[0]);
+        if (match) {
+          matchedSynergy = syn;
+          if (!foundSynergyIds.has(syn.id)) {
+            foundSynergyIds.add(syn.id);
+            synergies.push(syn);
+            atkBonus += syn.atkBonus || 0;
+            defBonus += syn.defBonus || 0;
+            speedBonus += syn.speedBonus || 0;
+            staggerBonus += syn.staggerBonus || 0;
+            syncBonusMult += syn.syncBonusMult || 0;
+            healPulse += syn.healPulseBonus || 0;
+            stChargeBonus += syn.stChargeBonus || 0;
+          }
+          break;
+        }
+      }
+
       if (blkA.element === blkB.element) {
         elementPairCount += 1;
         atkBonus += 2;
         defBonus += 1;
         syncBonusMult += 0.08;
+        if (!matchedSynergy) {
+          activeLinks.push({
+            a,
+            b,
+            kind: 'element',
+            color: '#48e5e0',
+            label: `${blkA.element.toUpperCase()} Pair`,
+          });
+        }
       }
 
-      for (const syn of NAMED_SYNERGIES) {
-        if (foundSynergyIds.has(syn.id)) continue;
-        const match =
-          (idA === syn.pair[0] && idB === syn.pair[1]) ||
-          (idA === syn.pair[1] && idB === syn.pair[0]);
-        if (match) {
-          foundSynergyIds.add(syn.id);
-          synergies.push(syn);
-          atkBonus += syn.atkBonus || 0;
-          defBonus += syn.defBonus || 0;
-          speedBonus += syn.speedBonus || 0;
-          staggerBonus += syn.staggerBonus || 0;
-          syncBonusMult += syn.syncBonusMult || 0;
-        }
+      if (matchedSynergy) {
+        activeLinks.push({
+          a,
+          b,
+          kind: 'synergy',
+          synergyId: matchedSynergy.id,
+          color: '#ffd166',
+          label: matchedSynergy.name,
+        });
       }
     }
 
@@ -214,8 +349,12 @@
       staggerBonus,
       aggroPull,
       syncBonusMult: Number(syncBonusMult.toFixed(3)),
+      healPulse,
+      stChargeBonus,
+      gravitySlow: Number(gravitySlow.toFixed(2)),
       elementPairCount,
       synergies,
+      activeLinks,
     };
   }
 
@@ -244,6 +383,22 @@
     };
   }
 
+  function applyPreset(golem, presetId) {
+    ensureGolemWorkshopState(golem);
+    const preset = TACTICAL_PRESETS[presetId];
+    if (!preset) {
+      return { ok: false, reason: 'Unknown Golem Tactical Preset.' };
+    }
+    golem.logicGrid = preset.grid.slice();
+    if (preset.logic) golem.logic = preset.logic;
+    return {
+      ok: true,
+      presetId: preset.id,
+      preset,
+      compiled: compileGolemGrid(golem.logicGrid),
+    };
+  }
+
   function setActiveAllyMode(state, mode) {
     if (!state || typeof state !== 'object') {
       return { ok: false, reason: 'Invalid game state.' };
@@ -260,11 +415,13 @@
   const api = {
     LOGIC_BLOCKS,
     NAMED_SYNERGIES,
+    TACTICAL_PRESETS,
     ORTHOGONAL_EDGES,
     createDefaultGolemGrid,
     createDefaultUnlockedBlocks,
     ensureGolemWorkshopState,
     placeLogicBlock,
+    applyPreset,
     compileGolemGrid,
     setActiveAllyMode,
   };

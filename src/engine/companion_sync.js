@@ -124,8 +124,12 @@
         aggroPull: compiled.aggroPull,
         syncBonusMult: compiled.syncBonusMult,
         hasBeam: compiled.hasBeam,
+        healPulse: compiled.healPulse || 0,
+        stChargeBonus: compiled.stChargeBonus || 0,
+        gravitySlow: compiled.gravitySlow || 0,
         elementPairCount: compiled.elementPairCount,
         synergies: compiled.synergies,
+        activeLinks: compiled.activeLinks || [],
         compiled,
       };
     }
@@ -144,8 +148,12 @@
       aggroPull: 0,
       syncBonusMult: (pb.followUpMult || 1) - 1,
       hasBeam: false,
+      healPulse: 0,
+      stChargeBonus: 0,
+      gravitySlow: 0,
       elementPairCount: 0,
       synergies: [],
+      activeLinks: [],
       compiled: null,
     };
   }

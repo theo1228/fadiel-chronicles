@@ -402,6 +402,15 @@
     return GolemWorkshop.placeLogicBlock(state.golem, cellIdx, blockId);
   }
 
+  function applyGolemPreset(state, presetId) {
+    if (!state.golem) state.golem = GolemWorkshop.ensureGolemWorkshopState(null);
+    const res = GolemWorkshop.applyPreset(state.golem, presetId);
+    if (res.ok && res.preset) {
+      state.diary.push(`⚙ Loaded Golem Preset: ${res.preset.icon} ${res.preset.name} (${res.compiled.synergies.length} circuits active)!`);
+    }
+    return res;
+  }
+
   function setActiveAllyMode(state, mode) {
     return GolemWorkshop.setActiveAllyMode(state, mode);
   }
@@ -2121,6 +2130,7 @@
     isNewGamePlusUnlocked,
     tuneInstrument,
     placeGolemLogicBlock,
+    applyGolemPreset,
     setActiveAllyMode,
     buildOrUpgradeGolem,
     cycleGolemLogic,
