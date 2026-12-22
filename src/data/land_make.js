@@ -913,6 +913,10 @@
     const forgeTraits = ForgeCodex ? ForgeCodex.summarizeActiveTraits(state.hero) : null;
     const fcBonusAtk = (state.forgeCodex && state.forgeCodex.bonusAtk) || 0;
     const fcBonusHp = (state.forgeCodex && state.forgeCodex.bonusHp) || 0;
+    const orchardAlmanac = state.orchard && state.orchard.almanac;
+    const orchardBonusAtk = (orchardAlmanac && orchardAlmanac.bonusAtk) || 0;
+    const orchardBonusHp = (orchardAlmanac && orchardAlmanac.bonusHp) || 0;
+    const orchardBonusLootPct = (orchardAlmanac && orchardAlmanac.bonusLootPct) || 0;
     return {
       weaponClass: wClass,
       masteryLv,
@@ -924,6 +928,9 @@
       forgeTraits,
       forgeCodexBonusAtk: fcBonusAtk,
       forgeCodexBonusHp: fcBonusHp,
+      orchardAlmanacBonusAtk: orchardBonusAtk,
+      orchardAlmanacBonusHp: orchardBonusHp,
+      orchardAlmanacBonusLootPct: orchardBonusLootPct,
       weaknessMult: cards.weaknessMult,
       cardElement: cards.cardElement,
       totalDef: forged.totalDef,
@@ -935,6 +942,7 @@
         forged.weaponAtkBonus +
         (fBonus.atk || 0) +
         fcBonusAtk +
+        orchardBonusAtk +
         cards.atkBonus +
         (day.atkBonus || 0) +
         res.atkBonus +
@@ -962,7 +970,7 @@
         synSpd *
         (1 + forged.weaponSpeedBonus),
       instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus,
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct,
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus,
       allyAtkMult: con.allyAtkMult,
       overdriveBonusSec: con.odSecBonus,
@@ -1569,16 +1577,56 @@
     };
   }
 
-  /** Milestone 3: Trent's Seed Orchard & Monster Corral Personality Raising wrappers */
-  function plantOrchardSeed(state, plotIdx, seedId) {
-    const res = HomeWorkshops.plantSeed(state.orchard, plotIdx, seedId);
-    if (res.ok) state.diary.push(`Planted ${res.seed.icon} ${res.seed.name} in Orchard Plot ${plotIdx + 1}!`);
+  /** Milestone 3 + Orchard Crossbreeding: Trent's Seed Orchard & Monster Corral Personality Raising wrappers */
+  function plantOrchardSeed(state, plotIdx, seedId, secondSeedId) {
+    const res = HomeWorkshops.plantSeed(state.orchard, plotIdx, seedId, secondSeedId);
+    if (res.ok) {
+      if (res.isHybrid && res.seed2 && res.expectedProduce) {
+        state.diary.push(
+          `Crossbred ${res.seed.icon} ${res.seed.name} + ${res.seed2.icon} ${res.seed2.name} in Plot ${plotIdx + 1} -> ${res.expectedProduce.icon} ${res.expectedProduce.name}!`
+        );
+      } else {
+        state.diary.push(`Planted ${res.seed.icon} ${res.seed.name} in Orchard Plot ${plotIdx + 1}!`);
+      }
+    }
     return res;
   }
 
   function harvestOrchardPlot(state, plotIdx) {
     const res = HomeWorkshops.harvestPlot(state.orchard, plotIdx);
-    if (res.ok) state.diary.push(`Harvested ×${res.quantity} ${res.produceDef.icon} ${res.produceDef.name} from Plot ${plotIdx + 1}!`);
+    if (res.ok) {
+      if (res.isFirstDiscovery) {
+        state.gold = (state.gold || 0) + (res.discoveryGold || 0);
+        state.spiritCoins = (state.spiritCoins || 0) + (res.discoverySpiritCoins || 0);
+      }
+      if (res.deltaHp > 0 && state.hero) {
+        state.hero.maxHp = (state.hero.maxHp || 100) + res.deltaHp;
+        state.hero.hp = Math.min(state.hero.maxHp, (state.hero.hp || state.hero.maxHp) + res.deltaHp);
+      }
+      const discTag = res.isFirstDiscovery
+        ? ` (NEW ALMANAC DISCOVERY! +${res.discoveryGold}g, +${res.discoverySpiritCoins} Spirit Coin!)`
+        : '';
+      state.diary.push(`Harvested ×${res.quantity} ${res.produceDef.icon} ${res.produceDef.name} from Plot ${plotIdx + 1}!${discTag}`);
+      if (res.milestoneHit && Array.isArray(res.unlockedMilestones)) {
+        for (const ms of res.unlockedMilestones) {
+          state.diary.push(`📖 Orchard Almanac Milestone Unlocked: ${ms.label}!`);
+        }
+      }
+    }
+    return res;
+  }
+
+  function distillOrchardProduce(state, produceId) {
+    if (!state.spiritEssences || typeof state.spiritEssences !== 'object') {
+      state.spiritEssences = { wisp: 0, shade: 0, dryad: 0, aura: 0, sala: 0, gnome: 0, jinn: 0, undine: 0 };
+    }
+    const res = HomeWorkshops.distillProduceToEssences(state.orchard, state.spiritEssences, produceId);
+    if (res.ok) {
+      const names = res.spiritsGranted
+        .map((sp) => (Schemas.MANA_SPIRIT_META[sp] ? `${Schemas.MANA_SPIRIT_META[sp].icon} ${Schemas.MANA_SPIRIT_META[sp].name}` : sp))
+        .join(' + ');
+      state.diary.push(`Distilled ${res.produceDef.icon} ${res.produceDef.name} into +1 ${names} Spirit Essences!`);
+    }
     return res;
   }
 
@@ -2061,6 +2109,7 @@
     harvestOrchard,
     plantOrchardSeed,
     harvestOrchardPlot,
+    distillOrchardProduce,
     feedProduceToPet,
     evaluateStoryArcs,
     evaluateSecretEncounters,

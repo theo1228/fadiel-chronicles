@@ -76,7 +76,110 @@
       statDelta: { atkBonus: 1, defBonus: 1, lootBonusPct: 3 },
       desc: '+1 All Traits, +1 ATK/DEF, +3% Loot',
     },
+    heart_mint: {
+      id: 'heart_mint',
+      name: 'Heart Mint',
+      icon: '🌿',
+      isHybrid: true,
+      recipe: ['crooked_seed', 'round_seed'],
+      distillSpirits: ['wisp', 'undine'],
+      personality: { aggressive: 2, protective: 2, lucky: 0 },
+      statDelta: { atkBonus: 3, defBonus: 2, lootBonusPct: 0 },
+      desc: 'Hybrid (Round+Crooked): +2 Agg/Pro, +3 ATK/+2 DEF · Distills ☀Wisp + 💧Undine',
+    },
+    bumpkin: {
+      id: 'bumpkin',
+      name: 'Bumpkin',
+      icon: '🎃',
+      isHybrid: true,
+      recipe: ['round_seed', 'spiny_seed'],
+      distillSpirits: ['sala', 'gnome'],
+      personality: { aggressive: 3, protective: 0, lucky: 1 },
+      statDelta: { atkBonus: 4, defBonus: 0, lootBonusPct: 4 },
+      desc: 'Hybrid (Round+Spiny): +3 Agg/+1 Luk, +4 ATK/+4% Loot · Distills 🔥Sala + ◆Gnome',
+    },
+    mangoelephant: {
+      id: 'mangoelephant',
+      name: 'Mangoelephant',
+      icon: '🥭',
+      isHybrid: true,
+      recipe: ['oblong_seed', 'round_seed'],
+      distillSpirits: ['dryad', 'sala'],
+      personality: { aggressive: 3, protective: 2, lucky: 0 },
+      statDelta: { atkBonus: 4, defBonus: 3, lootBonusPct: 0 },
+      desc: 'Hybrid (Round+Oblong): +3 Agg/+2 Pro, +4 ATK/+3 DEF · Distills 🌿Dryad + 🔥Sala',
+    },
+    loquat_shoes: {
+      id: 'loquat_shoes',
+      name: 'Loquat-Shoes',
+      icon: '👟',
+      isHybrid: true,
+      recipe: ['crooked_seed', 'spiny_seed'],
+      distillSpirits: ['jinn', 'undine'],
+      personality: { aggressive: 0, protective: 2, lucky: 2 },
+      statDelta: { atkBonus: 0, defBonus: 3, lootBonusPct: 8 },
+      desc: 'Hybrid (Crooked+Spiny): +2 Pro/+2 Luk, +3 DEF/+8% Loot · Distills 🍃Jinn + 💧Undine',
+    },
+    citrullus: {
+      id: 'citrullus',
+      name: 'Citrullus',
+      icon: '🍈',
+      isHybrid: true,
+      recipe: ['crooked_seed', 'oblong_seed'],
+      distillSpirits: ['gnome', 'dryad'],
+      personality: { aggressive: 1, protective: 3, lucky: 0 },
+      statDelta: { atkBonus: 2, defBonus: 4, lootBonusPct: 0 },
+      desc: 'Hybrid (Crooked+Oblong): +1 Agg/+3 Pro, +2 ATK/+4 DEF · Distills ◆Gnome + 🌿Dryad',
+    },
+    starburst_fruit: {
+      id: 'starburst_fruit',
+      name: 'Starburst Fruit',
+      icon: '🌟',
+      isHybrid: true,
+      recipe: ['oblong_seed', 'spiny_seed'],
+      distillSpirits: ['aura', 'shade'],
+      personality: { aggressive: 2, protective: 2, lucky: 2 },
+      statDelta: { atkBonus: 3, defBonus: 3, lootBonusPct: 10 },
+      desc: 'Hybrid (Spiny+Oblong): +2 All Traits, +3 ATK/DEF/+10% Loot · Distills 🪙Aura + ☾Shade',
+    },
   };
+
+  const CROSSBREED_RECIPES = {
+    'crooked_seed+round_seed': 'heart_mint',
+    'round_seed+spiny_seed': 'bumpkin',
+    'oblong_seed+round_seed': 'mangoelephant',
+    'crooked_seed+spiny_seed': 'loquat_shoes',
+    'crooked_seed+oblong_seed': 'citrullus',
+    'oblong_seed+spiny_seed': 'starburst_fruit',
+  };
+
+  const ALMANAC_MILESTONES = [
+    { count: 4, bonusAtk: 1, bonusHp: 0, bonusLootPct: 0, label: '4 Varieties: +1 Hero ATK' },
+    { count: 7, bonusAtk: 0, bonusHp: 10, bonusLootPct: 0, label: '7 Varieties: +10 Hero Max HP' },
+    { count: 10, bonusAtk: 1, bonusHp: 10, bonusLootPct: 5, label: '10/10 Master Botanist: +1 ATK, +10 HP & +5% Loot' },
+  ];
+
+  function getCrossbreedPairKey(seedA, seedB) {
+    if (!seedA || !seedB || seedA === seedB) return null;
+    return [seedA, seedB].sort().join('+');
+  }
+
+  function getCrossbreedRecipe(seedA, seedB) {
+    const key = getCrossbreedPairKey(seedA, seedB);
+    if (!key) return null;
+    const produceId = CROSSBREED_RECIPES[key];
+    return produceId ? PRODUCE_CATALOG[produceId] || null : null;
+  }
+
+  function createDefaultAlmanac() {
+    return {
+      discovered: [],
+      milestonesClaimed: 0,
+      bonusAtk: 0,
+      bonusHp: 0,
+      bonusLootPct: 0,
+    };
+  }
 
   function createDefaultPersonality() {
     return { aggressive: 0, protective: 0, lucky: 0 };
@@ -87,12 +190,17 @@
   }
 
   function createDefaultOrchard() {
+    const bag = {};
+    for (const id of Object.keys(PRODUCE_CATALOG)) bag[id] = 0;
+    bag.dialaurel = 1;
+    bag.spiny_carrot = 1;
     return {
       ripeness: 100,
       produce: 2,
       plots: [null, null, null],
-      seeds: { round_seed: 2, crooked_seed: 1, spiny_seed: 1, oblong_seed: 0 },
-      produceBag: { dialaurel: 1, spiny_carrot: 1, gold_clover: 0, bellgrapes: 0 },
+      seeds: { round_seed: 2, crooked_seed: 1, spiny_seed: 1, oblong_seed: 1 },
+      produceBag: bag,
+      almanac: createDefaultAlmanac(),
     };
   }
 
@@ -105,16 +213,26 @@
     if (!orchard.seeds || typeof orchard.seeds !== 'object') {
       orchard.seeds = { ...def.seeds };
     } else {
-      for (const k of Object.keys(def.seeds)) {
+      for (const k of Object.keys(SEED_CATALOG)) {
         if (typeof orchard.seeds[k] !== 'number') orchard.seeds[k] = 0;
       }
     }
     if (!orchard.produceBag || typeof orchard.produceBag !== 'object') {
       orchard.produceBag = { ...def.produceBag };
     } else {
-      for (const k of Object.keys(def.produceBag)) {
+      for (const k of Object.keys(PRODUCE_CATALOG)) {
         if (typeof orchard.produceBag[k] !== 'number') orchard.produceBag[k] = 0;
       }
+    }
+    if (!orchard.almanac || typeof orchard.almanac !== 'object') {
+      orchard.almanac = createDefaultAlmanac();
+    } else {
+      if (!Array.isArray(orchard.almanac.discovered)) orchard.almanac.discovered = [];
+      orchard.almanac.discovered = orchard.almanac.discovered.filter((id) => Boolean(PRODUCE_CATALOG[id]));
+      if (typeof orchard.almanac.milestonesClaimed !== 'number') orchard.almanac.milestonesClaimed = 0;
+      if (typeof orchard.almanac.bonusAtk !== 'number') orchard.almanac.bonusAtk = 0;
+      if (typeof orchard.almanac.bonusHp !== 'number') orchard.almanac.bonusHp = 0;
+      if (typeof orchard.almanac.bonusLootPct !== 'number') orchard.almanac.bonusLootPct = 0;
     }
     return orchard;
   }
@@ -138,22 +256,45 @@
     return corral;
   }
 
-  function plantSeed(orchard, plotIdx, seedId) {
+  function plantSeed(orchard, plotIdx, seedId, secondSeedId) {
     const o = ensureOrchardState(orchard);
     if (plotIdx < 0 || plotIdx >= 3) return { ok: false, reason: 'Invalid orchard plot.' };
     if (o.plots[plotIdx] !== null) return { ok: false, reason: 'Plot already has a growing sprout.' };
     const seed = SEED_CATALOG[seedId];
     if (!seed) return { ok: false, reason: 'Unknown seed.' };
     if ((o.seeds[seedId] || 0) < 1) return { ok: false, reason: `Need 1 ${seed.name}.` };
+
+    if (secondSeedId && secondSeedId !== seedId) {
+      const seed2 = SEED_CATALOG[secondSeedId];
+      if (!seed2) return { ok: false, reason: 'Unknown crossbreed seed.' };
+      if ((o.seeds[secondSeedId] || 0) < 1) return { ok: false, reason: `Need 1 ${seed2.name}.` };
+      const hybrid = getCrossbreedRecipe(seedId, secondSeedId);
+      if (!hybrid) return { ok: false, reason: 'No crossbreed recipe for those seeds.' };
+      o.seeds[seedId] -= 1;
+      o.seeds[secondSeedId] -= 1;
+      const plot = {
+        seedId: seed.id,
+        seedId2: seed2.id,
+        isHybrid: true,
+        produceId: hybrid.id,
+        stage: 0,
+        maxStage: 2,
+      };
+      o.plots[plotIdx] = plot;
+      return { ok: true, plot, seed, seed2, isHybrid: true, expectedProduce: hybrid };
+    }
+
     o.seeds[seedId] -= 1;
     const plot = {
       seedId: seed.id,
+      seedId2: null,
+      isHybrid: false,
       produceId: seed.produceId,
       stage: 0,
       maxStage: seed.maxStage,
     };
     o.plots[plotIdx] = plot;
-    return { ok: true, plot, seed };
+    return { ok: true, plot, seed, seed2: null, isHybrid: false, expectedProduce: PRODUCE_CATALOG[seed.produceId] };
   }
 
   function advanceOrchardGrowth(orchard, stages) {
@@ -187,7 +328,94 @@
     o.plots[plotIdx] = null;
     o.produce = (o.produce || 0) + 2;
     o.produceBag[produceDef.id] = (o.produceBag[produceDef.id] || 0) + 2;
-    return { ok: true, produceDef, quantity: 2 };
+
+    let isFirstDiscovery = false;
+    let discoveryGold = 0;
+    let discoverySpiritCoins = 0;
+    const unlockedMilestones = [];
+    let deltaAtk = 0;
+    let deltaHp = 0;
+    let deltaLootPct = 0;
+
+    if (!o.almanac.discovered.includes(produceDef.id)) {
+      o.almanac.discovered.push(produceDef.id);
+      isFirstDiscovery = true;
+      discoveryGold = 20;
+      discoverySpiritCoins = 1;
+      while (
+        o.almanac.milestonesClaimed < ALMANAC_MILESTONES.length &&
+        o.almanac.discovered.length >= ALMANAC_MILESTONES[o.almanac.milestonesClaimed].count
+      ) {
+        const ms = ALMANAC_MILESTONES[o.almanac.milestonesClaimed];
+        o.almanac.milestonesClaimed += 1;
+        o.almanac.bonusAtk += ms.bonusAtk;
+        o.almanac.bonusHp += ms.bonusHp;
+        o.almanac.bonusLootPct += ms.bonusLootPct;
+        deltaAtk += ms.bonusAtk;
+        deltaHp += ms.bonusHp;
+        deltaLootPct += ms.bonusLootPct;
+        unlockedMilestones.push(ms);
+      }
+    }
+
+    return {
+      ok: true,
+      produceDef,
+      quantity: 2,
+      isHybrid: Boolean(produceDef.isHybrid),
+      isFirstDiscovery,
+      discoveryGold,
+      discoverySpiritCoins,
+      milestoneHit: unlockedMilestones.length > 0,
+      unlockedMilestones,
+      deltaAtk,
+      deltaHp,
+      deltaLootPct,
+    };
+  }
+
+  function distillProduceToEssences(orchard, spiritEssences, produceId) {
+    const o = ensureOrchardState(orchard);
+    const produceDef = PRODUCE_CATALOG[produceId];
+    if (!produceDef) return { ok: false, reason: 'Unknown orchard produce.' };
+    if (!produceDef.isHybrid || !Array.isArray(produceDef.distillSpirits) || produceDef.distillSpirits.length === 0) {
+      return { ok: false, reason: `${produceDef.name} is a base fruit — only rare Hybrid Produce can be distilled into Spirit Essences!` };
+    }
+    if ((o.produceBag[produceId] || 0) < 1) {
+      return { ok: false, reason: `Need 1 ${produceDef.name} to distill.` };
+    }
+    if (!spiritEssences || typeof spiritEssences !== 'object') {
+      return { ok: false, reason: 'Spirit Essence pouch unavailable.' };
+    }
+    o.produceBag[produceId] -= 1;
+    if ((o.produce || 0) > 0) o.produce -= 1;
+    const granted = [];
+    for (const sp of produceDef.distillSpirits) {
+      spiritEssences[sp] = (spiritEssences[sp] || 0) + 1;
+      granted.push(sp);
+    }
+    return { ok: true, produceDef, spiritsGranted: granted };
+  }
+
+  function getOrchardAlmanacProgress(orchard) {
+    const o = ensureOrchardState(orchard);
+    const allIds = Object.keys(PRODUCE_CATALOG);
+    const hybridIds = allIds.filter((id) => PRODUCE_CATALOG[id].isHybrid);
+    const discovered = o.almanac.discovered.slice();
+    const nextMs = ALMANAC_MILESTONES[o.almanac.milestonesClaimed] || null;
+    return {
+      discovered,
+      discoveredCount: discovered.length,
+      totalProduce: allIds.length,
+      hybridDiscoveredCount: discovered.filter((id) => PRODUCE_CATALOG[id] && PRODUCE_CATALOG[id].isHybrid).length,
+      totalHybrids: hybridIds.length,
+      milestonesClaimed: o.almanac.milestonesClaimed,
+      totalMilestones: ALMANAC_MILESTONES.length,
+      bonusAtk: o.almanac.bonusAtk,
+      bonusHp: o.almanac.bonusHp,
+      bonusLootPct: o.almanac.bonusLootPct,
+      nextMilestone: nextMs,
+    };
   }
 
   function getDominantPersonality(personality) {
@@ -246,6 +474,11 @@
   const api = {
     SEED_CATALOG,
     PRODUCE_CATALOG,
+    CROSSBREED_RECIPES,
+    ALMANAC_MILESTONES,
+    getCrossbreedPairKey,
+    getCrossbreedRecipe,
+    createDefaultAlmanac,
     createDefaultPersonality,
     createDefaultTraitBonuses,
     createDefaultOrchard,
@@ -254,6 +487,8 @@
     plantSeed,
     advanceOrchardGrowth,
     harvestPlot,
+    distillProduceToEssences,
+    getOrchardAlmanacProgress,
     getDominantPersonality,
     feedProduceToPet,
     summarizePetPersonalityBonuses,

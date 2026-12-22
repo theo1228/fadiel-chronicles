@@ -123,6 +123,7 @@
     btnRenameWeapon: document.getElementById('btn-rename-weapon'),
     btnSmartLoadout: document.getElementById('btn-smart-loadout'),
     btnForgeCodex: document.getElementById('btn-forge-codex'),
+    btnOrchardAlmanac: document.getElementById('btn-orchard-almanac'),
     btnCombatOverdrive: document.getElementById('btn-combat-overdrive'),
     btnSpiritCall: document.getElementById('btn-spirit-call'),
     btnCombatUnite: document.getElementById('btn-combat-unite'),
@@ -228,6 +229,8 @@
   let chosenForgeSlot = 'weapon';
   let chosenForgeMat = 'iron';
   let chosenForgeSpirit = 'sala';
+  let orchardSeedA = 'round_seed';
+  let orchardSeedB = null;
   let activeAbilityEditSlot = 0;
   let activeStEditSlot = 0;
   let toastTimer = null;
@@ -1417,25 +1420,69 @@
           : 'assets/characters/pet_rabite.jpg';
     const hw = window.LOM && window.LOM.HomeWorkshops;
     const petTraits = hw ? hw.summarizePetPersonalityBonuses(c) : { dominantTrait: 'balanced', atkBonus: 0, defBonus: 0, lootBonusPct: 0 };
+    const almanacProg = hw && o ? hw.getOrchardAlmanacProgress(o) : null;
+    if (el.btnOrchardAlmanac && almanacProg) {
+      el.btnOrchardAlmanac.textContent = `📖 Almanac (${almanacProg.discoveredCount}/${almanacProg.totalProduce})`;
+    }
+    if (hw && o && o.seeds) {
+      if (!orchardSeedA || (o.seeds[orchardSeedA] || 0) < 1) {
+        orchardSeedA = Object.keys(hw.SEED_CATALOG).find((sid) => (o.seeds[sid] || 0) > 0) || null;
+      }
+      if (orchardSeedB && (orchardSeedB === orchardSeedA || (o.seeds[orchardSeedB] || 0) < 1)) {
+        orchardSeedB = null;
+      }
+    }
+    const seedPouchHtml = hw && o && o.seeds
+      ? Object.values(hw.SEED_CATALOG).map((sd) => {
+          const qty = o.seeds[sd.id] || 0;
+          const isA = orchardSeedA === sd.id;
+          const isB = orchardSeedB === sd.id;
+          const tag = isA ? ' [1]' : isB ? ' [2]' : '';
+          const border = isA ? 'border-color:#d9a441;background:#fdf3d4;' : isB ? 'border-color:#2a9d8f;background:#dff5f1;' : '';
+          return `<button class="craft-opt" data-m3-pick-seed="${sd.id}" ${qty < 1 ? 'disabled style="opacity:0.45;padding:3px 6px;font-size:0.73rem;"' : `style="padding:3px 6px;font-size:0.73rem;${border}"`}>${sd.icon} ${sd.name.replace(' Seed', '')} ×${qty}${tag}</button>`;
+        }).join(' ') + (orchardSeedB ? ` <button class="craft-opt" data-m3-clear-seed="1" style="padding:3px 6px;font-size:0.72rem;">✕ Single</button>` : '')
+      : '';
+    let crossPreviewHtml = '';
+    if (hw && o && orchardSeedA) {
+      const sA = hw.SEED_CATALOG[orchardSeedA];
+      if (orchardSeedB) {
+        const sB = hw.SEED_CATALOG[orchardSeedB];
+        const hyb = hw.getCrossbreedRecipe(orchardSeedA, orchardSeedB);
+        const known = hyb && almanacProg && almanacProg.discovered.includes(hyb.id);
+        crossPreviewHtml = known
+          ? `<div style="font-size:0.74rem;color:#1f6f63;margin-top:3px;">🧬 <b>Crossbreed:</b> ${sA.icon}+${sB.icon} → ${hyb.icon} <b>${hyb.name}</b> (${hyb.desc})</div>`
+          : `<div style="font-size:0.74rem;color:#7a4d11;margin-top:3px;">🧬 <b>New Crossbreed:</b> ${sA.icon} ${sA.name} + ${sB.icon} ${sB.name} → ✨ <b>??? Rare Hybrid</b> (+20g &amp; +1 Spirit Coin on 1st harvest!)</div>`;
+      } else {
+        const baseP = hw.PRODUCE_CATALOG[sA.produceId];
+        crossPreviewHtml = `<div class="muted" style="font-size:0.73rem;margin-top:3px;">🌱 <b>Single Seed:</b> ${sA.icon} ${sA.name} → ${baseP.icon} ${baseP.name} (click a 2nd seed to crossbreed!)</div>`;
+      }
+    }
     const plotsHtml = hw && o
       ? (o.plots || [null, null, null]).map((pl, idx) => {
           if (!pl) {
-            const firstSeed = Object.keys(hw.SEED_CATALOG).find((sid) => (o.seeds && o.seeds[sid] > 0));
-            return firstSeed
-              ? `<button class="craft-opt" data-m3-plant="${idx}" data-seed="${firstSeed}" style="padding:3px 6px;font-size:0.74rem;">${hw.SEED_CATALOG[firstSeed].icon} Plant P${idx + 1}</button>`
-              : `<span class="muted" style="font-size:0.72rem;">P${idx + 1}: Empty</span>`;
+            if (!orchardSeedA) return `<span class="muted" style="font-size:0.72rem;">P${idx + 1}: Empty</span>`;
+            const sA = hw.SEED_CATALOG[orchardSeedA];
+            const sB = orchardSeedB ? hw.SEED_CATALOG[orchardSeedB] : null;
+            const label = sB ? `🧬 Cross P${idx + 1} (${sA.icon}+${sB.icon})` : `${sA.icon} Plant P${idx + 1}`;
+            return `<button class="craft-opt" data-m3-plant="${idx}" style="padding:3px 6px;font-size:0.74rem;">${label}</button>`;
           }
           const pDef = hw.PRODUCE_CATALOG[pl.produceId];
           if (pl.stage >= pl.maxStage) {
-            return `<button class="craft-opt" data-m3-harvest="${idx}" style="padding:3px 6px;font-size:0.74rem;border-color:#ffe066;">${pDef ? pDef.icon : '✨'} Pick P${idx + 1}</button>`;
+            return `<button class="craft-opt" data-m3-harvest="${idx}" style="padding:3px 6px;font-size:0.74rem;border-color:#ffe066;background:#fff8db;">${pDef ? pDef.icon : '✨'} Pick P${idx + 1}</button>`;
           }
-          return `<span class="muted" style="font-size:0.74rem;">${pDef ? pDef.icon : '🌱'} P${idx + 1} (${pl.stage}/${pl.maxStage})</span>`;
+          return `<span class="muted" style="font-size:0.74rem;">${pl.isHybrid ? '🧬' : ''}${pDef ? pDef.icon : '🌱'} P${idx + 1} (${pl.stage}/${pl.maxStage})</span>`;
         }).join(' ')
       : '';
     const produceHtml = hw && o && o.produceBag
-      ? Object.values(hw.PRODUCE_CATALOG).filter((p) => (o.produceBag[p.id] || 0) > 0).map((p) => (
-          `<button class="craft-opt" data-m3-feed="${p.id}" style="padding:3px 6px;font-size:0.74rem;">${p.icon} Feed ${p.name} (×${o.produceBag[p.id]})</button>`
-        )).join(' ')
+      ? Object.values(hw.PRODUCE_CATALOG).filter((p) => (o.produceBag[p.id] || 0) > 0).map((p) => {
+          const feedBtn = `<button class="craft-opt" data-m3-feed="${p.id}" style="padding:3px 6px;font-size:0.74rem;">${p.icon} Feed ${p.name} (×${o.produceBag[p.id]})</button>`;
+          if (!p.isHybrid || !Array.isArray(p.distillSpirits)) return feedBtn;
+          const spIcons = p.distillSpirits.map((sp) => (Schemas.MANA_SPIRIT_META[sp] ? Schemas.MANA_SPIRIT_META[sp].icon : sp)).join('+');
+          return `${feedBtn}<button class="craft-opt" data-m3-distill="${p.id}" title="Distill 1 ${p.name} into +1 Spirit Essences" style="padding:3px 6px;font-size:0.73rem;border-color:#72efdd;">✦ Distill ${spIcons}</button>`;
+        }).join(' ')
+      : '';
+    const almanacLine = almanacProg
+      ? `<div class="muted" style="font-size:0.74rem;">📖 <b>Almanac:</b> ${almanacProg.discoveredCount}/${almanacProg.totalProduce} (${almanacProg.hybridDiscoveredCount}/${almanacProg.totalHybrids} Hybrids) · Bonuses: +${almanacProg.bonusAtk} ATK, +${almanacProg.bonusHp} HP, +${almanacProg.bonusLootPct}% Loot</div>`
       : '';
     el.homeCorralInfo.innerHTML = `
       <div style="display:flex;gap:10px;align-items:center;">
@@ -1444,31 +1491,105 @@
           <div><b>Orchard Ripeness:</b> ${Math.floor(o.ripeness)}% · <b>Basket:</b> ${o.produce} Produce · <b>Eggs:</b> ${c.eggs}</div>
           <div><b>Active Pet:</b> ${curPetIcon} <b>${curPetName}</b> (Lv.${c.petLevel} · <span style="color:#c84b4b;">${hearts}</span> Bond · <b>${petTraits.dominantTrait}</b>) — ${curPetDesc}</div>
           <div class="muted" style="font-size:0.75rem;">Trait Bonuses: +${petTraits.atkBonus} ATK · +${petTraits.defBonus} DEF · +${petTraits.lootBonusPct}% Loot</div>
+          ${almanacLine}
           <div class="muted">Unlocked: ${c.unlockedSpecies.map((id) => (c.evolved ? Schemas.PET_SPECIES[id].evolvedIcon : Schemas.PET_SPECIES[id].icon) + ' ' + (c.evolved ? Schemas.PET_SPECIES[id].evolvedName : Schemas.PET_SPECIES[id].name)).join(' · ')}</div>
         </div>
       </div>
-      ${plotsHtml ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;align-items:center;"><b>🌱 Plots:</b> ${plotsHtml}</div>` : ''}
-      ${produceHtml ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;align-items:center;"><b>🧺 Raise:</b> ${produceHtml}</div>` : ''}
+      ${seedPouchHtml ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;align-items:center;"><b>🌰 Seeds:</b> ${seedPouchHtml}</div>${crossPreviewHtml}` : ''}
+      ${plotsHtml ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;align-items:center;"><b>🪴 Plots:</b> ${plotsHtml}</div>` : ''}
+      ${produceHtml ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;align-items:center;"><b>🧺 Raise / Distill:</b> ${produceHtml}</div>` : ''}
     `;
+    el.homeCorralInfo.querySelectorAll('[data-m3-pick-seed]').forEach((b) => {
+      b.onclick = () => {
+        const sid = b.dataset.m3PickSeed;
+        if (orchardSeedA === sid) {
+          orchardSeedA = orchardSeedB;
+          orchardSeedB = null;
+        } else if (orchardSeedB === sid) {
+          orchardSeedB = null;
+        } else if (!orchardSeedA) {
+          orchardSeedA = sid;
+        } else if (!orchardSeedB) {
+          orchardSeedB = sid;
+        } else {
+          orchardSeedA = orchardSeedB;
+          orchardSeedB = sid;
+        }
+        audio.playUiClick();
+        renderHomeHub();
+      };
+    });
+    el.homeCorralInfo.querySelectorAll('[data-m3-clear-seed]').forEach((b) => {
+      b.onclick = () => {
+        orchardSeedB = null;
+        audio.playUiClick();
+        renderHomeHub();
+      };
+    });
     el.homeCorralInfo.querySelectorAll('[data-m3-plant]').forEach((b) => {
       b.onclick = () => {
-        const res = LandMake.plantOrchardSeed(state, Number(b.dataset.m3Plant), b.dataset.seed);
-        if (res.ok) { audio.playArtifactPlace(); showToast(`🌱 Planted ${res.seed.name}! Clear dungeons to grow!`); renderHomeHub(); }
-        else showToast(res.reason);
+        const res = LandMake.plantOrchardSeed(state, Number(b.dataset.m3Plant), orchardSeedA, orchardSeedB);
+        if (res.ok) {
+          audio.playArtifactPlace();
+          const msg = res.isHybrid && res.seed2
+            ? `🧬 Crossbred ${res.seed.icon} + ${res.seed2.icon}! Clear 2 dungeons to harvest!`
+            : `🌱 Planted ${res.seed.name}! Clear 2 dungeons to grow!`;
+          showToast(msg);
+          autoSave();
+          renderHomeHub();
+        } else {
+          showToast(res.reason);
+        }
       };
     });
     el.homeCorralInfo.querySelectorAll('[data-m3-harvest]').forEach((b) => {
       b.onclick = () => {
         const res = LandMake.harvestOrchardPlot(state, Number(b.dataset.m3Harvest));
-        if (res.ok) { audio.playCrystal(2); showToast(`🧺 Harvested ×${res.quantity} ${res.produceDef.icon} ${res.produceDef.name}!`); renderHomeHub(); }
-        else showToast(res.reason);
+        if (res.ok) {
+          if (res.isFirstDiscovery || res.milestoneHit) audio.playTrophy();
+          else audio.playCrystal(2);
+          const extra = res.milestoneHit
+            ? ` ★ ALMANAC MILESTONE: ${res.unlockedMilestones.map((m) => m.label).join(' · ')}!`
+            : res.isFirstDiscovery
+              ? ` ✨ NEW ALMANAC ENTRY! (+${res.discoveryGold}g & +${res.discoverySpiritCoins} Spirit Coin!)`
+              : '';
+          showToast(`🧺 Harvested ×${res.quantity} ${res.produceDef.icon} ${res.produceDef.name}!${extra}`);
+          autoSave();
+          renderTopStatus();
+          renderHomeHub();
+        } else {
+          showToast(res.reason);
+        }
       };
     });
     el.homeCorralInfo.querySelectorAll('[data-m3-feed]').forEach((b) => {
       b.onclick = () => {
         const res = LandMake.feedProduceToPet(state, b.dataset.m3Feed);
-        if (res.ok) { audio.playHeal(); showToast(`🐾 Fed ${res.produceDef.name}! Personality: ${res.dominantTrait}!`); renderHomeHub(); }
-        else showToast(res.reason);
+        if (res.ok) {
+          audio.playHeal();
+          showToast(`🐾 Fed ${res.produceDef.name}! Personality: ${res.dominantTrait}!`);
+          autoSave();
+          renderTopStatus();
+          renderHomeHub();
+        } else {
+          showToast(res.reason);
+        }
+      };
+    });
+    el.homeCorralInfo.querySelectorAll('[data-m3-distill]').forEach((b) => {
+      b.onclick = () => {
+        const res = LandMake.distillOrchardProduce(state, b.dataset.m3Distill);
+        if (res.ok) {
+          audio.playTemper();
+          const spNames = res.spiritsGranted
+            .map((sp) => (Schemas.MANA_SPIRIT_META[sp] ? `${Schemas.MANA_SPIRIT_META[sp].icon} ${Schemas.MANA_SPIRIT_META[sp].name}` : sp))
+            .join(' + ');
+          showToast(`✦ Distilled ${res.produceDef.icon} ${res.produceDef.name} → +1 ${spNames}!`);
+          autoSave();
+          renderHomeHub();
+        } else {
+          showToast(res.reason);
+        }
       };
     });
     el.btnHatchPet.textContent = c.eggs > 0 && lockedLeft > 0 ? `🥚 Hatch Egg (${c.eggs})` : '🔄 Swap Active Pet';
@@ -2399,6 +2520,53 @@
   };
 
   // Step 3 Home Hub Action Handlers
+  if (el.btnOrchardAlmanac) {
+    el.btnOrchardAlmanac.onclick = () => {
+      const hw = window.LOM && window.LOM.HomeWorkshops;
+      if (!hw) return;
+      const prog = hw.getOrchardAlmanacProgress(state.orchard);
+      const msHtml = hw.ALMANAC_MILESTONES.map((ms, idx) => {
+        const done = idx < prog.milestonesClaimed;
+        return `<div style="padding:2px 0;${done ? 'color:#1f6f63;font-weight:700;' : 'color:#7a6448;'}">${done ? '✓' : '○'} ${ms.label}</div>`;
+      }).join('');
+      const baseHtml = Object.values(hw.PRODUCE_CATALOG)
+        .filter((p) => !p.isHybrid)
+        .map((p) => {
+          const found = prog.discovered.includes(p.id);
+          const seedDef = Object.values(hw.SEED_CATALOG).find((s) => s.produceId === p.id);
+          return `<div style="padding:2px 0;">${found ? '✓' : '○'} ${p.icon} <b>${p.name}</b> (${seedDef ? `${seedDef.icon} ${seedDef.name}` : 'Single Seed'}) — <span class="muted">${p.desc}</span></div>`;
+        })
+        .join('');
+      const hybridHtml = Object.values(hw.PRODUCE_CATALOG)
+        .filter((p) => p.isHybrid)
+        .map((p) => {
+          const found = prog.discovered.includes(p.id);
+          const pairStr = (p.recipe || [])
+            .map((sid) => (hw.SEED_CATALOG[sid] ? `${hw.SEED_CATALOG[sid].icon} ${hw.SEED_CATALOG[sid].name.replace(' Seed', '')}` : sid))
+            .join(' + ');
+          if (!found) {
+            return `<div style="padding:2px 0;color:#7a6448;">○ 🧬 <b>??? Undiscovered Hybrid</b> (${pairStr}) — Crossbreed to reveal!</div>`;
+          }
+          return `<div style="padding:2px 0;">✓ ${p.icon} <b>${p.name}</b> (${pairStr}) — <span class="muted">${p.desc}</span></div>`;
+        })
+        .join('');
+      showStoryModal({
+        icon: '📖',
+        title: `Trent's Orchard Harvest Almanac (${prog.discoveredCount}/${prog.totalProduce})`,
+        speaker: '2-Seed Crossbreeding · Spirit Essence Distillation · Permanent Bonuses',
+        body: 'Combine any 2 different Seeds in a plot to crossbreed rare Legend of Mana hybrids! First harvest of each variety grants +20g & +1 Spirit Coin, and rare hybrids can be distilled into 8-Spirit Forge Essences.',
+        rewardsHtml:
+          `<div style="text-align:left;font-size:0.78rem;line-height:1.45;max-height:270px;overflow:auto;">` +
+          `<div style="padding:6px 8px;border-radius:8px;background:#f7efd8;border:1px solid #d9a441;margin-bottom:8px;"><b>Almanac Bonuses Active:</b> +${prog.bonusAtk} Hero ATK · +${prog.bonusHp} Max HP · +${prog.bonusLootPct}% Loot</div>` +
+          `<div style="margin-bottom:6px;"><b>★ Discovery Milestones (${prog.milestonesClaimed}/${prog.totalMilestones}):</b>${msHtml}</div>` +
+          `<div style="margin-bottom:6px;"><b>🌱 Base Orchard Fruits (4):</b>${baseHtml}</div>` +
+          `<div><b>🧬 Rare 2-Seed Hybrid Crossbreeds (${prog.hybridDiscoveredCount}/${prog.totalHybrids}):</b>${hybridHtml}</div>` +
+          `</div>`,
+        btnLabel: 'Back to Orchard',
+      });
+    };
+  }
+
   el.btnHarvest.onclick = () => {
     const res = LandMake.harvestOrchard(state);
     if (res.ok) {

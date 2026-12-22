@@ -201,8 +201,9 @@
         HomeWorkshops.ensureCorralPersonality(parsed.corral);
       } else {
         if (!Array.isArray(parsed.orchard.plots) || parsed.orchard.plots.length !== 3) parsed.orchard.plots = [null, null, null];
-        if (!parsed.orchard.seeds || typeof parsed.orchard.seeds !== 'object') parsed.orchard.seeds = { round_seed: 2, crooked_seed: 1, spiny_seed: 1, oblong_seed: 0 };
+        if (!parsed.orchard.seeds || typeof parsed.orchard.seeds !== 'object') parsed.orchard.seeds = { round_seed: 2, crooked_seed: 1, spiny_seed: 1, oblong_seed: 1 };
         if (!parsed.orchard.produceBag || typeof parsed.orchard.produceBag !== 'object') parsed.orchard.produceBag = { dialaurel: 1, spiny_carrot: 1, gold_clover: 0, bellgrapes: 0 };
+        if (!parsed.orchard.almanac || typeof parsed.orchard.almanac !== 'object') parsed.orchard.almanac = { discovered: [], milestonesClaimed: 0, bonusAtk: 0, bonusHp: 0, bonusLootPct: 0 };
         if (!parsed.corral.personality) parsed.corral.personality = { aggressive: 0, protective: 0, lucky: 0 };
         if (!parsed.corral.traitBonuses) parsed.corral.traitBonuses = { atkBonus: 0, defBonus: 0, lootBonusPct: 0 };
       }
