@@ -813,6 +813,21 @@
       },
       "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
       "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_chrono_sphinx",
+      "path": "assets/characters/boss_chrono_sphinx.jpg",
+      "role": "1990s JRPG monster manual portrait for Chrono Sphinx Aeon (Boss HP Bar, Bestiary & Codex)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 94% square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
     }
   ]
 }

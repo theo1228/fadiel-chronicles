@@ -259,6 +259,7 @@
     },
     chrono_sphinx_aeon: {
       id: 'chrono_sphinx_aeon', name: 'Chrono Sphinx Aeon', archetype: 'boss', isBoss: true, element: 'light',
+      portrait: 'assets/characters/boss_chrono_sphinx.jpg',
       hp: 760, atk: 31, xp: 340, gold: 320, speed: 108, color: '#b5838d', accent: '#ffe66d',
       drops: { material: 'astral_gem', essence: 'light', gold: 320 },
     },

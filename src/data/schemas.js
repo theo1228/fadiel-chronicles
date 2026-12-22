@@ -49,6 +49,7 @@
       { id: 'portrait_mordecai',     src: 'assets/characters/boss_lich_mordecai.jpg' },
       { id: 'portrait_scyla',        src: 'assets/characters/boss_empress_scyla.jpg' },
       { id: 'portrait_helios',       src: 'assets/characters/boss_colossus_helios.jpg' },
+      { id: 'portrait_chrono_sphinx', src: 'assets/characters/boss_chrono_sphinx.jpg' },
     ],
     sprites: [
       { id: 'hero',                  src: 'assets/sprites/hero.png',                optional: true },
