@@ -888,6 +888,66 @@
       },
       "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
       "technical_checks_passed": true
+    },
+    {
+      "id": "bg_polpota_harbor",
+      "path": "assets/backgrounds/polpota_harbor.jpg",
+      "role": "2.5D battle stage background (Polpota Harbor — Lantern Pier & Kraken Pier)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_sunken_spire",
+      "path": "assets/backgrounds/sunken_spire.jpg",
+      "role": "2.5D battle stage background (Sunken Spire — Drowned Observatory)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_gorgon_crater",
+      "path": "assets/backgrounds/gorgon_crater.jpg",
+      "role": "2.5D battle stage background (Gorgon Crater — Caldera Rim)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_celestial_observatory",
+      "path": "assets/backgrounds/celestial_observatory.jpg",
+      "role": "2.5D battle stage background (Celestial Observatory — Starlight Dome)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
     }
   ]
 }

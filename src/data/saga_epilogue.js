@@ -40,7 +40,7 @@
       baseMana: { earth: 0, fire: 0, water: 4, wind: 1, light: 1, dark: 2 },
       radiation: { water: 3, dark: 1, light: 1 },
       encounterId: 'sunken_spire_depths',
-      bgImage: 'assets/backgrounds/moonlit_marsh.jpg',
+      bgImage: 'assets/backgrounds/sunken_spire.jpg',
       palette: { sky: '#243b55', washA: '#486581', washB: '#62b0e8', ground: '#334e68' },
       flavor: 'A brass star-wheel pulled from a drowned observatory beneath the trench.',
     },
@@ -130,7 +130,7 @@
       baseMana: { earth: 1, fire: 0, water: 5, wind: 2, light: 1, dark: 2 },
       radiation: { water: 3, wind: 2, dark: 1 },
       encounterId: 'polpota_harbor_quay',
-      bgImage: 'assets/backgrounds/madora_beach.jpg',
+      bgImage: 'assets/backgrounds/polpota_harbor.jpg',
       palette: { sky: '#1d3557', washA: '#457b9d', washB: '#a8dadc', ground: '#2a3d4f' },
       flavor: 'Forged to tether the dread Kraken Thalassa beneath lantern-lit docks.',
     },
@@ -160,7 +160,7 @@
       baseMana: { earth: 2, fire: 5, water: 0, wind: 3, light: 2, dark: 1 },
       radiation: { fire: 3, wind: 2, light: 1 },
       encounterId: 'gorgon_crater_rim',
-      bgImage: 'assets/backgrounds/duma_dunes.jpg',
+      bgImage: 'assets/backgrounds/gorgon_crater.jpg',
       palette: { sky: '#3d1515', washA: '#d9480f', washB: '#fcc419', ground: '#4a251c' },
       flavor: 'Still warm from writing the legends of the first sky-dragons.',
     },
@@ -175,7 +175,7 @@
       baseMana: { earth: 0, fire: 1, water: 2, wind: 2, light: 2, dark: 5 },
       radiation: { dark: 3, light: 2, wind: 1 },
       encounterId: 'celestial_observatory_dome',
-      bgImage: 'assets/backgrounds/tower_of_leires.jpg',
+      bgImage: 'assets/backgrounds/celestial_observatory.jpg',
       palette: { sky: '#0f1024', washA: '#4c1d95', washB: '#c084fc', ground: '#241c3a' },
       flavor: 'Where Eclipse Empress Nyx traces constellations across midnight glass.',
     },
@@ -319,7 +319,7 @@
       ],
     },
     sunken_spire_depths: {
-      id: 'sunken_spire_depths', title: 'Sunken Spire — Drowned Observatory', bgImage: 'assets/backgrounds/moonlit_marsh.jpg',
+      id: 'sunken_spire_depths', title: 'Sunken Spire — Drowned Observatory', bgImage: 'assets/backgrounds/sunken_spire.jpg',
       waves: [
         [{ type: 'abyssal_nautilus', x: 640, z: 335 }, { type: 'abyssal_nautilus', x: 760, z: 380 }],
         [{ type: 'abyssal_nautilus', x: 620, z: 325 }, { type: 'harbor_corsair', x: 730, z: 360 }, { type: 'abyssal_nautilus', x: 820, z: 395 }],
@@ -361,7 +361,7 @@
       ],
     },
     polpota_harbor_quay: {
-      id: 'polpota_harbor_quay', title: 'Polpota Harbor — Kraken Pier', bgImage: 'assets/backgrounds/madora_beach.jpg',
+      id: 'polpota_harbor_quay', title: 'Polpota Harbor — Kraken Pier', bgImage: 'assets/backgrounds/polpota_harbor.jpg',
       waves: [
         [{ type: 'harbor_corsair', x: 640, z: 335 }, { type: 'abyssal_nautilus', x: 760, z: 375 }],
         [{ type: 'abyssal_kraken_thalassa', x: 700, z: 355 }],
@@ -375,14 +375,14 @@
       ],
     },
     gorgon_crater_rim: {
-      id: 'gorgon_crater_rim', title: 'Gorgon Crater — Caldera Rim', bgImage: 'assets/backgrounds/duma_dunes.jpg',
+      id: 'gorgon_crater_rim', title: 'Gorgon Crater — Caldera Rim', bgImage: 'assets/backgrounds/gorgon_crater.jpg',
       waves: [
         [{ type: 'crater_drake', x: 640, z: 335 }, { type: 'tower_pyromancer', x: 760, z: 375 }],
         [{ type: 'crater_drake', x: 620, z: 325 }, { type: 'crater_drake', x: 730, z: 365 }, { type: 'celestial_seraph', x: 820, z: 395 }],
       ],
     },
     celestial_observatory_dome: {
-      id: 'celestial_observatory_dome', title: 'Celestial Observatory — Starlight Dome', bgImage: 'assets/backgrounds/tower_of_leires.jpg',
+      id: 'celestial_observatory_dome', title: 'Celestial Observatory — Starlight Dome', bgImage: 'assets/backgrounds/celestial_observatory.jpg',
       waves: [
         [{ type: 'celestial_seraph', x: 640, z: 335 }, { type: 'norn_valkyrie', x: 760, z: 375 }],
         [{ type: 'eclipse_empress_nyx', x: 700, z: 355 }],

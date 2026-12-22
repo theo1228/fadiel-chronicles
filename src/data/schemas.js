@@ -34,6 +34,10 @@
       { id: 'bg_fieg_snowfields',    src: 'assets/backgrounds/fieg_snowfields.jpg' },
       { id: 'bg_ulkan_crystal_mines',src: 'assets/backgrounds/ulkan_crystal_mines.jpg' },
       { id: 'bg_tower_of_leires',    src: 'assets/backgrounds/tower_of_leires.jpg' },
+      { id: 'bg_polpota_harbor',     src: 'assets/backgrounds/polpota_harbor.jpg' },
+      { id: 'bg_sunken_spire',       src: 'assets/backgrounds/sunken_spire.jpg' },
+      { id: 'bg_gorgon_crater',      src: 'assets/backgrounds/gorgon_crater.jpg' },
+      { id: 'bg_celestial_observatory', src: 'assets/backgrounds/celestial_observatory.jpg' },
     ],
     portraits: [
       { id: 'portrait_hero',         src: 'assets/characters/hero_portrait.jpg' },

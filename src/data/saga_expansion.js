@@ -145,7 +145,7 @@
       baseMana: { earth: 1, fire: 1, water: 3, wind: 2, light: 1, dark: 2 },
       radiation: { water: 2, dark: 1, wind: 1 },
       encounterId: 'polpota_harbor_pier',
-      bgImage: 'assets/backgrounds/madora_beach.jpg',
+      bgImage: 'assets/backgrounds/polpota_harbor.jpg',
       palette: { sky: '#3e4e6c', washA: '#5f84a2', washB: '#e6b86a', ground: '#6e5c4a' },
       flavor: 'Its golden needle always points toward the lantern-lit ghostly pier.',
     },
