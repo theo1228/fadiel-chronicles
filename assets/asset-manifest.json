@@ -828,6 +828,66 @@
       },
       "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
       "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_dragon_nyxar",
+      "path": "assets/characters/boss_dragon_nyxar.jpg",
+      "role": "1990s JRPG monster manual portrait for Abyssal Dragon Nyxar (Boss HP Bar, Bestiary & Codex)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 94% square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_fenrir",
+      "path": "assets/characters/boss_fenrir.jpg",
+      "role": "1990s JRPG monster manual portrait for World-Eater Fenrir (Boss HP Bar, Bestiary & Codex)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 94% square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_seraphiel",
+      "path": "assets/characters/boss_seraphiel.jpg",
+      "role": "1990s JRPG monster manual portrait for Archon Seraphiel (Boss HP Bar, Bestiary & Codex)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 94% square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "char_boss_mana_emperor",
+      "path": "assets/characters/boss_mana_emperor.jpg",
+      "role": "1990s JRPG monster manual portrait for Infinite Mana Emperor (Boss HP Bar, Bestiary & Codex)",
+      "size": "256x256",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg 94% square crop + 256x256 Lanczos scale"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
     }
   ]
 }

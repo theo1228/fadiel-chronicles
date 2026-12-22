@@ -50,6 +50,10 @@
       { id: 'portrait_scyla',        src: 'assets/characters/boss_empress_scyla.jpg' },
       { id: 'portrait_helios',       src: 'assets/characters/boss_colossus_helios.jpg' },
       { id: 'portrait_chrono_sphinx', src: 'assets/characters/boss_chrono_sphinx.jpg' },
+      { id: 'portrait_dragon_nyxar',  src: 'assets/characters/boss_dragon_nyxar.jpg' },
+      { id: 'portrait_fenrir',        src: 'assets/characters/boss_fenrir.jpg' },
+      { id: 'portrait_seraphiel',     src: 'assets/characters/boss_seraphiel.jpg' },
+      { id: 'portrait_mana_emperor',  src: 'assets/characters/boss_mana_emperor.jpg' },
     ],
     sprites: [
       { id: 'hero',                  src: 'assets/sprites/hero.png',                optional: true },
