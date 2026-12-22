@@ -568,6 +568,14 @@
             } else if (id === 'sanctuary_chime') {
               const notes = [1046.5, 1318.51, 1567.98];
               this._tone(notes[Math.floor(Math.random() * notes.length)], 0.65, 'sine', 0.011);
+            } else if (id === 'underworld_embers') {
+              const base = 180 + Math.random() * 140;
+              this._tone(base, 0.14, 'triangle', 0.016, base * 0.68);
+              this._tone(740 + Math.random() * 320, 0.05, 'sine', 0.010, null, 0.06);
+            } else if (id === 'clockwork_gears') {
+              const tick = Math.random() > 0.5 ? 1480 : 1240;
+              this._tone(tick, 0.035, 'triangle', 0.014, tick * 0.82);
+              this._tone(tick * 0.78, 0.03, 'triangle', 0.011, null, 0.28);
             }
           }, profile.dripMs);
         }

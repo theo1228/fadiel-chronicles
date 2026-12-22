@@ -2092,6 +2092,40 @@
           ctx.lineTo(lx + 46, ly - 22);
           ctx.stroke();
         }
+      } else if (spec.biome === 'forest') {
+        // Warm sun-dappled woodland pollen & gently drifting emerald leaves
+        for (let i = 0; i < spec.count; i++) {
+          const px = ((i * 83 + Math.sin(t * 0.8 + i) * 32 + t * 18) % this.w + this.w) % this.w;
+          const py = ((i * 59 + t * (14 + (i % 3) * 6) + Math.cos(t * 1.1 + i) * 10) % this.h + this.h) % this.h;
+          ctx.globalAlpha = 0.26 + Math.abs(Math.sin(t * 1.9 + i)) * 0.42;
+          ctx.fillStyle = i % 3 === 0 ? '#7cc47f' : spec.accent;
+          ctx.beginPath();
+          ctx.ellipse(px, py, 2.8, 1.5, Math.sin(t + i) * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (spec.biome === 'underworld') {
+        // Rising volcanic embers & floating amethyst twilight spirit wisps
+        for (let i = 0; i < spec.count; i++) {
+          const px = ((i * 77 + Math.sin(t * 1.2 + i) * 26) % this.w + this.w) % this.w;
+          const py = this.h - ((i * 49 + t * (28 + (i % 4) * 10)) % this.h);
+          ctx.globalAlpha = 0.28 + Math.abs(Math.sin(t * 3.1 + i)) * 0.52;
+          ctx.fillStyle = i % 3 === 0 ? '#c77dff' : spec.accent;
+          ctx.beginPath();
+          ctx.arc(px, py, i % 3 === 0 ? 2.6 : 1.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (spec.biome === 'clockwork') {
+        // Floating golden brass dust & tiny glinting escapement sparks
+        for (let i = 0; i < spec.count; i++) {
+          const px = ((i * 97 + Math.sin(t * 1.1 + i) * 18 + t * 14) % this.w + this.w) % this.w;
+          const py = 65 + ((i * 61 + Math.cos(t * 0.9 + i) * 18) % 360);
+          ctx.globalAlpha = 0.24 + Math.abs(Math.sin(t * 3.4 + i * 1.2)) * 0.54;
+          ctx.strokeStyle = i % 2 === 0 ? spec.accent : '#e9c46a';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(px, py, 2.6 + (i % 2), 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }
