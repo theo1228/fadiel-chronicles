@@ -70,7 +70,7 @@
       baseMana: { earth: 0, fire: 0, water: 1, wind: 2, light: 5, dark: 1 },
       radiation: { light: 3, wind: 2 },
       encounterId: 'lucemia_spire_apex',
-      bgImage: 'assets/backgrounds/lumina_sanctuary.jpg',
+      bgImage: 'assets/backgrounds/lucemia_spire.jpg',
       palette: { sky: '#f8f4ff', washA: '#b8c0ff', washB: '#ffd6a5', ground: '#9fa8da' },
       flavor: 'Where the Chrono Sphinx weighs memories of every fallen age.',
     },
@@ -100,7 +100,7 @@
       baseMana: { earth: 1, fire: 0, water: 2, wind: 5, light: 2, dark: 0 },
       radiation: { wind: 3, light: 2, water: 1 },
       encounterId: 'norn_peaks_ridge',
-      bgImage: 'assets/backgrounds/fieg_snowfields.jpg',
+      bgImage: 'assets/backgrounds/norn_peaks.jpg',
       palette: { sky: '#d8f3dc', washA: '#74c69d', washB: '#b7e4c7', ground: '#52796f' },
       flavor: 'High above the cloud-sea, three gale sisters keep watch over time.',
     },
@@ -115,7 +115,7 @@
       baseMana: { earth: 5, fire: 0, water: 2, wind: 0, light: 1, dark: 2 },
       radiation: { earth: 3, water: 1, dark: 1 },
       encounterId: 'mekiv_deepway_chasm',
-      bgImage: 'assets/backgrounds/ulkan_crystal_mines.jpg',
+      bgImage: 'assets/backgrounds/mekiv_caverns.jpg',
       palette: { sky: '#1e352f', washA: '#3c6e71', washB: '#80ed99', ground: '#2f4858' },
       flavor: 'Its carved needle hums along ancient jade veins under the continent.',
     },
@@ -333,7 +333,7 @@
       ],
     },
     lucemia_spire_apex: {
-      id: 'lucemia_spire_apex', title: 'Lucemia Spire — Hall of Aeons', bgImage: 'assets/backgrounds/lumina_sanctuary.jpg',
+      id: 'lucemia_spire_apex', title: 'Lucemia Spire — Hall of Aeons', bgImage: 'assets/backgrounds/lucemia_spire.jpg',
       waves: [
         [{ type: 'clockwork_harpy', x: 640, z: 335 }, { type: 'dune_djinn', x: 750, z: 375 }],
         [{ type: 'chrono_sphinx_aeon', x: 700, z: 355 }],
@@ -347,14 +347,14 @@
       ],
     },
     norn_peaks_ridge: {
-      id: 'norn_peaks_ridge', title: 'Norn Peaks — Gale Summit', bgImage: 'assets/backgrounds/fieg_snowfields.jpg',
+      id: 'norn_peaks_ridge', title: 'Norn Peaks — Gale Summit', bgImage: 'assets/backgrounds/norn_peaks.jpg',
       waves: [
         [{ type: 'norn_valkyrie', x: 640, z: 335 }, { type: 'clockwork_harpy', x: 760, z: 380 }],
         [{ type: 'norn_valkyrie', x: 620, z: 320 }, { type: 'norn_valkyrie', x: 725, z: 360 }, { type: 'celestial_seraph', x: 820, z: 395 }],
       ],
     },
     mekiv_deepway_chasm: {
-      id: 'mekiv_deepway_chasm', title: 'Mekiv Deepway — Jade Chasm', bgImage: 'assets/backgrounds/ulkan_crystal_mines.jpg',
+      id: 'mekiv_deepway_chasm', title: 'Mekiv Deepway — Jade Chasm', bgImage: 'assets/backgrounds/mekiv_caverns.jpg',
       waves: [
         [{ type: 'deepway_basilisk', x: 640, z: 335 }, { type: 'abyssal_nautilus', x: 760, z: 375 }],
         [{ type: 'deepway_basilisk', x: 620, z: 325 }, { type: 'junkyard_golem', x: 730, z: 365 }, { type: 'deepway_basilisk', x: 820, z: 395 }],
@@ -397,7 +397,7 @@
       ],
     },
     secret_chrono_rift: {
-      id: 'secret_chrono_rift', title: 'Secret: Chrono Rift Vault', bgImage: 'assets/backgrounds/lumina_sanctuary.jpg',
+      id: 'secret_chrono_rift', title: 'Secret: Chrono Rift Vault', bgImage: 'assets/backgrounds/lucemia_spire.jpg',
       waves: [
         [{ type: 'dune_djinn', x: 630, z: 330 }, { type: 'clockwork_harpy', x: 760, z: 375 }],
         [{ type: 'chrono_sphinx_aeon', x: 700, z: 355 }],

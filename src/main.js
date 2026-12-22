@@ -3308,7 +3308,7 @@
 
   el.btnGallery.onclick = () => {
     const galleryItems = [
-      // 23 Unique 960x480 Watercolor Stage Backgrounds
+      // 31 Unique 960x480 Watercolor Stage Backgrounds (100% of all 31 distinct Lands)
       ['stages', 'assets/backgrounds/home_village.jpg', 'Home Treehouse & Hillside Village'],
       ['stages', 'assets/backgrounds/whispering_woods.jpg', 'Whispering Woods — Sunlit Glade'],
       ['stages', 'assets/backgrounds/ancient_ruins.jpg', 'Singing Meadow — Ancient Forest Ruins'],
@@ -3332,6 +3332,14 @@
       ['stages', 'assets/backgrounds/mindas_ruins.jpg', 'Mindas Ruins — Skyward Courtyard'],
       ['stages', 'assets/backgrounds/tree_of_mana_roots.jpg', 'Tree of Mana Roots — Golden Vault'],
       ['stages', 'assets/backgrounds/mana_sanctuary_apex.jpg', 'Mana Sanctuary Apex — World Tree Crown'],
+      ['stages', 'assets/backgrounds/mekiv_caverns.jpg', 'Mekiv Caverns — Crystal Heart'],
+      ['stages', 'assets/backgrounds/white_forest.jpg', 'White Forest — Whispering Pines'],
+      ['stages', 'assets/backgrounds/lake_kilma.jpg', 'Lake Kilma — Mistfall Cliffs'],
+      ['stages', 'assets/backgrounds/gato_grottoes.jpg', 'Gato Grottoes — Ember Sanctum'],
+      ['stages', 'assets/backgrounds/underworld_gates.jpg', 'Underworld Gates — Twilight Rift'],
+      ['stages', 'assets/backgrounds/citadel_of_eternity.jpg', 'Citadel of Eternity — Astral Throne'],
+      ['stages', 'assets/backgrounds/lucemia_spire.jpg', 'Lucemia Spire — Hall of Aeons'],
+      ['stages', 'assets/backgrounds/norn_peaks.jpg', 'Norn Peaks — Gale Summit'],
       // 15 Bespoke Watercolor Boss Portraits (20/20 Boss Coverage)
       ['bosses', 'assets/characters/boss_brambelot.jpg', 'Lord Brambelot, Rose Knight'],
       ['bosses', 'assets/characters/boss_aurelion.jpg', "Arch-Dragon Aurelion, Mana's Echo"],

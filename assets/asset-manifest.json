@@ -993,6 +993,126 @@
       },
       "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
       "technical_checks_passed": true
+    },
+    {
+      "id": "bg_mekiv_caverns",
+      "path": "assets/backgrounds/mekiv_caverns.jpg",
+      "role": "2.5D battle stage background (Mekiv Caverns — Crystal Heart & Mekiv Deepway)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_white_forest",
+      "path": "assets/backgrounds/white_forest.jpg",
+      "role": "2.5D battle stage background (White Forest — Whispering Pines)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_lake_kilma",
+      "path": "assets/backgrounds/lake_kilma.jpg",
+      "role": "2.5D battle stage background (Lake Kilma — Mistfall Cliffs)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_gato_grottoes",
+      "path": "assets/backgrounds/gato_grottoes.jpg",
+      "role": "2.5D battle stage background (Gato Grottoes — Ember Sanctum)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_underworld_gates",
+      "path": "assets/backgrounds/underworld_gates.jpg",
+      "role": "2.5D battle stage background (Underworld Gates — Twilight Rift & Grand Lich Citadel)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_citadel_of_eternity",
+      "path": "assets/backgrounds/citadel_of_eternity.jpg",
+      "role": "2.5D battle stage background (Citadel of Eternity — Astral Throne & Celestial Archon Choir)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_lucemia_spire",
+      "path": "assets/backgrounds/lucemia_spire.jpg",
+      "role": "2.5D battle stage background (Lucemia Spire — Hall of Aeons & Chrono Rift Vault)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "bg_norn_peaks",
+      "path": "assets/backgrounds/norn_peaks.jpg",
+      "role": "2.5D battle stage background (Norn Peaks — Gale Summit)",
+      "size": "960x480",
+      "format": "JPEG (q:v 2, Lanczos-normalized)",
+      "alpha": false,
+      "source": {
+        "kind": "ai_generated",
+        "tool": "Nano Banana (image-generator)",
+        "normalized_with": "ffmpeg Lanczos scale + 960x480 bottom-aligned crop"
+      },
+      "license": "Project-owned generated asset (pre-generated static asset; disclose under store AI content surveys if published)",
+      "technical_checks_passed": true
     }
   ]
 }

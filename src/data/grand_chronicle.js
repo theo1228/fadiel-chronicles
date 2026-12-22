@@ -44,13 +44,13 @@
   };
 
   const CHRONICLE_ENCOUNTERS = {
-    chronicle_mordecai: { id: 'chronicle_mordecai', title: 'Grand Lich Citadel', bgImage: 'assets/backgrounds/ancient_ruins.jpg', waves: [[{ type: 'void_wyrmling', x: 640, z: 335 }, { type: 'eclipse_warden', x: 760, z: 375 }], [{ type: 'grand_lich_mordecai', x: 700, z: 355 }]] },
+    chronicle_mordecai: { id: 'chronicle_mordecai', title: 'Grand Lich Citadel', bgImage: 'assets/backgrounds/underworld_gates.jpg', waves: [[{ type: 'void_wyrmling', x: 640, z: 335 }, { type: 'eclipse_warden', x: 760, z: 375 }], [{ type: 'grand_lich_mordecai', x: 700, z: 355 }]] },
     chronicle_scyla: { id: 'chronicle_scyla', title: 'Empress Scyla Reef', bgImage: 'assets/backgrounds/ss_buccaneer.jpg', waves: [[{ type: 'prismatic_hydra', x: 640, z: 335 }, { type: 'tempest_valkyrie', x: 760, z: 375 }], [{ type: 'leviathan_empress_scyla', x: 700, z: 355 }]] },
     chronicle_helios: { id: 'chronicle_helios', title: 'Solar Colossus Forge', bgImage: 'assets/backgrounds/duma_dunes.jpg', waves: [[{ type: 'magma_leviathan', x: 640, z: 335 }, { type: 'astral_golem', x: 760, z: 375 }], [{ type: 'solar_colossus_helios', x: 700, z: 355 }]] },
     chronicle_aion: { id: 'chronicle_aion', title: 'Clockwork God Sanctum', bgImage: 'assets/backgrounds/junkyard_clockwork.jpg', waves: [[{ type: 'chrono_phantom', x: 640, z: 335 }, { type: 'astral_golem', x: 760, z: 375 }], [{ type: 'clockwork_god_aion', x: 700, z: 355 }]] },
     chronicle_nyxar: { id: 'chronicle_nyxar', title: 'Abyssal Dragon Roost', bgImage: 'assets/backgrounds/jumi_starlight_core.jpg', waves: [[{ type: 'void_wyrmling', x: 640, z: 335 }, { type: 'eclipse_warden', x: 760, z: 375 }], [{ type: 'abyssal_dragon_nyxar', x: 700, z: 355 }]] },
     chronicle_fenrir: { id: 'chronicle_fenrir', title: 'World-Eater Tundra', bgImage: 'assets/backgrounds/moonlit_marsh.jpg', waves: [[{ type: 'magma_leviathan', x: 640, z: 335 }, { type: 'prismatic_hydra', x: 760, z: 375 }], [{ type: 'world_eater_fenrir', x: 700, z: 355 }]] },
-    chronicle_seraphiel: { id: 'chronicle_seraphiel', title: 'Celestial Archon Choir', bgImage: 'assets/backgrounds/lumina_sanctuary.jpg', waves: [[{ type: 'mana_seraphim', x: 640, z: 335 }, { type: 'tempest_valkyrie', x: 760, z: 375 }], [{ type: 'celestial_archon_seraphiel', x: 700, z: 355 }]] },
+    chronicle_seraphiel: { id: 'chronicle_seraphiel', title: 'Celestial Archon Choir', bgImage: 'assets/backgrounds/citadel_of_eternity.jpg', waves: [[{ type: 'mana_seraphim', x: 640, z: 335 }, { type: 'tempest_valkyrie', x: 760, z: 375 }], [{ type: 'celestial_archon_seraphiel', x: 700, z: 355 }]] },
     chronicle_emperor: { id: 'chronicle_emperor', title: 'Throne of the Infinite Emperor', bgImage: 'assets/backgrounds/mana_sanctuary_apex.jpg', waves: [[{ type: 'mana_seraphim', x: 620, z: 325 }, { type: 'eclipse_warden', x: 760, z: 375 }], [{ type: 'prismatic_hydra', x: 640, z: 330 }, { type: 'chrono_phantom', x: 760, z: 375 }], [{ type: 'infinite_mana_emperor', x: 700, z: 355 }]] },
     eternal_20_boss_rush: {
       id: 'eternal_20_boss_rush',
