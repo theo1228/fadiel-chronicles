@@ -4440,8 +4440,10 @@
     const petBonus = RingRingLand.getPetBonusStats(state, (activeRun && activeRun.petSpecies) || state.corral.activeSpecies);
 
     if (el.ringLandStats) {
+      const affinity = (activeRun && activeRun.traitAffinity) || (RingRingLand.getPetTraitAffinity ? RingRingLand.getPetTraitAffinity(state) : null);
+      const affStr = affinity ? ` · ${affinity.label} (${affinity.desc})` : '';
       el.ringLandStats.textContent =
-        `Clears: ${rl.totalClears} · Battles Won: ${rl.battlesWon} · Active Pet Bonus: +${petBonus.atk} ATK / +${petBonus.def} DEF / +${petBonus.spd} SPD · Bond ♥${state.corral.petBond || 1}`;
+        `Clears: ${rl.totalClears} · Battles Won: ${rl.battlesWon} · Active Pet Bonus: +${petBonus.atk} ATK / +${petBonus.def} DEF / +${petBonus.spd} SPD · Bond ♥${state.corral.petBond || 1}${affStr}`;
     }
     if (el.ringLandBoards) {
       el.ringLandBoards.innerHTML = boards.map((b) => {

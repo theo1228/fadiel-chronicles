@@ -96,7 +96,77 @@
       ],
       goalReward: { gold: 220, spiritCoins: 3, forgeMat: 'adamantite', seed: 'oblong_seed', essence: 'wisp', bonusRelic: true },
     },
+    {
+      id: 'celestial_spire',
+      name: 'Celestial Clockwork Spire',
+      icon: '🕰',
+      difficulty: 4,
+      unlockHint: 'Clear 3 expeditions or place 16 Lands',
+      minClears: 3,
+      minLands: 16,
+      palette: { bg: '#ece7f7', accent: '#c9933b', border: '#6c5299' },
+      foes: [
+        { name: 'Chrono Sentinel', icon: '⚙', hp: 78, atk: 19, def: 7 },
+        { name: 'Astral Polterbox', icon: '📦', hp: 72, atk: 21, def: 6 },
+        { name: 'Clockwork Wyrm', icon: '🐉', hp: 86, atk: 20, def: 8 },
+      ],
+      boss: { name: 'Chrono Mecha-Rabite', icon: '⏱', hp: 148, atk: 26, def: 9 },
+      nodes: [
+        { id: 0,  type: 'start',    label: 'Clock Gate',    icon: '🕰', x: 5,  y: 50, next: [1] },
+        { id: 1,  type: 'training', label: 'Gear Well',     icon: '💪', x: 14, y: 50, next: [2, 3] },
+        { id: 2,  type: 'battle',   label: 'Cog Hall',      icon: '⚔',  x: 25, y: 22, next: [4] },
+        { id: 3,  type: 'treasure', label: 'Star Vault',    icon: '💎', x: 25, y: 78, next: [5] },
+        { id: 4,  type: 'treasure', label: 'Chrono Chest',  icon: '🎁', x: 38, y: 22, next: [6] },
+        { id: 5,  type: 'battle',   label: 'Spire Bridge',  icon: '⚔',  x: 38, y: 78, next: [6] },
+        { id: 6,  type: 'training', label: 'Pendulum',      icon: '🌟', x: 50, y: 50, next: [7, 8] },
+        { id: 7,  type: 'battle',   label: 'Prism Belfry',  icon: '⚔',  x: 62, y: 22, next: [9] },
+        { id: 8,  type: 'treasure', label: 'Aether Cache',  icon: '👑', x: 62, y: 78, next: [9] },
+        { id: 9,  type: 'battle',   label: 'Time Vault',    icon: '⚔',  x: 73, y: 50, next: [10] },
+        { id: 10, type: 'boss',     label: 'Mecha-Rabite',  icon: '⏱', x: 84, y: 50, next: [11] },
+        { id: 11, type: 'goal',     label: 'Eternity Bell', icon: '🔔', x: 95, y: 50, next: [] },
+      ],
+      goalReward: { gold: 320, spiritCoins: 4, forgeMat: 'adamantite', seed: 'oblong_seed', essence: 'shade', bonusRelic: true },
+    },
   ];
+
+  const TRAIT_AFFINITIES = {
+    aggressive: {
+      id: 'aggressive',
+      label: '🔥 Fierce Striker',
+      atkMult: 1.20,
+      dmgTakenMult: 1.0,
+      goldMult: 1.0,
+      bonusTreasure: false,
+      desc: '+20% Mini-Battle ATK',
+    },
+    protective: {
+      id: 'protective',
+      label: '🛡 Iron Guardian',
+      atkMult: 1.0,
+      dmgTakenMult: 0.75,
+      goldMult: 1.0,
+      bonusTreasure: false,
+      desc: '-25% Damage Taken',
+    },
+    lucky: {
+      id: 'lucky',
+      label: '🍀 Lucky Seeker',
+      atkMult: 1.0,
+      dmgTakenMult: 1.0,
+      goldMult: 1.25,
+      bonusTreasure: true,
+      desc: '+25% Gold & Bonus Treasure Roll',
+    },
+    balanced: {
+      id: 'balanced',
+      label: '✨ Harmonious Spirit',
+      atkMult: 1.08,
+      dmgTakenMult: 0.92,
+      goldMult: 1.08,
+      bonusTreasure: false,
+      desc: '+8% ATK, -8% DMG Taken & +8% Gold',
+    },
+  };
 
   const CARD_POOL = [
     { id: 'hop_1', steps: 1, label: 'Careful Step', icon: '🐾', bonus: '+1 Bond Luck' },
@@ -202,6 +272,19 @@
     return state.ringRingLand.petStats[species];
   }
 
+  function getPetTraitAffinity(state) {
+    const pers = (state && state.corral && state.corral.personality) || {};
+    const agg = Number(pers.aggressive) || 0;
+    const pro = Number(pers.protective) || 0;
+    const luk = Number(pers.lucky) || 0;
+    const maxVal = Math.max(agg, pro, luk);
+    if (maxVal <= 0) return { ...TRAIT_AFFINITIES.balanced };
+    if (agg > pro && agg > luk) return { ...TRAIT_AFFINITIES.aggressive };
+    if (pro > agg && pro > luk) return { ...TRAIT_AFFINITIES.protective };
+    if (luk > agg && luk > pro) return { ...TRAIT_AFFINITIES.lucky };
+    return { ...TRAIT_AFFINITIES.balanced };
+  }
+
   function getEffectivePetCombatStats(state, species) {
     const corral = (state && state.corral) || {};
     const level = Math.max(1, Number(corral.petLevel) || 1);
@@ -246,10 +329,12 @@
       : ['rabite'];
     const sp = petSpecies && owned.includes(petSpecies) ? petSpecies : ((state.corral && state.corral.activeSpecies) || owned[0]);
     const stats = getEffectivePetCombatStats(state, sp);
+    const traitAffinity = getPetTraitAffinity(state);
     const run = {
       boardId: board.id,
       boardName: board.name,
       petSpecies: sp,
+      traitAffinity,
       nodeId: 0,
       turn: 0,
       hp: stats.maxHp,
@@ -257,7 +342,7 @@
       cards: drawMovementCards(rng),
       visitedNodes: [0],
       status: 'active', // 'active' | 'victory' | 'retreated'
-      log: [`${board.icon} Entered ${board.name} with ${sp}! Choose a movement card.`],
+      log: [`${board.icon} Entered ${board.name} with ${sp} (${traitAffinity.label}: ${traitAffinity.desc})! Choose a movement card.`],
       rewards: {
         gold: 0,
         spiritCoins: 0,
@@ -285,6 +370,7 @@
 
   function _simulateAutoBattle(state, run, foe, rng) {
     const pet = getEffectivePetCombatStats(state, run.petSpecies);
+    const affinity = run.traitAffinity || getPetTraitAffinity(state);
     const startPetHp = Math.max(12, run.hp);
     const startFoeHp = foe.hp;
     let pHp = startPetHp;
@@ -295,8 +381,8 @@
     while (pHp > 0 && eHp > 0 && rounds < 16) {
       rounds += 1;
       const pCrit = _rand(rng) < Math.min(0.45, 0.12 + pet.spd * 0.015);
-      const pDmg = Math.max(4, Math.round((pet.atk - foe.def * 0.5) * (pCrit ? 1.55 : 1.0)));
-      const eDmg = Math.max(2, Math.round(foe.atk - pet.def * 0.55));
+      const pDmg = Math.max(4, Math.round((pet.atk - foe.def * 0.5) * (pCrit ? 1.55 : 1.0) * (affinity.atkMult || 1.0)));
+      const eDmg = Math.max(2, Math.round((foe.atk - pet.def * 0.55) * (affinity.dmgTakenMult || 1.0)));
       if (petFirst) {
         eHp = Math.max(0, eHp - pDmg);
         timeline.push({ round: rounds, actor: 'pet', dmg: pDmg, crit: pCrit, petHp: pHp, foeHp: eHp });
@@ -318,7 +404,8 @@
 
   function _resolveNodeEvent(state, board, run, node, card, rng) {
     const petRow = _ensurePetStatRow(state, run.petSpecies);
-    const lootBoost = card && card.id === 'leap_3' ? 1.2 : 1.0;
+    const affinity = run.traitAffinity || getPetTraitAffinity(state);
+    const lootBoost = (card && card.id === 'leap_3' ? 1.2 : 1.0) * (affinity.goldMult || 1.0);
 
     if (node.type === 'battle' || node.type === 'boss') {
       const isBoss = node.type === 'boss';
@@ -373,10 +460,17 @@
         if (!state.ringRingLand.foundCards.includes(cardId)) {
           state.ringRingLand.foundCards.push(cardId);
         }
-        const goldBonus = 25 * board.difficulty;
+        const goldBonus = Math.round(25 * board.difficulty * (affinity.goldMult || 1.0));
         run.rewards.gold += goldBonus;
         state.gold = (state.gold || 0) + goldBonus;
         run.log.push(`🃏 Found Mystic Card echo (${cardId}) & +${goldBonus}g!`);
+      }
+      if (affinity.bonusTreasure) {
+        const bonusEss = _pick(TREASURE_ESSENCES, rng);
+        _grantObj(run.rewards.spiritEssences, bonusEss, 1);
+        if (!state.spiritEssences) state.spiritEssences = {};
+        _grantObj(state.spiritEssences, bonusEss, 1);
+        run.log.push(`🍀 Lucky Seeker bonus find: +1 ${bonusEss} essence!`);
       }
       return { type: 'treasure' };
     }
@@ -405,13 +499,20 @@
 
     if (node.type === 'goal') {
       const gr = board.goalReward;
-      run.rewards.gold += gr.gold;
+      const goalGold = Math.round(gr.gold * (affinity.goldMult || 1.0));
+      run.rewards.gold += goalGold;
       run.rewards.spiritCoins += gr.spiritCoins;
-      state.gold = (state.gold || 0) + gr.gold;
+      state.gold = (state.gold || 0) + goalGold;
       state.spiritCoins = (state.spiritCoins || 0) + gr.spiritCoins;
       _grantObj(run.rewards.forgeMaterials, gr.forgeMat, 1);
       if (!state.forgeMaterials) state.forgeMaterials = {};
       _grantObj(state.forgeMaterials, gr.forgeMat, 1);
+      if (affinity.bonusTreasure) {
+        const bonusMat = _pick(TREASURE_MATERIALS.slice(0, Math.min(TREASURE_MATERIALS.length, board.difficulty * 2)), rng);
+        _grantObj(run.rewards.forgeMaterials, bonusMat, 1);
+        _grantObj(state.forgeMaterials, bonusMat, 1);
+        run.log.push(`🍀 Lucky Seeker Goal Bonus: +1 ${bonusMat}!`);
+      }
       _grantObj(run.rewards.seeds, gr.seed, 1);
       if (!state.orchard) state.orchard = {};
       if (!state.orchard.seeds) state.orchard.seeds = {};
@@ -453,6 +554,7 @@
         boardId: board.id,
         boardName: board.name,
         petSpecies: run.petSpecies,
+        traitAffinity: affinity,
         turns: run.turn,
         rewards: run.rewards,
         newlyUnlockedBoards: run.newlyUnlockedBoards,
@@ -537,12 +639,14 @@
 
   const api = {
     BOARDS,
+    TRAIT_AFFINITIES,
     CARD_POOL,
     getBoard,
     createDefaultRingLandState,
     ensureRingLandState,
     syncUnlockedBoards,
     getUnlockedBoards,
+    getPetTraitAffinity,
     getPetBonusStats,
     getEffectivePetCombatStats,
     drawMovementCards,
