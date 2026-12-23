@@ -2880,9 +2880,10 @@
         if (this.comboTimer <= 0) this.comboCount = 0;
       }
 
-      // Step 5: Ring of Mana Auto-Regen Passive (+2 HP/sec)
-      if (this.heroStats && this.heroStats.hpRegen > 0 && this.player.hp < this.player.maxHp) {
-        this.regenAccum += this.heroStats.hpRegen * step;
+      // Step 5 + Story Guest Bond Aura: Ring of Mana & Guest Auto-Regen Passive
+      const totalHpRegen = this.heroStats ? ((this.heroStats.hpRegen || 0) + (this.heroStats.guestHpRegen || 0)) : 0;
+      if (totalHpRegen > 0 && this.player.hp < this.player.maxHp) {
+        this.regenAccum += totalHpRegen * step;
         if (this.regenAccum >= 1) {
           const gain = Math.floor(this.regenAccum);
           this.regenAccum -= gain;

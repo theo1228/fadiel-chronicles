@@ -926,6 +926,9 @@
     const orchardBonusAtk = (orchardAlmanac && orchardAlmanac.bonusAtk) || 0;
     const orchardBonusHp = (orchardAlmanac && orchardAlmanac.bonusHp) || 0;
     const orchardBonusLootPct = (orchardAlmanac && orchardAlmanac.bonusLootPct) || 0;
+    const guestAura = StoryGuests && typeof StoryGuests.getActiveGuestAura === 'function'
+      ? StoryGuests.getActiveGuestAura(state)
+      : { atkBonus: 0, defBonus: 0, critBonus: 0, speedMult: 1.0, stMult: 1.0, instBonus: 0, lootBonusPct: 0, parryBonus: 0, hpRegen: 0, tier: 0, auraName: '' };
     return {
       weaponClass: wClass,
       masteryLv,
@@ -940,11 +943,12 @@
       orchardAlmanacBonusAtk: orchardBonusAtk,
       orchardAlmanacBonusHp: orchardBonusHp,
       orchardAlmanacBonusLootPct: orchardBonusLootPct,
+      guestAura,
       weaknessMult: cards.weaknessMult,
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef,
+      totalDef: forged.totalDef + (guestAura.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0)).toFixed(2)),
       totalAtk:
         wClass.baseAtk +
         (w.temperBonusAtk || 0) +
@@ -952,6 +956,7 @@
         (fBonus.atk || 0) +
         fcBonusAtk +
         orchardBonusAtk +
+        (guestAura.atkBonus || 0) +
         cards.atkBonus +
         (day.atkBonus || 0) +
         res.atkBonus +
@@ -971,19 +976,22 @@
         synSt *
         con.stMult *
         forged.weaponStMult *
-        (1 + (fBonus.stMultBonus || 0)),
+        (1 + (fBonus.stMultBonus || 0)) *
+        (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
         cards.speedMult *
         (relic ? relic.speedMult || 1.0 : 1.0) *
         synSpd *
-        (1 + forged.weaponSpeedBonus),
-      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct,
-      parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus,
+        (1 + forged.weaponSpeedBonus) *
+        (guestAura.speedMult || 1.0),
+      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (guestAura.instBonus || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (guestAura.lootBonusPct || 0),
+      parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (guestAura.parryBonus || 0),
       allyAtkMult: con.allyAtkMult,
       overdriveBonusSec: con.odSecBonus,
       hpRegen: relic ? relic.hpRegen || 0 : 0,
+      guestHpRegen: Number((guestAura.hpRegen || 0).toFixed(2)),
       noFutureMode: Boolean(state.noFutureMode),
       challengeSeals: Array.isArray(state.challengeSeals) ? state.challengeSeals.slice() : [],
     };
@@ -2105,11 +2113,34 @@
     return StoryGuests.getGuestCombatProfile(gState.activeGuestId, gState.bondXp[gState.activeGuestId] || 0);
   }
 
+  function getActiveGuestAura(state) {
+    if (!StoryGuests || !state) return null;
+    return StoryGuests.getActiveGuestAura(state);
+  }
+
+  function giftStoryGuest(state, guestId, produceId) {
+    if (!StoryGuests) return { ok: false, reason: 'Story Guests unavailable.' };
+    if (HomeWorkshops && typeof HomeWorkshops.ensureHomeWorkshopsState === 'function') {
+      HomeWorkshops.ensureHomeWorkshopsState(state);
+    }
+    const res = StoryGuests.giftProduceToGuest(state, guestId, produceId);
+    if (res.ok) {
+      if (res.leveledUp) {
+        state.diary.push(`💛 Bond deepened with ${res.guestName} — reached Bond Lv.${res.level} (${res.aura.auraName} Tier ${res.aura.tier})!`);
+      } else if (res.isFavorite) {
+        state.diary.push(`🎁 Gifted ${res.guestName} their favorite Orchard harvest (+${res.xpGained} Bond XP)!`);
+      }
+    }
+    return res;
+  }
+
   const api = {
     GRID_SIZE,
     StoryGuests,
     setActiveStoryGuest,
     getStoryGuestProfile,
+    getActiveGuestAura,
+    giftStoryGuest,
     createInitialGameState,
     getNeighbors,
     getDistanceFromHome,

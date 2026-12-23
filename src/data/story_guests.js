@@ -33,6 +33,18 @@
       barkAttack: '"By my saucer—take a scalding puff!"',
       barkRevive: '"Splendid! A spot of warmth restores my whistle!"',
       syncBark: '"Fweet-fweet! Steam encore!"',
+      favoriteProduceId: 'heart_mint',
+      giftFavoriteBark: '"Oh my—fresh Heart Mint! The finest steeping leaf in all Fa\'Diel!"',
+      bondAura: {
+        id: 'tea_vitality',
+        name: 'Steeping Vitality',
+        summary: 'Passive HP Regen & +DEF',
+        tiers: [
+          { lv: 1, hpRegen: 0.4, defBonus: 2 },
+          { lv: 3, hpRegen: 0.8, defBonus: 4 },
+          { lv: 5, hpRegen: 1.2, defBonus: 6 },
+        ],
+      },
       uniteArt: {
         id: 'tempest_tea_party',
         name: 'Tempest Tea Party',
@@ -66,6 +78,18 @@
       barkAttack: '"BOOM! Consider that a complimentary sample!"',
       barkRevive: '"Oof—can\'t leave a loyal customer behind!"',
       syncBark: '"Hot deal—follow-up spark!"',
+      favoriteProduceId: 'bumpkin',
+      giftFavoriteBark: '"A prime Bumpkin! That\'ll fetch double Lucre at the Bazaar—thanks, partner!"',
+      bondAura: {
+        id: 'merchants_fortune',
+        name: "Merchant's Fortune",
+        summary: '+Loot/Lucre % & +ATK',
+        tiers: [
+          { lv: 1, lootBonusPct: 10, atkBonus: 2 },
+          { lv: 3, lootBonusPct: 20, atkBonus: 4 },
+          { lv: 5, lootBonusPct: 30, atkBonus: 6 },
+        ],
+      },
       uniteArt: {
         id: 'inferno_bargain',
         name: 'Inferno Bargain',
@@ -99,6 +123,18 @@
       barkAttack: '"En garde! Feel the pond\'s thunder!"',
       barkRevive: '"A true knight hops back up—thank you, ally."',
       syncBark: '"Ribbit! Noble riposte!"',
+      favoriteProduceId: 'loquat_shoes',
+      giftFavoriteBark: '"Ribbit! Loquat-Shoes—noble footwear for a knight of the lily pond!"',
+      bondAura: {
+        id: 'lily_aegis',
+        name: 'Lily Crest Aegis',
+        summary: '+DEF & Wider Parry Window',
+        tiers: [
+          { lv: 1, defBonus: 4, parryBonus: 0.04 },
+          { lv: 3, defBonus: 7, parryBonus: 0.07 },
+          { lv: 5, defBonus: 10, parryBonus: 0.10 },
+        ],
+      },
       uniteArt: {
         id: 'lily_bastion_strike',
         name: 'Lily Bastion Strike',
@@ -132,6 +168,18 @@
       barkAttack: '"Catch this zephyr note!"',
       barkRevive: '"Whee! Fluttering back in tune!"',
       syncBark: '"♪ Harmony echo!"',
+      favoriteProduceId: 'mangoelephant',
+      giftFavoriteBark: '"Whee! A sweet Mangoelephant! My flute notes are practically dancing!"',
+      bondAura: {
+        id: 'zephyr_tempo',
+        name: 'Zephyr Tempo',
+        summary: '+Move Speed & +ST Charge',
+        tiers: [
+          { lv: 1, speedMult: 1.05, stMult: 1.08 },
+          { lv: 3, speedMult: 1.09, stMult: 1.15 },
+          { lv: 5, speedMult: 1.14, stMult: 1.22 },
+        ],
+      },
       uniteArt: {
         id: 'zephyr_sonata',
         name: 'Zephyr Sonata',
@@ -165,6 +213,18 @@
       barkAttack: '"Overclocked torque strike!"',
       barkRevive: '"Mainspring rewound—precisely on schedule!"',
       syncBark: '"Precisely timed follow-through!"',
+      favoriteProduceId: 'starburst_fruit',
+      giftFavoriteBark: '"Fascinating! A Starburst Fruit—its geometric symmetry rivals my finest tourbillon!"',
+      bondAura: {
+        id: 'mainspring_precision',
+        name: 'Mainspring Precision',
+        summary: '+CRIT Chance & +Instrument Power',
+        tiers: [
+          { lv: 1, critBonus: 0.05, instBonus: 4 },
+          { lv: 3, critBonus: 0.10, instBonus: 8 },
+          { lv: 5, critBonus: 0.15, instBonus: 12 },
+        ],
+      },
       uniteArt: {
         id: 'grand_pendulum_break',
         name: 'Grand Pendulum Break',
@@ -198,6 +258,18 @@
       barkAttack: '"Twin dunes slice right through!"',
       barkRevive: '"Bah, just a mouthful of grit—back to the fight!"',
       syncBark: '"Har! Sandstorm follow-up!"',
+      favoriteProduceId: 'citrullus',
+      giftFavoriteBark: '"Har! Cool Citrullus melon—better than an oasis after a three-day sandstorm!"',
+      bondAura: {
+        id: 'corsair_edge',
+        name: "Corsair's Edge",
+        summary: '+ATK & +CRIT Chance',
+        tiers: [
+          { lv: 1, atkBonus: 3, critBonus: 0.04 },
+          { lv: 3, atkBonus: 6, critBonus: 0.08 },
+          { lv: 5, atkBonus: 9, critBonus: 0.12 },
+        ],
+      },
       uniteArt: {
         id: 'sands_of_eternity',
         name: 'Sands of Eternity',
@@ -231,6 +303,18 @@
       barkAttack: '"Refracting beam—scatter the dark!"',
       barkRevive: '"Grace returns as dawn warms the glass."',
       syncBark: '"Radiance answers your blade!"',
+      favoriteProduceId: 'bellgrapes',
+      giftFavoriteBark: '"Blessed Bellgrapes—their gentle chime warms the cathedral glass. Thank you."',
+      bondAura: {
+        id: 'prism_grace',
+        name: 'Prism Grace',
+        summary: '+Instrument Power, +ST & HP Regen',
+        tiers: [
+          { lv: 1, instBonus: 5, hpRegen: 0.3, stMult: 1.05 },
+          { lv: 3, instBonus: 10, hpRegen: 0.6, stMult: 1.10 },
+          { lv: 5, instBonus: 16, hpRegen: 1.0, stMult: 1.16 },
+        ],
+      },
       uniteArt: {
         id: 'cathedral_prism_nova',
         name: 'Cathedral Prism Nova',
@@ -264,6 +348,18 @@
       barkAttack: '"Rattle \'em down to Davy Jones!"',
       barkRevive: '"Shiver me ribs—re-assembled and ready!"',
       syncBark: '"Broadside follow-through, matey!"',
+      favoriteProduceId: 'gold_clover',
+      giftFavoriteBark: '"Arrr! A lucky Gold Clover! Keeps me spectral timbers out of Davy Jones\'s locker!"',
+      bondAura: {
+        id: 'spectral_plunder',
+        name: 'Spectral Plunder',
+        summary: '+ATK, +Loot % & +ST Charge',
+        tiers: [
+          { lv: 1, atkBonus: 2, lootBonusPct: 8, stMult: 1.06 },
+          { lv: 3, atkBonus: 5, lootBonusPct: 16, stMult: 1.12 },
+          { lv: 5, atkBonus: 8, lootBonusPct: 24, stMult: 1.18 },
+        ],
+      },
       uniteArt: {
         id: 'broadside_of_echoes',
         name: 'Broadside of Echoes',
@@ -280,6 +376,165 @@
 
   const GUEST_IDS = Object.keys(STORY_GUESTS);
   const MAX_GUEST_LEVEL = 10;
+  const XP_PER_LEVEL = 60;
+  const HEARTH_TOAST_COST = 15;
+  const HEARTH_TOAST_XP = 20;
+  const PRODUCE_GIFT_XP = 30;
+  const FAVORITE_GIFT_XP = 60;
+
+  function createEmptyAura() {
+    return {
+      guestId: null,
+      auraId: null,
+      auraName: '',
+      summary: '',
+      tier: 0,
+      nextTierLv: 1,
+      atkBonus: 0,
+      defBonus: 0,
+      critBonus: 0,
+      speedMult: 1.0,
+      stMult: 1.0,
+      instBonus: 0,
+      lootBonusPct: 0,
+      parryBonus: 0,
+      hpRegen: 0,
+    };
+  }
+
+  function getGuestBondAura(guestId, bondXp) {
+    const def = getGuestDef(guestId);
+    if (!def || !def.bondAura || !Array.isArray(def.bondAura.tiers)) {
+      return createEmptyAura();
+    }
+    const level = getGuestLevel(bondXp);
+    let activeTier = def.bondAura.tiers[0];
+    let tierRank = 1;
+    let nextTierLv = null;
+    for (let i = 0; i < def.bondAura.tiers.length; i++) {
+      const t = def.bondAura.tiers[i];
+      if (level >= t.lv) {
+        activeTier = t;
+        tierRank = i + 1;
+      } else if (nextTierLv === null) {
+        nextTierLv = t.lv;
+      }
+    }
+    return {
+      guestId: def.id,
+      auraId: def.bondAura.id,
+      auraName: def.bondAura.name,
+      summary: def.bondAura.summary,
+      tier: tierRank,
+      nextTierLv,
+      atkBonus: activeTier.atkBonus || 0,
+      defBonus: activeTier.defBonus || 0,
+      critBonus: activeTier.critBonus || 0,
+      speedMult: activeTier.speedMult || 1.0,
+      stMult: activeTier.stMult || 1.0,
+      instBonus: activeTier.instBonus || 0,
+      lootBonusPct: activeTier.lootBonusPct || 0,
+      parryBonus: activeTier.parryBonus || 0,
+      hpRegen: activeTier.hpRegen || 0,
+    };
+  }
+
+  function getActiveGuestAura(state) {
+    if (!state || typeof state !== 'object') return createEmptyAura();
+    const g = ensureGuestState(state);
+    if (!g.activeGuestId) return createEmptyAura();
+    return getGuestBondAura(g.activeGuestId, g.bondXp[g.activeGuestId] || 0);
+  }
+
+  function getGuestProgress(state, guestId) {
+    const def = getGuestDef(guestId);
+    if (!def) return null;
+    const g = ensureGuestState(state);
+    const xp = Math.max(0, Number(g.bondXp[def.id]) || 0);
+    const level = getGuestLevel(xp);
+    const isMax = level >= MAX_GUEST_LEVEL;
+    const xpIntoLevel = isMax ? XP_PER_LEVEL : xp % XP_PER_LEVEL;
+    return {
+      id: def.id,
+      unlocked: g.unlocked.includes(def.id),
+      active: g.activeGuestId === def.id,
+      level,
+      xp,
+      xpIntoLevel,
+      xpForNextLevel: XP_PER_LEVEL,
+      isMax,
+      favoriteProduceId: def.favoriteProduceId,
+      aura: getGuestBondAura(def.id, xp),
+    };
+  }
+
+  function giftProduceToGuest(state, guestId, produceId) {
+    if (!state || typeof state !== 'object') {
+      return { ok: false, reason: 'Invalid game state.' };
+    }
+    const g = ensureGuestState(state);
+    const def = getGuestDef(guestId);
+    if (!def) return { ok: false, reason: 'Unknown Story Guest.' };
+    if (!g.unlocked.includes(def.id)) {
+      return { ok: false, reason: `Recruit ${def.name} first before sharing gifts!` };
+    }
+    const prevXp = Math.max(0, Number(g.bondXp[def.id]) || 0);
+    const prevLv = getGuestLevel(prevXp);
+    if (prevLv >= MAX_GUEST_LEVEL) {
+      return { ok: false, reason: `${def.name} is already at MAX Bond Lv.${MAX_GUEST_LEVEL}!` };
+    }
+
+    if (produceId === 'hearth_toast') {
+      if ((state.gold || 0) < HEARTH_TOAST_COST) {
+        return { ok: false, reason: `Need ${HEARTH_TOAST_COST}g for a Hearth Tea Toast.` };
+      }
+      state.gold -= HEARTH_TOAST_COST;
+      const nextXp = prevXp + HEARTH_TOAST_XP;
+      g.bondXp[def.id] = nextXp;
+      const nextLv = getGuestLevel(nextXp);
+      return {
+        ok: true,
+        kind: 'hearth_toast',
+        guestId: def.id,
+        guestName: def.name,
+        isFavorite: false,
+        xpGained: HEARTH_TOAST_XP,
+        totalXp: nextXp,
+        level: nextLv,
+        leveledUp: nextLv > prevLv,
+        bark: def.barkJoin,
+        aura: getGuestBondAura(def.id, nextXp),
+      };
+    }
+
+    const bag = state.orchard && state.orchard.produceBag;
+    if (!bag || typeof bag !== 'object' || (bag[produceId] || 0) < 1) {
+      return { ok: false, reason: 'No matching Orchard Produce in your basket!' };
+    }
+    bag[produceId] -= 1;
+    if (typeof state.orchard.produce === 'number' && state.orchard.produce > 0) {
+      state.orchard.produce = Math.max(0, state.orchard.produce - 1);
+    }
+    const isFavorite = produceId === def.favoriteProduceId;
+    const xpGained = isFavorite ? FAVORITE_GIFT_XP : PRODUCE_GIFT_XP;
+    const nextXp = prevXp + xpGained;
+    g.bondXp[def.id] = nextXp;
+    const nextLv = getGuestLevel(nextXp);
+    return {
+      ok: true,
+      kind: 'produce',
+      produceId,
+      guestId: def.id,
+      guestName: def.name,
+      isFavorite,
+      xpGained,
+      totalXp: nextXp,
+      level: nextLv,
+      leveledUp: nextLv > prevLv,
+      bark: isFavorite ? def.giftFavoriteBark : def.barkJoin,
+      aura: getGuestBondAura(def.id, nextXp),
+    };
+  }
 
   function createDefaultGuestState() {
     return {
@@ -352,6 +607,19 @@
     const level = getGuestLevel(bondXp);
     const maxHp = def.baseHp + (level - 1) * 14;
     const atk = def.baseAtk + (level - 1) * 2;
+    const aura = getGuestBondAura(guestId, bondXp);
+    const uniteDmgBoost = level >= 5 ? 1.30 : level >= 3 ? 1.15 : 1.0;
+    const uniteHealBoost = level >= 5 ? 1.40 : level >= 3 ? 1.20 : 1.0;
+    const uniteStBonus = level >= 5 ? 10 : level >= 3 ? 5 : 0;
+    const actionCd = Number((def.actionCd * (level >= 5 ? 0.85 : 1.0)).toFixed(2));
+    const uniteArt = def.uniteArt
+      ? {
+          ...def.uniteArt,
+          dmgMult: Number((def.uniteArt.dmgMult * uniteDmgBoost).toFixed(2)),
+          healAmt: Math.round((def.uniteArt.healAmt || 0) * uniteHealBoost),
+          stGain: (def.uniteArt.stGain || 0) + uniteStBonus,
+        }
+      : null;
     return {
       id: def.id,
       name: def.name,
@@ -364,16 +632,18 @@
       color: def.color,
       accent: def.accent,
       level,
+      bondTier: aura.tier,
+      bondAura: aura,
       hp: maxHp,
       maxHp,
       atk,
-      actionCd: def.actionCd,
+      actionCd,
       supportCd: def.supportCd,
       barkAction: def.barkAction,
       barkAttack: def.barkAttack,
       barkRevive: def.barkRevive,
       syncBark: def.syncBark,
-      uniteArt: def.uniteArt ? { ...def.uniteArt } : null,
+      uniteArt,
     };
   }
 
@@ -404,12 +674,22 @@
     STORY_GUESTS,
     GUEST_IDS,
     MAX_GUEST_LEVEL,
+    XP_PER_LEVEL,
+    HEARTH_TOAST_COST,
+    HEARTH_TOAST_XP,
+    PRODUCE_GIFT_XP,
+    FAVORITE_GIFT_XP,
     createDefaultGuestState,
+    createEmptyAura,
     getGuestDef,
     ensureGuestState,
     unlockGuestsForCompletedQuests,
     setActiveGuest,
     getGuestLevel,
+    getGuestBondAura,
+    getActiveGuestAura,
+    getGuestProgress,
+    giftProduceToGuest,
     getGuestCombatProfile,
     awardGuestBattleXp,
   };

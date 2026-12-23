@@ -1636,26 +1636,60 @@
     el.btnHatchPet.textContent = c.eggs > 0 && lockedLeft > 0 ? `🥚 Hatch Egg (${c.eggs})` : '🔄 Swap Active Pet';
     el.btnEvolvePet.textContent = c.evolved ? '★ Ascended MAX' : `✨ Evolve (Lv.5 · 80g)`;
 
-    // Phase 4 & 5: Story Guest Party Slot (1 Guest fights alongside 1 Pet or Golem!)
+    // Phase 4 & 5: Story Guest Party Slot (1 Guest fights alongside 1 Pet or Golem + Bond Auras & Orchard Gifting!)
     const sgBox = document.getElementById('home-story-guests');
     const sgMod = LandMake.StoryGuests || (window.LOM && window.LOM.StoryGuests);
+    const hwMod = window.LOM && window.LOM.HomeWorkshops;
     if (sgBox && sgMod) {
       const gs = sgMod.ensureGuestState(state);
+      const produceCatalog = (hwMod && hwMod.PRODUCE_CATALOG) || {};
+      const bag = (state.orchard && state.orchard.produceBag) || {};
+      const activeAura = sgMod.getActiveGuestAura(state);
+      const activeAuraBanner = activeAura && activeAura.auraName
+        ? `<div style="padding:4px 7px;margin-bottom:5px;border-radius:7px;background:#fff4d4;border:1px solid #d49b27;font-size:0.73rem;">✨ <b>Active Bond Aura:</b> ${activeAura.auraName} (Tier ${activeAura.tier}/3) — ${activeAura.summary}</div>`
+        : '';
       const guestCards = Object.values(sgMod.STORY_GUESTS).map((def) => {
-        const unlocked = gs.unlocked.includes(def.id);
-        const active = gs.activeGuestId === def.id;
-        const lv = sgMod.getGuestLevel(gs.bondXp[def.id] || 0);
-        if (!unlocked) {
-          return `<div style="opacity:0.62;border:1px dashed #c8b288;border-radius:8px;padding:6px 8px;margin-top:5px;font-size:0.76rem;">🔒 <b>${def.icon} ${def.name}</b> — ${def.roleLabel} <br><small>Complete episode to recruit!</small></div>`;
+        const prog = sgMod.getGuestProgress(state, def.id);
+        const favDef = produceCatalog[def.favoriteProduceId] || { icon: '🌿', name: def.favoriteProduceId };
+        const thumb = def.portrait
+          ? `<img src="${def.portrait}" alt="${def.name}" style="width:38px;height:38px;border-radius:8px;border:2px solid ${def.accent || '#d49b27'};object-fit:cover;flex-shrink:0;" />`
+          : '';
+        if (!prog.unlocked) {
+          return `<div style="opacity:0.65;border:1px dashed #c8b288;border-radius:8px;padding:6px 8px;margin-top:5px;font-size:0.74rem;display:flex;gap:8px;align-items:center;">${thumb}<div>🔒 <b>${def.icon} ${def.name}</b> — ${def.roleLabel}<br><small>Aura: ${def.bondAura.name} (${def.bondAura.summary}) · Loves ${favDef.icon} ${favDef.name}</small></div></div>`;
         }
-        return `<button class="craft-opt ${active ? 'active-craft' : ''}" data-sg-pick="${def.id}" style="width:100%;text-align:left;margin-top:5px;padding:6px 8px;${active ? 'border-color:#c8553d;background:#fff1d6;' : ''}">` +
-          `<b>${active ? '★ ' : ''}${def.icon} ${def.name}</b> (Lv.${lv}) · ${def.roleLabel}` +
-          `</button>`;
+        const pct = Math.min(100, Math.round((prog.xpIntoLevel / prog.xpForNextLevel) * 100));
+        const hasFav = (bag[def.favoriteProduceId] || 0) > 0;
+        const anyProduceId = hasFav
+          ? def.favoriteProduceId
+          : Object.keys(bag).find((pid) => (bag[pid] || 0) > 0 && produceCatalog[pid]) || null;
+        const giftProdDef = anyProduceId ? produceCatalog[anyProduceId] : null;
+        const giftBtnHtml = !prog.isMax && anyProduceId
+          ? `<button class="btn" data-sg-gift="${def.id}" data-sg-produce="${anyProduceId}" style="padding:2px 6px;font-size:0.69rem;${hasFav ? 'border-color:#d49b27;background:#fff4cc;' : ''}">🎁 ${giftProdDef.icon} ${hasFav ? 'Fav +60 XP' : `${giftProdDef.name} +30 XP`}</button>`
+          : '';
+        const toastBtnHtml = !prog.isMax
+          ? `<button class="btn" data-sg-gift="${def.id}" data-sg-produce="hearth_toast" style="padding:2px 6px;font-size:0.69rem;">☕ Toast 15g (+20 XP)</button>`
+          : `<span style="font-size:0.69rem;color:#9b6a12;">★ MAX BOND</span>`;
+        const nextHint = prog.aura.nextTierLv ? ` · Tier ${prog.aura.tier + 1} at Lv.${prog.aura.nextTierLv}` : ' · MAX Aura!';
+        return `<div style="border:1.5px solid ${prog.active ? '#c8553d' : '#d2bc93'};background:${prog.active ? '#fff1d6' : '#fbf5e6'};border-radius:8px;padding:6px 8px;margin-top:5px;font-size:0.74rem;">
+          <div style="display:flex;gap:8px;align-items:center;">
+            ${thumb}
+            <div style="flex:1;min-width:0;">
+              <div><b>${prog.active ? '★ ' : ''}${def.icon} ${def.name}</b> <span style="color:#7d5318;">Bond Lv.${prog.level}/${sgMod.MAX_GUEST_LEVEL}</span> · ${def.roleLabel}</div>
+              <div style="height:5px;background:#e4d5b4;border-radius:4px;overflow:hidden;margin:3px 0;"><div style="width:${pct}%;height:100%;background:linear-gradient(90deg,#e6a73c,#c8553d);"></div></div>
+              <div class="muted" style="font-size:0.69rem;">✨ <b>${prog.aura.auraName}</b> (T${prog.aura.tier}${nextHint}) — ${prog.aura.summary} · Loves ${favDef.icon} ${favDef.name}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px;">
+            <button class="btn ${prog.active ? 'btn-primary' : ''}" data-sg-pick="${def.id}" style="padding:2px 7px;font-size:0.7rem;">${prog.active ? '★ Travelling' : '🤝 Invite'}</button>
+            ${giftBtnHtml}
+            ${toastBtnHtml}
+          </div>
+        </div>`;
       }).join('');
       const dismissBtn = gs.activeGuestId
         ? `<button class="craft-opt" data-sg-pick="" style="margin-top:5px;padding:4px 8px;font-size:0.75rem;">Rest Guest at Hearth</button>`
         : '';
-      sgBox.innerHTML = `<div style="margin-bottom:4px;">Travel with <b>1 Story Guest</b> + your <b>Pet/Golem</b>!</div>${guestCards}${dismissBtn}`;
+      sgBox.innerHTML = `<div style="margin-bottom:4px;">Travel with <b>1 Story Guest</b> + your <b>Pet/Golem</b>! Gift Orchard Produce to deepen Bond & power up their Aura!</div>${activeAuraBanner}${guestCards}${dismissBtn}`;
       sgBox.querySelectorAll('[data-sg-pick]').forEach((btn) => {
         btn.onclick = () => {
           const id = btn.dataset.sgPick || null;
@@ -1665,6 +1699,25 @@
             else audio.playCard();
             showToast(res.guest ? `🤝 ${res.guest.icon} ${res.guest.name} joined your party!` : 'Story Guest resting at Home.');
             renderHomeHub();
+            renderTopStatus();
+            autoSave();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+      sgBox.querySelectorAll('[data-sg-gift]').forEach((btn) => {
+        btn.onclick = () => {
+          const guestId = btn.dataset.sgGift;
+          const produceId = btn.dataset.sgProduce;
+          const res = LandMake.giftStoryGuest(state, guestId, produceId);
+          if (res.ok) {
+            if (audio.playGuestRecruit) audio.playGuestRecruit();
+            else audio.playCard();
+            const lvMsg = res.leveledUp ? ` ★ BOND LV.${res.level}!` : '';
+            showToast(`${res.isFavorite ? '💛 FAVORITE GIFT!' : '🎁 GIFTED!'} +${res.xpGained} Bond XP${lvMsg} — ${res.bark}`);
+            renderHomeHub();
+            renderTopStatus();
             autoSave();
           } else {
             showToast(res.reason);
