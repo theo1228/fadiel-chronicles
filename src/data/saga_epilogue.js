@@ -312,84 +312,84 @@
 
   const SAGA_EPILOGUE_ENCOUNTERS = {
     duma_desert_dunes: {
-      id: 'duma_desert_dunes', title: 'Duma Desert — Mirage Dunes', bgImage: 'assets/backgrounds/duma_dunes.jpg',
+      id: 'duma_desert_dunes', title: 'Duma Desert — Mirage Dunes', artifactId: 'glass_sands_hourglass', bgImage: 'assets/backgrounds/duma_dunes.jpg',
       waves: [
         [{ type: 'sand_wurm', x: 640, z: 335 }, { type: 'dune_djinn', x: 760, z: 375 }],
         [{ type: 'dune_djinn', x: 620, z: 325 }, { type: 'sand_wurm', x: 720, z: 365 }, { type: 'dune_djinn', x: 810, z: 395 }],
       ],
     },
     sunken_spire_depths: {
-      id: 'sunken_spire_depths', title: 'Sunken Spire — Drowned Observatory', bgImage: 'assets/backgrounds/sunken_spire.jpg',
+      id: 'sunken_spire_depths', title: 'Sunken Spire — Drowned Observatory', artifactId: 'sunken_astrolabe', bgImage: 'assets/backgrounds/sunken_spire.jpg',
       waves: [
         [{ type: 'abyssal_nautilus', x: 640, z: 335 }, { type: 'abyssal_nautilus', x: 760, z: 380 }],
         [{ type: 'abyssal_nautilus', x: 620, z: 325 }, { type: 'harbor_corsair', x: 730, z: 360 }, { type: 'abyssal_nautilus', x: 820, z: 395 }],
       ],
     },
     junkyard_foundry: {
-      id: 'junkyard_foundry', title: 'Junkyard Automaton — Brass Foundry', bgImage: 'assets/backgrounds/junkyard_clockwork.jpg',
+      id: 'junkyard_foundry', title: 'Junkyard Automaton — Brass Foundry', artifactId: 'clockwork_key', bgImage: 'assets/backgrounds/junkyard_clockwork.jpg',
       waves: [
         [{ type: 'junkyard_golem', x: 640, z: 340 }, { type: 'clockwork_harpy', x: 760, z: 375 }],
         [{ type: 'clockwork_harpy', x: 620, z: 320 }, { type: 'junkyard_golem', x: 720, z: 365 }, { type: 'clockwork_harpy', x: 810, z: 400 }],
       ],
     },
     lucemia_spire_apex: {
-      id: 'lucemia_spire_apex', title: 'Lucemia Spire — Hall of Aeons', bgImage: 'assets/backgrounds/lucemia_spire.jpg',
+      id: 'lucemia_spire_apex', title: 'Lucemia Spire — Hall of Aeons', artifactId: 'ivory_chalice', bgImage: 'assets/backgrounds/lucemia_spire.jpg',
       waves: [
         [{ type: 'clockwork_harpy', x: 640, z: 335 }, { type: 'dune_djinn', x: 750, z: 375 }],
         [{ type: 'chrono_sphinx_aeon', x: 700, z: 355 }],
       ],
     },
     tower_of_leires_ascent: {
-      id: 'tower_of_leires_ascent', title: 'Tower of Leires — Crimson Stair', bgImage: 'assets/backgrounds/tower_of_leires.jpg',
+      id: 'tower_of_leires_ascent', title: 'Tower of Leires — Crimson Stair', artifactId: 'cinder_tome', bgImage: 'assets/backgrounds/tower_of_leires.jpg',
       waves: [
         [{ type: 'tower_pyromancer', x: 640, z: 335 }, { type: 'sand_wurm', x: 760, z: 375 }],
         [{ type: 'tower_pyromancer', x: 620, z: 325 }, { type: 'tower_pyromancer', x: 730, z: 365 }, { type: 'crater_drake', x: 820, z: 395 }],
       ],
     },
     norn_peaks_ridge: {
-      id: 'norn_peaks_ridge', title: 'Norn Peaks — Gale Summit', bgImage: 'assets/backgrounds/norn_peaks.jpg',
+      id: 'norn_peaks_ridge', title: 'Norn Peaks — Gale Summit', artifactId: 'lotus_prism', bgImage: 'assets/backgrounds/norn_peaks.jpg',
       waves: [
         [{ type: 'norn_valkyrie', x: 640, z: 335 }, { type: 'clockwork_harpy', x: 760, z: 380 }],
         [{ type: 'norn_valkyrie', x: 620, z: 320 }, { type: 'norn_valkyrie', x: 725, z: 360 }, { type: 'celestial_seraph', x: 820, z: 395 }],
       ],
     },
     mekiv_deepway_chasm: {
-      id: 'mekiv_deepway_chasm', title: 'Mekiv Deepway — Jade Chasm', bgImage: 'assets/backgrounds/mekiv_caverns.jpg',
+      id: 'mekiv_deepway_chasm', title: 'Mekiv Deepway — Jade Chasm', artifactId: 'jade_compass', bgImage: 'assets/backgrounds/mekiv_caverns.jpg',
       waves: [
         [{ type: 'deepway_basilisk', x: 640, z: 335 }, { type: 'abyssal_nautilus', x: 760, z: 375 }],
         [{ type: 'deepway_basilisk', x: 620, z: 325 }, { type: 'junkyard_golem', x: 730, z: 365 }, { type: 'deepway_basilisk', x: 820, z: 395 }],
       ],
     },
     polpota_harbor_quay: {
-      id: 'polpota_harbor_quay', title: 'Polpota Harbor — Kraken Pier', bgImage: 'assets/backgrounds/polpota_harbor.jpg',
+      id: 'polpota_harbor_quay', title: 'Polpota Harbor — Kraken Pier', artifactId: 'astral_anchor', bgImage: 'assets/backgrounds/polpota_harbor.jpg',
       waves: [
         [{ type: 'harbor_corsair', x: 640, z: 335 }, { type: 'abyssal_nautilus', x: 760, z: 375 }],
         [{ type: 'abyssal_kraken_thalassa', x: 700, z: 355 }],
       ],
     },
     mana_roots_labyrinth: {
-      id: 'mana_roots_labyrinth', title: 'Tree of Mana Roots — Golden Vault', bgImage: 'assets/backgrounds/tree_of_mana_roots.jpg',
+      id: 'mana_roots_labyrinth', title: 'Tree of Mana Roots — Golden Vault', artifactId: 'golden_seed_pod', bgImage: 'assets/backgrounds/tree_of_mana_roots.jpg',
       waves: [
         [{ type: 'root_guardian', x: 640, z: 335 }, { type: 'deepway_basilisk', x: 760, z: 375 }],
         [{ type: 'root_guardian', x: 620, z: 325 }, { type: 'norn_valkyrie', x: 730, z: 365 }, { type: 'root_guardian', x: 820, z: 395 }],
       ],
     },
     gorgon_crater_rim: {
-      id: 'gorgon_crater_rim', title: 'Gorgon Crater — Caldera Rim', bgImage: 'assets/backgrounds/gorgon_crater.jpg',
+      id: 'gorgon_crater_rim', title: 'Gorgon Crater — Caldera Rim', artifactId: 'phoenix_quill', bgImage: 'assets/backgrounds/gorgon_crater.jpg',
       waves: [
         [{ type: 'crater_drake', x: 640, z: 335 }, { type: 'tower_pyromancer', x: 760, z: 375 }],
         [{ type: 'crater_drake', x: 620, z: 325 }, { type: 'crater_drake', x: 730, z: 365 }, { type: 'celestial_seraph', x: 820, z: 395 }],
       ],
     },
     celestial_observatory_dome: {
-      id: 'celestial_observatory_dome', title: 'Celestial Observatory — Starlight Dome', bgImage: 'assets/backgrounds/celestial_observatory.jpg',
+      id: 'celestial_observatory_dome', title: 'Celestial Observatory — Starlight Dome', artifactId: 'starfall_crown', bgImage: 'assets/backgrounds/celestial_observatory.jpg',
       waves: [
         [{ type: 'celestial_seraph', x: 640, z: 335 }, { type: 'norn_valkyrie', x: 760, z: 375 }],
         [{ type: 'eclipse_empress_nyx', x: 700, z: 355 }],
       ],
     },
     mana_sanctuary_apex_throne: {
-      id: 'mana_sanctuary_apex_throne', title: 'Mana Sanctuary Apex — World Tree Crown', bgImage: 'assets/backgrounds/mana_sanctuary_apex.jpg',
+      id: 'mana_sanctuary_apex_throne', title: 'Mana Sanctuary Apex — World Tree Crown', artifactId: 'eternal_prism', bgImage: 'assets/backgrounds/mana_sanctuary_apex.jpg',
       waves: [
         [{ type: 'root_guardian', x: 620, z: 325 }, { type: 'celestial_seraph', x: 760, z: 375 }],
         [{ type: 'crater_drake', x: 630, z: 330 }, { type: 'deepway_basilisk', x: 750, z: 375 }],
@@ -913,6 +913,9 @@
 
   for (const e of Object.values(SAGA_EPILOGUE_ENEMIES)) {
     if (e.maxHp === undefined) e.maxHp = e.hp;
+    if (!Number.isFinite(e.radius) || e.radius <= 0) {
+      e.radius = e.isBoss ? 38 : (e.archetype === 'brute' || e.archetype === 'tank' ? 27 : 23);
+    }
     if (e.windupSec === undefined) e.windupSec = e.isBoss ? 0.52 : 0.40;
     if (e.lungeSpeed === undefined) e.lungeSpeed = e.isBoss ? 340 : 295;
     if (!e.role) e.role = e.archetype || 'melee';

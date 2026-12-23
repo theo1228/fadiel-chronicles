@@ -82,7 +82,7 @@
               waves: DungeonExpeditions.expandEncounterWaves(baseEncounter, { expeditionDepth: this.expeditionDepth }),
             })
           : baseEncounter;
-      this.artifact = Schemas.ARTIFACTS[this.encounter.artifactId] || Schemas.ARTIFACTS.mossy_stone;
+      this.artifact = Schemas.ARTIFACTS[opts.artifactId || this.encounter.artifactId] || Schemas.ARTIFACTS.mossy_stone;
       this.tileModifiers = opts.tileModifiers || { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'earth' };
       this.heroStats = Object.assign(
         {
@@ -1320,7 +1320,7 @@
         element: def.element,
         color: def.color,
         accent: def.accent,
-        radius: def.radius,
+        radius: Number.isFinite(def.radius) && def.radius > 0 ? def.radius : (def.isBoss ? 38 : 24),
         maxHp: scaledHp,
         hp: scaledHp,
         displayHp: scaledHp,

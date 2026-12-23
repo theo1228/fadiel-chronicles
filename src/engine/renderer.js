@@ -3221,8 +3221,9 @@
         || 26;
       const zAligned = Math.abs(target.z - combat.player.z) <= zTol;
       const pulse = 1 + Math.sin(combat.time * 8) * 0.08;
-      const rx = (target.radius + 10) * pulse;
-      const rz = (target.radius * 0.42 + 4) * pulse;
+      const tRad = Number.isFinite(target.radius) && target.radius > 0 ? target.radius : (target.isBoss ? 38 : 24);
+      const rx = (tRad + 10) * pulse;
+      const rz = (tRad * 0.42 + 4) * pulse;
       ctx.save();
       ctx.strokeStyle = zAligned ? '#72efdd' : 'rgba(255, 224, 102, 0.65)';
       ctx.lineWidth = zAligned ? 2.2 : 1.5;

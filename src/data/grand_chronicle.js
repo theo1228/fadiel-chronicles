@@ -184,6 +184,9 @@
 
   for (const e of Object.values(CHRONICLE_ENEMIES)) {
     if (e.maxHp === undefined) e.maxHp = e.hp;
+    if (!Number.isFinite(e.radius) || e.radius <= 0) {
+      e.radius = e.isBoss ? 40 : (e.archetype === 'brute' || e.archetype === 'tank' ? 28 : 24);
+    }
     if (e.windupSec === undefined) e.windupSec = e.isBoss ? 0.50 : 0.38;
     if (e.lungeSpeed === undefined) e.lungeSpeed = e.isBoss ? 355 : 305;
     if (!e.role) e.role = e.archetype || 'melee';
