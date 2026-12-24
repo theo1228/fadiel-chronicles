@@ -68,7 +68,8 @@
 
   class Combat25D {
     constructor(opts) {
-      const baseEncounter = Schemas.ENCOUNTERS[opts.encounterId] || Schemas.ENCOUNTERS.whispering_woods_glade;
+      const baseEncounter = opts.customEncounter || Schemas.ENCOUNTERS[opts.encounterId] || Schemas.ENCOUNTERS.whispering_woods_glade;
+      this.rematchBossId = opts.rematchBossId || (baseEncounter && baseEncounter.rematchBossId) || null;
       this.expeditionDepth = opts.expeditionDepth || null;
       this.worldTier = opts.worldTier || 1;
       this.worldCycle = Math.max(1, Number(opts.worldCycle) || 1);
@@ -77,7 +78,7 @@
       this.activeAllyMode = opts.activeAllyMode === 'golem' ? 'golem' : 'pet';
       this.ngPlusMode = opts.ngPlusMode || null;
       this.encounter =
-        DungeonExpeditions && this.expeditionDepth
+        DungeonExpeditions && this.expeditionDepth && !baseEncounter.isBossRematch
           ? Object.assign({}, baseEncounter, {
               waves: DungeonExpeditions.expandEncounterWaves(baseEncounter, { expeditionDepth: this.expeditionDepth }),
             })
@@ -442,7 +443,7 @@
       this.lastCompanionBark = null;
       this.stats = { damageDealt: 0, peakHit: 0, critsLanded: 0, airJuggles: 0, shadowsteps: 0, propsSmashed: 0, reactionsTriggered: 0, spiritCallsUsed: 0, parriesLanded: 0, instrumentsPlayed: 0, uniteArtsUsed: 0, spiritsCharmed: 0, totalKills: 0, xpCrystalsCollected: 0, stSparksUnlocked: 0, companionSyncFollowUps: 0 };
       this.manaSpirit =
-        (this.tileModifiers.totalMana || 0) >= 3 || this.encounter.isBossRush || (this.storyBoon && this.storyBoon.forceSpirit)
+        (this.tileModifiers.totalMana || 0) >= 3 || this.encounter.isBossRush || this.encounter.isBossRematch || (this.storyBoon && this.storyBoon.forceSpirit)
           ? {
               element: domEl,
               name: elMeta.spirit,
@@ -1140,7 +1141,7 @@
       const cycleScale = 1 + ((this.worldCycle || 1) - 1) * 0.35;
       const boonAtkMult = (this.storyBoon && this.storyBoon.enemyAtkMult) || 1.0;
       const specs = this.encounter.waves[idx] || [];
-      const isProtectedMode = Boolean(this.encounter.isBossRush || this.encounter.isDojo || this.encounter.isEndless);
+      const isProtectedMode = Boolean(this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isEndless);
       const filteredSpecs = (this.noEncounters && !isProtectedMode)
         ? specs.filter((sp) => {
             const d = Schemas.ENEMIES[sp.type];
@@ -1224,7 +1225,7 @@
         { x: 640 - (seedIdx % 2) * 50, z: 414 },
         { x: 515, z: 306 },
       ];
-      const count = this.encounter.isBossRush ? 2 : 3;
+      const count = (this.encounter.isBossRush || this.encounter.isBossRematch) ? 2 : 3;
       this.arenaProps = [];
       for (let i = 0; i < count; i++) {
         const kindId = kinds[i % kinds.length];

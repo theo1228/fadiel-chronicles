@@ -414,19 +414,27 @@
         if (res.pads[1]) prevPad2Buttons = GamepadUI.snapshotButtons(res.pads[1]);
       }
       const BiomeAudio = window.LOM && window.LOM.BiomeAudio;
-      const bgmTrack = BiomeAudio && typeof BiomeAudio.resolveBgmTrackForLand === 'function'
-        ? BiomeAudio.resolveBgmTrackForLand(activeEncounterArtifactId)
-        : (activeEncounterArtifactId === 'home_sparring_dojo'
-          ? 'town'
-          : activeEncounterArtifactId === 'astral_tear' || activeEncounterArtifactId === 'endless_mana_spire'
-            ? 'superboss'
-            : activeEncounterArtifactId === 'mana_seed' || activeEncounterArtifactId === 'boss_rush_coliseum'
-              ? 'finale'
-              : activeEncounterArtifactId === 'crown_of_thorns'
-                ? 'boss'
-                : 'combat');
+      const rematchSrcArtId =
+        activeEncounterArtifactId === 'boss_rematch_arena' &&
+        activeCombat &&
+        activeCombat.encounter &&
+        activeCombat.encounter.sourceArtifactId;
+      const bgmTrack =
+        activeEncounterArtifactId === 'boss_rematch_arena'
+          ? (activeCombat && activeCombat.encounter && activeCombat.encounter.isSuperboss ? 'superboss' : 'boss')
+          : BiomeAudio && typeof BiomeAudio.resolveBgmTrackForLand === 'function'
+            ? BiomeAudio.resolveBgmTrackForLand(activeEncounterArtifactId)
+            : (activeEncounterArtifactId === 'home_sparring_dojo'
+              ? 'town'
+              : activeEncounterArtifactId === 'astral_tear' || activeEncounterArtifactId === 'endless_mana_spire'
+                ? 'superboss'
+                : activeEncounterArtifactId === 'mana_seed' || activeEncounterArtifactId === 'boss_rush_coliseum'
+                  ? 'finale'
+                  : activeEncounterArtifactId === 'crown_of_thorns'
+                    ? 'boss'
+                    : 'combat');
       const ambId = BiomeAudio && typeof BiomeAudio.resolveAmbienceForLand === 'function'
-        ? BiomeAudio.resolveAmbienceForLand(activeEncounterArtifactId)
+        ? BiomeAudio.resolveAmbienceForLand(rematchSrcArtId || activeEncounterArtifactId)
         : 'forest_birds';
       audio.startBgm(bgmTrack);
       if (audio.startAmbience) audio.startAmbience(ambId);
@@ -3303,14 +3311,50 @@
     });
   }
 
+  function startBossRematch(bossId) {
+    const res = LandMake.createBossRematchEncounter(state, bossId);
+    if (!res.ok) {
+      showToast(res.reason);
+      return;
+    }
+    hideStoryModal();
+    audio.playColiseumStart();
+    activeEncounterArtifactId = 'boss_rematch_arena';
+    activeCombat = new Combat25D({
+      customEncounter: res.encounter,
+      rematchBossId: bossId,
+      artifactId: res.encounter.sourceArtifactId,
+      tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 30, dominantElement: res.boss.element || 'light' },
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
+      orchard: state.orchard,
+      spiritCoins: state.spiritCoins || 0,
+      activeAllyMode: state.activeAllyMode,
+      instrumentTuning: state.instrumentTuning,
+      coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      audio,
+    });
+    if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+    keysDown.clear();
+    switchScreen('combat');
+    showToast(`👑 Boss Rematch: ${res.boss.name} (🥇 Gold Par: ≤${res.parTimes.goldSec}s)`);
+  }
+
   let activeCodexTab = 'st';
   function openCodexModal(tab) {
     if (tab) activeCodexTab = tab;
     const codexMod = window.LOM && window.LOM.CodexData;
+    const rmSum = LandMake.summarizeBossRematch(state);
     const tabsHtml = `
-      <div style="display:flex;gap:6px;margin-bottom:8px;">
+      <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
         <button class="btn ${activeCodexTab === 'st' ? 'btn-primary' : ''}" data-codex-tab="st" style="padding:4px 10px;font-size:0.78rem;">⚔ ST Spark Tree</button>
         <button class="btn ${activeCodexTab === 'bestiary' ? 'btn-primary' : ''}" data-codex-tab="bestiary" style="padding:4px 10px;font-size:0.78rem;">📘 Bestiary</button>
+        <button class="btn ${activeCodexTab === 'rematch' ? 'btn-primary' : ''}" data-codex-tab="rematch" style="padding:4px 10px;font-size:0.78rem;">👑 Boss Arena (${rmSum.goldCount}/${rmSum.totalBosses} 🥇)</button>
       </div>
     `;
     let contentHtml = '';
@@ -3328,29 +3372,71 @@
           ${items}
         </div>`;
       }).join('');
+    } else if (activeCodexTab === 'rematch' && codexMod) {
+      const bosses = codexMod.buildBossRematchCodex(state, Schemas, window.LOM.WeaponStyles);
+      const nextChip = rmSum.nextMilestone
+        ? `Next: <b>${rmSum.nextMilestone.label}</b>`
+        : '<b>★ ALL 20 GOLD MEDALS MASTERED!</b>';
+      const bannerHtml = `
+        <div style="margin-bottom:8px;padding:7px 9px;border-radius:8px;border:1.5px solid #c99a2e;background:linear-gradient(135deg,#fff9e6,#f7e7b8);text-align:left;font-size:0.76rem;">
+          <b>🏆 Time-Attack Medals:</b> 🥇 <b>${rmSum.goldCount}/${rmSum.totalBosses}</b> · 🥈 <b>${rmSum.silverCount}</b> · 🥉 <b>${rmSum.bronzeCount}</b> · Unlocked: <b>${rmSum.unlockedCount}/${rmSum.totalBosses}</b><br>
+          <span>Permanent Arena Bonus: <b style="color:#427a48;">+${rmSum.bonusAtk} Hero ATK</b> · ${nextChip} · First 🥇 Gold per Boss = <b>+1 ✨ Spirit Coin &amp; +40g</b></span>
+        </div>
+      `;
+      const rowsHtml = bosses.map((b) => {
+        const thumb = b.portrait
+          ? `<img src="${b.portrait}" alt="${b.name}" loading="lazy" style="width:38px;height:38px;object-fit:cover;border-radius:7px;border:1.5px solid #cfae70;flex-shrink:0;">`
+          : '';
+        const medalTag = b.medalMeta
+          ? `<span style="background:#2d2018;color:${b.medalMeta.color};padding:1px 6px;border-radius:5px;font-size:0.68rem;font-weight:bold;">${b.medalMeta.icon} ${b.medalMeta.label}${b.record.bestTime !== null ? ` · ${b.record.bestTime}s` : ''}</span>`
+          : `<span class="muted" style="font-size:0.68rem;">No Medal Yet</span>`;
+        const btnHtml = b.unlocked
+          ? `<button class="btn btn-primary" data-boss-rematch="${b.id}" style="padding:4px 8px;font-size:0.72rem;">⚔ Rematch</button>`
+          : `<span class="muted" style="font-size:0.7rem;">🔒 Defeat in Story</span>`;
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:6px 4px;border-bottom:1px dashed #d5bd8a;opacity:${b.unlocked ? 1 : 0.65};">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            ${thumb}
+            <div>
+              <b>${b.isFinale ? '🌳' : '👑'} ${b.name}</b> ${medalTag}<br>
+              <small style="color:#6e5a47;">Weak: <b>${b.weaknessLabel}</b> · HP ${b.maxHp} · ATK ${b.atk} · Par: 🥇≤${b.parTimes.goldSec}s · 🥈≤${b.parTimes.silverSec}s</small>
+            </div>
+          </div>
+          <div style="flex-shrink:0;">${btnHtml}</div>
+        </div>`;
+      }).join('');
+      contentHtml = bannerHtml + rowsHtml;
     } else if (codexMod) {
       const foes = codexMod.buildBestiaryCodex(state, Schemas, window.LOM.WeaponStyles);
       contentHtml = foes.map((en) => {
+        const thumb = en.isBoss && en.portrait
+          ? `<img src="${en.portrait}" alt="${en.name}" loading="lazy" style="width:36px;height:36px;object-fit:cover;border-radius:7px;border:1.5px solid #cfae70;flex-shrink:0;">`
+          : '';
+        const rematchBtn = en.isBoss && en.encounteredCount >= 1
+          ? `<button class="btn" data-boss-rematch="${en.id}" style="padding:3px 7px;font-size:0.68rem;margin-left:4px;">⚔ Rematch</button>`
+          : '';
         const actionHtml = en.mastered
-          ? '<span style="color:#427a48;font-weight:bold;font-size:0.72rem;">★ MASTERED (+1 ATK)</span>'
+          ? `<span style="color:#427a48;font-weight:bold;font-size:0.72rem;">★ MASTERED (+1 ATK)</span>${rematchBtn}`
           : en.canClaim
-            ? `<button class="btn btn-primary" data-best-claim="${en.id}" style="padding:3px 7px;font-size:0.7rem;">★ Claim +40g/+1 ATK</button>`
+            ? `<button class="btn btn-primary" data-best-claim="${en.id}" style="padding:3px 7px;font-size:0.7rem;">★ Claim +40g/+1 ATK</button>${rematchBtn}`
             : `<span class="muted" style="font-size:0.7rem;">${Math.min(en.encounteredCount, en.masteryReq)}/${en.masteryReq}</span>`;
         return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:5px 0;border-bottom:1px dashed #d5bd8a;">
-          <div>
-            <b>${en.isFinale ? '🌳' : en.isBoss ? '👑' : '•'} ${en.name}</b> — Weak: <b>${en.weaknessLabel}</b> · Defeated: <b>${en.encounteredCount}</b><br>
-            <small style="color:#6e5a47;">HP ${en.maxHp} · ATK ${en.atk} · Drops: ${en.drops.materialName} &amp; ${en.drops.essenceName}<br>${en.staggerTip}</small>
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${thumb}
+            <div>
+              <b>${en.isFinale ? '🌳' : en.isBoss ? '👑' : '•'} ${en.name}</b> — Weak: <b>${en.weaknessLabel}</b> · Defeated: <b>${en.encounteredCount}</b><br>
+              <small style="color:#6e5a47;">HP ${en.maxHp} · ATK ${en.atk} · Drops: ${en.drops.materialName} &amp; ${en.drops.essenceName}<br>${en.staggerTip}</small>
+            </div>
           </div>
-          <div style="flex-shrink:0;">${actionHtml}</div>
+          <div style="flex-shrink:0;display:flex;align-items:center;gap:4px;">${actionHtml}</div>
         </div>`;
       }).join('');
     }
     showStoryModal({
-      icon: activeCodexTab === 'st' ? '⚔' : '📘',
-      title: 'Fa\'Diel Codex — ST Spark Tree & Bestiary',
-      speaker: `Bestiary Mastered: ${(state.claimedBestiary || []).length} (+${(state.claimedBestiary || []).length} ATK) · Boss Rush Clears: ${state.bossRushClears || 0}`,
-      body: 'Use LB/RB or click tabs to switch between Weapon ST Spark Hints and Enemy Weaknesses / Drop Tables.',
-      rewardsHtml: `${tabsHtml}<div style="max-height:260px;overflow:auto;padding-right:4px;">${contentHtml}</div>`,
+      icon: activeCodexTab === 'st' ? '⚔' : activeCodexTab === 'rematch' ? '👑' : '📘',
+      title: 'Fa\'Diel Codex — ST Spark Tree, Bestiary & Boss Arena',
+      speaker: `Bestiary Mastered: ${(state.claimedBestiary || []).length} (+${(state.claimedBestiary || []).length} ATK) · Boss Arena: 🥇 ${rmSum.goldCount}/${rmSum.totalBosses} (+${rmSum.bonusAtk} ATK)`,
+      body: 'Switch tabs between Weapon ST Spark Hints, Enemy Weaknesses / Drop Tables, and 1-on-1 Boss Time-Attack Rematches.',
+      rewardsHtml: `${tabsHtml}<div style="max-height:280px;overflow:auto;padding-right:4px;">${contentHtml}</div>`,
       btnLabel: 'Close Codex',
     });
     el.modalRewards.querySelectorAll('[data-codex-tab]').forEach((btn) => {
@@ -3368,6 +3454,9 @@
           openCodexModal('bestiary');
         }
       };
+    });
+    el.modalRewards.querySelectorAll('[data-boss-rematch]').forEach((btn) => {
+      btn.onclick = () => startBossRematch(btn.dataset.bossRematch);
     });
   }
 
@@ -3911,6 +4000,41 @@
         onConfirm: () => switchScreen('home'),
       });
       return;
+    }
+
+    if (activeEncounterArtifactId === 'boss_rematch_arena' && activeCombat.rematchBossId) {
+      const rm = LandMake.completeBossRematch(state, activeCombat.rematchBossId, activeCombat.time, loot, activeCombat.defeatedCounts);
+      checkAchievements();
+      autoSave();
+      renderHomeHub();
+      renderTopStatus();
+      if (rm && rm.ok) {
+        const m = rm.medalMeta;
+        const nextTip = rm.medal === 'gold'
+          ? 'Perfection! Gold Par mastered!'
+          : `Gold Par: ≤${rm.parTimes.goldSec}s (Silver ≤${rm.parTimes.silverSec}s)`;
+        showStoryModal({
+          icon: m.icon,
+          portraitSrc: rm.boss.portrait || 'assets/characters/teacup_spirit.jpg',
+          title: `${m.icon} ${m.label} MEDAL — ${rm.boss.name} (${rm.elapsedSec}s)`,
+          speaker: `${rm.isNewRecord ? '★ NEW PERSONAL BEST!' : `Personal Best: ${rm.record.bestTime}s`} · ${nextTip}`,
+          body: rm.firstGold
+            ? `"Brilliant mastery! First-time 🥇 Gold Medal bounty claimed against ${rm.boss.name}!"`
+            : `"A commanding 1-on-1 duel against ${rm.boss.name}! Challenge again anytime in the Boss Arena."`,
+          rewardsHtml:
+            `<div class="artifact-reward">${m.icon} Spoils: <b>+${rm.totalGold}g</b>` +
+            `${rm.firstGold ? ' · <b>+1 ✨ Spirit Coin</b> (First Gold Bounty!)' : ''}` +
+            `${rm.milestoneUnlocked ? `<br>🏆 <b>TROPHY MILESTONE (${rm.milestoneUnlocked.goldCount} Gold Medals): Permanent +${rm.milestoneUnlocked.bonusAtk} Hero ATK!</b>` : ''}` +
+            `</div>` +
+            `<div style="margin-top:6px;font-size:0.8rem;color:#6e5a47;">Arena Progress: <b>🥇 ${rm.summary.goldCount}/${rm.summary.totalBosses} Gold</b> · Permanent Bonus: <b>+${rm.summary.bonusAtk} ATK</b></div>`,
+          btnLabel: 'Return to Boss Arena 👑',
+          onConfirm: () => {
+            switchScreen('home');
+            openCodexModal('rematch');
+          },
+        });
+        return;
+      }
     }
 
     const gradeInfo = activeCombat.getBattleGrade ? activeCombat.getBattleGrade() : { grade: 'A-RANK', bonusGold: 25, color: '#72efdd' };

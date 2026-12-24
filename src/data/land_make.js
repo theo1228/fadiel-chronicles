@@ -70,6 +70,11 @@
       ? require('./forge_codex.js')
       : root.LOM.ForgeCodex;
 
+  const CodexData =
+    typeof module !== 'undefined' && module.exports
+      ? require('./codex_data.js')
+      : root.LOM.CodexData;
+
   const GRID_SIZE = 6;
   const SAVE_SCHEMA_VERSION = Schemas.SAVE_SCHEMA_VERSION || 4;
 
@@ -145,6 +150,7 @@
       unlockedRelics: [],
       bestiary: {},
       claimedBestiary: [],
+      bossRematchRecords: {},
       inventoryArtifacts: ['mailbox', 'mossy_stone'],
       placedArtifacts: {},
       activeQuests: [],
@@ -854,6 +860,146 @@
     return { elapsedSec: rounded, isNewRecord, totalGold, bossRushClears: state.bossRushClears };
   }
 
+  function ensureBossRematchRecords(state) {
+    if (!state.bossRematchRecords || typeof state.bossRematchRecords !== 'object') {
+      state.bossRematchRecords = {};
+    }
+    return state.bossRematchRecords;
+  }
+
+  function summarizeBossRematch(state) {
+    if (CodexData && typeof CodexData.summarizeBossRematchProgress === 'function') {
+      return CodexData.summarizeBossRematchProgress(state, Schemas);
+    }
+    return { totalBosses: 0, unlockedCount: 0, clearedCount: 0, goldCount: 0, silverCount: 0, bronzeCount: 0, bonusAtk: 0, nextMilestone: null, milestones: [] };
+  }
+
+  function createBossRematchEncounter(state, bossId) {
+    const bossDef = Schemas.ENEMIES && Schemas.ENEMIES[bossId];
+    if (!bossDef || !bossDef.isBoss || bossDef.isDummy) {
+      return { ok: false, reason: 'Unknown Boss entry.' };
+    }
+    const kills = (state.bestiary && state.bestiary[bossId]) || 0;
+    if (kills < 1) {
+      return { ok: false, reason: `Defeat ${bossDef.name} in the main adventure first to unlock Rematch!` };
+    }
+    const origin =
+      CodexData && typeof CodexData.findBossOriginEncounter === 'function'
+        ? CodexData.findBossOriginEncounter(bossId, Schemas)
+        : { bgImage: 'assets/backgrounds/mana_sanctuary.jpg', artifactId: 'mana_seed', landName: 'Boss Rematch Arena' };
+    const parTimes =
+      CodexData && typeof CodexData.getBossParTimes === 'function'
+        ? CodexData.getBossParTimes(bossDef)
+        : { goldSec: 35, silverSec: 55, bronzeSec: 77 };
+    const isSuperboss = Boolean(bossDef.isFinale || bossId === 'elazul_shadow' || bossId === 'mana_goddess_echo');
+    const encounter = {
+      id: `rematch_${bossId}`,
+      name: `👑 Rematch: ${bossDef.name}`,
+      bgImage: origin.bgImage,
+      artifactId: origin.artifactId,
+      sourceArtifactId: origin.artifactId,
+      isBossRematch: true,
+      isSuperboss,
+      rematchBossId: bossId,
+      waves: [[{ type: bossId, x: 700, z: 360 }]],
+    };
+    return {
+      ok: true,
+      boss: bossDef,
+      encounter,
+      parTimes,
+      origin,
+    };
+  }
+
+  function completeBossRematch(state, bossId, elapsedSec, battleLoot, killsMap) {
+    const bossDef = Schemas.ENEMIES && Schemas.ENEMIES[bossId];
+    if (!bossDef || !bossDef.isBoss) {
+      return { ok: false, reason: 'Unknown Boss entry.' };
+    }
+    const records = ensureBossRematchRecords(state);
+    const prevSummary = summarizeBossRematch(state);
+    recordBestiaryKills(state, killsMap || { [bossId]: 1 });
+
+    const rounded = Math.max(0.1, Number((elapsedSec || 0).toFixed(1)));
+    const parTimes =
+      CodexData && typeof CodexData.getBossParTimes === 'function'
+        ? CodexData.getBossParTimes(bossDef)
+        : { goldSec: 35, silverSec: 55, bronzeSec: 77 };
+    const medal =
+      CodexData && typeof CodexData.evaluateBossMedal === 'function'
+        ? CodexData.evaluateBossMedal(bossDef, rounded)
+        : 'bronze';
+    const rankMap = (CodexData && CodexData.MEDAL_RANK) || { none: 0, bronze: 1, silver: 2, gold: 3 };
+    const medalMeta = (CodexData && CodexData.MEDAL_META && CodexData.MEDAL_META[medal]) || {
+      id: medal,
+      icon: '🥉',
+      label: 'BRONZE',
+      color: '#b87333',
+    };
+
+    const existing = records[bossId] || { bestTime: null, medal: null, clears: 0, goldClaimed: false };
+    const isNewRecord = existing.bestTime === null || rounded < existing.bestTime;
+    if (isNewRecord) existing.bestTime = rounded;
+    if ((rankMap[medal] || 0) > (rankMap[existing.medal || 'none'] || 0)) {
+      existing.medal = medal;
+    }
+    existing.clears = (existing.clears || 0) + 1;
+
+    const loot = battleLoot || { gold: 0, materials: {}, essences: {} };
+    const goldMult = state.noFutureMode ? 2.0 : 1.0;
+    const baseClearGold = 45 + Math.round(((bossDef.drops && bossDef.drops.gold) || 60) * 0.3);
+    let totalGold = Math.round((baseClearGold + (loot.gold || 0)) * goldMult);
+    let firstGold = false;
+    let goldBounty = 0;
+    let spiritCoinsEarned = loot.spiritCoins || 0;
+
+    if (medal === 'gold' && !existing.goldClaimed) {
+      existing.goldClaimed = true;
+      firstGold = true;
+      goldBounty = 40;
+      totalGold += goldBounty;
+      spiritCoinsEarned += 1;
+    }
+    records[bossId] = existing;
+
+    state.gold = (state.gold || 0) + totalGold;
+    if (spiritCoinsEarned > 0) {
+      state.spiritCoins = (state.spiritCoins || 0) + spiritCoinsEarned;
+    }
+    for (const [mId, qty] of Object.entries(loot.materials || {})) {
+      state.materials[mId] = (state.materials[mId] || 0) + qty;
+    }
+    for (const [eId, qty] of Object.entries(loot.essences || {})) {
+      state.essences[eId] = (state.essences[eId] || 0) + qty;
+    }
+
+    const summary = summarizeBossRematch(state);
+    const milestoneUnlocked = summary.bonusAtk > prevSummary.bonusAtk
+      ? { goldCount: summary.goldCount, bonusAtk: summary.bonusAtk, deltaAtk: summary.bonusAtk - prevSummary.bonusAtk }
+      : null;
+
+    state.diary.push(
+      `👑 Rematched ${bossDef.name} in ${rounded}s — ${medalMeta.icon} ${medalMeta.label} Medal${firstGold ? ' (+1 ✨ Spirit Coin & +40g First-Gold Bounty!)' : ''}!`
+    );
+    return {
+      ok: true,
+      boss: bossDef,
+      elapsedSec: rounded,
+      isNewRecord,
+      medal,
+      medalMeta,
+      parTimes,
+      firstGold,
+      goldBounty,
+      spiritCoinsEarned,
+      totalGold,
+      record: Object.assign({}, existing),
+      summary,
+      milestoneUnlocked,
+    };
+  }
+
   function toggleNoFutureMode(state) {
     state.noFutureMode = !state.noFutureMode;
     state.diary.push(
@@ -916,6 +1062,8 @@
     const masterySt = 1 + (masteryLv - 1) * 0.05;
     const heroLvAtk = Math.max(0, ((state.hero && state.hero.level) || 1) - 1);
     const bestiaryAtk = Array.isArray(state.claimedBestiary) ? state.claimedBestiary.length : 0;
+    const bossRematchSummary = summarizeBossRematch(state);
+    const bossRematchBonusAtk = bossRematchSummary.bonusAtk || 0;
     const forged = summarizeForgedEquipment(state.hero);
     const bladeAura = getWeaponBladeAura(w);
     const fBonus = (w && w.forgeBonus) || { atk: 0, critBonus: 0, stMultBonus: 0 };
@@ -943,6 +1091,7 @@
       orchardAlmanacBonusAtk: orchardBonusAtk,
       orchardAlmanacBonusHp: orchardBonusHp,
       orchardAlmanacBonusLootPct: orchardBonusLootPct,
+      bossRematchBonusAtk,
       guestAura,
       weaknessMult: cards.weaknessMult,
       cardElement: cards.cardElement,
@@ -956,6 +1105,7 @@
         (fBonus.atk || 0) +
         fcBonusAtk +
         orchardBonusAtk +
+        bossRematchBonusAtk +
         (guestAura.atkBonus || 0) +
         cards.atkBonus +
         (day.atkBonus || 0) +
@@ -2206,6 +2356,10 @@
     saveLoadoutPreset,
     applyLoadoutPreset,
     completeBossRush,
+    ensureBossRematchRecords,
+    summarizeBossRematch,
+    createBossRematchEncounter,
+    completeBossRematch,
     getWorldCompletion,
     getEffectiveHeroStats,
     switchWeaponClass,
