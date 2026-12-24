@@ -188,6 +188,7 @@
     btnPauseSoundtrackMode: document.getElementById('btn-pause-soundtrack-mode'),
     btnPauseAmbience: document.getElementById('btn-pause-ambience'),
     btnPauseNoEncounters: document.getElementById('btn-pause-no-encounters'),
+    btnPauseDda: document.getElementById('btn-pause-dda'),
     btnPauseRingLand: document.getElementById('btn-pause-ring-land'),
     btnOpenRingLand: document.getElementById('btn-open-ring-land'),
     ringLandModal: document.getElementById('ring-land-modal'),
@@ -4340,6 +4341,13 @@
       el.btnPauseNoEncounters.textContent = off ? '🕊 Encounters: OFF' : '⚔ Encounters: ON';
       el.btnPauseNoEncounters.classList.toggle('btn-primary', off);
     }
+    if (el.btnPauseDda && audio.getAdaptiveDifficulty) {
+      const on = audio.getAdaptiveDifficulty();
+      el.btnPauseDda.textContent = on ? '⚖ Adaptive: ON' : '⚖ Adaptive: OFF';
+      el.btnPauseDda.classList.toggle('btn-primary', on);
+      const dm = window.LOM && window.LOM.DifficultyManager && window.LOM.DifficultyManager.getShared();
+      if (dm && typeof dm.setEnabled === 'function') dm.setEnabled(on);
+    }
     if (el.sliderVolMaster) el.sliderVolMaster.value = String(audio.masterVolume);
     if (el.sliderVolMusic) el.sliderVolMusic.value = String(audio.musicVolume);
     if (el.sliderVolSfx) el.sliderVolSfx.value = String(audio.sfxVolume);
@@ -4445,6 +4453,16 @@
       }
       syncAudioButtonsAndSliders();
       showToast(off ? '🕊 No Encounters ON — Standard waves skipped (Bosses & Dojo stay active!)' : '⚔ Enemy Encounters restored to ON.');
+    };
+  }
+  if (el.btnPauseDda) {
+    el.btnPauseDda.onclick = () => {
+      const on = audio.toggleAdaptiveDifficulty();
+      if (activeCombat && typeof activeCombat.setAdaptiveDifficulty === 'function') {
+        activeCombat.setAdaptiveDifficulty(on);
+      }
+      syncAudioButtonsAndSliders();
+      showToast(on ? '⚖ Adaptive Difficulty (TTK DDA) ON — Scales cleanly between waves (Press F3 for live HUD)!' : '⚖ Adaptive Difficulty OFF — Standard fixed enemy stats restored.');
     };
   }
 
@@ -5318,6 +5336,15 @@
       }
     }
     if (screen !== 'combat') return;
+    if (e.code === 'F3') {
+      e.preventDefault();
+      const dmMod = window.LOM && window.LOM.DifficultyManager;
+      if (dmMod && typeof dmMod.toggleDebugOverlay === 'function') {
+        const shown = dmMod.toggleDebugOverlay();
+        showToast(shown ? '⚖ DDA Telemetry Overlay ON (F3)' : '⚖ DDA Telemetry Overlay OFF');
+      }
+      return;
+    }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) {
       e.preventDefault();
     }

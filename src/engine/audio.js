@@ -313,6 +313,7 @@
       this.soundtrackMode = 'rearranged'; // 'rearranged' | 'original' (1999 PS1-inspired synth profile)
       this.noEncounters = false;          // HD Remaster QoL: skip standard non-boss waves
       this.ambienceEnabled = true;        // Biome ambient SFX bed toggle (routed via sfxBus)
+      this.adaptiveDifficulty = true;     // TTK-based Dynamic Difficulty Adjustment (DDA) toggle
       this.ambienceId = null;
       this.ambienceBus = null;
       this._ambienceNodes = null;
@@ -452,6 +453,7 @@
         soundtrackMode: this.soundtrackMode,
         noEncounters: this.noEncounters,
         ambienceEnabled: this.ambienceEnabled,
+        adaptiveDifficulty: this.adaptiveDifficulty,
       };
     }
 
@@ -634,6 +636,21 @@
       return this.setNoEncounters(!this.noEncounters, persist);
     }
 
+    /** TTK-Based Adaptive Difficulty (DDA) toggle persisted in fadiel_audio_settings_v1 */
+    getAdaptiveDifficulty() {
+      return Boolean(this.adaptiveDifficulty);
+    }
+
+    setAdaptiveDifficulty(enabled, persist = true) {
+      this.adaptiveDifficulty = Boolean(enabled);
+      if (persist) this.saveAudioSettings();
+      return this.adaptiveDifficulty;
+    }
+
+    toggleAdaptiveDifficulty(persist = true) {
+      return this.setAdaptiveDifficulty(!this.adaptiveDifficulty, persist);
+    }
+
     _modeWave(arrangedWave, originalWave = 'triangle') {
       return this.soundtrackMode === 'original' ? originalWave : arrangedWave;
     }
@@ -669,6 +686,9 @@
           }
           if (typeof parsed.ambienceEnabled === 'boolean') {
             this.setAmbienceEnabled(parsed.ambienceEnabled, false);
+          }
+          if (typeof parsed.adaptiveDifficulty === 'boolean') {
+            this.setAdaptiveDifficulty(parsed.adaptiveDifficulty, false);
           }
         }
       } catch {

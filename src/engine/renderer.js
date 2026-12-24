@@ -2721,6 +2721,36 @@
         ctx.restore();
       }
 
+      // F3 Adaptive Difficulty (TTK DDA) Live Telemetry Badge (stacked cleanly below Weather, Story Guest & No Encounters!)
+      const ddaSnap = combat.getDdaSnapshot ? combat.getDdaSnapshot() : null;
+      if (ddaSnap && ddaSnap.debugVisible) {
+        ctx.save();
+        const ddaY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0);
+        const pillW = 226;
+        const pillX = this.w - pillW - 14;
+        ctx.fillStyle = 'rgba(34, 24, 46, 0.92)';
+        ctx.strokeStyle = ddaSnap.bypassed ? '#c9a66b' : ddaSnap.enabled ? '#72efdd' : '#9aa5b1';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.roundRect(pillX, ddaY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = ddaSnap.bypassed ? '#ffe8a3' : ddaSnap.enabled ? '#d8fff8' : '#d3dce6';
+        ctx.font = 'bold 9.5px monospace';
+        ctx.textAlign = 'center';
+        const ddaLabel = ddaSnap.bypassed
+          ? '⚖ DDA BYPASSED (TIME-ATTACK)'
+          : !ddaSnap.enabled
+            ? '⚖ DDA OFF (1.00×) [F3]'
+            : `⚖ DDA ${ddaSnap.activeMultiplier.toFixed(2)}× (P:${ddaSnap.pendingMultiplier.toFixed(2)}) · TTK ${ddaSnap.rollingRatio.toFixed(2)} · ${ddaSnap.sampleCount}/${ddaSnap.windowSize}`;
+        ctx.fillText(ddaLabel, pillX + pillW / 2, ddaY + 13.5);
+        ctx.restore();
+      }
+
       // Step 10: Active Elemental Mana Weather Pill under Top-Right Plaque
       if (combat.weather) {
         ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';

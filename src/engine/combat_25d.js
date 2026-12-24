@@ -59,6 +59,11 @@
       ? require('../data/new_game_plus.js')
       : root.LOM.NewGamePlus;
 
+  const DifficultyManagerMod =
+    typeof module !== 'undefined' && module.exports
+      ? require('./difficulty_manager.js')
+      : (root.LOM && root.LOM.DifficultyManager) || null;
+
   const TUNING = CombatTuning.COMBAT_TUNING;
   const ARENA = { minX: 56, maxX: 904, minZ: 278, maxZ: 442, depthHitTol: TUNING.zLaneTolerance };
 
@@ -115,6 +120,22 @@
       this.noEncounters = opts.noEncounters !== undefined
         ? Boolean(opts.noEncounters)
         : Boolean(this.audio && typeof this.audio.getNoEncounters === 'function' && this.audio.getNoEncounters());
+      this.difficultyManager =
+        opts.difficultyManager ||
+        (DifficultyManagerMod && (opts.audio || opts.useSharedDda) && typeof DifficultyManagerMod.getShared === 'function'
+          ? DifficultyManagerMod.getShared()
+          : DifficultyManagerMod && typeof DifficultyManagerMod.createDifficultyManager === 'function'
+            ? DifficultyManagerMod.createDifficultyManager()
+            : null);
+      this.adaptiveDifficulty =
+        opts.adaptiveDifficulty !== undefined
+          ? Boolean(opts.adaptiveDifficulty)
+          : (this.audio && typeof this.audio.getAdaptiveDifficulty === 'function'
+              ? this.audio.getAdaptiveDifficulty()
+              : true);
+      if (this.difficultyManager && typeof this.difficultyManager.setEnabled === 'function') {
+        this.difficultyManager.setEnabled(this.adaptiveDifficulty);
+      }
       this.skippedEncounterWaves = 0;
       this.heroState = opts.hero;
       this.orchard = opts.orchard || null;
@@ -885,6 +906,7 @@
       }
 
       // Spawn branch encounter enemies
+      this._commitDdaIfActive();
       this.roomCleared = false;
       this.waveBannerTimer = 1.5;
       const specs = (tpl && tpl.enemies) || [{ type: 'aegis_knight', x: 580, z: 345 }];
@@ -1074,6 +1096,30 @@
       return this.noEncounters;
     }
 
+    isDdaBypassed() {
+      return Boolean(this.encounter && (this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo));
+    }
+
+    setAdaptiveDifficulty(flag) {
+      this.adaptiveDifficulty = Boolean(flag);
+      if (this.difficultyManager && typeof this.difficultyManager.setEnabled === 'function') {
+        this.difficultyManager.setEnabled(this.adaptiveDifficulty);
+      }
+      return this.adaptiveDifficulty;
+    }
+
+    getDdaSnapshot() {
+      if (!this.difficultyManager || typeof this.difficultyManager.getSnapshot !== 'function') return null;
+      return this.difficultyManager.getSnapshot(this.isDdaBypassed());
+    }
+
+    _commitDdaIfActive() {
+      if (this.difficultyManager && !this.isDdaBypassed() && typeof this.difficultyManager.commitPendingDifficulty === 'function') {
+        this.difficultyManager.setEnabled(this.adaptiveDifficulty);
+        this.difficultyManager.commitPendingDifficulty();
+      }
+    }
+
     getShakeMultiplier() {
       const mode = (this.feelSettings && this.feelSettings.shakeIntensity) || 'normal';
       if (mode === 'off') return 0;
@@ -1141,6 +1187,7 @@
       const cycleScale = 1 + ((this.worldCycle || 1) - 1) * 0.35;
       const boonAtkMult = (this.storyBoon && this.storyBoon.enemyAtkMult) || 1.0;
       const specs = this.encounter.waves[idx] || [];
+      this._commitDdaIfActive();
       const isProtectedMode = Boolean(this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isEndless);
       const filteredSpecs = (this.noEncounters && !isProtectedMode)
         ? specs.filter((sp) => {
@@ -1270,7 +1317,7 @@
         for (const e of this.enemies) {
           if (e.hp <= 0) continue;
           if (Math.hypot(e.x - prop.x, (e.z - prop.z) * 1.4) <= 175) {
-            this._damageEnemy(e, blastDmg, e.x >= prop.x ? 1 : -1, true, true);
+            this._damageEnemy(e, blastDmg, e.x >= prop.x ? 1 : -1, true, true, { killSource: 'hazard' });
             e.burnTimer = 2.8;
             e.burnTick = 0.55;
           }
@@ -1299,6 +1346,25 @@
     }
 
     _makeEnemyInstance(id, def, scaledHp, scaledAtk, x, z, i) {
+      const useDda = Boolean(
+        this.difficultyManager &&
+        this.adaptiveDifficulty &&
+        !this.isDdaBypassed() &&
+        !def.isDummy &&
+        typeof this.difficultyManager.computeStatCurves === 'function'
+      );
+      const ddaCurves = useDda
+        ? this.difficultyManager.computeStatCurves(Boolean(def.isBoss))
+        : { mult: 1.0, hpMult: 1.0, atkMult: 1.0, tempoMult: 1.0, speedMult: 1.0 };
+      const finalHp = def.isDummy ? scaledHp : Math.max(1, Math.round(scaledHp * ddaCurves.hpMult));
+      const finalAtk = Math.max(1, Math.round(scaledAtk * ddaCurves.atkMult));
+      const finalSpeed = (def.speed || 70) * ddaCurves.speedMult;
+      const finalWindup = Math.max(0.24, (def.windupSec || 0.55) / ddaCurves.tempoMult);
+      const finalCastCd = Math.max(0.75, (1.8 + i * 0.45) / ddaCurves.tempoMult);
+      const expectedTtk =
+        this.difficultyManager && typeof this.difficultyManager.estimateExpectedTtk === 'function'
+          ? this.difficultyManager.estimateExpectedTtk(def)
+          : 4.0;
       return {
         id,
         type: def.id,
@@ -1308,7 +1374,7 @@
         shieldFront: Boolean(def.shieldFront),
         guardBrokenTimer: 0,
         preferredRange: def.preferredRange || 98,
-        castCd: 1.8 + i * 0.45,
+        castCd: finalCastCd,
         channelTargetId: null,
         summonedCount: 0,
         setPieceCd: def.isBoss ? 4.4 : 999,
@@ -1322,17 +1388,22 @@
         color: def.color,
         accent: def.accent,
         radius: Number.isFinite(def.radius) && def.radius > 0 ? def.radius : (def.isBoss ? 38 : 24),
-        maxHp: scaledHp,
-        hp: scaledHp,
-        displayHp: scaledHp,
+        maxHp: finalHp,
+        hp: finalHp,
+        displayHp: finalHp,
         stagger: 0,
         maxStagger: def.isBoss ? (def.isSuperboss ? 140 : def.isFinale ? 120 : 100) : 0,
         breakTimer: 0,
-        atk: scaledAtk,
-        speed: def.speed,
-        windupSec: def.windupSec,
+        atk: finalAtk,
+        speed: finalSpeed,
+        windupSec: finalWindup,
         lungeSpeed: def.lungeSpeed,
         drops: def.drops,
+        ddaAppliedMult: ddaCurves.mult,
+        ddaExpectedTtk: expectedTtk,
+        ddaSpawnTime: this.time || 0,
+        ddaFirstHitTime: null,
+        ddaKillSource: 'player',
         x,
         z,
         y: 0,
@@ -1351,6 +1422,7 @@
     }
 
     _spawnEndlessFloor(floor) {
+      this._commitDdaIfActive();
       this.endlessFloor = floor;
       this.waveBannerTimer = 1.6;
       const nfMult = this.heroStats.noFutureMode ? 1.6 : 1.0;
@@ -3551,6 +3623,10 @@
         }
       }
 
+      if (e.ddaFirstHitTime === null || e.ddaFirstHitTime === undefined) {
+        e.ddaFirstHitTime = this.time;
+      }
+      e.ddaKillSource = opts.killSource || 'player';
       e.hp = Math.max(0, e.hp - totalDmg);
       if (isHeavy && !isSpecial && e.hp > 0) {
         this.companionSyncWindow = { kind: 'heavy_knockback', targetId: e.id, timer: 1.4 };
@@ -3770,6 +3846,17 @@
     }
 
     _onEnemyDefeated(e) {
+      if (this.difficultyManager && this.adaptiveDifficulty && !this.isDdaBypassed() && typeof this.difficultyManager.reportEnemyKilled === 'function') {
+        const startT = e.ddaFirstHitTime !== null && e.ddaFirstHitTime !== undefined ? e.ddaFirstHitTime : (e.ddaSpawnTime || 0);
+        const actualTtk = Math.max(0.15, (this.time || 0) - startT);
+        this.difficultyManager.reportEnemyKilled({
+          expectedTtk: e.ddaExpectedTtk || 4.0,
+          actualTtk,
+          isBoss: Boolean(e.isBoss),
+          isDummy: Boolean(e.isDummy),
+          killSource: e.ddaKillSource || 'player',
+        });
+      }
       this.stats.totalKills += 1;
       this.defeatedCounts[e.type] = (this.defeatedCounts[e.type] || 0) + 1;
       const xpBase = e.isSuperboss ? 120 : e.isFinale ? 90 : e.isBoss ? 65 : e.isElite ? 42 : 18;
