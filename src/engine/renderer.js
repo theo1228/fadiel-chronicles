@@ -2465,20 +2465,22 @@
         const feverStr = feverBonus > 0 ? ` (+${feverBonus}% FEVER!)` : '';
         ctx.fillText(`${combat.comboCount} HIT · ${combat.getStyleRank()}${feverStr}`, 24, 110);
       }
-      if (combat.heroStats && combat.heroStats.noFutureMode) {
-        ctx.fillStyle = 'rgba(130, 24, 38, 0.9)';
-        ctx.strokeStyle = '#ff8fa3';
+      const isNoFuture = Boolean((combat.heroStats && combat.heroStats.noFutureMode) || combat.ngPlusMode === 'no_future');
+      const isNightmare = !isNoFuture && combat.ngPlusMode === 'nightmare';
+      if (isNoFuture || isNightmare) {
+        ctx.fillStyle = isNoFuture ? 'rgba(130, 24, 38, 0.9)' : 'rgba(62, 30, 96, 0.92)';
+        ctx.strokeStyle = isNoFuture ? '#ff8fa3' : '#d0bfff';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.roundRect(260, 90, 116, 26, 7);
+        ctx.roundRect(260, 90, 122, 26, 7);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#ffe5ec';
+        ctx.fillStyle = isNoFuture ? '#ffe5ec' : '#f3f0ff';
         ctx.font = 'bold 11px sans-serif';
-        ctx.fillText('☠ NO FUTURE', 274, 107);
+        ctx.fillText(isNoFuture ? '☠ NO FUTURE' : '🌙 NIGHTMARE', 272, 107);
       }
       if (combat.activeSeals && combat.activeSeals.length > 0) {
-        const sx = combat.heroStats && combat.heroStats.noFutureMode ? 384 : 260;
+        const sx = (isNoFuture || isNightmare) ? 390 : 260;
         ctx.fillStyle = 'rgba(72, 34, 96, 0.9)';
         ctx.strokeStyle = '#e0aaff';
         ctx.lineWidth = 1.6;

@@ -1284,8 +1284,9 @@
     if (btnNgPlus && window.LOM && window.LOM.NewGamePlus) {
       const ngp = window.LOM.NewGamePlus;
       const unlocked = ngp.isNewGamePlusUnlocked(state);
+      const prof = ngp.getDifficultyProfile(state.ngPlusMode || 'normal');
       btnNgPlus.textContent = unlocked
-        ? `☠ NG+ (${ngp.getDifficultyProfile(state.ngPlusMode || 'normal').name})`
+        ? `${prof.icon || '☠'} NG+ (${prof.name})`
         : '🔒 NG+ (Clear Finale)';
       btnNgPlus.onclick = () => openNewGamePlusModal();
     }
