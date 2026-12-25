@@ -3352,11 +3352,14 @@
     });
   }
 
-  function startBossRematch(bossId) {
+  function startBossRematch(bossId, restoreVitals = false) {
     const res = LandMake.createBossRematchEncounter(state, bossId);
     if (!res.ok) {
       showToast(res.reason);
       return;
+    }
+    if (restoreVitals && state && state.hero) {
+      state.hero.hp = state.hero.maxHp;
     }
     hideStoryModal();
     audio.playColiseumStart();
@@ -4057,6 +4060,32 @@
         const nextTip = rm.medal === 'gold'
           ? 'Perfection! Gold Par mastered!'
           : `Gold Par: ≤${rm.parTimes.goldSec}s (Silver ≤${rm.parTimes.silverSec}s)`;
+        const nextUnmastered =
+          window.LOM && window.LOM.CodexData && typeof window.LOM.CodexData.findNextUnmasteredBoss === 'function'
+            ? window.LOM.CodexData.findNextUnmasteredBoss(state, Schemas, rm.boss.id)
+            : null;
+        const rematchChoices = [
+          {
+            label: `⚔ Rematch ${rm.boss.name} (Full Heal)`,
+            primary: rm.medal !== 'gold',
+            onSelect: () => startBossRematch(rm.boss.id, true),
+          },
+        ];
+        if (nextUnmastered) {
+          rematchChoices.push({
+            label: `👑 Next Unmastered: ${nextUnmastered.name}`,
+            primary: rm.medal === 'gold',
+            onSelect: () => startBossRematch(nextUnmastered.id, true),
+          });
+        }
+        rematchChoices.push({
+          label: 'Return to Boss Arena 👑',
+          primary: false,
+          onSelect: () => {
+            switchScreen('home');
+            openCodexModal('rematch');
+          },
+        });
         showStoryModal({
           icon: m.icon,
           portraitSrc: rm.boss.portrait || 'assets/characters/teacup_spirit.jpg',
@@ -4064,15 +4093,16 @@
           speaker: `${rm.isNewRecord ? '★ NEW PERSONAL BEST!' : `Personal Best: ${rm.record.bestTime}s`} · ${nextTip}`,
           body: rm.firstGold
             ? `"Brilliant mastery! First-time 🥇 Gold Medal bounty claimed against ${rm.boss.name}!"`
-            : `"A commanding 1-on-1 duel against ${rm.boss.name}! Challenge again anytime in the Boss Arena."`,
+            : `"A commanding 1-on-1 duel against ${rm.boss.name}! Rematch immediately at full HP or challenge your next unmastered Boss."`,
           rewardsHtml:
             `<div class="artifact-reward">${m.icon} Spoils: <b>+${rm.totalGold}g</b>` +
             `${rm.firstGold ? ' · <b>+1 ✨ Spirit Coin</b> (First Gold Bounty!)' : ''}` +
             `${rm.milestoneUnlocked ? `<br>🏆 <b>TROPHY MILESTONE (${rm.milestoneUnlocked.goldCount} Gold Medals): Permanent +${rm.milestoneUnlocked.bonusAtk} Hero ATK!</b>` : ''}` +
             `</div>` +
             `<div style="margin-top:6px;font-size:0.8rem;color:#6e5a47;">Arena Progress: <b>🥇 ${rm.summary.goldCount}/${rm.summary.totalBosses} Gold</b> · Permanent Bonus: <b>+${rm.summary.bonusAtk} ATK</b></div>`,
-          btnLabel: 'Return to Boss Arena 👑',
-          onConfirm: () => {
+          choices: rematchChoices,
+          btnLabel: '',
+          onCancel: () => {
             switchScreen('home');
             openCodexModal('rematch');
           },

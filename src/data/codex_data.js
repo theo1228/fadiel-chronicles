@@ -308,6 +308,21 @@
       });
   }
 
+  function findNextUnmasteredBoss(state, Schemas, currentBossId) {
+    const list = buildBossRematchCodex(state, Schemas);
+    if (!list.length) return null;
+    const startIdx = currentBossId ? list.findIndex((b) => b.id === currentBossId) : -1;
+    for (let offset = 1; offset <= list.length; offset++) {
+      const idx = (startIdx + offset) % list.length;
+      const cand = list[idx];
+      if (cand.id === currentBossId) continue;
+      if (cand.unlocked && (!cand.record || cand.record.medal !== 'gold')) {
+        return cand;
+      }
+    }
+    return null;
+  }
+
   const api = {
     BOSS_REMATCH_MILESTONES,
     MEDAL_RANK,
@@ -316,6 +331,7 @@
     evaluateBossMedal,
     findBossOriginEncounter,
     summarizeBossRematchProgress,
+    findNextUnmasteredBoss,
     buildWeaponSparkCodex,
     buildBestiaryCodex,
     buildBossRematchCodex,
