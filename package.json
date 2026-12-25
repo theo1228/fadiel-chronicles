@@ -1,0 +1,12 @@
+{
+  "name": "fadiel-chronicles",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Zero-build Legend of Mana-inspired 2.5D action RPG and 6x6 Land Make world-builder.",
+  "scripts": {
+    "audit": "node scripts/audit-fadiel.mjs",
+    "test": "node tests/verify_fadiel.mjs",
+    "verify": "npm run audit && npm test"
+  }
+}

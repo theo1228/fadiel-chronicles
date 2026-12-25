@@ -1,0 +1,4009 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const fadielRoot = path.resolve(__dirname, '../src');
+const sandbox = {
+  console,
+  Math,
+  Date,
+  JSON,
+  Set,
+  Map,
+  Array,
+  Object,
+  Number,
+  String,
+  Boolean,
+  RegExp,
+  Error,
+  Promise,
+  setTimeout,
+  clearTimeout,
+  Buffer,
+  btoa: (str) => Buffer.from(str, 'binary').toString('base64'),
+  atob: (str) => Buffer.from(str, 'base64').toString('binary'),
+  LOM: {},
+};
+sandbox.window = sandbox;
+sandbox.globalThis = sandbox;
+vm.createContext(sandbox);
+
+for (const rel of [
+  'data/saga_expansion.js',
+  'data/saga_epilogue.js',
+  'data/grand_chronicle.js',
+  'data/fairytale_chronicles.js',
+  'data/dungeon_expeditions.js',
+  'data/instrument_magic.js',
+  'data/golem_workshop.js',
+  'data/new_game_plus.js',
+  'data/codex_data.js',
+  'data/weapon_styles.js',
+  'data/combat_tuning.js',
+  'data/home_workshops.js',
+  'data/story_arcs.js',
+  'data/story_guests.js',
+  'data/schemas.js',
+  'data/world_scaling.js',
+  'data/tempering_math.js',
+  'data/ring_ring_land.js',
+  'data/forge_codex.js',
+  'data/quest_flowchart.js',
+  'data/daily_challenges.js',
+  'data/save_schema.js',
+  'data/land_make.js',
+  'engine/asset_loader.js',
+  'engine/sprites_lom.js',
+  'data/biome_audio.js',
+  'engine/audio.js',
+  'engine/difficulty_manager.js',
+  'engine/companion_sync.js',
+  'engine/combat_25d.js',
+  'engine/gamepad_ui.js',
+]) {
+  const fullPath = path.join(fadielRoot, rel);
+  vm.runInContext(fs.readFileSync(fullPath, 'utf8'), sandbox, { filename: fullPath });
+}
+
+const SagaExpansion = sandbox.LOM.SagaExpansion;
+const DailyChallenges = sandbox.LOM.DailyChallenges;
+const DifficultyManager = sandbox.LOM.DifficultyManager;
+const SagaEpilogue = sandbox.LOM.SagaEpilogue;
+const GrandChronicle = sandbox.LOM.GrandChronicle;
+const DungeonExpeditions = sandbox.LOM.DungeonExpeditions;
+const InstrumentMagic = sandbox.LOM.InstrumentMagic;
+const GolemWorkshop = sandbox.LOM.GolemWorkshop;
+const NewGamePlus = sandbox.LOM.NewGamePlus;
+const CodexData = sandbox.LOM.CodexData;
+const WeaponStyles = sandbox.LOM.WeaponStyles;
+const CombatTuning = sandbox.LOM.CombatTuning;
+const HomeWorkshops = sandbox.LOM.HomeWorkshops;
+const StoryArcs = sandbox.LOM.StoryArcs;
+const WorldScaling = sandbox.LOM.WorldScaling;
+const TemperingMath = sandbox.LOM.TemperingMath;
+const SaveSchema = sandbox.LOM.SaveSchema;
+const Schemas = sandbox.LOM.Schemas;
+const LandMake = sandbox.LOM.LandMake;
+const { Combat25D, StorybookAudio, AssetLoader, CompanionSync } = sandbox.LOM;
+const GamepadUI = sandbox.LOM.GamepadUI;
+
+let passed = 0;
+function check(cond, name) {
+  assert.ok(cond, `FAILED: ${name}`);
+  passed++;
+}
+
+// 1. Land Make 6x6 Grid & Starter Artifact Rules
+const state = LandMake.createInitialGameState();
+check(state.grid.length === 6 && state.grid[0].length === 6, 'grid_is_6x6');
+check(!LandMake.canPlaceArtifact(state, 'mossy_stone', 2, 2).ok, 'requires_home_placed_first');
+
+const resHome = LandMake.placeArtifact(state, 'mailbox', 2, 2);
+check(resHome.ok && state.grid[2][2].artifactId === 'mailbox', 'places_home_on_grid');
+check(!LandMake.canPlaceArtifact(state, 'mossy_stone', 0, 0).ok, 'rejects_non_adjacent_land');
+
+const resWoods = LandMake.placeArtifact(state, 'mossy_stone', 3, 2);
+check(resWoods.ok && state.grid[2][3].artifactId === 'mossy_stone', 'places_whispering_woods_adjacent_to_home');
+
+// 2. Elemental Mana Propagation & Dynamic Modifiers
+const homeTile = state.grid[2][2];
+const woodsTile = state.grid[2][3];
+check(homeTile.mana.earth >= 3, 'woods_radiates_earth_mana_to_home');
+check(woodsTile.mana.earth >= 4 && woodsTile.mana.light >= 2, 'home_radiates_light_and_earth_to_woods');
+check(woodsTile.modifiers.lootBonusPct > 0, 'mana_boosts_tile_loot_bonus');
+
+// 3. Episodic Nonlinear Quest Trigger
+check(state.activeQuests.includes('teapots_lost_whistle'), 'triggers_teapots_lost_whistle_quest');
+check(resWoods.unlockedQuests.length === 1, 'reports_newly_unlocked_quest');
+
+// 4. Home Hub Rest & Weapon Tempering
+state.hero.hp = 40;
+LandMake.restAtHome(state);
+check(state.hero.hp === state.hero.maxHp, 'home_rest_restores_full_hp');
+
+const atkBefore = LandMake.getEffectiveHeroStats(state).totalAtk;
+const tRes = LandMake.temperWeapon(state, 'moss_fiber', 'earth');
+check(tRes.ok && LandMake.getEffectiveHeroStats(state).totalAtk === atkBefore + 3 && state.hero.weapon.infusedElement === 'earth', 'temper_boosts_atk_and_infuses_earth');
+
+// 5. 2.5D Real-Time Beat-'em-Up Combat (Hitboxes, Parry, Dash, ST, AI Companion, Win Loop)
+const combat = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: woodsTile.modifiers,
+  hero: state.hero,
+});
+check(combat.enemies.length === 2 && combat.status === 'fighting', 'spawns_wave_1_bramble_slimes');
+
+// Test Dash i-frames
+check(combat.triggerDash(1, 0) && combat.player.state === 'dash' && combat.player.invuln > 0, 'dash_grants_iframes');
+for (let i = 0; i < 12; i++) combat.update(0.03, {});
+
+// Test Light 3-hit combo & Heavy hitbox on Wave 1 enemy
+const e0 = combat.enemies[0];
+combat.player.x = e0.x - 42;
+combat.player.z = e0.z;
+combat.player.facing = 1;
+const hp0 = e0.hp;
+combat.triggerLightAttack();
+combat.update(0.03, {});
+check(e0.hp < hp0 && combat.player.st > 25, 'light_attack_hits_and_charges_st');
+
+// Test Perfect Parry (+30 ST & enemy stun)
+combat.player.state = 'guard';
+combat.player.guardTime = 0.05;
+combat.player.invuln = 0;
+const stPreParry = combat.player.st;
+combat._hitPlayer(e0.atk, e0);
+check(combat.player.st >= stPreParry + 30 && e0.state === 'stun', 'perfect_parry_grants_st_and_stuns_attacker');
+
+// Test Rechargeable Special Technique (SOLAR CYCLONE)
+combat.player.st = 100;
+combat.player.state = 'idle';
+const hpPreSt = e0.hp;
+check(combat.triggerSpecialTechnique() && combat.player.st === 0 && e0.hp < hpPreSt, 'special_technique_deals_aoe_damage');
+
+// Finish all waves cleanly to verify Victory & Artifact Reward Loop
+for (let step = 0; step < 600 && combat.status === 'fighting'; step++) {
+  const living = combat.enemies.find((e) => e.hp > 0);
+  if (living) {
+    combat.player.x = living.x - 38;
+    combat.player.z = living.z;
+    combat.player.facing = 1;
+    combat.player.hp = combat.player.maxHp;
+    combat.update(0.04, { heavy: step % 5 === 0, light: step % 2 === 0 });
+  } else {
+    combat.update(0.04, {});
+  }
+}
+check(combat.status === 'victory', 'clearing_all_waves_triggers_victory');
+check(combat.collectedLoot.gold > 0, 'victory_collects_bouncing_loot_crystals');
+
+// 6. Complete Encounter -> Awards Flame Crystal -> Place Cinder Market -> Fire Mana Radiates!
+const outcome = LandMake.completeEncounter(state, 'mossy_stone', combat.collectedLoot);
+check(outcome.questCompleted?.id === 'teapots_lost_whistle', 'completes_active_episodic_quest');
+check(outcome.awardedArtifact?.id === 'flame_crystal', 'awards_flame_crystal_artifact');
+check(state.inventoryArtifacts.includes('flame_crystal'), 'adds_flame_crystal_to_satchel');
+
+const resMarket = LandMake.placeArtifact(state, 'flame_crystal', 3, 3);
+check(resMarket.ok && state.grid[2][3].mana.fire >= 2, 'cinder_market_radiates_fire_mana_to_whispering_woods');
+check(state.activeQuests.includes('embers_of_peddler_pip'), 'placing_flame_crystal_triggers_folktale_ii');
+
+// 7. Step 2: 3 Weapon Classes, 3-Slot Mystic Card Push-Shift Queue & Save/Load
+LandMake.switchWeaponClass(state, 'spear');
+check(state.hero.weapon.classId === 'spear', 'switches_to_windlance_spear');
+state.gold = 200;
+LandMake.slotMysticCard(state, 'pixie', 25);
+LandMake.slotMysticCard(state, 'sorcerer', 25);
+LandMake.slotMysticCard(state, 'bed_of_thorns', 25);
+const c4 = LandMake.slotMysticCard(state, 'world_tree', 25);
+check(state.hero.weapon.mysticCards.length === 3 && c4.evicted === 'pixie', 'mystic_card_3_slot_queue_evicts_oldest');
+
+const serialized = LandMake.serializeState(state);
+const restored = LandMake.deserializeState(serialized);
+check(restored && restored.hero.weapon.classId === 'spear' && restored.hero.weapon.mysticCards.length === 3, 'save_load_preserves_grid_weapon_and_cards');
+
+// 8. Step 2: Playable Mana Instruments & Multi-Phase Boss (Lord Brambelot)
+LandMake.selectInstrument(state, 'flute');
+const bossBattle = new Combat25D({
+  encounterId: 'thornspire_boss_hall',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 20, dominantElement: 'dark' },
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+});
+const boss = bossBattle.getActiveBoss();
+check(boss && boss.id && boss.isBoss && boss.phase === 1, 'spawns_lord_brambelot_phase_1');
+bossBattle.player.st = 50;
+check(bossBattle.triggerInstrument() && bossBattle.projectiles.length === 4, 'flute_instrument_fires_4_wind_notes');
+bossBattle._damageEnemy(boss, Math.ceil(boss.maxHp * 0.55), 1, true, false);
+check(boss.phase === 2, 'boss_enters_phase_2_enrage_at_half_hp');
+
+// 9. Step 3: Trent's Orchard, Monster Egg Hatchery, Golem Workshop & Peddler Pip's Bazaar
+state.orchard.ripeness = 100;
+const harv = LandMake.harvestOrchard(state);
+check(harv.ok && state.orchard.produce >= 4 && state.orchard.ripeness === 0, 'harvest_orchard_yields_produce');
+
+const feedRes = LandMake.feedPet(state);
+check(feedRes.ok && feedRes.leveled && state.corral.petLevel >= 2, 'feeding_pet_levels_up_from_1_to_2');
+
+const hatch1 = LandMake.hatchOrSwapPet(state);
+check(hatch1.ok && hatch1.hatched && state.corral.activeSpecies === 'polter_box', 'hatches_polter_box_from_starter_egg');
+
+state.gold = 300;
+const buyEgg = LandMake.buyShopItem(state, 'buy_egg');
+check(buyEgg.ok && state.corral.eggs === 1, 'buys_mystery_egg_from_bazaar');
+const hatch2 = LandMake.hatchOrSwapPet(state);
+check(hatch2.ok && hatch2.hatched && state.corral.activeSpecies === 'land_dragon', 'hatches_land_dragon_from_bazaar_egg');
+
+const gBuild = LandMake.buildOrUpgradeGolem(state, 60);
+check(gBuild.ok && state.golem.built && state.golem.tier === 1, 'builds_tier_1_brass_golem');
+const gUp = LandMake.buildOrUpgradeGolem(state, 60);
+check(gUp.ok && state.golem.tier === 2, 'upgrades_to_tier_2_mythril_golem');
+LandMake.cycleGolemLogic(state); // guardian
+const logicLaser = LandMake.cycleGolemLogic(state); // laser
+check(logicLaser.id === 'laser' && state.golem.logic === 'laser', 'cycles_golem_logic_to_laser');
+
+// 10. Step 3: 2.5D Combat with Land Dragon Fireball, Laser Golem, Polter Box Gold-Chomp & Synchro Link
+const s3Battle = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: woodsTile.modifiers,
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+  corral: state.corral,
+  golem: state.golem,
+});
+check(s3Battle.companion.species === 'land_dragon' && s3Battle.golem && s3Battle.golem.logic === 'laser', 'spawns_land_dragon_and_laser_golem');
+
+// Synchro Link activates when Hero stands near Pet/Golem
+s3Battle.player.x = s3Battle.companion.x + 20;
+s3Battle.player.z = s3Battle.companion.z;
+s3Battle.update(0.03, {});
+check(s3Battle.synchroActive === true, 'synchro_link_activates_near_companion');
+
+// Align Land Dragon & Laser Golem with first enemy to verify fireball + laser beam firing
+const foe = s3Battle.enemies[0];
+s3Battle.companion.x = foe.x - 120;
+s3Battle.companion.z = foe.z;
+s3Battle.companion.attackCd = 0;
+s3Battle.golem.x = foe.x - 160;
+s3Battle.golem.z = foe.z;
+s3Battle.golem.attackCd = 0;
+s3Battle.update(0.03, {});
+check(s3Battle.projectiles.some((pr) => pr.glyph === '🔥' && pr.appliesBurn), 'land_dragon_fires_burn_fireball');
+check(s3Battle.projectiles.some((pr) => pr.glyph === '⚡' && pr.piercing), 'laser_golem_fires_piercing_logic_beam');
+
+// Verify Polter Box chomp grants +5g directly
+const mimicBattle = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: woodsTile.modifiers,
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+  corral: { activeSpecies: 'polter_box', petLevel: 2 },
+  golem: null,
+});
+mimicBattle.companion.x = mimicBattle.enemies[0].x - 32;
+mimicBattle.companion.z = mimicBattle.enemies[0].z;
+mimicBattle.companion.attackCd = 0;
+mimicBattle.update(0.03, {});
+check(mimicBattle.collectedLoot.gold >= 5, 'polter_box_chomp_grants_bonus_gold');
+
+// 11. Step 4: World Resonances, 6 Weapon Classes (Bow/Gloves/Staff), Combo Rank, Finale Dragon & No Future Mode
+const expectedResMaxHp = 110 + Math.max(0, (state.hero.level || 1) - 1) * 6 + 15;
+check(state.activeResonances.includes('hearth_meadow') && state.hero.maxHp === expectedResMaxHp, 'hearth_meadow_resonance_boosts_max_hp');
+
+// Test Bow (ranged 7-arrow Starfall Volley), Gloves (Meteor Palm), and Staff (Astral Supernova + Heal)
+LandMake.switchWeaponClass(state, 'bow');
+const bowFight = new Combat25D({
+  encounterId: 'lumina_sanctuary_nave',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 10, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+  corral: state.corral,
+  golem: state.golem,
+});
+bowFight.triggerLightAttack();
+check(bowFight.projectiles.some((pr) => pr.glyph === '➤'), 'spirit_bow_fires_starlight_arrow');
+bowFight.player.st = 100;
+bowFight.player.state = 'idle';
+bowFight.triggerSpecialTechnique();
+check(bowFight.projectiles.filter((pr) => pr.glyph === '★' && pr.piercing).length === 7, 'bow_st_fires_7_piercing_starfall_arrows');
+
+LandMake.switchWeaponClass(state, 'staff');
+bowFight.updateHeroStats(LandMake.getEffectiveHeroStats(state));
+bowFight.player.hp = 60;
+bowFight.player.st = 100;
+bowFight.player.state = 'idle';
+bowFight.triggerSpecialTechnique();
+check(bowFight.player.hp === 95 && bowFight.comboCount >= 1, 'staff_supernova_heals_hero_and_builds_combo');
+
+// Test 3-Phase Grand Finale Boss (Arch-Dragon Aurelion) + No Future Mode (1.6x HP)
+LandMake.toggleNoFutureMode(state);
+check(state.noFutureMode === true, 'toggles_no_future_mode_on');
+const finaleFight = new Combat25D({
+  encounterId: 'mana_tree_sanctuary',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 30, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+  corral: state.corral,
+  golem: state.golem,
+});
+// Advance to Wave 2 (Arch-Dragon Aurelion)
+finaleFight._spawnWave(1);
+const dragon = finaleFight.getActiveBoss();
+check(dragon && dragon.isFinale && dragon.maxHp === Math.round(310 * 1.6), 'no_future_scales_finale_dragon_hp_1_6x');
+const _savedRand = Math.random;
+Math.random = () => 0.99; // Disable random crit variance for deterministic phase threshold check
+try {
+  finaleFight._damageEnemy(dragon, Math.ceil(dragon.maxHp * 0.40), 1, true, false);
+  check(dragon.phase === 2, 'finale_dragon_enters_phase_2_at_65pct_hp');
+  finaleFight._damageEnemy(dragon, Math.ceil(dragon.maxHp * 0.35), 1, true, false);
+  check(dragon.phase === 3, 'finale_dragon_enters_phase_3_at_30pct_hp');
+} finally {
+  Math.random = _savedRand;
+}
+
+// Complete Sanctuary of Mana -> sets finaleCleared & grants 2x No Future Gold
+state.inventoryArtifacts.push('glass_prism', 'sand_hourglass', 'mana_seed');
+LandMake.placeArtifact(state, 'glass_prism', 2, 1);
+LandMake.placeArtifact(state, 'mana_seed', 3, 1);
+check(state.activeResonances.includes('star_cathedral'), 'star_cathedral_resonance_activates_when_prism_adjacent_to_mana_seed');
+const goldBeforeFinale = state.gold;
+const finOut = LandMake.completeEncounter(state, 'mana_seed', { gold: 100, materials: {}, essences: { light: 1 } });
+check(finOut.finaleCleared && state.finaleCleared && state.gold >= goldBeforeFinale + 200, 'finale_clear_sets_trophy_and_doubles_no_future_gold');
+const comp = LandMake.getWorldCompletion(state);
+check(comp.totalLands === 36 && comp.pct > 0, 'world_completion_tracks_36_lands_and_mastery_pct');
+
+// 12. Step 5: Relic Forge, Ring Menu Pause & Fruit Heal, Drop-In 2P Co-Op, Bestiary & Boss Rush Coliseum
+state.gold = 300;
+state.materials.star_quartz = 2;
+const relicRes = LandMake.craftOrEquipRelic(state, 'mana_ring');
+check(relicRes.ok && relicRes.crafted && state.hero.relicId === 'mana_ring', 'crafts_and_equips_ring_of_mana_relic');
+check(LandMake.getEffectiveHeroStats(state).hpRegen === 2.0, 'ring_of_mana_grants_hp_regen');
+
+LandMake.toggleCoopMode(state);
+check(state.coopEnabled === true, 'toggles_2p_coop_mode_on');
+
+state.orchard.produce = 3;
+const rushBattle = new Combat25D({
+  encounterId: 'boss_rush_coliseum',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 40, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+  corral: state.corral,
+  golem: state.golem,
+  orchard: state.orchard,
+  coopEnabled: state.coopEnabled,
+});
+check(rushBattle.player2 && rushBattle.encounter.waves.length === 3, 'boss_rush_spawns_3_waves_and_p2_lumi');
+
+// Ring Menu pauses simulation cleanly
+check(rushBattle.toggleRingMenu() === true && rushBattle.paused === true, 'ring_menu_pauses_combat');
+const tPaused = rushBattle.time;
+rushBattle.update(0.05, { moveX: 1 });
+check(rushBattle.time === tPaused, 'paused_combat_freezes_simulation_time');
+rushBattle.toggleRingMenu();
+
+// Orchard Fruit emergency heal in battle
+rushBattle.player.hp = 50;
+const healRes = rushBattle.useOrchardFruit();
+check(healRes.ok && rushBattle.player.hp === 95 && state.orchard.produce === 2, 'orchard_fruit_heals_hero_in_combat');
+
+// Player 2 (Lumi) attacks enemy + Ring of Mana regens HP + Bestiary records kills
+const targetE = rushBattle.enemies[0];
+rushBattle.player2.x = targetE.x - 36;
+rushBattle.player2.z = targetE.z;
+rushBattle.player2.facing = 1;
+const hpPreP2 = targetE.hp;
+rushBattle.update(0.04, { p2: { light: true } });
+rushBattle.update(0.04, {});
+check(targetE.hp < hpPreP2, 'player_2_lumi_deals_melee_damage_in_coop');
+
+// Ring of Mana auto-regen ticks over 0.6s
+rushBattle.player.hp = 80;
+for (let i = 0; i < 15; i++) rushBattle.update(0.04, {});
+check(rushBattle.player.hp >= 81, 'ring_of_mana_auto_regens_hp_over_time');
+
+// Bestiary & Boss Rush Completion
+const rushOut = LandMake.completeBossRush(state, 42.5, { gold: 50, materials: {}, essences: {} }, { lord_brambelot: 1, arch_dragon_aurelion: 1 });
+check(rushOut.isNewRecord && state.bossRushBestTime === 42.5 && state.bestiary.arch_dragon_aurelion === 1, 'boss_rush_records_best_time_and_bestiary');
+
+// 13. Step 6: Pet Evolution (Lv.5+), Jumi Core Relic, 12 Lands & Secret Jumi Superboss
+state.corral.petLevel = 5;
+state.gold = 400;
+const evoRes = LandMake.evolvePet(state, 80);
+check(evoRes.ok && state.corral.evolved === true, 'evolves_pet_at_lv5');
+
+// Test Solar Wyrm triple-fireball volley & Jumi Superboss 3-phase Blink Starburst
+state.corral.activeSpecies = 'land_dragon';
+state.materials.astral_gem = 1;
+const jumiRelic = LandMake.craftOrEquipRelic(state, 'jumi_core');
+check(jumiRelic.ok && state.hero.relicId === 'jumi_core', 'crafts_mythic_jumi_tear_core_relic');
+
+const superBattle = new Combat25D({
+  encounterId: 'jumi_starlight_arena',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 50, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+  corral: state.corral,
+  golem: state.golem,
+});
+const jumiBoss = superBattle.getActiveBoss();
+check(jumiBoss && jumiBoss.isSuperboss && superBattle.companion.evolved, 'spawns_jumi_superboss_and_evolved_solar_wyrm');
+
+superBattle.companion.x = jumiBoss.x - 120;
+superBattle.companion.z = jumiBoss.z;
+superBattle.companion.attackCd = 0;
+superBattle.update(0.03, {});
+check(superBattle.projectiles.filter((pr) => pr.glyph === '🔥').length === 3, 'evolved_solar_wyrm_fires_triple_fireballs');
+
+const _savedRandJumi = Math.random;
+Math.random = () => 0.99;
+try {
+  superBattle._damageEnemy(jumiBoss, Math.ceil(jumiBoss.maxHp * 0.40), 1, true, false);
+  check(jumiBoss.phase === 2, 'jumi_superboss_enters_phase_2');
+  superBattle._damageEnemy(jumiBoss, Math.ceil(jumiBoss.maxHp * 0.36), 1, true, false);
+  check(jumiBoss.phase === 3, 'jumi_superboss_enters_phase_3');
+} finally {
+  Math.random = _savedRandJumi;
+}
+
+// Place postgame Lands & verify Eternal Clockwork Resonance + Superboss Clear flag
+state.inventoryArtifacts.push('cuckoo_pendulum', 'astral_tear');
+LandMake.placeArtifact(state, 'cuckoo_pendulum', 4, 1);
+LandMake.placeArtifact(state, 'astral_tear', 5, 1);
+check(state.activeResonances.includes('eternal_clockwork'), 'eternal_clockwork_resonance_activates');
+const sbOut = LandMake.completeEncounter(state, 'astral_tear', { gold: 200, materials: {}, essences: {} });
+check(sbOut.superbossCleared && state.superbossCleared === true, 'clearing_jumi_core_sets_superboss_master_crown');
+
+// 14. Step 7: Elemental Mana Spirit Catching, Spirit Altar Blessings, Dual-Tech Unite Arts, Achievements & Save Codes
+const spiritBattle = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 25, totalMana: 6, dominantElement: 'wind' },
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+  corral: { activeSpecies: 'polter_box', petLevel: 5, evolved: true },
+  golem: state.golem,
+  coopEnabled: true,
+});
+check(spiritBattle.manaSpirit && !spiritBattle.manaSpirit.charmed && spiritBattle.manaSpirit.name === 'Sylphid', 'spawns_hovering_sylphid_mana_spirit');
+
+// Playing Mana Instrument charms the Spirit -> +1 Spirit Coin & +40 ST
+spiritBattle.player.st = 40;
+spiritBattle.triggerInstrument();
+check(spiritBattle.manaSpirit.charmed && spiritBattle.collectedLoot.spiritCoins === 1, 'instrument_charms_mana_spirit_for_coin');
+
+// Dual-Tech Unite Art with Polter Box -> Golden Jackpot Vault (+40g & room-wide DMG)
+spiritBattle.player.x = spiritBattle.companion.x + 12;
+spiritBattle.player.z = spiritBattle.companion.z;
+spiritBattle.player2.x = 800; // keep P2 farther so pet is Synchro target
+spiritBattle.golem.x = 800;
+spiritBattle._updateSynchro();
+spiritBattle.player.st = 70;
+const goldBeforeUnite = spiritBattle.collectedLoot.gold;
+check(spiritBattle.triggerUniteArt() && spiritBattle.collectedLoot.gold === goldBeforeUnite + 40 && spiritBattle.specialBannerText.includes('JACKPOT'), 'dual_tech_unite_art_triggers_golden_jackpot_vault');
+
+// Spirit Altar Blessing consumes 2 Spirit Coins & boosts permanent ATK
+state.spiritCoins = 3;
+const atkPreBless = LandMake.getEffectiveHeroStats(state).totalAtk;
+const bRes = LandMake.claimSpiritBlessing(state, 'blessing_might');
+check(bRes.ok && LandMake.getEffectiveHeroStats(state).totalAtk === atkPreBless + 3 && state.spiritCoins === 1, 'spirit_altar_blessing_permanently_boosts_atk');
+
+// Achievement Evaluation & Base64 Share Code Export/Import Roundtrip
+const unlockedTrophies = LandMake.evaluateAchievements(state);
+check(state.achievements.includes('jumi_legend') && state.achievements.includes('pet_whisperer') && unlockedTrophies.length >= 4, 'achievement_system_unlocks_earned_trophies');
+
+const shareCode = LandMake.exportSaveCode(state);
+const importedState = LandMake.importSaveCode(shareCode);
+check(importedState && importedState.superbossCleared === true && importedState.achievements.includes('jumi_legend'), 'save_code_export_import_roundtrips_full_state');
+
+// 15. Step 8: Weapon Mastery Levels, Hero Wardrobe & Endless Mana Spire
+const atkBeforeMastery = LandMake.getEffectiveHeroStats(state).totalAtk;
+LandMake.addWeaponMasteryXp(state, state.hero.weapon.classId, 100);
+check(LandMake.getWeaponMasteryLevel(state, state.hero.weapon.classId) >= 5, 'weapon_mastery_reaches_at_least_lv5');
+check(LandMake.getEffectiveHeroStats(state).totalAtk > atkBeforeMastery, 'weapon_mastery_boosts_effective_atk');
+
+const outfit2 = LandMake.cycleHeroOutfit(state);
+check(outfit2.id === 'forest' && state.hero.outfitId === 'forest', 'wardrobe_cycles_hero_outfit');
+
+const spire = new Combat25D({
+  encounterId: 'endless_mana_spire',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 35, totalMana: 6, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+  corral: state.corral,
+  golem: state.golem,
+});
+check(spire.endlessFloor === 1 && spire.enemies.length >= 2, 'endless_spire_spawns_floor_1');
+// Defeat Floor 1 & Floor 2 -> advances to Boss Floor 3!
+for (const e of spire.enemies) e.hp = 0;
+spire.update(0.03, {});
+check(spire.endlessFloor === 2, 'clearing_floor_1_advances_to_floor_2');
+for (const e of spire.enemies) e.hp = 0;
+spire.update(0.03, {});
+check(spire.endlessFloor === 3 && spire.getActiveBoss() !== null, 'floor_3_spawns_spire_boss');
+
+LandMake.recordEndlessProgress(state, 5, { gold: 150, spiritCoins: 1, materials: {}, essences: {} }, {});
+LandMake.evaluateAchievements(state);
+check(state.endlessBestFloor === 5 && state.achievements.includes('spire_climber') && state.achievements.includes('weapon_grandmaster'), 'step_8_achievements_and_spire_record_saved');
+
+// 16. Step 9: Complete 12/12 Painted Artifact Icon Coverage & Boss Portraits
+const allArts = Object.values(Schemas.ARTIFACTS);
+check(allArts.every((a) => Boolean(a.bgImage) && Boolean(a.iconImg)), 'all_12_artifacts_have_painted_bg_and_icon');
+check(Boolean(Schemas.ENEMIES.lord_brambelot.portrait) && Boolean(Schemas.ENEMIES.arch_dragon_aurelion.portrait), 'main_bosses_have_monster_manual_portraits');
+
+// 17. Step 10: Elemental Mana Weather, Blacksmith Custom Weapon Naming, Noticeboard Errands & Combat Telemetry
+const rn = LandMake.renameWeapon(state, 'Excalibur of Domina');
+check(rn.ok && state.hero.weapon.name === 'Excalibur of Domina' && state.hero.weapon.customName === 'Excalibur of Domina', 'blacksmith_custom_weapon_naming_persists');
+
+LandMake.recordErrandProgress(state, { kills: 4, combo: 10, spirits: 2 });
+const goldPreErrand = state.gold;
+const claimRes = LandMake.claimErrand(state, 'errand_slay');
+check(claimRes.ok && state.gold === goldPreErrand + 60 && state.claimedErrands.includes('errand_slay'), 'noticeboard_errand_claims_reward_cleanly');
+
+const fireFight = new Combat25D({
+  encounterId: 'cinder_market_plaza',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 15, totalMana: 5, dominantElement: 'fire' },
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+  corral: state.corral,
+});
+check(fireFight.weather && fireFight.weather.id === 'fire', 'dominant_fire_mana_triggers_hearth_embers_weather');
+fireFight._damageEnemy(fireFight.enemies[0], 20, 1, true, false);
+check(fireFight.stats.damageDealt >= 22, 'fire_weather_boosts_heavy_damage_and_tracks_telemetry');
+
+// 18. Step 11: Pet Naming, Bond Hearts scaling Synchro Link, New Game+ Prestige & Squared Volume Sliders
+const pNameRes = LandMake.renamePet(state, 'Sir Fluffkins');
+check(pNameRes.ok && state.corral.customPetName === 'Sir Fluffkins', 'renames_corral_pet_cleanly');
+
+const bondFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 10, totalMana: 4, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+  corral: { activeSpecies: 'rabite', petLevel: 5, petBond: 5, customPetName: 'Sir Fluffkins', evolved: true },
+});
+check(bondFight.companion.name === 'Sir Fluffkins' && bondFight.getSynchroBonus().atkMult >= 1.25, 'pet_bond_5_hearts_boosts_synchro_to_25pct_atk');
+
+const savedWeaponName = state.hero.weapon.name;
+const ngp = LandMake.startNewGamePlus(state);
+check(ngp.ok && state.prestigeLoop === 1 && Object.keys(state.placedArtifacts).length === 0 && state.hero.weapon.name === savedWeaponName, 'new_game_plus_resets_map_while_preserving_gear_and_trophies');
+
+const testAudio = new StorybookAudio();
+check(Math.abs(testAudio.setMusicVolume(0.5) - 0.25) < 0.001 && Math.abs(testAudio.setSfxVolume(0.5) - 0.25) < 0.001, 'audio_volume_sliders_apply_perceptual_square_curve');
+
+// 19. Step 12: Secret Forge Synergies, Golem Naming, Arena Mana Berry Pickups & Tier-3 Overdrive
+const syns = LandMake.getActiveForgeSynergies(['bed_of_thorns', 'sacred_beast']);
+check(syns.length === 1 && syns[0].id === 'crimson_fang', 'detects_crimson_fang_secret_forge_synergy');
+
+const gNameRes = LandMake.renameGolem(state, 'Clockwork Titan');
+check(gNameRes.ok && state.golem.customGolemName === 'Clockwork Titan', 'renames_clockwork_golem_cleanly');
+
+state.golem.built = true;
+state.golem.tier = 3;
+const berryFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 10, totalMana: 4, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+  corral: state.corral,
+  golem: state.golem,
+});
+check(berryFight.arenaPickups.length === 1 && berryFight.golem.name === 'Clockwork Titan', 'spawns_arena_mana_berry_and_named_t3_golem');
+berryFight.player.hp = 60;
+berryFight.player.st = 10;
+berryFight.player.x = berryFight.arenaPickups[0].x;
+berryFight.player.z = berryFight.arenaPickups[0].z;
+berryFight.update(0.03, {});
+check(berryFight.arenaPickups.length === 0 && berryFight.player.hp === 70 && berryFight.player.st === 25, 'picking_up_arena_mana_berry_restores_hp_and_st');
+
+// 20. Step 13: Hero RPG Leveling (Lv.1->Lv.20), Elemental Counter Weakness (+25%) & XP Drops
+state.hero.level = 1;
+state.hero.xp = 0;
+LandMake.evaluateResonances(state);
+const hpPreLv = state.hero.maxHp;
+const atkPreLv = LandMake.getEffectiveHeroStats(state).totalAtk;
+const lvOut = LandMake.addHeroXp(state, 120); // Lv.1 (40) -> Lv.2 (75) -> Lv.3!
+check(lvOut.leveledUp && state.hero.level >= 3 && state.hero.maxHp >= hpPreLv + 12 && LandMake.getEffectiveHeroStats(state).totalAtk >= atkPreLv + 2, 'hero_leveling_boosts_max_hp_and_atk');
+
+state.hero.weapon.infusedElement = 'water';
+const elemFight = new Combat25D({
+  encounterId: 'cinder_market_plaza',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 10, totalMana: 3, dominantElement: 'water' },
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+  corral: state.corral,
+});
+const imp = elemFight.enemies.find((e) => e.element === 'fire');
+const impHpBefore = imp.hp;
+elemFight._damageEnemy(imp, 20, 1, false, true); // isSpecial=true avoids random crit variance
+check(impHpBefore - imp.hp === 25, 'water_blade_deals_25pct_weakness_bonus_to_fire_imp');
+elemFight._damageEnemy(imp, imp.hp, 1, false, true);
+check(elemFight.collectedLoot.xp >= 18, 'defeating_enemy_awards_hero_xp');
+
+// 21. Step 14: Home Treehouse Sparring Dojo (Indestructible Training Dummy & Peak Hit Meter)
+const dojo = new Combat25D({
+  encounterId: 'home_sparring_dojo',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, totalMana: 4, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+  corral: state.corral,
+  golem: state.golem,
+});
+check(dojo.player.st === 100 && dojo.enemies[0].isDummy === true, 'sparring_dojo_starts_full_st_with_straw_dummy');
+dojo._damageEnemy(dojo.enemies[0], 9800, 1, true, true);
+check(dojo.enemies[0].hp === dojo.enemies[0].maxHp && dojo.stats.peakHit >= 9800, 'training_dummy_refills_hp_and_records_peak_hit');
+
+// 22. Steps 15-25: Fairytale Crossroads, Air-Juggle, Destructible Props, Relocation, Alchemy, Constellation, Seals, Overdrive & Battle Grade
+const rnHero = LandMake.renameHero(state, 'Seraphina');
+check(rnHero.ok && state.hero.name === 'Seraphina', 'renames_hero_and_records_in_diary');
+
+state.completedQuests.push('teapots_lost_whistle'); // NG+ above cleared quest log; record cleared episode for Lil' Sprout!
+const cactusRes = LandMake.tellCactusTale(state);
+check(cactusRes.ok && cactusRes.poem && state.cactusTalesTold.length >= 1, 'lil_sprout_pens_custom_poem_for_cleared_quest');
+
+state.essences.water = 2;
+state.essences.earth = 2;
+const alchRes = LandMake.brewEssenceAlchemy(state, 'elixir_fruit');
+check(alchRes.ok, 'essence_alchemy_brews_fruit_elixir');
+
+const starPtsBefore = LandMake.getAvailableStarPoints(state).available;
+check(starPtsBefore >= 1, 'leveled_hero_has_starlight_points');
+const allocRes = LandMake.allocateConstellationStar(state, 'overdrive_heart');
+check(allocRes.ok && allocRes.rank === 1, 'allocates_mana_constellation_star');
+const respecRes = LandMake.respecConstellation(state);
+check(respecRes.ok && LandMake.getAvailableStarPoints(state).spent === 0, 'respecs_constellation_stars_for_free');
+
+const sealToggle = LandMake.toggleChallengeSeal(state, 'crowned_legion');
+check(sealToggle.ok && sealToggle.enabled && LandMake.summarizeChallengeSeals(state).goldBonusPct >= 30, 'toggles_challenge_seal_and_computes_bonus');
+
+const s25Fight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 15, totalMana: 9, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(state),
+  hero: state.hero,
+  corral: state.corral,
+  golem: state.golem,
+  storyBoon: { label: 'Tea', startSt: 35 },
+});
+check(s25Fight.arenaProps.length >= 2 && s25Fight.enemies.some((e) => e.isElite), 'spawns_arena_props_and_high_mana_crowned_elite');
+check(s25Fight.cycleAllyStance() === 'guard', 'cycles_companion_tactical_stance');
+check(s25Fight.triggerOverdrive() === true && s25Fight.player.overdriveTimer >= 7.0, 'triggers_mana_overdrive_at_50_st');
+const grade = s25Fight.getBattleGrade();
+check(grade && typeof grade.grade === 'string' && typeof grade.bonusGold === 'number', 'computes_jrpg_battle_grade');
+
+// Step 26: Hold-to-Charge Heavy Power Strike!
+s25Fight.player.chargeTime = 0.50;
+check(s25Fight.triggerHeavyAttack(true) === true && s25Fight.player.isChargedStrike === true, 'releases_charged_heavy_power_strike');
+
+// Step 27: Bestiary Mastery Scholar Bounties & Elemental Reactions
+state.bestiary.bramble_slime = 5;
+const atkPreBest = LandMake.getEffectiveHeroStats(state).totalAtk;
+const bestBounty = LandMake.claimBestiaryBounty(state, 'bramble_slime');
+check(bestBounty.ok && LandMake.getEffectiveHeroStats(state).totalAtk === atkPreBest + 1, 'bestiary_mastery_bounty_grants_permanent_atk');
+
+// Step 28: Pet Cheer Surge & Mana Holy Day Festival Gift
+check(s25Fight.triggerPetCheer() === true && s25Fight.petCheerCd > 0, 'pet_cheer_surge_triggers_and_enters_cooldown');
+state.manaDayIdx = 0;
+state.lastFestivalDay = -1;
+const festRes = LandMake.claimFestivalGift(state);
+check(festRes.ok && festRes.elementMeta, 'claims_mana_holy_festival_gift_box');
+
+// Step 29: Elemental Spirit Call ([B]), Mana Crystal Surge Chains & 1-Click Loadout Presets (A/B)
+check(s25Fight.triggerSpiritSummon() === true && s25Fight.spiritSummonVisual !== null && s25Fight.spiritSummonCd > 0, 'triggers_elemental_spirit_call_summon');
+s25Fight._collectCrystal({ kind: 'gold', value: 5, label: '+5g', color: '#ffe066' });
+s25Fight._collectCrystal({ kind: 'gold', value: 5, label: '+5g', color: '#ffe066' });
+s25Fight._collectCrystal({ kind: 'gold', value: 5, label: '+5g', color: '#ffe066' });
+check(s25Fight.crystalChainCount === 3 && s25Fight.crystalRushTimer > 0, 'crystal_surge_chain_triggers_speed_rush');
+LandMake.switchWeaponClass(state, 'hammer');
+state.golem.logic = 'laser';
+const saveA = LandMake.saveLoadoutPreset(state, 'A');
+LandMake.switchWeaponClass(state, 'bow');
+state.golem.logic = 'striker';
+const loadA = LandMake.applyLoadoutPreset(state, 'A');
+check(saveA.ok && loadA.ok && state.hero.weapon.classId === 'hammer' && state.golem.logic === 'laser', 'saves_and_restores_1_click_loadout_preset_and_golem_logic');
+
+// Step 30: All 12 Artifacts Uniquely Painted, Second Wind Miracle Survival, Leaf I Poem & Claim All Errands
+const uniqueIcons = new Set(Object.values(Schemas.ARTIFACTS).map((a) => a.iconImg));
+check(uniqueIcons.size >= 12, 'all_24_artifacts_use_painted_icon_medallions');
+s25Fight.secondWindUsed = false;
+s25Fight.player.invuln = 0;
+s25Fight.player.state = 'idle';
+s25Fight.player.hp = 10;
+s25Fight.player.st = 60;
+s25Fight._hitPlayer(50, null);
+check(s25Fight.secondWindUsed === true && s25Fight.player.hp >= 18 && s25Fight.status === 'fighting', 'second_wind_miracle_saves_hero_at_50_st');
+check(Boolean(Schemas.CACTUS_POEMS.teapots_lost_whistle), 'cactus_poem_leaf_1_matches_quest_1_id');
+LandMake.recordErrandProgress(state, { reactions: 3, spiritCalls: 2 });
+const claimAll = LandMake.claimAllReadyErrands(state);
+check(claimAll.ok && claimAll.claimed.length >= 2, 'claim_all_ready_errands_claims_new_elemental_and_spirit_errands');
+
+// Step 31: Out-of-Battle Gamepad UI Navigation Helpers (Radial Deadzone & 2D Spatial Neighbor)
+const dzZero = GamepadUI.applyRadialDeadzone(0.1, 0.1, 0.25);
+check(dzZero.x === 0 && dzZero.y === 0, 'radial_deadzone_zeros_inside_threshold');
+const dzMid = GamepadUI.applyRadialDeadzone(0.625, 0, 0.25);
+check(Math.abs(dzMid.x - 0.5) < 0.01 && dzMid.y === 0, 'radial_deadzone_rescales_smoothly_from_edge');
+const dzDiag = GamepadUI.applyRadialDeadzone(1, 1, 0.25);
+check(Math.hypot(dzDiag.x, dzDiag.y) <= 1.001, 'radial_deadzone_caps_diagonal_magnitude_to_1');
+const curBox = { left: 0, top: 0, right: 100, bottom: 40, width: 100, height: 40 };
+const cands = [
+  { el: 'rightBtn', rect: { left: 120, top: 0, right: 220, bottom: 40, width: 100, height: 40 } },
+  { el: 'downBtn', rect: { left: 0, top: 60, right: 100, bottom: 100, width: 100, height: 40 } },
+  { el: 'farDiag', rect: { left: 260, top: 200, right: 360, bottom: 240, width: 100, height: 40 } },
+];
+check(GamepadUI.findSpatialNeighbor(curBox, cands, 1, 0) === 'rightBtn', 'spatial_nav_selects_right_neighbor');
+check(GamepadUI.findSpatialNeighbor(curBox, cands, 0, 1) === 'downBtn', 'spatial_nav_selects_down_neighbor');
+
+// Step 32: Controller-Family Glyphs, Analog Trigger Threshold & Interactive 6-Slot Ring Menu Spin
+check(GamepadUI.detectControllerFamily('Sony Interactive Entertainment DualSense Wireless Controller') === 'playstation', 'detects_playstation_controller_family');
+check(GamepadUI.detectControllerFamily('Nintendo Switch Pro Controller (057e)') === 'nintendo', 'detects_nintendo_controller_family');
+check(GamepadUI.detectControllerFamily('Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)') === 'xbox', 'detects_xbox_wireless_controller_as_xbox_not_playstation');
+check(GamepadUI.detectControllerFamily('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)') === 'playstation', 'detects_sony_wireless_controller_as_playstation');
+check(GamepadUI.readGamepadButton({ buttons: [{ pressed: false, value: 0.65 }] }, 0) === true, 'reads_analog_trigger_above_threshold');
+check(GamepadUI.readGamepadButton({ buttons: [{ pressed: false, value: 0.10 }] }, 0) === false, 'ignores_analog_trigger_noise_below_threshold');
+s25Fight.toggleRingMenu();
+check(s25Fight.ringMenuOpen && s25Fight.getRingMenuAction() === 'weapon', 'opens_interactive_ring_menu_at_slot_0');
+s25Fight.spinRingMenu(1);
+check(s25Fight.getRingMenuAction() === 'fruit', 'spins_ring_menu_clockwise_to_fruit');
+s25Fight.toggleRingMenu();
+
+// Step 33: Conflict-Swapping Gamepad Rebinding & 150ms Combat Input Buffer
+const gpCfg = GamepadUI.createDefaultSettings();
+const reb = GamepadUI.rebindAction(gpCfg, 'light', 2);
+check(reb.ok && gpCfg.bindings.light === 2 && gpCfg.bindings.heavy === 0 && reb.swappedWith === 'heavy', 'rebind_swaps_conflicting_gamepad_button_cleanly');
+s25Fight.player.state = 'idle';
+s25Fight.hitstop = 0.04;
+s25Fight.update(0.02, { light: true });
+check(s25Fight.player.state === 'idle' && s25Fight._hasBuffered('light'), 'buffers_discrete_press_during_hitstop');
+s25Fight.update(0.03, {});
+s25Fight.update(0.02, {});
+check(s25Fight.player.state === 'attack' && !s25Fight._hasBuffered('light'), 'consumes_buffered_press_on_first_unfrozen_frame');
+
+// Step 34: Home Hub Cross-Axis Overlap Spatial Navigation (wide button directly below narrow button beats closer off-column center)
+const narrowTop = { left: 10, top: 0, right: 90, bottom: 36, width: 80, height: 36 };
+const homeStackCands = [
+  { el: 'wideDirectlyBelow', rect: { left: 0, top: 52, right: 300, bottom: 92, width: 300, height: 40 } },
+  { el: 'offColumnNarrow',   rect: { left: 120, top: 48, right: 200, bottom: 88, width: 80, height: 40 } },
+];
+check(GamepadUI.findSpatialNeighbor(narrowTop, homeStackCands, 0, 1) === 'wideDirectlyBelow', 'spatial_nav_prefers_horizontally_overlapping_button_below');
+check(GamepadUI.readGamepadButton({ mapping: '', buttons: [], axes: [0, 0, 0.8, 0, 0, 0.9] }, 6) === true, 'reads_non_standard_xbox_lt_axis_cleanly');
+check(GamepadUI.readGamepadButton({ mapping: '', buttons: [], axes: [0, 0, -1.0, 0, 0, 0.9] }, 7) === true, 'reads_non_standard_xbox_rt_axis_cleanly');
+
+// Milestone 1: Centralized Combat Tuning, Crisp Z-Lane Hitboxes, Startup/Active/Recovery Phases,
+// Physical Bouncing XP Crystals & Lucre Coins, Rising-Pitch Chimes, Abilities & Mid-Combat ST Sparking!
+check(
+  Schemas.COMBAT_TUNING &&
+    Schemas.COMBAT_TUNING.zLaneTolerance === 26 &&
+    Schemas.COMBAT_TUNING.heavyAttack.startupSec > Schemas.COMBAT_TUNING.quickCombo.startupSec &&
+    Schemas.COMBAT_TUNING.heavyAttack.hitstopSec >= 0.075,
+  'centralized_combat_tuning_defines_z_tolerance_phases_and_hitstop'
+);
+check(
+  Schemas.EQUIPABLE_ABILITIES &&
+    ['lunge', 'backflip', 'guard', 'jump'].every((k) => Boolean(Schemas.EQUIPABLE_ABILITIES[k])) &&
+    Schemas.SPECIAL_TECHNIQUES &&
+    ['rising_crush', 'crescent_moon', 'aegis_counter', 'sky_plunge'].every((k) => Boolean(Schemas.SPECIAL_TECHNIQUES[k])),
+  'defines_4_equipable_abilities_and_4_sparkable_special_techniques'
+);
+
+const m1State = LandMake.createInitialGameState();
+const m1Fight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 10, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(m1State),
+  hero: m1State.hero,
+  corral: m1State.corral,
+});
+
+// 1. Strict Z-Axis Lane Tolerance: Misses when |dz| > zLaneTolerance, hits when aligned!
+m1Fight.companion.attackCd = 99; // isolate Hero hitbox checks from AI companion attacks
+m1Fight.player.invuln = 99;
+const zTarget = m1Fight.enemies[0];
+zTarget.hp = 200;
+zTarget.maxHp = 200;
+m1Fight.player.x = zTarget.x - 42;
+m1Fight.player.z = zTarget.z + Schemas.COMBAT_TUNING.zLaneTolerance + 14; // clearly out of lane
+m1Fight.player.facing = 1;
+const hpPreMiss = zTarget.hp;
+m1Fight.triggerLightAttack();
+m1Fight.update(0.04, {});
+check(zTarget.hp === hpPreMiss, 'melee_hitbox_rejects_enemy_outside_z_lane_tolerance');
+
+// Finish recovery & re-align inside Z-lane
+for (let i = 0; i < 8; i++) m1Fight.update(0.04, {});
+m1Fight.player.x = zTarget.x - 42;
+m1Fight.player.z = zTarget.z + 10; // inside 26px Z-lane
+const hpPreHit = zTarget.hp;
+m1Fight.triggerLightAttack();
+check(m1Fight.player.attackPhase === 'startup', 'quick_attack_begins_in_startup_phase');
+m1Fight.update(0.04, {});
+check(m1Fight.player.attackPhase === 'active' && zTarget.hp < hpPreHit && m1Fight.hitstop >= 0.04, 'quick_attack_transitions_to_active_hits_in_lane_and_applies_hitstop');
+for (let i = 0; i < 9; i++) m1Fight.update(0.04, {});
+check(m1Fight.player.state === 'idle' && m1Fight.player.attackPhase === 'none', 'quick_attack_completes_recovery_back_to_idle');
+
+// 2. Heavy Attack explicit startup wind-up -> active lunge & knockback -> recovery!
+m1Fight.hitstop = 0;
+m1Fight.player.x = zTarget.x - 62;
+m1Fight.player.z = zTarget.z;
+const xPreHeavy = m1Fight.player.x;
+const hpPreHeavy = zTarget.hp;
+check(m1Fight.triggerHeavyAttack(false) && m1Fight.player.attackPhase === 'startup', 'heavy_attack_begins_in_telegraphed_startup_phase');
+m1Fight.update(0.04, {});
+check(m1Fight.player.attackPhase === 'startup' && zTarget.hp === hpPreHeavy, 'heavy_attack_does_not_deal_damage_during_startup_windup');
+m1Fight.update(0.05, {});
+m1Fight.update(0.05, {});
+check(
+  m1Fight.player.attackPhase === 'active' &&
+    m1Fight.player.x > xPreHeavy &&
+    zTarget.hp < hpPreHeavy &&
+    m1Fight.hitstop >= 0.075 &&
+    m1Fight.shakeDirX === 1,
+  'heavy_attack_lunges_deals_damage_and_triggers_5_frame_hitstop_with_directional_shake'
+);
+
+// 3. Bouncing XP Crystals & Lucre Coins on defeat + ground magnetization + rising pitch step!
+m1Fight.hitstop = 0;
+m1Fight.crystals = [];
+const xpPreKill = m1Fight.collectedLoot.xp;
+m1Fight._damageEnemy(zTarget, zTarget.hp + 50, 1, true, true);
+const spawnedXpOrbs = m1Fight.crystals.filter((c) => c.kind === 'xp_crystal');
+const spawnedLucre = m1Fight.crystals.filter((c) => c.kind === 'lucre');
+check(spawnedXpOrbs.length >= 1 && spawnedLucre.length >= 1, 'enemy_defeat_spawns_physical_xp_crystals_and_lucre_coins');
+const xpAfterKillBeforePickup = m1Fight.collectedLoot.xp;
+// Position player near dropped crystals and step physics so they bounce & magnetize in!
+m1Fight.player.x = spawnedXpOrbs[0].x + 50;
+m1Fight.player.z = spawnedXpOrbs[0].z;
+for (let i = 0; i < 20; i++) m1Fight.update(0.04, {});
+check(
+  m1Fight.stats.xpCrystalsCollected >= 1 &&
+    m1Fight.collectedLoot.xp > xpAfterKillBeforePickup &&
+    m1Fight.crystalPitchStep >= 1,
+  'xp_crystals_magnetize_grant_xp_and_advance_rising_pitch_chime_step'
+);
+
+// 4. Equipable Abilities (Backflip, Jump, Guard, Lunge) & Mid-Combat "Spark!" ST Unlocking!
+m1Fight.hitstop = 0;
+m1Fight.player.state = 'idle';
+m1Fight.player.invuln = 0;
+m1Fight.player.backflipCd = 0;
+check(m1Fight.triggerBackflip() && m1Fight.player.state === 'backflip' && m1Fight.player.invuln > 0.3, 'backflip_ability_grants_extended_iframes');
+for (let i = 0; i < 12; i++) m1Fight.update(0.04, {});
+m1Fight.player.backflipCd = 0;
+m1Fight.triggerBackflip();
+for (let i = 0; i < 12; i++) m1Fight.update(0.04, {});
+m1Fight.player.backflipCd = 0;
+m1Fight.triggerBackflip(); // 3rd Backflip -> SPARKS Crescent Moon ST mid-combat!
+check(
+  m1Fight.unlockedSTs.includes('crescent_moon') &&
+    m1Fight.activeSTId === 'crescent_moon' &&
+    m1Fight.sparkBannerTimer > 1.5 &&
+    m1State.hero.unlockedSTs.includes('crescent_moon'),
+  'using_backflip_3_times_sparks_crescent_moon_st_mid_combat_and_persists_to_hero'
+);
+
+// Jump Ability & Sparked ST execution with full invulnerability!
+m1Fight.hitstop = 0;
+m1Fight.player.state = 'idle';
+m1Fight.player.y = 0;
+m1Fight.player.jumpCd = 0;
+check(m1Fight.triggerJump() && m1Fight.player.vy > 300, 'jump_ability_launches_hero_vertically');
+m1Fight.player.state = 'idle';
+m1Fight.player.invuln = 0;
+m1Fight.player.st = 100;
+const secondEnemy = m1Fight.enemies.find((e) => e.hp > 0);
+if (secondEnemy) {
+  m1Fight.player.x = secondEnemy.x - 40;
+  m1Fight.player.z = secondEnemy.z;
+  const hpPreSparkST = secondEnemy.hp;
+  check(
+    m1Fight.triggerSpecialTechnique() &&
+      m1Fight.player.invuln >= 0.7 &&
+      m1Fight.player.st === 0 &&
+      secondEnemy.hp < hpPreSparkST &&
+      m1Fight.specialBannerText.includes('CRESCENT MOON'),
+    'sparked_st_executes_with_invulnerability_banner_and_aoe_damage'
+  );
+}
+const hudLbls = GamepadUI.getAbilityHudLabels('xbox', GamepadUI.createDefaultSettings());
+check(hudLbls.quick === 'A' && hudLbls.heavy === 'X' && hudLbls.special === 'RB' && hudLbls.abilities.backflip === 'LB+B', 'gamepad_ability_hud_labels_expose_xbox_glyphs');
+
+// Milestone 2: 8-Spirit Mana Propagation, Distance-from-Home Scaling, Companion Flanking/Stances/Revive & Multi-Room Dungeons!
+check(
+  Array.isArray(Schemas.MANA_SPIRITS) &&
+    Schemas.MANA_SPIRITS.length === 8 &&
+    ['wisp', 'shade', 'dryad', 'aura', 'sala', 'gnome', 'jinn', 'undine'].every((sp) => Boolean(Schemas.MANA_SPIRIT_META[sp])),
+  'defines_all_8_legend_of_mana_spirits'
+);
+
+const m2State = LandMake.createInitialGameState();
+m2State.inventoryArtifacts.push('flame_crystal', 'sunken_bell');
+LandMake.placeArtifact(m2State, 'mailbox', 0, 0);
+LandMake.placeArtifact(m2State, 'mossy_stone', 1, 0);   // Distance 1 from Home
+LandMake.placeArtifact(m2State, 'flame_crystal', 2, 0); // Distance 2 from Home
+LandMake.placeArtifact(m2State, 'sunken_bell', 3, 0);   // Distance 3 from Home
+
+const nearTile = m2State.grid[0][1];
+const farTile = m2State.grid[0][3];
+check(
+  nearTile.spirits.dryad >= 3 &&
+    nearTile.spirits.wisp >= 1 &&
+    farTile.spirits.undine >= 3 &&
+    farTile.spirits.sala >= 1,
+  '8_spirit_mana_propagates_to_self_and_orthogonal_neighbors'
+);
+check(
+  LandMake.getDistanceFromHome(m2State, 1, 0) === 1 &&
+    LandMake.getDistanceFromHome(m2State, 3, 0) === 3 &&
+    farTile.modifiers.enemyLevel > nearTile.modifiers.enemyLevel &&
+    farTile.modifiers.enemyHpMult > nearTile.modifiers.enemyHpMult &&
+    farTile.modifiers.aggressionMult > nearTile.modifiers.aggressionMult &&
+    farTile.modifiers.rareDropBonusPct > nearTile.modifiers.rareDropBonusPct,
+  'distance_from_home_scales_enemy_level_hp_aggression_and_rare_drops'
+);
+
+// Companion Stances (Aggressive/Defensive/Support), Flanking, Knockback Combo & Downed/Revive Loop!
+const m2Fight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: farTile.modifiers,
+  heroStats: LandMake.getEffectiveHeroStats(m2State),
+  hero: m2State.hero,
+  corral: m2State.corral,
+  multiRoom: true,
+  questTitle: "The Teapot's Lost Whistle",
+  questNpc: 'Sir Kettleton',
+});
+check(m2Fight.questStartBanner && m2Fight.questStartBanner.title === "The Teapot's Lost Whistle", 'multi_room_dungeon_displays_quest_start_banner');
+check(m2Fight.enemyLevel === farTile.modifiers.enemyLevel && m2Fight.enemies[0].level === farTile.modifiers.enemyLevel, 'combat_enemies_inherit_distance_scaled_level');
+
+// Test Stance aliases & labels
+check(m2Fight.setAllyStance('support') === 'looter' && m2Fight.getAllyStanceLabel().includes('Support'), 'supports_support_companion_stance');
+check(m2Fight.setAllyStance('defensive') === 'guard' && m2Fight.getAllyStanceLabel().includes('Defensive'), 'supports_defensive_companion_stance');
+check(m2Fight.setAllyStance('aggressive') === 'assault' && m2Fight.getAllyStanceLabel().includes('Aggressive'), 'supports_aggressive_companion_stance');
+
+// Test Companion Downed & Stand-Near Revive!
+m2Fight.player.invuln = 99;
+m2Fight.companion.hp = 10;
+m2Fight.companion.invuln = 0;
+m2Fight.damageCompanion(50);
+check(m2Fight.companion.downed === true && m2Fight.companion.hp === 0, 'companion_enters_downed_state_at_zero_hp');
+m2Fight.player.x = m2Fight.companion.x + 12;
+m2Fight.player.z = m2Fight.companion.z;
+for (let i = 0; i < 35; i++) m2Fight.update(0.04, {});
+check(m2Fight.companion.downed === false && m2Fight.companion.hp > 0, 'standing_near_downed_companion_revives_it');
+
+// Test Multi-Room Linked Dungeon Progression (Room 1 Clear -> Exit Portal -> Walk Right -> Room 2 -> Victory!)
+for (const e of m2Fight.enemies) e.hp = 0;
+m2Fight.update(0.04, {});
+check(m2Fight.roomCleared === true && m2Fight.exitPortal !== null && m2Fight.waveIdx === 0, 'clearing_room_1_opens_glowing_directional_exit_portal');
+m2Fight.player.x = 850;
+m2Fight.update(0.04, {});
+check(m2Fight.waveIdx === 1 && m2Fight.roomCleared === false && m2Fight.player.x < 200 && m2Fight.enemies.length > 0, 'walking_into_exit_portal_advances_to_room_2');
+for (const e of m2Fight.enemies) e.hp = 0;
+m2Fight.update(0.04, {});
+check(m2Fight.status === 'victory', 'clearing_final_linked_room_triggers_victory');
+
+// ==================== MILESTONE 3 TESTS ====================
+
+// 1. Full 8-Spirit Blacksmithing & Equipment Forging (Materials, 8 Spirits, Armor DEF/Resists & Blade Auras)
+check(
+  Schemas.FORGE_MATERIALS &&
+    ['iron', 'dior_wood', 'mythril', 'lorimar_iron', 'dragonbone'].every((id) => Boolean(Schemas.FORGE_MATERIALS[id])) &&
+    Schemas.SPIRIT_FORGE_RECIPES &&
+    ['wisp', 'shade', 'dryad', 'aura', 'sala', 'gnome', 'jinn', 'undine'].every((id) => Boolean(Schemas.SPIRIT_FORGE_RECIPES[id])),
+  'm3_defines_5_classic_lom_materials_and_8_mana_spirit_forge_recipes'
+);
+
+const m3State = LandMake.createInitialGameState();
+m3State.forgeMaterials.dragonbone = 2;
+m3State.forgeMaterials.lorimar_iron = 2;
+m3State.spiritEssences.sala = 2;
+m3State.spiritEssences.undine = 2;
+m3State.spiritEssences.wisp = 2;
+
+const baseStatsM3 = LandMake.getEffectiveHeroStats(m3State);
+const forgeWepRes = LandMake.forgeEquipment(m3State, 'weapon', 'dragonbone', 'sala');
+check(
+  forgeWepRes.ok &&
+    m3State.hero.weapon.materialId === 'dragonbone' &&
+    (m3State.hero.weapon.spiritInfusions.sala || 0) >= 1 &&
+    LandMake.getEffectiveHeroStats(m3State).totalAtk > baseStatsM3.totalAtk &&
+    LandMake.getWeaponBladeAura(m3State.hero.weapon).color === Schemas.SPIRIT_FORGE_RECIPES.sala.color,
+  'm3_forging_weapon_with_dragonbone_and_sala_upgrades_atk_and_evolves_blade_aura'
+);
+const forgeWepRes2 = LandMake.forgeEquipment(m3State, 'weapon', 'dragonbone', 'wisp');
+check(
+  forgeWepRes2.ok &&
+    LandMake.getWeaponBladeAura(m3State.hero.weapon).tier >= 3 &&
+    LandMake.getWeaponBladeAura(m3State.hero.weapon).totalSpiritLevels === 2,
+  'm3_multi_spirit_weapon_forging_evolves_blade_aura_tier'
+);
+
+const hpBeforeArmor = m3State.hero.maxHp;
+const forgeArmRes = LandMake.forgeEquipment(m3State, 'armor', 'lorimar_iron', 'undine');
+const statsAfterArmor = LandMake.getEffectiveHeroStats(m3State);
+check(
+  forgeArmRes.ok &&
+    m3State.hero.armor.materialId === 'lorimar_iron' &&
+    m3State.hero.maxHp > hpBeforeArmor &&
+    statsAfterArmor.totalDef >= 10 &&
+    (statsAfterArmor.elementResistances.water || 0) >= 20,
+  'm3_forging_armor_with_lorimar_iron_and_undine_boosts_def_max_hp_and_water_resist'
+);
+
+// Verify Armor DEF + Elemental Resistance actually reduces incoming combat damage!
+const bareState = LandMake.createInitialGameState();
+const bareCombat = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'water' },
+  heroStats: LandMake.getEffectiveHeroStats(bareState),
+  hero: bareState.hero,
+});
+const armoredCombat = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'water' },
+  heroStats: LandMake.getEffectiveHeroStats(m3State),
+  hero: m3State.hero,
+});
+bareCombat.player.invuln = 0;
+armoredCombat.player.invuln = 0;
+const bareHp0 = bareCombat.player.hp;
+const armHp0 = armoredCombat.player.hp;
+bareCombat._hitPlayer(30, 1, 'water');
+armoredCombat._hitPlayer(30, 1, 'water');
+check(
+  armHp0 - armoredCombat.player.hp < bareHp0 - bareCombat.player.hp,
+  'm3_forged_armor_def_and_elemental_resistance_mitigate_incoming_damage'
+);
+
+// 2. Ability & ST Deck Customizer (9 Abilities, 4+4 Slots, Multi-Ability Spark Chains & Ring Menu Deck)
+check(
+  ['lunge', 'backflip', 'guard', 'jump', 'roll', 'grapple', 'counter', 'double_jump', 'spin'].every(
+    (id) => Boolean(Schemas.EQUIPABLE_ABILITIES[id])
+  ),
+  'm3_defines_all_9_equipable_abilities'
+);
+check(
+  LandMake.equipAbilitySlot(m3State, 0, 'roll').ok &&
+    LandMake.equipAbilitySlot(m3State, 1, 'spin').ok &&
+    LandMake.equipAbilitySlot(m3State, 2, 'counter').ok &&
+    LandMake.equipAbilitySlot(m3State, 3, 'double_jump').ok &&
+    m3State.hero.abilitySlots.join(',') === 'roll,spin,counter,double_jump',
+  'm3_can_customize_all_4_ability_slots_freely'
+);
+
+const deckFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(m3State),
+  hero: m3State.hero,
+  corral: m3State.corral,
+});
+// Verify all 5 new abilities execute cleanly in combat!
+for (const e of deckFight.enemies) { e.maxHp = 500; e.hp = 500; }
+deckFight.player.rollCd = 0;
+check(deckFight.triggerAbilitySlot(0, 1, 0) && deckFight.player.state === 'roll' && deckFight.player.invuln > 0.25, 'm3_roll_ability_tumbles_with_iframes');
+deckFight.player.state = 'idle';
+deckFight.player.spinCd = 0;
+const spinTarget = deckFight.enemies[0];
+deckFight.player.x = spinTarget.x - 30;
+deckFight.player.z = spinTarget.z;
+const hpPreSpin = spinTarget.hp;
+check(deckFight.triggerAbilitySlot(1, 0, 0) && deckFight.player.state === 'spin' && spinTarget.hp < hpPreSpin, 'm3_spin_ability_cleaves_nearby_enemies');
+
+// Counter Stance riposte on incoming hit!
+deckFight.player.state = 'idle';
+deckFight.player.invuln = 0;
+deckFight.player.counterCd = 0;
+check(deckFight.triggerAbilitySlot(2, 0, 0) && deckFight.player.counterStanceTimer > 0.3, 'm3_counter_ability_activates_counter_stance');
+const hpPreCounter = deckFight.player.hp;
+const enemyHpPreCounter = spinTarget.hp;
+deckFight._hitPlayer(20, -1, 'earth', spinTarget);
+check(
+  deckFight.player.hp === hpPreCounter && spinTarget.hp < enemyHpPreCounter,
+  'm3_counter_stance_negates_damage_and_ripostes_attacker'
+);
+
+// Double Jump air launch!
+deckFight.player.state = 'idle';
+deckFight.player.y = 0;
+deckFight.player.vy = 0;
+deckFight.player.jumpCd = 0;
+deckFight.triggerJump();
+check(deckFight.player.y >= 0 && deckFight.player.vy > 200, 'm3_first_jump_lifts_hero');
+deckFight.player.y = 45;
+deckFight.player.vy = -50;
+check(deckFight.triggerDoubleJump() && deckFight.player.airJumpsUsed === 1 && deckFight.player.vy > 250, 'm3_double_jump_launches_second_time_midair');
+
+// Grapple throw!
+deckFight.player.state = 'idle';
+deckFight.player.y = 0;
+deckFight.player.grappleCd = 0;
+const grapTarget = deckFight.enemies.find((e) => e.hp > 0);
+deckFight.player.x = grapTarget.x - 35;
+deckFight.player.z = grapTarget.z;
+const hpPreGrap = grapTarget.hp;
+check(deckFight.triggerGrapple() && grapTarget.hp < hpPreGrap, 'm3_grapple_ability_throws_enemy_and_deals_damage');
+
+// Multi-Ability Spark Chains: Lunge + Jump -> Dragon Dive, Roll + Spin -> Cyclone Tempest!
+deckFight.recordAbilityUse('lunge');
+deckFight.recordAbilityUse('lunge');
+deckFight.recordAbilityUse('jump');
+deckFight.recordAbilityUse('jump');
+check(
+  deckFight.unlockedSTs.includes('dragon_dive') && m3State.hero.unlockedSTs.includes('dragon_dive'),
+  'm3_lunge_plus_jump_sparks_dragon_dive_multi_ability_chain'
+);
+deckFight.recordAbilityUse('roll');
+deckFight.recordAbilityUse('roll');
+deckFight.recordAbilityUse('spin');
+deckFight.recordAbilityUse('spin');
+check(
+  deckFight.unlockedSTs.includes('cyclone_tempest'),
+  'm3_roll_plus_spin_sparks_cyclone_tempest_multi_ability_chain'
+);
+
+// Swap 4 ST Deck Slots & execute Dragon Dive!
+check(
+  LandMake.equipSTSlot(m3State, 0, 'dragon_dive').ok &&
+    deckFight.setSTSlot(0, 'dragon_dive') &&
+    deckFight.selectSTSlot(0) &&
+    deckFight.activeSTId === 'dragon_dive',
+  'm3_st_deck_slot_customization_equips_and_selects_dragon_dive'
+);
+deckFight.player.state = 'idle';
+deckFight.player.st = 100;
+const diveTarget = deckFight.enemies.find((e) => e.hp > 0);
+if (diveTarget) {
+  deckFight.player.x = diveTarget.x - 60;
+  deckFight.player.z = diveTarget.z;
+  const hpPreDive = diveTarget.hp;
+  check(
+    deckFight.triggerSpecialTechnique() && diveTarget.hp < hpPreDive && deckFight.specialBannerText.includes('DRAGON DIVE'),
+    'm3_dragon_dive_spark_chain_st_executes_and_damages_enemies'
+  );
+}
+const ringSample = [0, 1, 6, 7].map((i) => { deckFight.ringCursor = i; return deckFight.getRingMenuAction(); });
+check(
+  ringSample[0] === 'weapon' && ringSample[1] === 'fruit' && ringSample[2] === 'deck' && ringSample[3] === 'feel',
+  'm3_ring_menu_exposes_deck_and_feel_while_preserving_legacy_indices'
+);
+
+// 3. Branching Multi-Room Dungeons & Environmental Puzzles (Pressure Plate, Shortcut Wall, Secret Vault & Spirit Shrine)
+const branchFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 10, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(m3State),
+  hero: m3State.hero,
+  corral: m3State.corral,
+  multiRoom: true,
+});
+check(
+  branchFight.dungeonBranch &&
+    branchFight.pressurePlates.length >= 1 &&
+    branchFight.shortcutWalls.length >= 1,
+  'm3_branching_dungeon_spawns_pressure_plate_and_destructible_shortcut_wall'
+);
+
+// Step on Pressure Plate to unseal West Spirit Shrine!
+const plate = branchFight.pressurePlates[0];
+branchFight.player.x = plate.x;
+branchFight.player.z = plate.z;
+branchFight.update(0.04, {});
+check(plate.pressed === true && branchFight.dungeonBranch.westUnlocked === true, 'm3_stepping_on_pressure_plate_unseals_west_spirit_shrine');
+
+// Shatter Cracked Shortcut Wall with Heavy Strike to unseal North Secret Vault!
+const wall = branchFight.shortcutWalls[0];
+branchFight.player.x = wall.x - 45;
+branchFight.player.z = wall.z;
+branchFight.player.facing = 1;
+for (let hit = 0; hit < 4 && !wall.broken; hit++) {
+  branchFight._checkShortcutWallHit(true, false, wall.x, wall.z, 90, 60);
+}
+check(wall.broken === true && branchFight.dungeonBranch.northUnlocked === true, 'm3_heavy_strikes_shatter_shortcut_wall_and_unseal_north_secret_vault');
+
+// Clear Main Room 0 -> North, West, and East exits open!
+for (const e of branchFight.enemies) e.hp = 0;
+branchFight.update(0.04, {});
+check(
+  branchFight.roomCleared &&
+    branchFight.roomExits.north &&
+    branchFight.roomExits.west &&
+    branchFight.roomExits.east,
+  'm3_clearing_hub_room_opens_north_west_and_east_directional_exits'
+);
+
+// Enter West Spirit Shrine -> heals hero & awards guaranteed Mana Spirit essence!
+const hpPreShrine = (branchFight.player.hp = 35);
+const spiritEssPre = Object.values(branchFight.collectedLoot.spiritEssences || {}).reduce((a, b) => a + b, 0);
+check(
+  branchFight.enterRoomExit('west') &&
+    branchFight.dungeonBranch.currentRoomId === 'spirit_shrine' &&
+    branchFight.player.hp > hpPreShrine &&
+    Object.values(branchFight.collectedLoot.spiritEssences || {}).reduce((a, b) => a + b, 0) > spiritEssPre,
+  'm3_entering_west_spirit_shrine_heals_hero_and_grants_spirit_essence'
+);
+// Clear any shrine guardian & return East to main_0, then enter North Secret Treasure Vault & clear it for rare forge materials!
+for (const e of branchFight.enemies) e.hp = 0;
+branchFight.update(0.04, {});
+check(branchFight.enterRoomExit('east') && branchFight.dungeonBranch.currentRoomId === 'main_0', 'm3_can_return_from_spirit_shrine_to_main_hub');
+check(branchFight.enterRoomExit('north') && branchFight.dungeonBranch.currentRoomId === 'secret_treasure' && branchFight.enemies.length > 0, 'm3_entering_north_secret_vault_spawns_vault_guardians');
+const goldPreVault = branchFight.collectedLoot.gold;
+for (const e of branchFight.enemies) e.hp = 0;
+branchFight.update(0.04, {});
+const forgedMatLoot = Object.values(branchFight.collectedLoot.forgeMaterials || {}).reduce((a, b) => a + b, 0);
+check(
+  branchFight.dungeonBranch.secretLooted === true &&
+    branchFight.collectedLoot.gold > goldPreVault &&
+    forgedMatLoot >= 1,
+  'm3_clearing_north_secret_vault_awards_bonus_gold_and_rare_forge_materials'
+);
+check(branchFight.enterRoomExit('south') && branchFight.dungeonBranch.currentRoomId === 'main_0', 'm3_returning_south_restores_main_hub');
+check(branchFight.enterRoomExit('east') && branchFight.waveIdx === 1, 'm3_east_exit_continues_main_dungeon_path');
+
+// 4. Distinct Enemy Archetypes (Shielded Knight, Kiting Mage, Healing/Summoner Cleric), Boss Set-Pieces & Feel Toggles
+const tacFight = new Combat25D({
+  encounterId: 'lumina_sanctuary_nave',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(m3State),
+  hero: m3State.hero,
+  corral: m3State.corral,
+});
+const knight = tacFight.enemies.find((e) => e.type === 'aegis_knight');
+const mage = tacFight.enemies.find((e) => e.type === 'astral_mage');
+check(Boolean(knight) && Boolean(mage), 'm3_lumina_sanctuary_spawns_shielded_knight_and_kiting_mage');
+
+// Shielded Knight blocks frontal light attack, takes damage on flank, and breaks guard on Heavy!
+knight.facing = -1; // facing left
+knight.guardBrokenTimer = 0;
+const knightHp0 = knight.hp;
+tacFight.player.x = knight.x - 45; // in front of knight
+tacFight._damageEnemy(knight, 25, 1, false, false, { attackerX: tacFight.player.x });
+check(knight.hp === knightHp0, 'm3_shielded_knight_blocks_frontal_light_attack');
+
+// Flank from behind (companion or player at knight.x + 50 while knight faces left)
+tacFight._damageEnemy(knight, 25, -1, false, false, { attackerX: knight.x + 50 });
+check(knight.hp < knightHp0, 'm3_flanking_shielded_knight_from_behind_bypasses_shield');
+
+// Heavy strike from front triggers Guard Break!
+const knightHpPreBreak = knight.hp;
+tacFight._damageEnemy(knight, 25, 1, true, false, { attackerX: knight.x - 45 });
+check(knight.guardBrokenTimer > 1.5 && knight.hp < knightHpPreBreak, 'm3_heavy_attack_guard_breaks_shielded_knight');
+
+// Dryad Cleric healing channel (interruptible!) in Lumina Sanctuary wave 1
+tacFight.waveIdx = 1;
+tacFight._spawnWave(1);
+const cleric = tacFight.enemies.find((e) => e.type === 'dryad_cleric');
+check(Boolean(cleric), 'm3_lumina_sanctuary_wave_2_spawns_dryad_cleric_healer');
+cleric.state = 'channel_heal';
+cleric.stateTimer = 0.85;
+tacFight._damageEnemy(cleric, 15, 1, false, false);
+check(cleric.state === 'stun', 'm3_hitting_dryad_cleric_interrupts_heal_channel');
+
+// Boss telegraphed Arena Set-Piece spawns hazards and detonates cleanly!
+const clericFight = new Combat25D({
+  encounterId: 'thornspire_boss_hall',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(m3State),
+  hero: m3State.hero,
+  corral: m3State.corral,
+});
+const m3Boss = clericFight.enemies.find((e) => e.type === 'lord_brambelot');
+check(Boolean(m3Boss), 'm3_boss_hall_spawns_lord_brambelot');
+m3Boss.setPieceCd = 0.01;
+clericFight.arenaHazards = [];
+clericFight.player.invuln = 99;
+clericFight.update(0.05, {});
+check(clericFight.arenaHazards.length >= 1, 'm3_boss_triggers_telegraphed_arena_set_piece_hazards');
+
+// Accessibility & Feel Toggles (Shake Intensity: off / low / normal & Reduced Flash)
+const feelOff = LandMake.setFeelSettings(m3State, { shakeIntensity: 'off', reducedFlash: true });
+check(feelOff.shakeIntensity === 'off' && feelOff.reducedFlash === true, 'm3_feel_settings_update_and_persist_on_state');
+const savedFeelRaw = LandMake.serializeState(m3State);
+const loadedFeel = LandMake.deserializeState(savedFeelRaw);
+check(
+  loadedFeel.feelSettings.shakeIntensity === 'off' &&
+    loadedFeel.feelSettings.reducedFlash === true &&
+    loadedFeel.hero.armor.materialId === 'lorimar_iron' &&
+    loadedFeel.hero.abilitySlots.join(',') === 'roll,spin,counter,double_jump',
+  'm3_forged_equipment_custom_deck_and_feel_settings_survive_save_load'
+);
+
+clericFight.setFeelSettings({ shakeIntensity: 'off', reducedFlash: true });
+clericFight.shake = 0;
+clericFight.hitstopFlash = 0;
+clericFight._triggerFlash(0.12);
+clericFight.shake = Math.max(clericFight.shake, 14 * clericFight.getShakeMultiplier());
+check(clericFight.shake === 0 && clericFight.hitstopFlash === 0, 'm3_feel_toggles_zero_out_shake_and_flash_when_off_and_reduced');
+clericFight.setFeelSettings({ shakeIntensity: 'low', reducedFlash: false });
+clericFight._triggerFlash(0.1);
+check(clericFight.getShakeMultiplier() === 0.45 && clericFight.hitstopFlash > 0, 'm3_feel_low_shake_scales_multiplier_and_allows_flash_when_disabled');
+
+// ==================== MILESTONE 4 TESTS ====================
+
+// 1. Versioned Save Schema & serializeGameState / deserializeGameState Round-Trip Fidelity
+check(
+  Number.isInteger(Schemas.SAVE_SCHEMA_VERSION) &&
+    Schemas.SAVE_SCHEMA_VERSION >= 4 &&
+    typeof Schemas.serializeGameState === 'function' &&
+    typeof Schemas.deserializeGameState === 'function' &&
+    typeof LandMake.serializeGameState === 'function' &&
+    typeof LandMake.deserializeGameState === 'function',
+  'm4_exposes_versioned_save_schema_and_serialization_helpers'
+);
+
+const m4State = LandMake.createInitialGameState();
+m4State.inventoryArtifacts.push('flame_crystal', 'sunken_bell');
+LandMake.placeArtifact(m4State, 'mailbox', 1, 1);
+LandMake.placeArtifact(m4State, 'mossy_stone', 2, 1);
+LandMake.placeArtifact(m4State, 'flame_crystal', 2, 2);
+m4State.hero.level = 7;
+m4State.hero.xp = 42;
+m4State.gold = 345;
+m4State.hero.abilitySlots = ['lunge', 'roll', 'counter', 'double_jump'];
+m4State.hero.unlockedSTs = ['rising_crush', 'dragon_dive'];
+m4State.hero.stSlots = ['dragon_dive', 'rising_crush', null, null];
+m4State.forgeMaterials.dragonbone = 3;
+m4State.spiritEssences.sala = 2;
+LandMake.forgeEquipment(m4State, 'weapon', 'dragonbone', 'sala');
+m4State.corral.customPetName = 'Pippin';
+m4State.corral.petLevel = 4;
+m4State.corral.petBond = 3;
+m4State.corral.companionStance = 'guard';
+m4State.completedQuests.push('teapots_lost_whistle');
+m4State.diary.push('Day 3: Sir Kettleton sang in B-flat after recovering his whistle.');
+m4State.feelSettings = { shakeIntensity: 'low', reducedFlash: true };
+
+const serializedV4 = Schemas.serializeGameState(m4State);
+const parsedV4 = JSON.parse(serializedV4);
+check(
+  parsedV4.schemaVersion === Schemas.SAVE_SCHEMA_VERSION &&
+    typeof parsedV4.savedAt === 'string' &&
+    parsedV4.corral.companionStance === 'guard',
+  'm4_serialized_payload_stamps_schema_version_and_metadata'
+);
+
+const restoredV4 = Schemas.deserializeGameState(serializedV4, { silent: true });
+check(
+  restoredV4.ok === true &&
+    restoredV4.recovered === false &&
+    restoredV4.state.schemaVersion === Schemas.SAVE_SCHEMA_VERSION &&
+    restoredV4.state.grid[1][1].artifactId === 'mailbox' &&
+    restoredV4.state.grid[1][2].artifactId === 'mossy_stone' &&
+    restoredV4.state.grid[2][2].artifactId === 'flame_crystal' &&
+    restoredV4.state.grid[1][2].spirits.dryad >= 3 &&
+    restoredV4.state.grid[1][2].spirits.sala >= 1 &&
+    restoredV4.state.hero.level === 7 &&
+    restoredV4.state.gold === 345 &&
+    restoredV4.state.hero.abilitySlots.join(',') === 'lunge,roll,counter,double_jump' &&
+    restoredV4.state.hero.unlockedSTs.includes('dragon_dive') &&
+    restoredV4.state.hero.stSlots[0] === 'dragon_dive' &&
+    restoredV4.state.hero.weapon.materialId === 'dragonbone' &&
+    (restoredV4.state.hero.weapon.spiritInfusions.sala || 0) >= 1 &&
+    restoredV4.state.corral.customPetName === 'Pippin' &&
+    restoredV4.state.corral.petLevel === 4 &&
+    restoredV4.state.corral.companionStance === 'guard' &&
+    restoredV4.state.completedQuests.includes('teapots_lost_whistle') &&
+    restoredV4.state.diary.some((d) => d.includes('Sir Kettleton sang in B-flat')) &&
+    restoredV4.state.feelSettings.shakeIntensity === 'low' &&
+    restoredV4.state.feelSettings.reducedFlash === true,
+  'm4_serialize_deserialize_round_trip_preserves_full_game_state_and_8_spirit_grid'
+);
+
+// Raw JSON import via importSaveCode (in addition to base64 code)
+const jsonImportState = LandMake.importSaveCode(serializedV4);
+check(
+  Boolean(jsonImportState) && jsonImportState.gold === 345 && jsonImportState.hero.level === 7,
+  'm4_import_save_code_accepts_raw_json_exports'
+);
+
+// 2. Corrupted, Empty, Legacy-Version & Future-Version Save Recovery (never crashes!)
+const corruptJsonRes = Schemas.deserializeGameState('{not valid json!!!', { silent: true });
+check(
+  corruptJsonRes.ok === false &&
+    corruptJsonRes.recovered === true &&
+    corruptJsonRes.state &&
+    Array.isArray(corruptJsonRes.state.grid) &&
+    corruptJsonRes.state.grid.length === 6,
+  'm4_corrupted_json_recovers_gracefully_with_fresh_state_without_crashing'
+);
+
+const brokenGridRes = Schemas.deserializeGameState(JSON.stringify({ schemaVersion: 4, grid: 'broken', hero: null }), { silent: true });
+check(
+  brokenGridRes.ok === false &&
+    brokenGridRes.recovered === true &&
+    brokenGridRes.state.grid.length === 6,
+  'm4_malformed_grid_payload_recovers_gracefully'
+);
+
+const futureVerRes = Schemas.deserializeGameState(JSON.stringify({ schemaVersion: 999, grid: m4State.grid, hero: m4State.hero }), { silent: true });
+check(
+  futureVerRes.ok === false &&
+    futureVerRes.recovered === true &&
+    /newer|unsupported/i.test(futureVerRes.reason || ''),
+  'm4_future_schema_version_fails_safely_with_recovery_fallback'
+);
+
+const legacyPayload = JSON.parse(serializedV4);
+delete legacyPayload.schemaVersion;
+delete legacyPayload.corral.companionStance;
+delete legacyPayload.hero.stSlots;
+delete legacyPayload.feelSettings;
+const migratedLegacyRes = Schemas.deserializeGameState(JSON.stringify(legacyPayload), { silent: true });
+check(
+  migratedLegacyRes.ok === true &&
+    migratedLegacyRes.migrated === true &&
+    migratedLegacyRes.fromVersion === 1 &&
+    migratedLegacyRes.state.schemaVersion === Schemas.SAVE_SCHEMA_VERSION &&
+    migratedLegacyRes.state.corral.companionStance === 'assault' &&
+    Array.isArray(migratedLegacyRes.state.hero.stSlots) &&
+    migratedLegacyRes.state.hero.stSlots.length === 4 &&
+    migratedLegacyRes.state.grid[1][2].spirits.dryad >= 3,
+  'm4_outdated_v1_save_migrates_cleanly_to_current_schema_version'
+);
+
+// 3. Asset Manifest & Preloader with Zero-Breakage Procedural Fallback Resolution
+check(
+  Schemas.ASSET_MANIFEST &&
+    Array.isArray(Schemas.ASSET_MANIFEST.backgrounds) &&
+    Schemas.ASSET_MANIFEST.backgrounds.length >= 12 &&
+    Array.isArray(Schemas.ASSET_MANIFEST.sprites) &&
+    Array.isArray(Schemas.ASSET_MANIFEST.audio) &&
+    Schemas.ASSET_MANIFEST.audio.length >= 4 &&
+    typeof AssetLoader === 'function',
+  'm4_defines_asset_manifest_and_asset_loader'
+);
+
+const testLoader = new AssetLoader({
+  imageLoader: async (src) => {
+    if (src.includes('whispering_woods')) return { naturalWidth: 960, naturalHeight: 480, complete: true, src };
+    throw new Error('404 Not Found');
+  },
+  audioProber: async (src) => src.endsWith('bgm_overworld.mp3'),
+});
+
+await testLoader.preload({
+  backgrounds: [
+    { id: 'bg_ok', src: 'assets/backgrounds/whispering_woods.jpg' },
+  ],
+  sprites: [
+    { id: 'sprite_missing', src: 'assets/sprites/missing_hero.png', optional: true },
+  ],
+  audio: [
+    { id: 'bgm_overworld', sources: ['assets/audio/bgm_overworld.ogg', 'assets/audio/bgm_overworld.mp3'], kind: 'bgm', optional: true },
+    { id: 'bgm_boss', sources: ['assets/audio/bgm_boss.ogg'], kind: 'bgm', optional: true },
+  ],
+});
+
+const loadedBg = testLoader.resolveWithFallback('bg_ok', () => 'procedural-bg');
+const missingSprite = testLoader.resolveWithFallback('sprite_missing', () => 'procedural-hero');
+const loadedBgm = testLoader.getAudioUrl('bgm_overworld');
+const missingBgm = testLoader.getAudioUrl('bgm_boss');
+const summary = testLoader.getSummary();
+
+check(
+  loadedBg.source === 'asset' &&
+    loadedBg.value.naturalWidth === 960 &&
+    missingSprite.source === 'procedural' &&
+    missingSprite.value === 'procedural-hero' &&
+    loadedBgm === 'assets/audio/bgm_overworld.mp3' &&
+    missingBgm === null &&
+    summary.loaded === 2 &&
+    summary.fallbacks === 2 &&
+    summary.total === 4,
+  'm4_asset_loader_resolves_available_assets_and_falls_back_cleanly_when_missing'
+);
+
+// 4. Audio Settings Persistence (Master/Music/SFX/Mute) & 4-State Dynamic BGM Crossfade
+const mockStore = {};
+sandbox.localStorage = {
+  getItem: (k) => (k in mockStore ? mockStore[k] : null),
+  setItem: (k, v) => { mockStore[k] = String(v); },
+  removeItem: (k) => { delete mockStore[k]; },
+};
+const m4Audio = new StorybookAudio();
+m4Audio.setMasterVolume(0.75);
+m4Audio.setMusicVolume(0.6);
+m4Audio.setSfxVolume(0.9);
+m4Audio.muted = true;
+m4Audio.saveAudioSettings();
+
+const m4AudioReloaded = new StorybookAudio();
+m4AudioReloaded.loadAudioSettings();
+check(
+  Math.abs(m4AudioReloaded.masterVolume - 0.75) < 0.01 &&
+    Math.abs(m4AudioReloaded.musicVolume - 0.6) < 0.01 &&
+    Math.abs(m4AudioReloaded.sfxVolume - 0.9) < 0.01 &&
+    m4AudioReloaded.muted === true,
+  'm4_audio_settings_persist_and_restore_from_local_storage'
+);
+
+m4AudioReloaded.muted = false;
+m4AudioReloaded.crossfadeBgm('overworld', 0.4);
+const mode1 = m4AudioReloaded.bgmMode;
+m4AudioReloaded.crossfadeBgm('town', 0.4);
+const mode2 = m4AudioReloaded.bgmMode;
+m4AudioReloaded.crossfadeBgm('combat', 0.4);
+const mode3 = m4AudioReloaded.bgmMode;
+m4AudioReloaded.crossfadeBgm('boss', 0.4);
+const mode4 = m4AudioReloaded.bgmMode;
+check(
+  mode1 === 'overworld' && mode2 === 'town' && mode3 === 'combat' && mode4 === 'boss',
+  'm4_audio_crossfades_across_overworld_town_combat_and_boss_states'
+);
+
+// 5. Floating Damage Number Color-Coding (Normal White, Weakness Gold/Large, Resisted Gray, Heal Emerald) & Stance Persistence
+const styleNormal = Combat25D.getHitNumberStyle('normal');
+const styleWeak = Combat25D.getHitNumberStyle('weakness');
+const styleResist = Combat25D.getHitNumberStyle('resisted');
+const styleHeal = Combat25D.getHitNumberStyle('heal');
+check(
+  styleNormal.color === '#fffdf5' &&
+    styleWeak.color === '#ffd166' &&
+    styleWeak.scale > styleNormal.scale &&
+    styleResist.color === '#b0b8c1' &&
+    styleHeal.color === '#4ade80',
+  'm4_floating_damage_number_styles_match_storybook_hit_type_palette'
+);
+
+const m4Combat = new Combat25D({
+  encounterId: 'cinder_market_alley',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'fire' },
+  heroStats: { ...LandMake.getEffectiveHeroStats(m4State), infusedElement: 'water' },
+  hero: m4State.hero,
+  corral: m4State.corral,
+});
+check(m4Combat.allyStance === 'guard', 'm4_combat_restores_persisted_companion_stance');
+m4Combat.setAllyStance('looter');
+check(m4State.corral.companionStance === 'looter', 'm4_changing_companion_stance_persists_to_corral_state');
+
+const fireImp = m4Combat.enemies.find((e) => e.element === 'fire');
+if (fireImp) {
+  m4Combat.floatingTexts = [];
+  m4Combat._damageEnemy(fireImp, 20, 1, false, false);
+  const weakPop = m4Combat.floatingTexts.find((ft) => ft.hitType === 'weakness');
+  check(Boolean(weakPop) && weakPop.color === '#ffd166' && weakPop.scale > 1.15, 'm4_elemental_weakness_hit_spawns_large_gold_damage_number');
+
+  // Same-element (fire vs fire) spawns muted gray resisted damage number!
+  m4Combat.heroStats.infusedElement = 'fire';
+  m4Combat.floatingTexts = [];
+  m4Combat._damageEnemy(fireImp, 20, 1, false, false);
+  const resistPop = m4Combat.floatingTexts.find((ft) => ft.hitType === 'resisted');
+  check(Boolean(resistPop) && resistPop.color === '#b0b8c1', 'm4_elemental_resistance_hit_spawns_muted_gray_damage_number');
+}
+
+// 6. Dynamic Controls Reference (Keyboard vs Gamepad auto-switching)
+const kbRef = GamepadUI.getControlsReference('keyboard', 'xbox', GamepadUI.createDefaultSettings());
+const gpRef = GamepadUI.getControlsReference('gamepad', 'playstation', GamepadUI.createDefaultSettings());
+check(
+  kbRef.device === 'keyboard' &&
+    kbRef.rows.some((r) => r.prompt.includes('W A S D')) &&
+    kbRef.rows.some((r) => r.prompt.includes('Esc')) &&
+    gpRef.device === 'gamepad' &&
+    gpRef.rows.some((r) => r.prompt.includes('✕') || r.prompt.includes('□') || r.prompt.includes('Cross')) &&
+    gpRef.rows.some((r) => /Options|Start|Menu/i.test(r.prompt)),
+  'm4_controls_reference_adapts_dynamically_between_keyboard_and_gamepad_families'
+);
+
+// Modular Helper Unit Tests (combat_tuning.js, world_scaling.js, tempering_math.js, companion_sync.js)
+// 1. CombatTuning: Z-lane boundaries, melee hitbox, attack phases, single & Spark Chain unlocks, drop magnet & pitch step
+check(
+  CombatTuning.isWithinZLane(360, 386) === true &&
+    CombatTuning.isWithinZLane(360, 386.1) === false,
+  'combat_tuning_z_lane_exact_boundary'
+);
+check(
+  CombatTuning.checkMeleeHitbox({ x: 100, z: 360, facing: 1 }, { x: 150, z: 375 }, 60) === true &&
+    CombatTuning.checkMeleeHitbox({ x: 100, z: 360, facing: -1 }, { x: 150, z: 360 }, 60) === false &&
+    CombatTuning.checkMeleeHitbox({ x: 100, z: 360, facing: 1 }, { x: 86, z: 360 }, 60) === true &&
+    CombatTuning.checkMeleeHitbox({ x: 100, z: 360, facing: 1 }, { x: 150, z: 390 }, 60) === false,
+  'combat_tuning_melee_hitbox_facing_rear_and_lane_checks'
+);
+const qSpec = CombatTuning.buildQuickAttackSpec(1, 1.0);
+const qFinSpec = CombatTuning.buildQuickAttackSpec(3, 1.0);
+const hSpec = CombatTuning.buildHeavyAttackSpec(false, 1.0);
+const hChgSpec = CombatTuning.buildHeavyAttackSpec(true, 1.0);
+check(
+  qFinSpec.recovery > qSpec.recovery &&
+    hSpec.startup > qSpec.startup &&
+    hChgSpec.startup < hSpec.startup &&
+    CombatTuning.getAttackPhase(0.01, hSpec) === 'startup' &&
+    CombatTuning.getAttackPhase(hSpec.startup + 0.01, hSpec) === 'active' &&
+    CombatTuning.getAttackPhase(hSpec.startup + hSpec.active + 0.01, hSpec) === 'recovery',
+  'combat_tuning_attack_specs_and_phase_transitions'
+);
+const spSingle = CombatTuning.evaluateAbilitySpark('lunge', { lunge: 3 }, []);
+const spDup = CombatTuning.evaluateAbilitySpark('lunge', { lunge: 3 }, ['rising_crush']);
+const spChain = CombatTuning.evaluateAbilitySpark('jump', { lunge: 2, jump: 2 }, ['rising_crush']);
+check(
+  spSingle && spSingle.st.id === 'rising_crush' && !spSingle.isChain &&
+    spDup === null &&
+    spChain && spChain.st.id === 'dragon_dive' && spChain.isChain,
+  'combat_tuning_evaluate_ability_spark_single_dedup_and_chain'
+);
+const magOut = CombatTuning.computeDropMagnetVector({ x: 0, z: 0 }, 200, 0, 120, 0.016);
+const magIn = CombatTuning.computeDropMagnetVector({ x: 0, z: 0 }, 60, 0, 120, 0.016);
+check(
+  magOut.magnetized === false && magOut.dx === 0 &&
+    magIn.magnetized === true && magIn.dx > 0,
+  'combat_tuning_drop_magnet_vector_radius_and_direction'
+);
+const pStep1 = CombatTuning.advanceRisingPitchStep(0);
+const pStepMax = CombatTuning.advanceRisingPitchStep(CombatTuning.COMBAT_TUNING.drops.maxPitchStep);
+check(
+  pStep1.playStep === 0 && pStep1.nextStep === 1 &&
+    pStepMax.nextStep === CombatTuning.COMBAT_TUNING.drops.maxPitchStep,
+  'combat_tuning_rising_pitch_step_increments_and_clamps'
+);
+check(
+  Schemas.COMBAT_TUNING === CombatTuning.COMBAT_TUNING &&
+    Schemas.EQUIPABLE_ABILITIES === CombatTuning.EQUIPABLE_ABILITIES &&
+    Schemas.SPECIAL_TECHNIQUES === CombatTuning.SPECIAL_TECHNIQUES,
+  'schemas_reexports_combat_tuning_tables_by_reference'
+);
+
+// 2. WorldScaling: distance from Home, tiers, tile modifiers, placement preview & Spirit Coin harvest
+const wsPlaced = { mailbox: { col: 1, row: 1 } };
+check(
+  WorldScaling.getDistanceFromHome(wsPlaced, 1, 1) === 0 &&
+    WorldScaling.getDistanceFromHome(wsPlaced, 4, 3) === 5 &&
+    WorldScaling.getDifficultyTierMeta(1, 4).shortBadge === 'T1' &&
+    WorldScaling.getDifficultyTierMeta(2, 4).shortBadge === 'T2' &&
+    WorldScaling.getDifficultyTierMeta(4, 4).shortBadge === 'T3',
+  'world_scaling_distance_and_difficulty_tiers'
+);
+const wsModFar = WorldScaling.computeTileModifiers(
+  { earth: 1, fire: 4, water: 0, wind: 0, light: 1, dark: 3 },
+  { sala: 4, shade: 3, aura: 2 },
+  4
+);
+check(
+  wsModFar.enemyLevel === 9 &&
+    wsModFar.dangerTier === 3 &&
+    wsModFar.rareDropBonusPct === 4 * 12 + 5 * 4 &&
+    wsModFar.tierLabel === 'Tier III · Abyssal',
+  'world_scaling_compute_tile_modifiers_scales_tier_level_and_rare_drops'
+);
+const modPrevState = LandMake.createInitialGameState();
+LandMake.placeArtifact(modPrevState, 'mailbox', 0, 0);
+LandMake.placeArtifact(modPrevState, 'mossy_stone', 1, 0);
+modPrevState.inventoryArtifacts.push('flame_crystal', 'sunken_bell', 'amber_harp');
+LandMake.placeArtifact(modPrevState, 'flame_crystal', 2, 0);
+LandMake.placeArtifact(modPrevState, 'sunken_bell', 3, 0);
+const modPrev = LandMake.previewArtifactPlacement(modPrevState, 'amber_harp', 4, 0);
+check(
+  modPrev.ok &&
+    modPrev.distanceScaling &&
+    modPrev.distanceScaling.distance === 4 &&
+    modPrev.distanceScaling.shortBadge === 'T3',
+  'land_make_preview_surfaces_distance_scaling_tier'
+);
+check(
+  WorldScaling.computeSpiritCoinHarvest({ totalMana: 6 }, true, false).coins === 1 &&
+    WorldScaling.computeSpiritCoinHarvest({ totalMana: 9 }, true, false).coins === 2 &&
+    WorldScaling.computeSpiritCoinHarvest({ totalMana: 7 }, false, false).kind === 'ambient_mana' &&
+    WorldScaling.computeSpiritCoinHarvest({ totalMana: 7 }, false, true).coins === 0 &&
+    WorldScaling.computeSpiritCoinHarvest({ totalMana: 3 }, false, false).coins === 0,
+  'world_scaling_spirit_coin_harvest_charm_bonus_and_ambient_coax'
+);
+
+// 3. TemperingMath: Mystic Card queue, elemental weakness amplification & 0.78x resistance
+const tmPush = TemperingMath.pushMysticCard(['a', 'b', 'c'], 'd', 3);
+check(
+  tmPush.evicted === 'a' && tmPush.queue.length === 3 && tmPush.queue[2] === 'd',
+  'tempering_math_push_evicts_oldest_card'
+);
+const tmSum = TemperingMath.summarizeCardBonuses(['ocean_spirit', 'pixie'], Schemas.MYSTIC_CARDS, 'water');
+check(
+  tmSum.matchingElementCount === 1 && Math.abs(tmSum.weaknessMult - 1.37) < 0.001,
+  'tempering_math_matching_element_boosts_weakness_multiplier'
+);
+const tmWeak = TemperingMath.computeElementalWeaknessDamage(20, 'water', 'fire', Schemas.ELEMENT_COUNTERS, tmSum.weaknessMult, false);
+const tmRes = TemperingMath.computeElementalWeaknessDamage(20, 'water', 'water', Schemas.ELEMENT_COUNTERS, tmSum.weaknessMult, false);
+const tmDummy = TemperingMath.computeElementalWeaknessDamage(20, 'water', 'water', Schemas.ELEMENT_COUNTERS, tmSum.weaknessMult, true);
+check(
+  tmWeak.isWeakness && tmWeak.damage === 27 &&
+    tmRes.isResisted && tmRes.damage === 16 &&
+    !tmDummy.isResisted && tmDummy.damage === 20,
+  'tempering_math_computes_amplified_weakness_and_resistance_damage'
+);
+
+const coinState = LandMake.createInitialGameState();
+coinState.spiritCoins = 2;
+const coinSlot = LandMake.slotMysticCard(coinState, 'ocean_spirit', 25, { useSpiritCoin: true });
+check(
+  coinSlot.ok &&
+    coinSlot.costKind === 'spirit_coin' &&
+    coinState.spiritCoins === 1 &&
+    coinState.hero.weapon.infusedElement === 'water' &&
+    Math.abs(LandMake.getEffectiveHeroStats(coinState).weaknessMult - 1.37) < 0.001,
+  'slot_mystic_card_spends_spirit_coin_shifts_affinity_and_boosts_weakness'
+);
+const coinFight = new Combat25D({
+  encounterId: 'cinder_market_plaza',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 10, totalMana: 8, dominantElement: 'water' },
+  heroStats: LandMake.getEffectiveHeroStats(coinState),
+  hero: coinState.hero,
+  corral: coinState.corral,
+});
+const fireFoe = coinFight.enemies.find((e) => e.element === 'fire');
+const fireHpPre = fireFoe.hp;
+coinFight._damageEnemy(fireFoe, 20, 1, false, true);
+check(fireHpPre - fireFoe.hp === 27, 'combat_applies_mystic_card_amplified_weakness_damage');
+
+coinFight.player.st = 50;
+coinFight.manaSpirit = null;
+const coinsBeforeInst = coinFight.collectedLoot.spiritCoins || 0;
+check(
+  coinFight.triggerInstrument() && coinFight.collectedLoot.spiritCoins === coinsBeforeInst + 1 && coinFight.ambientSpiritHarvested === true,
+  'mana_instrument_coaxes_ambient_spirit_coin_on_high_mana_tile'
+);
+
+// 4. CompanionSync: stances, damage scaling, species barks & ST/Heavy sync follow-ups
+check(
+  CompanionSync.normalizeStance('aggressive') === 'assault' &&
+    CompanionSync.normalizeStance('defensive') === 'guard' &&
+    CompanionSync.normalizeStance('support') === 'looter' &&
+    CompanionSync.cycleStance('assault').next === 'guard' &&
+    CompanionSync.computeSyncFollowUpDamage(10, 'special_tech', 'assault') > CompanionSync.computeSyncFollowUpDamage(10, 'heavy_knockback', 'guard') &&
+    CompanionSync.getSyncFollowUpBark('rabite', 'special_tech', 'assault').text.includes('Poyo') &&
+    CompanionSync.getSyncFollowUpBark('polter_box', 'heavy_knockback', 'assault').text.includes('Mine now') &&
+    CompanionSync.getSyncFollowUpBark('land_dragon', 'special_tech', 'assault').text.includes('Wyrmfire'),
+  'companion_sync_stance_damage_and_species_barks'
+);
+coinFight.player.st = 100;
+coinFight.player.state = 'idle';
+coinFight.companion.downed = false;
+coinFight.companion.syncCd = 0;
+const stSyncTarget = coinFight.enemies.find((e) => e.hp > 0);
+stSyncTarget.hp = 250;
+stSyncTarget.maxHp = 250;
+coinFight.player.x = stSyncTarget.x - 40;
+coinFight.player.z = stSyncTarget.z;
+const syncPre = coinFight.stats.companionSyncFollowUps;
+coinFight.triggerSpecialTechnique();
+check(
+  coinFight.stats.companionSyncFollowUps === syncPre + 1 && Boolean(coinFight.lastCompanionBark),
+  'special_technique_triggers_companion_sync_follow_up_with_bark'
+);
+coinFight.player.invuln = 99;
+const kbTarget = coinFight.enemies.find((e) => e.hp > 0);
+if (kbTarget) {
+  kbTarget.hp = 200;
+  kbTarget.maxHp = 200;
+  coinFight._damageEnemy(kbTarget, 15, 1, true, false);
+  check(
+    coinFight.companionSyncWindow && coinFight.companionSyncWindow.targetId === kbTarget.id,
+    'heavy_attack_opens_companion_sync_window'
+  );
+}
+const modPadLbls = GamepadUI.getAbilityHudLabels('xbox', GamepadUI.createDefaultSettings());
+check(
+  Boolean(modPadLbls.instrument) && modPadLbls.stance === 'R-Stick ↓',
+  'gamepad_ability_hud_labels_expose_instrument_and_stance'
+);
+
+// 5. Milestone 4 Modularization & Regression Tests (save_schema.js & asset_loader.js)
+check(
+  SaveSchema.normalizePersistedStance('looter') === 'looter' &&
+    SaveSchema.normalizePersistedStance('support') === 'looter' &&
+    SaveSchema.normalizePersistedStance('defensive') === 'guard' &&
+    SaveSchema.normalizePersistedStance('unknown') === 'assault',
+  'save_schema_normalizes_persisted_companion_stances'
+);
+
+const looterSave = LandMake.createInitialGameState();
+looterSave.gold = 777;
+looterSave.hero.level = 5;
+looterSave.corral.companionStance = 'looter';
+LandMake.placeArtifact(looterSave, 'mailbox', 1, 1);
+const looterJson = LandMake.serializeGameState(looterSave);
+const looterRestored = LandMake.deserializeGameState(looterJson, { silent: true });
+check(
+  looterRestored.ok && looterRestored.state.corral.companionStance === 'looter',
+  'save_schema_preserves_looter_support_stance_across_round_trip'
+);
+
+const saveSum = SaveSchema.summarizeSavePayload(looterJson, Schemas.SAVE_SCHEMA_VERSION);
+const futurePayload = JSON.parse(looterJson);
+futurePayload.schemaVersion = 99;
+check(
+  saveSum &&
+    saveSum.gold === 777 &&
+    saveSum.level === 5 &&
+    saveSum.placedLands === 1 &&
+    SaveSchema.summarizeSavePayload('{broken', Schemas.SAVE_SCHEMA_VERSION) === null &&
+    SaveSchema.summarizeSavePayload(JSON.stringify(futurePayload), Schemas.SAVE_SCHEMA_VERSION) === null,
+  'save_schema_summarize_payload_reads_top_level_gold_and_rejects_corrupt_or_future'
+);
+
+check(
+  AssetLoader === sandbox.LOM.SpritesLoM.AssetLoader &&
+    sandbox.LOM.Assets === sandbox.LOM.SpritesLoM.assets,
+  'sprites_lom_reexports_extracted_asset_loader_by_reference'
+);
+
+// 6. Milestone 3 Replayability Tests: Weapon Styles & ST Trees, Seed Orchard & Pet Personalities,
+// Story Arcs & Secret Encounters, Boss Phase 2 Elemental Shifts, and Save Schema v4 -> v5 Migration!
+const glQuick = WeaponStyles.buildStyledQuickSpec('gloves', 1, 1.0, CombatTuning.COMBAT_TUNING);
+const hmQuick = WeaponStyles.buildStyledQuickSpec('hammer', 1, 1.0, CombatTuning.COMBAT_TUNING);
+check(
+  glQuick.startup < hmQuick.startup &&
+    glQuick.recovery < hmQuick.recovery &&
+    WeaponStyles.getWeaponSTTree('gloves', Schemas.SPECIAL_TECHNIQUES).length === 3 &&
+    WeaponStyles.getWeaponSTTree('spear', Schemas.SPECIAL_TECHNIQUES).length === 2,
+  'm3_weapon_styles_differentiate_frame_data_and_st_trees'
+);
+
+const wsSparkState = LandMake.createInitialGameState();
+LandMake.switchWeaponClass(wsSparkState, 'gloves');
+const wsCombat = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, totalMana: 5, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(wsSparkState),
+  hero: wsSparkState.hero,
+  corral: wsSparkState.corral,
+});
+wsCombat.recordAbilityUse('backflip');
+const sparkedKick = wsCombat.recordAbilityUse('backflip');
+check(
+  sparkedKick && sparkedKick.id === 'whirlwind_kick' && wsCombat.unlockedSTs.includes('whirlwind_kick'),
+  'm3_gloves_backflip_2x_sparks_whirlwind_kick'
+);
+wsCombat.player.st = 100;
+wsCombat.player.state = 'idle';
+const wkTarget = wsCombat.enemies[0];
+wkTarget.hp = 200;
+wkTarget.maxHp = 200;
+wsCombat.player.x = wkTarget.x - 40;
+wsCombat.player.z = wkTarget.z;
+check(
+  wsCombat.triggerSpecialTechnique() && wkTarget.hp < 200 && wkTarget.state === 'stun',
+  'm3_executes_whirlwind_kick_weapon_style_st'
+);
+
+// Spear + Lunge 2x -> Skewer Comet
+LandMake.switchWeaponClass(wsSparkState, 'spear');
+wsCombat.updateHeroStats(LandMake.getEffectiveHeroStats(wsSparkState));
+wsCombat.recordAbilityUse('lunge');
+const sparkedComet = wsCombat.recordAbilityUse('lunge');
+check(
+  sparkedComet && sparkedComet.id === 'skewer_comet' && wsCombat.getActiveSTDef().id === 'skewer_comet',
+  'm3_spear_lunge_2x_sparks_skewer_comet'
+);
+
+// Orchard Seed Planting, Per-Dungeon Growth, Harvest & Pet Personality Raising
+const farmState = LandMake.createInitialGameState();
+LandMake.placeArtifact(farmState, 'mailbox', 2, 2);
+LandMake.placeArtifact(farmState, 'mossy_stone', 3, 2);
+check(LandMake.plantOrchardSeed(farmState, 0, 'round_seed').ok, 'm3_plants_round_seed_in_orchard_plot_0');
+check(!LandMake.harvestOrchardPlot(farmState, 0).ok, 'm3_rejects_unripe_orchard_plot_harvest');
+LandMake.completeEncounter(farmState, 'mossy_stone', { gold: 20, materials: {}, essences: {} });
+check(farmState.orchard.plots[0].stage === 1, 'm3_completing_dungeon_advances_orchard_plot_stage');
+LandMake.completeEncounter(farmState, 'mossy_stone', { gold: 20, materials: {}, essences: {} });
+const harvPlot = LandMake.harvestOrchardPlot(farmState, 0);
+check(
+  harvPlot.ok && harvPlot.produceDef.id === 'dialaurel' && farmState.orchard.produceBag.dialaurel >= 2,
+  'm3_harvesting_ripe_plot_yields_dialaurel_produce'
+);
+const baseFollow = CompanionSync.computeSyncFollowUpDamage(12, 'special_tech', 'assault');
+const fedRes = LandMake.feedProduceToPet(farmState, 'dialaurel');
+const petTraits = HomeWorkshops.summarizePetPersonalityBonuses(farmState.corral);
+const boostFollow = CompanionSync.computeSyncFollowUpDamage(12, 'special_tech', 'assault', petTraits);
+check(
+  fedRes.ok &&
+    fedRes.dominantTrait === 'aggressive' &&
+    petTraits.atkBonus === 2 &&
+    boostFollow > baseFollow,
+  'm3_feeding_dialaurel_shifts_pet_personality_and_boosts_sync_follow_up'
+);
+
+// Story Arcs & Secret Encounters
+const arcState = LandMake.createInitialGameState();
+arcState.completedQuests = [
+  'teapots_lost_whistle',
+  'embers_of_peddler_pip',
+  'frogs_of_the_silver_bell',
+  'ballad_of_the_faerie_bard',
+  'duel_of_thornspire',
+];
+const goldPreArc = arcState.gold;
+const newlyDoneArcs = LandMake.evaluateStoryArcs(arcState);
+check(
+  newlyDoneArcs.length === 1 &&
+    newlyDoneArcs[0].id === 'faerie_rose_arc' &&
+    arcState.completedArcs.includes('faerie_rose_arc') &&
+    arcState.gold === goldPreArc + 150,
+  'm3_story_arc_completion_grants_finale_reward_and_tracks_progress'
+);
+arcState.activeResonances = ['star_cathedral'];
+const secUnlocked = LandMake.evaluateSecretEncounters(arcState);
+check(
+  secUnlocked.some((s) => s.id === 'prismatic_mana_convergence') &&
+    arcState.unlockedSecretEncounters.includes('prismatic_mana_convergence'),
+  'm3_resonance_gates_unlock_secret_encounters'
+);
+
+// Boss Phase 2 Elemental Shifts
+const shiftBoss = new Combat25D({
+  encounterId: 'thornspire_boss_hall',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, totalMana: 5, dominantElement: 'dark' },
+  heroStats: LandMake.getEffectiveHeroStats(wsSparkState),
+  hero: wsSparkState.hero,
+  corral: wsSparkState.corral,
+});
+const bramb = shiftBoss.getActiveBoss();
+const preShiftEl = bramb.element;
+shiftBoss._damageEnemy(bramb, Math.ceil(bramb.maxHp * 0.55), 1, true, false);
+check(
+  bramb.phase === 2 && preShiftEl === 'dark' && bramb.element === 'fire' && shiftBoss.specialBannerText.includes('FLAME SHIFT'),
+  'm3_boss_phase_2_shifts_element_and_updates_banner'
+);
+
+// Save Schema v4 -> v5 Migration
+const v4Payload = JSON.parse(LandMake.serializeGameState(farmState));
+v4Payload.schemaVersion = 4;
+delete v4Payload.orchard.plots;
+delete v4Payload.orchard.seeds;
+delete v4Payload.orchard.produceBag;
+delete v4Payload.corral.personality;
+delete v4Payload.corral.traitBonuses;
+delete v4Payload.completedArcs;
+delete v4Payload.unlockedSecretEncounters;
+const v5Mig = LandMake.deserializeGameState(JSON.stringify(v4Payload), { silent: true });
+check(
+  v5Mig.ok &&
+    v5Mig.migrated === true &&
+    v5Mig.fromVersion === 4 &&
+    v5Mig.state.schemaVersion === 7 &&
+    Array.isArray(v5Mig.state.orchard.plots) &&
+    v5Mig.state.orchard.plots.length === 3 &&
+    typeof v5Mig.state.orchard.seeds === 'object' &&
+    typeof v5Mig.state.corral.personality === 'object' &&
+    Array.isArray(v5Mig.state.completedArcs) &&
+    Array.isArray(v5Mig.state.unlockedSecretEncounters) &&
+    v5Mig.state.expeditionDepth === 'deep' &&
+    v5Mig.state.worldTier === 1,
+  'm3_save_schema_v4_migrates_cleanly_to_v6_with_orchard_corral_arcs_and_saga'
+);
+
+// 7. Grand Saga Expansion Tests: 24 Lands, 30 Quests, 6 Arcs, 33 Enemies/Bosses,
+// 4/6-Room Expeditions, World Tiers I-IV, Lv.50 Hero / Lv.10 Mastery & 8-Boss Mythic Gauntlet!
+check(
+  Object.keys(Schemas.ARTIFACTS).length === 36 &&
+    Schemas.QUESTS.length === 100 &&
+    StoryArcs.STORY_ARCS.length === 20 &&
+    StoryArcs.SECRET_ENCOUNTERS.length === 16 &&
+    Schemas.WORLD_RESONANCES.length === 26 &&
+    Object.keys(Schemas.ENEMIES).length === 65 &&
+    Schemas.ENCOUNTERS.mythic_boss_rush.waves.length === 8 &&
+    Schemas.ENCOUNTERS.pantheon_boss_rush.waves.length === 12 &&
+    Schemas.ENCOUNTERS.eternal_20_boss_rush.waves.length === 20,
+  'grand_chronicle_merges_36_lands_100_quests_20_arcs_65_enemies_and_20_boss_gauntlet'
+);
+check(
+  Object.values(GrandChronicle.CHRONICLE_ENEMIES).every((e) => typeof e.maxHp === 'number' && e.maxHp > 0 && Boolean(Schemas.MATERIALS[e.drops.material]) && Boolean(Schemas.ELEMENT_META[e.drops.essence])) &&
+    WeaponStyles.getBossPhaseShift('infinite_mana_emperor', 3).element === 'dark',
+  'grand_chronicle_enemies_drops_and_phase_shifts_are_valid'
+);
+
+// Full DAG Reachability Proof: 36/36 Artifacts & 55/55 Quests reachable from starter state!
+{
+  const owned = new Set(LandMake.createInitialGameState().inventoryArtifacts);
+  const doneQuests = new Set();
+  let progressed = true;
+  while (progressed) {
+    progressed = false;
+    for (const q of Schemas.QUESTS) {
+      if (doneQuests.has(q.id)) continue;
+      const reqs = (q.trigger && q.trigger.requiredArtifacts) || [];
+      if (reqs.every((id) => owned.has(id))) {
+        doneQuests.add(q.id);
+        progressed = true;
+        if (q.rewards && q.rewards.artifactId) owned.add(q.rewards.artifactId);
+      }
+    }
+  }
+  check(
+    owned.size === Object.keys(Schemas.ARTIFACTS).length && doneQuests.size === Schemas.QUESTS.length,
+    `full_dag_reachability_all_${owned.size}_artifacts_and_${doneQuests.size}_quests_unlocked`
+  );
+}
+
+check(
+  Object.values(SagaEpilogue.SAGA_EPILOGUE_ARTIFACTS).every((a) => Boolean(Schemas.ENCOUNTERS[a.encounterId] && a.bgImage && a.iconImg)) &&
+    Object.values(SagaEpilogue.SAGA_EPILOGUE_ENEMIES).every((e) => typeof e.maxHp === 'number' && e.maxHp > 0 && Boolean(Schemas.MATERIALS[e.drops.material]) && Boolean(Schemas.ELEMENT_META[e.drops.essence])),
+  'saga_epilogue_all_artifacts_encounters_and_enemies_are_valid'
+);
+
+// Every Saga Artifact references valid encounterId & every Saga Enemy has numeric maxHp/atk/valid drops
+check(
+  Object.values(SagaExpansion.SAGA_ARTIFACTS).every((a) => Boolean(Schemas.ENCOUNTERS[a.encounterId] && a.bgImage && a.iconImg)) &&
+    Object.values(SagaExpansion.SAGA_ENEMIES).every((e) => typeof e.maxHp === 'number' && e.maxHp > 0 && Boolean(Schemas.MATERIALS[e.drops.material]) && Boolean(Schemas.ELEMENT_META[e.drops.essence])),
+  'saga_expansion_all_artifacts_encounters_and_enemies_are_valid'
+);
+
+// Expedition Depth Wave Expansion
+const baseEnc = Schemas.ENCOUNTERS.whispering_woods_glade;
+const bossEnc = Schemas.ENCOUNTERS.thornspire_boss_hall;
+check(
+  DungeonExpeditions.expandEncounterWaves(baseEnc, { expeditionDepth: 'classic' }).length === baseEnc.waves.length &&
+    DungeonExpeditions.expandEncounterWaves(baseEnc, { expeditionDepth: 'standard' }).length === 4 &&
+    DungeonExpeditions.expandEncounterWaves(baseEnc, { expeditionDepth: 'deep' }).length === 6 &&
+    DungeonExpeditions.expandEncounterWaves(baseEnc, { expeditionDepth: 'abyssal' }).length === 10 &&
+    DungeonExpeditions.expandEncounterWaves(baseEnc, { expeditionDepth: 'odyssey' }).length === 14 &&
+    DungeonExpeditions.expandEncounterWaves(baseEnc, { expeditionDepth: 'eternal' }).length === 20 &&
+    DungeonExpeditions.expandEncounterWaves(bossEnc, { expeditionDepth: 'standard' }).length === 3 &&
+    DungeonExpeditions.expandEncounterWaves(bossEnc, { expeditionDepth: 'deep' }).length === 5 &&
+    DungeonExpeditions.expandEncounterWaves(bossEnc, { expeditionDepth: 'abyssal' }).length === 8 &&
+    DungeonExpeditions.expandEncounterWaves(bossEnc, { expeditionDepth: 'odyssey' }).length === 11 &&
+    DungeonExpeditions.expandEncounterWaves(bossEnc, { expeditionDepth: 'eternal' }).length === 16,
+  'dungeon_expeditions_expands_normal_and_boss_encounters_up_to_20_rooms'
+);
+
+// New Boss Phase 2/3 Elemental Shifts
+check(
+  WeaponStyles.getBossPhaseShift('crystal_wyrm_veloria', 2).element === 'water' &&
+    WeaponStyles.getBossPhaseShift('flame_abbot_ignis', 2).element === 'light' &&
+    WeaponStyles.getBossPhaseShift('dread_lord_malakor', 2).element === 'fire' &&
+    WeaponStyles.getBossPhaseShift('dread_lord_malakor', 3).element === 'dark' &&
+    WeaponStyles.getBossPhaseShift('mirror_phantom_noir', 2).element === 'wind' &&
+    WeaponStyles.getBossPhaseShift('seraphina_mana_avatar', 2).element === 'fire' &&
+    WeaponStyles.getBossPhaseShift('seraphina_mana_avatar', 3).element === 'dark' &&
+    WeaponStyles.getBossPhaseShift('chrono_sphinx_aeon', 2).element === 'wind' &&
+    WeaponStyles.getBossPhaseShift('abyssal_kraken_thalassa', 3).element === 'wind' &&
+    WeaponStyles.getBossPhaseShift('eclipse_empress_nyx', 2).element === 'fire' &&
+    WeaponStyles.getBossPhaseShift('mana_sovereign_radiance', 3).element === 'dark',
+  'saga_bosses_have_distinct_phase_2_and_3_elemental_shifts'
+);
+
+// Lv.200 Hero Cap, Lv.25 Weapon Mastery Cap, World Tiers I-X, Eternal 20-Room Odyssey & World Cycle NG+!
+const capState = LandMake.createInitialGameState();
+check(capState.expeditionDepth === 'deep' && capState.worldCycle === 1, 'new_game_defaults_to_deep_6_room_and_cycle_1');
+LandMake.addHeroXp(capState, 10000000);
+LandMake.addWeaponMasteryXp(capState, 'sword', 3500);
+check(
+  capState.hero.level === 200 && LandMake.getWeaponMasteryLevel(capState, 'sword') === 25,
+  'grand_chronicle_extends_hero_cap_to_lv200_and_weapon_mastery_to_lv25'
+);
+check(
+  DungeonExpeditions.getWorldTierMeta(6).hpMult === 4.8 &&
+    DungeonExpeditions.getWorldTierMeta(10).hpMult === 15.0 &&
+    DungeonExpeditions.getWorldTierMeta(10).rewardMult === 15.0,
+  'world_tier_10_infinite_legend_scaling_is_active'
+);
+// Test World Cycle NG+ progression & enemy scaling
+const cycRes = LandMake.startNextWorldCycle(capState);
+check(
+  cycRes.worldCycle === 2 && capState.worldCycle === 2 && capState.hero.level === 200 && capState.completedQuests.length === 0,
+  'world_cycle_ng_plus_resets_map_and_preserves_hero_progress'
+);
+capState.worldCycle = 1; // reset for tier 4 baseline comparison below
+const pantheon = new Combat25D({
+  encounterId: 'pantheon_boss_rush',
+  worldTier: 1,
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 140, totalMana: 12, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(capState),
+  hero: capState.hero,
+  corral: capState.corral,
+});
+check(pantheon.encounter.waves.length === 12 && pantheon.getActiveBoss() !== null, 'pantheon_boss_rush_has_12_boss_waves');
+
+LandMake.cycleWorldTier(capState); // Tier 2
+check(capState.worldTier === 2, 'cycles_world_tier_to_2');
+const wt1Fight = new Combat25D({
+  encounterId: 'fieg_snowfields_pass',
+  expeditionDepth: 'deep',
+  worldTier: 1,
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, totalMana: 4, dominantElement: 'water' },
+  heroStats: LandMake.getEffectiveHeroStats(capState),
+  hero: capState.hero,
+  corral: capState.corral,
+});
+const wt4Fight = new Combat25D({
+  encounterId: 'fieg_snowfields_pass',
+  expeditionDepth: 'deep',
+  worldTier: 4,
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, totalMana: 4, dominantElement: 'water' },
+  heroStats: LandMake.getEffectiveHeroStats(capState),
+  hero: capState.hero,
+  corral: capState.corral,
+});
+check(
+  wt1Fight.encounter.waves.length === 6 &&
+    wt4Fight.enemies[0].maxHp > wt1Fight.enemies[0].maxHp * 2.4 &&
+    wt4Fight.enemies[0].atk > wt1Fight.enemies[0].atk * 1.8,
+  'deep_marathon_spawns_6_rooms_and_world_tier_4_scales_enemies'
+);
+
+// Mythic 8-Boss Gauntlet spawns cleanly!
+const mythic = new Combat25D({
+  encounterId: 'mythic_boss_rush',
+  worldTier: 1,
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 80, totalMana: 10, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(capState),
+  hero: capState.hero,
+  corral: capState.corral,
+});
+check(mythic.encounter.waves.length === 8 && mythic.getActiveBoss() !== null, 'mythic_boss_rush_has_8_boss_waves');
+
+// World Tier 4 + Deep Marathon reward multiplier in completeEncounter
+capState.worldTier = 4;
+capState.expeditionDepth = 'deep';
+capState.gold = 0;
+LandMake.completeEncounter(capState, 'mailbox', { gold: 100, materials: {}, essences: {} });
+check(capState.gold >= Math.round(100 * 3.2 * 1.6), 'world_tier_4_and_deep_marathon_multiply_encounter_gold');
+
+// Save Schema v5 -> v6 Migration
+const v5Payload = JSON.parse(LandMake.serializeGameState(capState));
+v5Payload.schemaVersion = 5;
+delete v5Payload.expeditionDepth;
+delete v5Payload.worldTier;
+const v6Mig = LandMake.deserializeGameState(JSON.stringify(v5Payload), { silent: true });
+check(
+  v6Mig.ok &&
+    v6Mig.migrated === true &&
+    v6Mig.fromVersion === 5 &&
+    v6Mig.state.schemaVersion === 7 &&
+    v6Mig.state.expeditionDepth === 'standard' &&
+    v6Mig.state.worldTier === 1,
+  'saga_save_schema_v5_migrates_cleanly_to_v7'
+);
+
+// ==================== MILESTONE 4: INSTRUMENT MAGIC, GOLEM 3x3, NG+ MODES & CODEX ====================
+
+// 1. Instrument Magic Mana-level scaling, Spirit Coin tuning & Wisp's Chime Boss Break
+const lowManaSpell = InstrumentMagic.computeInstrumentSpell('drum', {
+  tileMana: { fire: 0 },
+  tuningLevel: 0,
+  targetElement: 'earth',
+});
+const highManaSpell = InstrumentMagic.computeInstrumentSpell('drum', {
+  tileMana: { fire: 5 },
+  tuningLevel: 2,
+  targetElement: 'earth',
+});
+check(
+  highManaSpell.manaLevel === 5 &&
+    highManaSpell.power > lowManaSpell.power * 1.9 &&
+    highManaSpell.isWeaknessMatch === true &&
+    highManaSpell.instantBreak === true &&
+    highManaSpell.stagger > lowManaSpell.stagger * 1.5,
+  'm4_instrument_magic_scales_with_room_mana_tuning_and_weakness_break'
+);
+const chimeState = LandMake.createInitialGameState();
+chimeState.spiritCoins = 5;
+const tuneRes = LandMake.tuneInstrument(chimeState, 'chime', 1);
+check(
+  Boolean(Schemas.INSTRUMENTS.chime) &&
+    tuneRes.ok &&
+    tuneRes.rank === 1 &&
+    chimeState.spiritCoins === 4 &&
+    InstrumentMagic.getInstrumentChordSpec('chime', 4).notes.length >= 6,
+  'm4_wisps_chime_tuning_spends_spirit_coin_and_expands_chord'
+);
+LandMake.selectInstrument(chimeState, 'chime');
+const chimeFight = new Combat25D({
+  encounterId: 'thornspire_boss_hall',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, totalMana: 6, dominantElement: 'light' },
+  tileMana: { light: 4, earth: 2 },
+  instrumentTuning: chimeState.instrumentTuning,
+  heroStats: LandMake.getEffectiveHeroStats(chimeState),
+  hero: chimeState.hero,
+  corral: chimeState.corral,
+});
+chimeFight._spawnWave(1);
+chimeFight.player.st = 100;
+const chimeBoss = chimeFight.getActiveBoss();
+if (chimeBoss) {
+  chimeBoss.element = 'dark'; // Wisp Light beats Dark -> instantBreak!
+  chimeFight.player.x = chimeBoss.x - 160;
+  chimeFight.player.z = chimeBoss.z;
+  chimeFight.player.facing = 1;
+}
+const triggeredChime = chimeFight.triggerInstrument();
+check(
+  triggeredChime === true &&
+    chimeFight.projectiles.some((pr) => pr.isLightBeam === true) &&
+    (!chimeBoss || chimeBoss.breakTimer > 0),
+  'm4_combat_instrument_chime_fires_light_beam_and_breaks_weak_boss'
+);
+
+// 2. Golem 3x3 Logic-Block Workshop, Element/Circuit Synergies & CompanionSync Profile
+const gState = LandMake.createInitialGameState();
+gState.golem.built = true;
+gState.golem.tier = 2;
+LandMake.placeGolemLogicBlock(gState, 0, 'guard_player');
+LandMake.placeGolemLogicBlock(gState, 1, 'counter_sync'); // Iron Bastion Circuit!
+LandMake.placeGolemLogicBlock(gState, 3, 'draw_aggro');
+LandMake.placeGolemLogicBlock(gState, 4, 'heavy_slam');   // Taunt Crusher Circuit!
+LandMake.placeGolemLogicBlock(gState, 6, 'flank_enemy');
+LandMake.placeGolemLogicBlock(gState, 7, 'elemental_beam'); // Prism Blitz Circuit!
+const compiledGrid = GolemWorkshop.compileGolemGrid(gState.golem.logicGrid);
+check(
+  compiledGrid.blockCount === 6 &&
+    compiledGrid.hasBeam === true &&
+    compiledGrid.synergies.length === 3 &&
+    compiledGrid.atkBonus >= 25 &&
+    compiledGrid.defBonus >= 10 &&
+    compiledGrid.syncBonusMult >= 0.70,
+  'm4_golem_3x3_grid_compiles_all_three_circuit_synergies'
+);
+const allyToggle = LandMake.setActiveAllyMode(gState, 'golem');
+const allyProf = CompanionSync.compileAllyProfile(gState.corral, gState.golem, gState.activeAllyMode);
+check(
+  allyToggle.ok &&
+    allyProf.mode === 'golem' &&
+    allyProf.hasBeam === true &&
+    CompanionSync.getGolemSyncBark(allyProf, 'special_tech').text.includes('SYNC'),
+  'm4_golem_workshop_toggles_active_ally_mode_and_compiles_sync_profile'
+);
+
+// 3. New Game+ Difficulty Modes ("Normal", "Nightmare", "No Future") & Carry-Over Rules
+const ngState = LandMake.createInitialGameState();
+check(LandMake.isNewGamePlusUnlocked(ngState) === false, 'm4_ng_plus_locked_before_finale');
+const lockedRes = LandMake.startNewGamePlus(ngState, 'nightmare');
+check(lockedRes.ok === false, 'm4_ng_plus_rejects_start_before_finale');
+
+ngState.finaleCleared = true;
+ngState.hero.unlockedSTs = ['rising_crush', 'skewer_comet'];
+ngState.hero.weapon.temperBonusAtk = 14;
+ngState.bestiary = { bramble_slime: 7 };
+ngState.diary.push('Cleared Mana Sanctuary!');
+ngState.golem.built = true;
+LandMake.placeGolemLogicBlock(ngState, 0, 'elemental_beam');
+ngState.placedArtifacts = { mailbox: { col: 0, row: 0 }, mossy_stone: { col: 1, row: 0 } };
+ngState.completedQuests = ['teapots_lost_whistle'];
+
+const nfStart = LandMake.startNewGamePlus(ngState, 'no_future');
+check(
+  nfStart.ok === true &&
+    ngState.ngPlusMode === 'no_future' &&
+    ngState.ngPlusCount === 1 &&
+    Object.keys(ngState.placedArtifacts).length === 0 &&
+    ngState.completedQuests.length === 0 &&
+    ngState.hero.unlockedSTs.includes('skewer_comet') &&
+    ngState.hero.weapon.temperBonusAtk === 14 &&
+    ngState.bestiary.bramble_slime === 7 &&
+    ngState.golem.logicGrid[0] === 'elemental_beam' &&
+    ngState.unlockedExclusiveCards.includes('eternal_mana_sovereign') &&
+    ngState.masteryBadges.length >= 1 &&
+    Boolean(Schemas.MYSTIC_CARDS.eternal_mana_sovereign),
+  'm4_ng_plus_no_future_resets_map_and_carries_over_all_progression'
+);
+
+const ngNormFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  ngPlusMode: 'normal',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, totalMana: 2, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(ngState),
+  hero: ngState.hero,
+  corral: ngState.corral,
+});
+const ngNfFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  ngPlusMode: 'no_future',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, totalMana: 2, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(ngState),
+  hero: ngState.hero,
+  corral: ngState.corral,
+});
+check(
+  ngNfFight.enemies[0].maxHp > ngNormFight.enemies[0].maxHp * 2.1 &&
+    ngNfFight.enemies[0].atk > ngNormFight.enemies[0].atk * 1.7,
+  'm4_ng_plus_no_future_scales_enemy_hp_and_atk'
+);
+
+// 4. Codex Data (ST Spark Tree & Bestiary Weaknesses/Stagger Tips)
+const sparkCodex = CodexData.buildWeaponSparkCodex(ngState, Schemas, CombatTuning, WeaponStyles);
+const bestCodex = CodexData.buildBestiaryCodex(ngState, Schemas, WeaponStyles);
+const spearTree = sparkCodex.find((t) => t.weaponId === 'spear');
+const slimeEntry = bestCodex.find((e) => e.id === 'bramble_slime');
+check(
+  sparkCodex.length === 6 &&
+    Boolean(spearTree && spearTree.techniques.some((st) => st.id === 'skewer_comet' && st.unlocked)) &&
+    Boolean(slimeEntry && slimeEntry.encounteredCount === 7 && slimeEntry.weaknessLabel.length > 0 && slimeEntry.staggerTip.length > 0),
+  'm4_codex_builds_st_spark_trees_and_bestiary_weakness_entries'
+);
+
+// 5. Save Schema v6 -> v7 Migration
+const v6Payload = JSON.parse(LandMake.serializeGameState(ngState));
+v6Payload.schemaVersion = 6;
+delete v6Payload.instrumentTuning;
+delete v6Payload.activeAllyMode;
+delete v6Payload.ngPlusMode;
+delete v6Payload.ngPlusCount;
+delete v6Payload.masteryBadges;
+delete v6Payload.unlockedExclusiveCards;
+delete v6Payload.golem.logicGrid;
+const v7Mig = LandMake.deserializeGameState(JSON.stringify(v6Payload), { silent: true });
+check(
+  v7Mig.ok &&
+    v7Mig.migrated === true &&
+    v7Mig.fromVersion === 6 &&
+    v7Mig.state.schemaVersion === 7 &&
+    typeof v7Mig.state.instrumentTuning === 'object' &&
+    v7Mig.state.instrumentTuning.chime === 0 &&
+    Array.isArray(v7Mig.state.golem.logicGrid) &&
+    v7Mig.state.golem.logicGrid.length === 9 &&
+    v7Mig.state.activeAllyMode === 'pet' &&
+    v7Mig.state.ngPlusMode === 'no_future' &&
+    Array.isArray(v7Mig.state.masteryBadges) &&
+    Array.isArray(v7Mig.state.unlockedExclusiveCards),
+  'm4_save_schema_v6_migrates_cleanly_to_v7'
+);
+
+// --- Phase 2 & Phase 4 Verification: Smooth Ring Wheel, ST Banner Accent & Dual-Party Story Guests ---
+const StoryGuests = sandbox.LOM.StoryGuests;
+const SpritesLoM = sandbox.LOM.SpritesLoM;
+check(Boolean(StoryGuests && StoryGuests.GUEST_IDS.length === 8), 'phase4_story_guests_catalog_has_all_8_guests');
+check(
+  StoryGuests.GUEST_IDS.every((id) => {
+    const d = StoryGuests.getGuestDef(id);
+    return Boolean(d && d.uniteArt && d.uniteArt.name && d.syncBark && d.portrait);
+  }),
+  'phase4_all_8_story_guests_have_unite_art_sync_bark_and_portrait'
+);
+check(Boolean(SpritesLoM && typeof SpritesLoM.drawStoryGuest === 'function'), 'phase4_sprites_lom_exports_drawStoryGuest');
+
+// 1. Ring Command smooth rotational angle targets
+const ringFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  heroStats: LandMake.getEffectiveHeroStats(ngState),
+  hero: ngState.hero,
+  corral: ngState.corral,
+  orchard: ngState.orchard,
+});
+ringFight.toggleRingMenu();
+const startAngle = ringFight.ringTargetAngle;
+ringFight.spinRingMenu(1);
+const spunRight = ringFight.ringTargetAngle;
+ringFight.spinRingMenu(-1);
+const spunBack = ringFight.ringTargetAngle;
+check(
+  ringFight.ringMenuOpen &&
+    spunRight < startAngle &&
+    Math.abs(spunBack - startAngle) < 1e-6,
+  'phase2_ring_command_tracks_smooth_rotational_angle'
+);
+ringFight.toggleRingMenu();
+
+// 2. ST Callout Banner sets elemental/ST accent color
+ringFight.player.st = 100;
+const firedSt = ringFight.triggerSpecialTechnique();
+check(
+  firedSt && ringFight.specialBannerTimer > 0 && typeof ringFight.specialBannerColor === 'string' && ringFight.specialBannerColor.length > 0,
+  'phase2_special_tech_sets_banner_accent_color'
+);
+
+// 3. Story Guest retroactive unlock & active selection via Save Migration
+const guestState = LandMake.createInitialGameState();
+guestState.completedQuests.push('teapots_lost_whistle', 'embers_of_peddler_pip');
+delete guestState.storyGuests;
+const migratedGuest = LandMake.deserializeGameState(JSON.stringify(guestState), { silent: true });
+check(
+  migratedGuest.ok &&
+    migratedGuest.state.storyGuests.unlocked.includes('sir_kettleton') &&
+    migratedGuest.state.storyGuests.unlocked.includes('peddler_pip') &&
+    migratedGuest.state.storyGuests.activeGuestId === 'sir_kettleton',
+  'phase4_story_guests_unlock_retroactively_on_load'
+);
+
+// 4. Dual-Party Combat: 1 Story Guest + 1 Pet active simultaneously + Tea Heal + Fruit Revive + Bond XP
+const sgProfile = LandMake.getStoryGuestProfile(migratedGuest.state);
+const dualFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  heroStats: LandMake.getEffectiveHeroStats(migratedGuest.state),
+  hero: migratedGuest.state.hero,
+  corral: migratedGuest.state.corral,
+  storyGuest: sgProfile,
+  orchard: { ripeness: 100, produce: 2 },
+});
+check(
+  Boolean(dualFight.companion && dualFight.storyGuest && dualFight.storyGuest.id === 'sir_kettleton'),
+  'phase4_dual_party_runs_pet_and_story_guest_simultaneously'
+);
+dualFight.player.hp = 40;
+dualFight.player.st = 10;
+dualFight.storyGuest.supportCd = 0;
+dualFight._updateStoryGuest(0.05);
+check(
+  dualFight.player.hp > 40 && dualFight.player.st > 10,
+  'phase4_story_guest_support_ai_heals_and_restores_st'
+);
+dualFight.storyGuest.downed = true;
+dualFight.storyGuest.hp = 0;
+dualFight.useOrchardFruit();
+check(
+  !dualFight.storyGuest.downed && dualFight.storyGuest.hp > 0,
+  'phase4_orchard_fruit_revives_downed_story_guest'
+);
+const xpRes = StoryGuests.awardGuestBattleXp(migratedGuest.state, 'sir_kettleton', 65);
+check(
+  xpRes.ok && xpRes.leveledUp && xpRes.level === 2,
+  'phase4_story_guest_bond_xp_levels_up'
+);
+const sgRoundtrip = LandMake.deserializeGameState(LandMake.serializeGameState(migratedGuest.state), { silent: true });
+check(
+  sgRoundtrip.ok && sgRoundtrip.state.schemaVersion === 7 && sgRoundtrip.state.storyGuests.bondXp.sir_kettleton === 65,
+  'phase5_story_guest_state_roundtrips_save_v7'
+);
+
+// 5. Retroactive unlock for all 3 new portrait-ready Guests (Captain Dune, Sister Prism, First Mate Bones)
+const eightState = LandMake.createInitialGameState();
+eightState.completedQuests.push('chronicles_of_sand_bard', 'weeping_stained_glass', 'ballad_of_sunken_galley');
+delete eightState.storyGuests;
+const eightMig = LandMake.deserializeGameState(JSON.stringify(eightState), { silent: true });
+check(
+  eightMig.ok &&
+    eightMig.state.storyGuests.unlocked.includes('captain_dune') &&
+    eightMig.state.storyGuests.unlocked.includes('sister_prism') &&
+    eightMig.state.storyGuests.unlocked.includes('first_mate_bones'),
+  'phase4_three_new_story_guests_unlock_retroactively'
+);
+
+// 6. Guest Synchro Link + Unique Dual-Tech Unite Art ([R]) + Sync Follow-Up + Fair Damage Cap + Hitstop Guard
+LandMake.setActiveStoryGuest(eightMig.state, 'sister_prism');
+const sgUniteFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  heroStats: LandMake.getEffectiveHeroStats(eightMig.state),
+  hero: eightMig.state.hero,
+  corral: eightMig.state.corral,
+  storyGuest: LandMake.getStoryGuestProfile(eightMig.state),
+});
+sgUniteFight.player.x = 300;
+sgUniteFight.player.z = 350;
+sgUniteFight.companion.x = 760;
+sgUniteFight.companion.z = 350;
+sgUniteFight.storyGuest.x = 330;
+sgUniteFight.storyGuest.z = 350;
+sgUniteFight._updateSynchro();
+check(
+  sgUniteFight.synchroActive && sgUniteFight.synchroTarget === 'guest',
+  'phase4_synchro_links_to_nearest_story_guest'
+);
+sgUniteFight.player.st = 80;
+sgUniteFight.player.hp = 50;
+const enemyHpBefore = sgUniteFight.enemies[0].hp;
+const uniteFired = sgUniteFight.triggerUniteArt();
+check(
+  uniteFired &&
+    sgUniteFight.specialBannerText.includes('CATHEDRAL PRISM NOVA') &&
+    sgUniteFight.player.hp > 50 &&
+    sgUniteFight.player.st < 80 &&
+    sgUniteFight.enemies[0].hp < enemyHpBefore,
+  'phase4_guest_dual_tech_unite_art_executes_with_unique_banner_and_heal'
+);
+
+sgUniteFight.storyGuest.syncCd = 0;
+const syncOk = sgUniteFight._triggerGuestSyncFollowUp('heavy_knockback', sgUniteFight.enemies[0]);
+check(
+  syncOk && sgUniteFight.storyGuest.syncCd > 0 && sgUniteFight.storyGuest.scaleX > 1,
+  'phase4_guest_sync_followup_fires_with_squash_and_bark'
+);
+
+const preHp = sgUniteFight.storyGuest.hp;
+sgUniteFight.damageStoryGuest(999);
+const loss = preHp - sgUniteFight.storyGuest.hp;
+check(
+  loss <= Math.round(sgUniteFight.storyGuest.maxHp * 0.28) && sgUniteFight.storyGuest.hp > 0,
+  'phase4_guest_enemy_damage_capped_never_oneshot'
+);
+
+sgUniteFight.hitstop = 0.12;
+sgUniteFight._applyHitstop(0.04);
+check(sgUniteFight.hitstop === 0.12, 'phase4_hitstop_guard_prevents_shorter_overlap_overwrite');
+
+// --- Crafting & Forge Upgrade Verification (12+1 Cards, 8 Synergies, 8 Materials, Essence Energy & Inst Tuning) ---
+check(Object.keys(Schemas.MYSTIC_CARDS).length >= 12, 'forge_upgrade_has_12_plus_mystic_cards');
+check(Schemas.FORGE_SYNERGIES.length === 8, 'forge_upgrade_has_8_secret_synergies');
+check(Object.keys(Schemas.FORGE_MATERIALS).length === 8, 'forge_upgrade_has_8_forge_materials');
+check(
+  Boolean(Schemas.FORGE_MATERIALS.obsidian && Schemas.FORGE_MATERIALS.alumina && Schemas.FORGE_MATERIALS.adamantite),
+  'forge_upgrade_adds_obsidian_alumina_adamantite'
+);
+
+// Live Tempering Preview is pure (does not mutate weapon) and reports new synergies & Energy Overcharge
+const fState = LandMake.createInitialGameState();
+fState.gold = 300;
+LandMake.placeArtifact(fState, 'mailbox', 2, 2);
+LandMake.placeArtifact(fState, 'mossy_stone', 3, 2);
+const homeBonus = LandMake.getHomeManaForgeBonus(fState);
+check(homeBonus.goldDiscountPct > 0 && homeBonus.energyGainBonus > 0, 'forge_home_mana_provides_discount_and_energy_bonus');
+
+fState.hero.weapon.mysticCards = ['sun_god'];
+fState.hero.weapon.forgeEnergy = 25;
+const pvRes = LandMake.previewMysticCardSlot(fState, 'moon_goddess');
+check(
+  Boolean(
+    pvRes &&
+      pvRes.newSynergies.some((s) => s.id === 'eclipse_hymn') &&
+      pvRes.crossedThresholds.includes(40) &&
+      fState.hero.weapon.forgeEnergy === 25 &&
+      fState.hero.weapon.mysticCards.length === 1
+  ),
+  'forge_preview_is_pure_and_detects_synergy_and_overcharge'
+);
+
+const atkBeforeOv = LandMake.getEffectiveHeroStats(fState).totalAtk;
+const slot1 = LandMake.slotMysticCard(fState, 'moon_goddess', 25);
+const slot2 = LandMake.slotMysticCard(fState, 'volcano', 25);
+const slot3 = LandMake.slotMysticCard(fState, 'bed_of_thorns', 25);
+const atkAfterOv = LandMake.getEffectiveHeroStats(fState).totalAtk;
+check(
+  slot1.ok && slot2.ok && slot3.ok &&
+    slot1.goldSpent < 25 &&
+    fState.hero.weapon.forgeBonus.atk >= 2 &&
+    atkAfterOv > atkBeforeOv &&
+    slot3.evicted === 'sun_god',
+  'forge_essence_energy_overcharges_and_boosts_weapon_permanently'
+);
+
+// Material + Essence Instrument Tuning
+fState.forgeMaterials.obsidian = 1;
+fState.essences.fire = 1;
+const matTuneRes = LandMake.tuneInstrumentWithMaterial(fState, 'drum');
+check(
+  matTuneRes.ok && matTuneRes.rank === 1 && fState.forgeMaterials.obsidian === 0 && fState.essences.fire === 0,
+  'forge_instrument_tuning_supports_material_and_essence'
+);
+
+// Save v7 backfill & roundtrip
+const fRound = LandMake.deserializeGameState(LandMake.serializeGameState(fState), { silent: true });
+check(
+  fRound.ok &&
+    fRound.state.schemaVersion === 7 &&
+    fRound.state.hero.weapon.forgeBonus.atk === fState.hero.weapon.forgeBonus.atk &&
+    typeof fRound.state.forgeMaterials.adamantite === 'number',
+  'forge_upgrade_roundtrips_save_v7'
+);
+
+// --- Fairytale Chronicles 100% Narrative Coverage Verification ---
+const allPlayableLands = Object.values(Schemas.ARTIFACTS).filter((a) => a.landType !== 'hub');
+const missingEvents = allPlayableLands.filter(
+  (a) => !(Schemas.STORYBOOK_EVENTS && Schemas.STORYBOOK_EVENTS[a.id] && Schemas.STORYBOOK_EVENTS[a.id].choices && Schemas.STORYBOOK_EVENTS[a.id].choices.length === 2)
+);
+check(
+  allPlayableLands.length === 35 && missingEvents.length === 0,
+  'fairytale_all_35_playable_lands_have_2_choice_crossroads_events'
+);
+const missingPoems = Schemas.QUESTS.filter(
+  (q) => !(Schemas.CACTUS_POEMS && Schemas.CACTUS_POEMS[q.id] && Schemas.CACTUS_POEMS[q.id].title && Schemas.CACTUS_POEMS[q.id].lines)
+);
+check(
+  Schemas.QUESTS.length === 100 && missingPoems.length === 0,
+  'fairytale_all_100_quests_have_bespoke_lil_sprout_poems'
+);
+
+// --- Chamber-Orchestra Audio Cues Verification ---
+const ChamberAudio = sandbox.LOM.StorybookAudio;
+const chamberAudio = new ChamberAudio();
+check(
+  Boolean(
+    typeof chamberAudio.playGuestUniteFanfare === 'function' &&
+      typeof chamberAudio.playOvercharge === 'function' &&
+      typeof chamberAudio.playBossPhaseShift === 'function' &&
+      typeof chamberAudio.playGuestRecruit === 'function' &&
+      ChamberAudio.getCueList().length === 4
+  ),
+  'audio_chamber_orchestra_cues_exported'
+);
+chamberAudio.playGuestUniteFanfare('caster');
+chamberAudio.playOvercharge(100);
+chamberAudio.playBossPhaseShift(3, 'light');
+chamberAudio.playGuestRecruit();
+check(true, 'audio_chamber_orchestra_cues_safe_headless');
+
+// ==================== HD REMASTER FEATURES VERIFICATION ====================
+const RingRingLand = sandbox.LOM.RingRingLand;
+check(Boolean(RingRingLand && Array.isArray(RingRingLand.BOARDS) && RingRingLand.BOARDS.length === 4), 'ring_ring_land_module_loaded_with_4_boards');
+
+// 1. Ring Ring Land start, branching turn progression & Quick Resolve rewards + Save v7 backfill
+const rlState = LandMake.createInitialGameState();
+const startGold = rlState.gold;
+const startCoins = rlState.spiritCoins;
+let detSeed = 0;
+const detRng = () => {
+  detSeed = (detSeed + 0.37) % 1;
+  return detSeed;
+};
+const rlStart = RingRingLand.startExpedition(rlState, 'meadow_trail', 'rabite', detRng);
+check(
+  rlStart.ok && rlStart.run.status === 'active' && rlStart.run.cards.length === 3,
+  'ring_ring_land_start_draws_3_cards'
+);
+const rlTurn = RingRingLand.advanceTurn(rlState, 0, 1, detRng);
+check(
+  rlTurn.ok && rlTurn.run.turn === 1 && rlTurn.run.visitedNodes.length >= 2 && Array.isArray(rlTurn.pathSteps) && rlTurn.pathSteps.length >= 2,
+  'ring_ring_land_advance_turn_moves_pet'
+);
+const rlRetreatState = LandMake.createInitialGameState();
+RingRingLand.startExpedition(rlRetreatState, 'meadow_trail', 'rabite', detRng);
+const rlRet = RingRingLand.retreatExpedition(rlRetreatState);
+check(rlRet.ok && rlRet.run.status === 'retreated' && rlRet.run.cards.length === 0, 'ring_ring_land_retreat_exits_cleanly');
+
+const rlBattleState = LandMake.createInitialGameState();
+RingRingLand.startExpedition(rlBattleState, 'meadow_trail', 'rabite', () => 0.25);
+let foundTimeline = false;
+for (let step = 0; step < 8 && rlBattleState.ringRingLand.activeRun.status === 'active'; step++) {
+  const tr = RingRingLand.advanceTurn(rlBattleState, 0, 0, () => 0.25);
+  const bev = (tr.events || []).find((e) => e.result && e.result.outcome && Array.isArray(e.result.outcome.timeline));
+  if (bev && bev.result.outcome.timeline.length > 0) {
+    const entry = bev.result.outcome.timeline[0];
+    foundTimeline = Boolean((entry.actor === 'pet' || entry.actor === 'foe') && typeof entry.petHp === 'number' && typeof entry.foeHp === 'number');
+    break;
+  }
+}
+check(foundTimeline, 'ring_ring_land_battle_produces_round_timeline');
+const rlQuick = RingRingLand.quickResolveExpedition(rlState, 'meadow_trail', 'rabite', detRng);
+check(
+  rlQuick.ok &&
+    rlQuick.run.status === 'victory' &&
+    rlState.ringRingLand.totalClears >= 1 &&
+    rlState.gold > startGold &&
+    rlState.spiritCoins > startCoins &&
+    rlState.ringRingLand.unlockedBoards.includes('cinder_circuit'),
+  'ring_ring_land_quick_resolve_grants_rewards_and_unlocks_board'
+);
+
+// Save v7 backfill when ringRingLand is missing from legacy save
+const legacyNoRl = JSON.parse(LandMake.serializeGameState(LandMake.createInitialGameState()));
+delete legacyNoRl.ringRingLand;
+const rlMigrated = LandMake.deserializeGameState(JSON.stringify(legacyNoRl), { silent: true });
+check(
+  rlMigrated.ok &&
+    rlMigrated.state.schemaVersion === 7 &&
+    rlMigrated.state.ringRingLand &&
+    rlMigrated.state.ringRingLand.unlockedBoards.includes('meadow_trail'),
+  'ring_ring_land_save_v7_backfill_preserves_schema_7'
+);
+
+// 2. No Encounters Toggle (persisted + skips regular waves while keeping Boss, Coliseum & Dojo!)
+const memStore = new Map();
+const fakeStorage = {
+  getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
+  setItem: (k, v) => memStore.set(k, String(v)),
+};
+const hdAudio = new ChamberAudio();
+hdAudio.setNoEncounters(false, false);
+hdAudio.setSoundtrackMode('rearranged', false);
+hdAudio.bgmMode = 'overworld';
+hdAudio.bgmStep = 13;
+const switchedMode = hdAudio.toggleSoundtrackMode(false);
+check(
+  switchedMode === 'original' &&
+    hdAudio.getSoundtrackMode() === 'original' &&
+    hdAudio.bgmStep === 13 &&
+    hdAudio._modeWave('sawtooth', 'square') === 'square',
+  'soundtrack_mode_switches_without_resetting_measure'
+);
+hdAudio.setNoEncounters(true, false);
+hdAudio.saveAudioSettings(fakeStorage);
+const hdAudio2 = new ChamberAudio();
+hdAudio2.loadAudioSettings(fakeStorage);
+check(
+  hdAudio2.getNoEncounters() === true && hdAudio2.getSoundtrackMode() === 'original',
+  'audio_settings_persist_no_encounters_and_soundtrack_mode'
+);
+
+// Non-boss wave skipped
+const calmHeroState = LandMake.createInitialGameState();
+const calmCombat = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  hero: calmHeroState.hero,
+  corral: calmHeroState.corral,
+  multiRoom: true,
+  noEncounters: true,
+});
+check(
+  calmCombat.enemies.length === 0 && calmCombat.skippedEncounterWaves === 1 && calmCombat.roomCleared === true,
+  'no_encounters_skips_standard_wave_and_clears_room'
+);
+
+// Boss wave still spawns!
+const bossWaveId = Object.keys(Schemas.ENCOUNTERS).find((eid) => {
+  const enc = Schemas.ENCOUNTERS[eid];
+  return !enc.isBossRush && !enc.isDojo && !enc.isEndless && enc.waves && enc.waves[0] && enc.waves[0].some((s) => Schemas.ENEMIES[s.type] && Schemas.ENEMIES[s.type].isBoss);
+});
+check(Boolean(bossWaveId), 'found_boss_first_wave_encounter_for_test');
+const bossCombat = new Combat25D({
+  encounterId: bossWaveId,
+  hero: calmHeroState.hero,
+  corral: calmHeroState.corral,
+  noEncounters: true,
+});
+check(
+  bossCombat.enemies.some((e) => e.isBoss),
+  'no_encounters_keeps_quest_bosses_playable'
+);
+
+// Boss Rush Coliseum & Sparring Dojo remain playable
+const rushCombat = new Combat25D({
+  encounterId: 'boss_rush_coliseum',
+  hero: calmHeroState.hero,
+  corral: calmHeroState.corral,
+  noEncounters: true,
+});
+const dojoCombat = new Combat25D({
+  encounterId: 'home_sparring_dojo',
+  hero: calmHeroState.hero,
+  corral: calmHeroState.corral,
+  noEncounters: true,
+});
+check(
+  rushCombat.enemies.length > 0 && dojoCombat.enemies.length > 0,
+  'no_encounters_keeps_coliseum_and_dojo_playable'
+);
+
+// 3. Full 8-Element Mana Parity Audit (all 36 Artifacts + recipes + metadata + radiation)
+const allArtIds = Object.keys(Schemas.ARTIFACTS);
+const missingProfiles = allArtIds.filter((id) => !Schemas.ARTIFACT_SPIRIT_PROFILES[id]);
+const all8 = ['wisp', 'shade', 'dryad', 'aura', 'sala', 'gnome', 'jinn', 'undine'];
+check(
+  allArtIds.length === 36 &&
+    missingProfiles.length === 0 &&
+    all8.every((s) => Schemas.MANA_SPIRITS.includes(s) && Schemas.MANA_SPIRIT_META[s] && Schemas.SPIRIT_FORGE_RECIPES[s]),
+  'mana_8_element_parity_all_36_artifacts_and_recipes'
+);
+
+const parityState = LandMake.createInitialGameState();
+parityState.inventoryArtifacts.push('eternal_prism');
+LandMake.placeArtifact(parityState, 'mailbox', 2, 2);
+LandMake.placeArtifact(parityState, 'eternal_prism', 2, 3);
+const prismTile = parityState.grid[3][2];
+check(
+  all8.every((s) => (prismTile.spirits[s] || 0) > 0),
+  'mana_8_element_epilogue_artifact_radiates_all_8_spirits'
+);
+
+// ==================== BIOME AUDIO & ATMOSPHERE VERIFICATION ====================
+const BiomeAudio = sandbox.LOM.BiomeAudio;
+const expectedBiomeTracks = [
+  'biome_desert',
+  'biome_snow',
+  'biome_beach',
+  'biome_mines',
+  'biome_observatory',
+  'biome_forest',
+  'biome_underworld',
+  'biome_clockwork',
+];
+check(
+  Boolean(BiomeAudio && expectedBiomeTracks.every((id) => BiomeAudio.BIOME_TRACKS[id] && BiomeAudio.BIOME_TRACKS[id].totalSteps === 32)),
+  'biome_audio_defines_all_8_chamber_folk_tracks'
+);
+
+const all36ArtIds = Object.keys(Schemas.ARTIFACTS);
+const unmappedLands = all36ArtIds.filter((id) => !BiomeAudio.LAND_BIOME_MAP[id]);
+check(
+  all36ArtIds.length === 36 && unmappedLands.length === 0,
+  'biome_audio_maps_all_36_artifacts_to_biomes_and_bgm'
+);
+
+check(
+  BiomeAudio.resolveBgmTrackForLand('sand_hourglass') === 'biome_desert' &&
+    BiomeAudio.resolveBgmTrackForLand('silver_lantern') === 'biome_snow' &&
+    BiomeAudio.resolveBgmTrackForLand('coral_flute') === 'biome_beach' &&
+    BiomeAudio.resolveBgmTrackForLand('obsidian_key') === 'biome_mines' &&
+    BiomeAudio.resolveBgmTrackForLand('starfall_crown') === 'biome_observatory' &&
+    BiomeAudio.resolveBgmTrackForLand('mossy_stone') === 'biome_forest' &&
+    BiomeAudio.resolveBgmTrackForLand('amber_egg') === 'biome_forest' &&
+    BiomeAudio.resolveBgmTrackForLand('crimson_chalice') === 'biome_underworld' &&
+    BiomeAudio.resolveBgmTrackForLand('phoenix_quill') === 'biome_underworld' &&
+    BiomeAudio.resolveBgmTrackForLand('cuckoo_pendulum') === 'biome_clockwork' &&
+    BiomeAudio.resolveBgmTrackForLand('ivory_feather') === 'biome_clockwork',
+  'biome_audio_routes_signature_lands_to_matching_tracks'
+);
+
+check(
+  expectedBiomeTracks.every((id) => {
+    const bio = BiomeAudio.BIOME_TRACKS[id].biome;
+    return Boolean(BiomeAudio.BIOME_ATMOSPHERE[bio] && BiomeAudio.BIOME_ATMOSPHERE[bio].count > 0);
+  }) &&
+    Boolean(BiomeAudio.BIOME_AMBIENCE.underworld_embers && BiomeAudio.BIOME_AMBIENCE.clockwork_gears),
+  'biome_audio_defines_atmosphere_profiles_for_all_8_biomes_and_10_ambiences'
+);
+
+const bAudio = new ChamberAudio();
+for (const tid of expectedBiomeTracks) {
+  bAudio.bgmMode = tid;
+  bAudio.bgmStep = 0;
+  bAudio.setSoundtrackMode('rearranged', false);
+  bAudio._tickBiomeTrack(tid);
+  const stepAfterArranged = bAudio.bgmStep;
+  bAudio.setSoundtrackMode('original', false);
+  check(bAudio.bgmStep === stepAfterArranged, `biome_audio_${tid}_preserves_measure_on_mode_switch`);
+  bAudio._tickBiomeTrack(tid);
+}
+bAudio.startAmbience('ocean_surf');
+bAudio.setAmbienceEnabled(false, false);
+bAudio.saveAudioSettings(fakeStorage);
+const bAudio2 = new ChamberAudio();
+bAudio2.loadAudioSettings(fakeStorage);
+check(
+  bAudio2.getAmbienceEnabled() === false,
+  'biome_audio_persists_ambience_enabled_setting'
+);
+bAudio.stopAmbience();
+check(bAudio.ambienceId === null, 'biome_audio_stop_ambience_safe_headless');
+
+// ==================== FORGE CODEX & MATERIAL TRAITS VERIFICATION ====================
+const ForgeCodex = sandbox.LOM.ForgeCodex;
+const matIds = Object.keys(Schemas.FORGE_MATERIALS);
+check(
+  Boolean(ForgeCodex && matIds.length === 8 && matIds.every((id) => ForgeCodex.MATERIAL_TRAITS[id])),
+  'forge_codex_defines_traits_for_all_8_materials'
+);
+
+// First-time Synergy discovery grants +1 Spirit Coin & +25g (no duplicate payout)
+const fcState = LandMake.createInitialGameState();
+fcState.gold = 200;
+const preSynCoins = fcState.spiritCoins;
+LandMake.slotMysticCard(fcState, 'pixie', 25);
+const synSlotRes = LandMake.slotMysticCard(fcState, 'world_tree', 25);
+check(
+  synSlotRes.ok &&
+    synSlotRes.synergyCodexRes &&
+    synSlotRes.synergyCodexRes.newlyDiscovered.some((s) => s.id === 'faerie_canopy') &&
+    fcState.spiritCoins === preSynCoins + 1 &&
+    fcState.forgeCodex.synergies.includes('faerie_canopy'),
+  'forge_codex_synergy_discovery_grants_coin_and_gold_once'
+);
+const goldBeforeDup = fcState.gold;
+const coinBeforeDup = fcState.spiritCoins;
+ForgeCodex.recordSynergyDiscoveries(fcState, [{ id: 'faerie_canopy', name: 'Faerie Canopy' }]);
+check(
+  fcState.gold === goldBeforeDup && fcState.spiritCoins === coinBeforeDup,
+  'forge_codex_synergy_discovery_does_not_double_pay'
+);
+
+// 4 unique Material x Spirit recipes trigger permanent +1 ATK & +10 Max HP milestone
+const startMaxHp = fcState.hero.maxHp;
+fcState.forgeMaterials.iron = 5;
+fcState.forgeMaterials.mythril = 5;
+fcState.spiritEssences.wisp = 5;
+fcState.spiritEssences.sala = 5;
+LandMake.forgeEquipment(fcState, 'weapon', 'iron', 'wisp');
+LandMake.forgeEquipment(fcState, 'weapon', 'iron', 'sala');
+LandMake.forgeEquipment(fcState, 'weapon', 'mythril', 'wisp');
+const m4 = LandMake.forgeEquipment(fcState, 'weapon', 'mythril', 'sala');
+check(
+  m4.ok &&
+    m4.codexRes &&
+    m4.codexRes.milestoneHit === true &&
+    fcState.forgeCodex.bonusAtk === 1 &&
+    fcState.forgeCodex.bonusHp === 10 &&
+    fcState.hero.maxHp === startMaxHp + 10,
+  'forge_codex_4_recipes_unlock_atk_and_hp_milestone'
+);
+
+// Save v7 backfill when forgeCodex is missing
+const legacyNoFc = JSON.parse(LandMake.serializeGameState(fcState));
+delete legacyNoFc.forgeCodex;
+const fcBackfill = LandMake.deserializeGameState(JSON.stringify(legacyNoFc), { silent: true });
+check(
+  fcBackfill.ok && fcBackfill.state.schemaVersion === 7 && fcBackfill.state.forgeCodex && Array.isArray(fcBackfill.state.forgeCodex.recipes),
+  'forge_codex_save_v7_backfill_preserves_schema_7'
+);
+
+// Active combat material traits: dragonbone Boss DMG, obsidian Heavy Burn, alumina Music Power
+const traitState = LandMake.createInitialGameState();
+traitState.hero.weapon.materialId = 'alumina';
+const aluminaEff = LandMake.getEffectiveHeroStats(traitState);
+check(aluminaEff.instBonus >= 8, 'forge_material_trait_alumina_boosts_instrument_power');
+
+traitState.hero.weapon.materialId = 'obsidian';
+const obsCombat = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  hero: traitState.hero,
+  heroStats: LandMake.getEffectiveHeroStats(traitState),
+  corral: traitState.corral,
+});
+const obsTarget = obsCombat.enemies[0];
+obsCombat._damageEnemy(obsTarget, 10, 1, true, false);
+check(obsTarget.burnTimer > 0, 'forge_material_trait_obsidian_ignites_on_heavy');
+
+// ==================== QUEST FLOWCHART & DAY WEATHER VERIFICATION ====================
+const QuestFlowchart = sandbox.LOM.QuestFlowchart;
+const qfState = LandMake.createInitialGameState();
+LandMake.placeArtifact(qfState, 'mailbox', 2, 2);
+LandMake.placeArtifact(qfState, 'mossy_stone', 2, 3);
+const qfData = QuestFlowchart.buildQuestFlowchart(qfState, Schemas, sandbox.LOM.StoryArcs);
+check(
+  Boolean(
+    qfData &&
+      qfData.totals.totalQuests === 100 &&
+      qfData.totals.totalArcs === sandbox.LOM.StoryArcs.STORY_ARCS.length &&
+      qfData.totals.totalSecrets === sandbox.LOM.StoryArcs.SECRET_ENCOUNTERS.length
+  ),
+  'quest_flowchart_covers_all_quests_arcs_and_secrets'
+);
+const firstActiveEp = qfData.arcs.flatMap((a) => a.episodes).find((e) => e.status === 'active');
+check(
+  Boolean(firstActiveEp && firstActiveEp.requiredArtifacts.every((r) => r.placed)),
+  'quest_flowchart_marks_placed_prerequisites_and_active_status'
+);
+check(
+  QuestFlowchart.filterFlowchartArcs(qfData.arcs, 'active').length > 0 &&
+    QuestFlowchart.filterFlowchartArcs(qfData.arcs, 'complete').length === 0,
+  'quest_flowchart_filters_arcs_by_status'
+);
+check(
+  Schemas.MANA_DAYS.every((d) => {
+    const w = QuestFlowchart.getManaDayWeather(d);
+    return Boolean(w && w.phase && w.tint && w.moteColor);
+  }),
+  'quest_flowchart_maps_all_7_mana_days_to_weather_profiles'
+);
+
+// 20/20 Boss Portrait Coverage Gate (20/20 unique bespoke watercolor portraits!)
+const allBosses = Object.values(Schemas.ENEMIES).filter((e) => e.isBoss);
+const bossesWithoutPortrait = allBosses.filter((b) => !b.portrait);
+const uniqueBossPortraits = new Set(allBosses.map((b) => b.portrait));
+check(
+  allBosses.length === 20 &&
+    bossesWithoutPortrait.length === 0 &&
+    uniqueBossPortraits.size === 20 &&
+    Schemas.ENEMIES.crystal_wyrm_veloria.portrait === 'assets/characters/boss_veloria.jpg' &&
+    Schemas.ENEMIES.flame_abbot_ignis.portrait === 'assets/characters/boss_ignis.jpg' &&
+    Schemas.ENEMIES.dread_lord_malakor.portrait === 'assets/characters/boss_malakor.jpg' &&
+    Schemas.ENEMIES.mirror_phantom_noir.portrait === 'assets/characters/boss_noir.jpg' &&
+    Schemas.ENEMIES.seraphina_mana_avatar.portrait === 'assets/characters/boss_seraphina.jpg',
+  'all_20_bosses_have_bespoke_watercolor_portraits'
+);
+
+// Stage Background Manifest & Wiring Coverage Gate (31/31 distinct named Lands!)
+const registeredBgSrcs = new Set((Schemas.ASSET_MANIFEST.backgrounds || []).map((b) => b.src));
+const uniqueArtifactBgSrcs = new Set(Object.values(Schemas.ARTIFACTS).map((a) => a.bgImage));
+check(
+  registeredBgSrcs.size >= 31 &&
+    uniqueArtifactBgSrcs.size >= 31 &&
+    Object.values(Schemas.ARTIFACTS).every((a) => a.bgImage && registeredBgSrcs.has(a.bgImage)),
+  'all_36_artifacts_map_to_registered_stage_backgrounds_with_31_of_31_distinct_lands'
+);
+check(
+  Schemas.ARTIFACTS.ivory_feather.bgImage === 'assets/backgrounds/mindas_ruins.jpg' &&
+    Schemas.ARTIFACTS.golden_seed_pod.bgImage === 'assets/backgrounds/tree_of_mana_roots.jpg' &&
+    Schemas.ARTIFACTS.eternal_prism.bgImage === 'assets/backgrounds/mana_sanctuary_apex.jpg' &&
+    Schemas.ARTIFACTS.starlight_lute.bgImage === 'assets/backgrounds/mekiv_caverns.jpg' &&
+    Schemas.ARTIFACTS.jade_compass.bgImage === 'assets/backgrounds/mekiv_caverns.jpg' &&
+    Schemas.ARTIFACTS.amber_egg.bgImage === 'assets/backgrounds/white_forest.jpg' &&
+    Schemas.ARTIFACTS.emerald_bell.bgImage === 'assets/backgrounds/lake_kilma.jpg' &&
+    Schemas.ARTIFACTS.ember_crown.bgImage === 'assets/backgrounds/gato_grottoes.jpg' &&
+    Schemas.ARTIFACTS.crimson_chalice.bgImage === 'assets/backgrounds/underworld_gates.jpg' &&
+    Schemas.ARTIFACTS.celestial_seed.bgImage === 'assets/backgrounds/citadel_of_eternity.jpg' &&
+    Schemas.ARTIFACTS.ivory_chalice.bgImage === 'assets/backgrounds/lucemia_spire.jpg' &&
+    Schemas.ARTIFACTS.lotus_prism.bgImage === 'assets/backgrounds/norn_peaks.jpg' &&
+    Schemas.ENCOUNTERS.mana_roots_labyrinth.bgImage === 'assets/backgrounds/tree_of_mana_roots.jpg' &&
+    Schemas.ENCOUNTERS.mana_sanctuary_apex_throne.bgImage === 'assets/backgrounds/mana_sanctuary_apex.jpg' &&
+    Schemas.ENCOUNTERS.lucemia_spire_apex.bgImage === 'assets/backgrounds/lucemia_spire.jpg' &&
+    Schemas.ENCOUNTERS.norn_peaks_ridge.bgImage === 'assets/backgrounds/norn_peaks.jpg' &&
+    Schemas.ENCOUNTERS.secret_chrono_rift.bgImage === 'assets/backgrounds/lucemia_spire.jpg' &&
+    Schemas.ENCOUNTERS.chronicle_mordecai.bgImage === 'assets/backgrounds/underworld_gates.jpg' &&
+    Schemas.ENCOUNTERS.chronicle_seraphiel.bgImage === 'assets/backgrounds/citadel_of_eternity.jpg',
+  'all_31_distinct_watercolor_stage_backgrounds_and_chronicle_arenas_wired'
+);
+
+// ==================== TRENT'S ORCHARD 2-SEED CROSSBREEDING, DISTILLATION & HARVEST ALMANAC ====================
+const ocState = LandMake.createInitialGameState();
+LandMake.placeArtifact(ocState, 'mailbox', 2, 2);
+LandMake.placeArtifact(ocState, 'mossy_stone', 3, 2);
+
+// Symmetric unordered 2-seed crossbreed lookup across all 6 pairs
+check(
+  HomeWorkshops.getCrossbreedRecipe('round_seed', 'crooked_seed')?.id === 'heart_mint' &&
+    HomeWorkshops.getCrossbreedRecipe('crooked_seed', 'round_seed')?.id === 'heart_mint' &&
+    HomeWorkshops.getCrossbreedRecipe('round_seed', 'spiny_seed')?.id === 'bumpkin' &&
+    HomeWorkshops.getCrossbreedRecipe('round_seed', 'oblong_seed')?.id === 'mangoelephant' &&
+    HomeWorkshops.getCrossbreedRecipe('crooked_seed', 'spiny_seed')?.id === 'loquat_shoes' &&
+    HomeWorkshops.getCrossbreedRecipe('crooked_seed', 'oblong_seed')?.id === 'citrullus' &&
+    HomeWorkshops.getCrossbreedRecipe('spiny_seed', 'oblong_seed')?.id === 'starburst_fruit',
+  'orchard_crossbreed_recipes_cover_all_6_symmetric_seed_pairs'
+);
+
+// Plant 2-seed crossbreed (Round + Crooked -> Heart Mint), grow 2 stages, harvest & claim first-discovery bonus
+const preGold = ocState.gold;
+const preCoins = ocState.spiritCoins;
+const preRound = ocState.orchard.seeds.round_seed;
+const preCrooked = ocState.orchard.seeds.crooked_seed;
+const crossPlant = LandMake.plantOrchardSeed(ocState, 0, 'round_seed', 'crooked_seed');
+check(
+  crossPlant.ok &&
+    crossPlant.isHybrid &&
+    crossPlant.expectedProduce.id === 'heart_mint' &&
+    ocState.orchard.seeds.round_seed === preRound - 1 &&
+    ocState.orchard.seeds.crooked_seed === preCrooked - 1,
+  'orchard_crossbreed_planting_consumes_both_seeds_and_sets_hybrid_plot'
+);
+HomeWorkshops.advanceOrchardGrowth(ocState.orchard, 2);
+const crossHarv = LandMake.harvestOrchardPlot(ocState, 0);
+check(
+  crossHarv.ok &&
+    crossHarv.produceDef.id === 'heart_mint' &&
+    crossHarv.isHybrid &&
+    crossHarv.isFirstDiscovery &&
+    ocState.gold === preGold + 20 &&
+    ocState.spiritCoins === preCoins + 1 &&
+    ocState.orchard.produceBag.heart_mint === 2 &&
+    ocState.orchard.almanac.discovered.includes('heart_mint'),
+  'orchard_hybrid_harvest_grants_produce_and_first_discovery_rewards'
+);
+
+// Distilling hybrid produce into 8-Spirit Forge Essences (+1 Wisp & +1 Undine) & rejecting base fruit
+const preWisp = ocState.spiritEssences.wisp || 0;
+const preUndine = ocState.spiritEssences.undine || 0;
+const distRes = LandMake.distillOrchardProduce(ocState, 'heart_mint');
+const badDistRes = LandMake.distillOrchardProduce(ocState, 'dialaurel');
+check(
+  distRes.ok &&
+    !badDistRes.ok &&
+    ocState.orchard.produceBag.heart_mint === 1 &&
+    ocState.spiritEssences.wisp === preWisp + 1 &&
+    ocState.spiritEssences.undine === preUndine + 1,
+  'orchard_hybrid_distillation_grants_target_spirit_essences_and_rejects_base_fruit'
+);
+
+// Harvest Almanac milestones at 4, 7, and 10 varieties grant permanent +2 ATK, +20 Max HP & +5% Loot
+const msState = LandMake.createInitialGameState();
+const baseAtkBeforeMs = LandMake.getEffectiveHeroStats(msState).totalAtk;
+const baseLootBeforeMs = LandMake.getEffectiveHeroStats(msState).dayLootBonus;
+const baseMaxHpBeforeMs = msState.hero.maxHp;
+const allProduceIds = Object.keys(HomeWorkshops.PRODUCE_CATALOG);
+for (const pid of allProduceIds) {
+  msState.orchard.plots[0] = { seedId: 'round_seed', seedId2: null, isHybrid: Boolean(HomeWorkshops.PRODUCE_CATALOG[pid].isHybrid), produceId: pid, stage: 2, maxStage: 2 };
+  LandMake.harvestOrchardPlot(msState, 0);
+}
+const msProg = HomeWorkshops.getOrchardAlmanacProgress(msState.orchard);
+const effAfterMs = LandMake.getEffectiveHeroStats(msState);
+check(
+  msProg.discoveredCount === 10 &&
+    msProg.milestonesClaimed === 3 &&
+    msProg.bonusAtk === 2 &&
+    msProg.bonusHp === 20 &&
+    msProg.bonusLootPct === 5 &&
+    effAfterMs.totalAtk === baseAtkBeforeMs + 2 &&
+    effAfterMs.dayLootBonus === baseLootBeforeMs + 5 &&
+    msState.hero.maxHp === baseMaxHpBeforeMs + 20,
+  'orchard_almanac_milestones_grant_permanent_atk_hp_and_loot_bonuses'
+);
+
+// Save v7 backfill preserves schemaVersion = 7 when legacy save lacks orchard.almanac
+const legacyOrchardSave = JSON.parse(LandMake.serializeGameState(msState));
+delete legacyOrchardSave.orchard.almanac;
+const orchardBackfill = LandMake.deserializeGameState(JSON.stringify(legacyOrchardSave), { silent: true });
+check(
+  orchardBackfill.ok &&
+    orchardBackfill.state.schemaVersion === 7 &&
+    orchardBackfill.state.orchard.almanac &&
+    Array.isArray(orchardBackfill.state.orchard.almanac.discovered) &&
+    typeof orchardBackfill.state.orchard.produceBag.starburst_fruit === 'number',
+  'orchard_almanac_save_v7_backfill_preserves_schema_7'
+);
+
+// ==================== 6-ELEMENT MANA INSTRUMENTS (SHADE'S CELLO & HARMONIC MASTERY) ====================
+const all6InstElems = ['earth', 'fire', 'water', 'wind', 'light', 'dark'];
+const instElemsPresent = new Set(Object.values(Schemas.INSTRUMENTS).map((i) => i.element));
+check(
+  Object.keys(Schemas.INSTRUMENTS).length === 6 &&
+    all6InstElems.every((el) => instElemsPresent.has(el)) &&
+    Boolean(Schemas.INSTRUMENTS.cello) &&
+    Schemas.INSTRUMENTS.cello.element === 'dark',
+  'all_6_elements_have_playable_mana_instruments_including_shades_cello'
+);
+
+// Harmonic Mastery boosts power (+10%) & grants +5 ST refund when matching Land Mana or countering Boss Element
+const celloBaseSpell = InstrumentMagic.computeInstrumentSpell('cello', {
+  tileMana: { dark: 0 },
+  tileModifiers: { dominantElement: 'earth' },
+  targetElement: 'fire',
+  elementCounters: Schemas.ELEMENT_COUNTERS,
+});
+const celloHarmonicSpell = InstrumentMagic.computeInstrumentSpell('cello', {
+  tileMana: { dark: 3 },
+  tileModifiers: { dominantElement: 'dark' },
+  targetElement: 'light',
+  elementCounters: Schemas.ELEMENT_COUNTERS,
+});
+check(
+  !celloBaseSpell.harmonicMastery &&
+    celloBaseSpell.stRefund === 0 &&
+    celloHarmonicSpell.harmonicMastery &&
+    celloHarmonicSpell.stRefund === 5 &&
+    celloHarmonicSpell.instantBreak &&
+    celloHarmonicSpell.power > celloBaseSpell.power,
+  'shades_cello_harmonic_mastery_boosts_power_refunds_st_and_breaks_light_boss'
+);
+
+// Combat execution: Shade's Cello deals Dark AoE, drains +12 HP, slows enemies, refunds +5 ST on Harmonic Mastery
+const celloState = LandMake.createInitialGameState();
+LandMake.selectInstrument(celloState, 'cello');
+celloState.spiritCoins = 2;
+check(LandMake.tuneInstrument(celloState, 'cello', 1).ok && celloState.instrumentTuning.cello === 1, 'shades_cello_tunes_with_spirit_coins');
+const celloFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileMana: { dark: 3 },
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 10, dominantElement: 'dark' },
+  heroStats: LandMake.getEffectiveHeroStats(celloState),
+  hero: celloState.hero,
+  corral: celloState.corral,
+  instrumentTuning: celloState.instrumentTuning,
+});
+celloFight.player.hp = 50;
+celloFight.player.maxHp = 100;
+celloFight.player.st = 50;
+const cTarget = celloFight.enemies[0];
+cTarget.hp = 200;
+cTarget.maxHp = 200;
+cTarget.x = celloFight.player.x + 80;
+cTarget.z = celloFight.player.z;
+const celloFired = celloFight.triggerInstrument();
+check(
+  celloFired &&
+    cTarget.hp < 200 &&
+    cTarget.chillTimer >= 2.0 &&
+    celloFight.player.hp === 62 &&
+    celloFight.player.st === 20,
+  'shades_cello_combat_aoe_lifesteals_12_hp_slows_and_refunds_5_st_harmonic_mastery'
+);
+
+// Save v7 backfill preserves schemaVersion === 7 and adds cello tuning key for legacy saves
+const legacyNoCello = JSON.parse(LandMake.serializeGameState(celloState));
+delete legacyNoCello.instrumentTuning.cello;
+const celloBackfill = LandMake.deserializeGameState(JSON.stringify(legacyNoCello), { silent: true });
+check(
+  celloBackfill.ok && celloBackfill.state.schemaVersion === 7 && celloBackfill.state.instrumentTuning.cello === 0,
+  'shades_cello_save_v7_backfill_preserves_schema_7'
+);
+
+// === CLOCKWORK GOLEM WORKSHOP UPGRADE (10 LOGIC BLOCKS, 6 CIRCUITS, 3 PRESETS, SVG LINKS & LIVE COMBAT PERKS) ===
+check(
+  Object.keys(GolemWorkshop.LOGIC_BLOCKS).length === 10 &&
+    Boolean(GolemWorkshop.LOGIC_BLOCKS.mana_dynamo) &&
+    Boolean(GolemWorkshop.LOGIC_BLOCKS.repair_pulse) &&
+    Boolean(GolemWorkshop.LOGIC_BLOCKS.gravity_well) &&
+    Boolean(GolemWorkshop.LOGIC_BLOCKS.overclock_core) &&
+    GolemWorkshop.NAMED_SYNERGIES.length === 6 &&
+    Object.keys(GolemWorkshop.TACTICAL_PRESETS).length === 3,
+  'golem_workshop_upgrade_10_blocks_6_synergies_3_presets'
+);
+
+const gwState = LandMake.createInitialGameState();
+gwState.gold = 300;
+LandMake.buildOrUpgradeGolem(gwState);
+LandMake.setActiveAllyMode(gwState, 'golem');
+
+const aegisRes = LandMake.applyGolemPreset(gwState, 'aegis_bastion');
+check(
+  aegisRes.ok &&
+    aegisRes.compiled.synergies.length === 2 &&
+    aegisRes.compiled.synergies.some((s) => s.id === 'iron_bastion') &&
+    aegisRes.compiled.synergies.some((s) => s.id === 'aegis_mender') &&
+    aegisRes.compiled.healPulse === 10 &&
+    aegisRes.compiled.gravitySlow >= 2.0 &&
+    aegisRes.compiled.activeLinks.length >= 3,
+  'golem_preset_aegis_bastion_compiles_circuits_and_svg_links'
+);
+
+const artilleryRes = LandMake.applyGolemPreset(gwState, 'beam_artillery');
+check(
+  artilleryRes.ok &&
+    artilleryRes.compiled.synergies.length === 2 &&
+    artilleryRes.compiled.synergies.some((s) => s.id === 'prism_blitz') &&
+    artilleryRes.compiled.synergies.some((s) => s.id === 'starlight_dynamo') &&
+    artilleryRes.compiled.hasBeam === true &&
+    artilleryRes.compiled.stChargeBonus === 8 &&
+    artilleryRes.compiled.healPulse === 6 &&
+    artilleryRes.compiled.activeLinks.length >= 3,
+  'golem_preset_beam_artillery_compiles_starlight_dynamo_and_beam'
+);
+
+const strikerRes = LandMake.applyGolemPreset(gwState, 'overclock_striker');
+check(
+  strikerRes.ok &&
+    strikerRes.compiled.synergies.length === 2 &&
+    strikerRes.compiled.synergies.some((s) => s.id === 'taunt_crusher') &&
+    strikerRes.compiled.synergies.some((s) => s.id === 'singularity_overdrive') &&
+    strikerRes.compiled.speedBonus >= 40 &&
+    strikerRes.compiled.gravitySlow >= 2.0 &&
+    strikerRes.compiled.activeLinks.length >= 3,
+  'golem_preset_overclock_striker_compiles_singularity_overdrive'
+);
+
+// Live Combat25D verification: Repair Pulse healing + Gravity Well slow (Aegis Bastion)
+LandMake.applyGolemPreset(gwState, 'aegis_bastion');
+const gwFightAegis = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileMana: { water: 2, earth: 2, dark: 1 },
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 10, dominantElement: 'water' },
+  hero: gwState.hero,
+  corral: gwState.corral,
+  golem: gwState.golem,
+  activeAllyMode: 'golem',
+  heroStats: LandMake.getEffectiveHeroStats(gwState),
+});
+gwFightAegis.player.hp = 50;
+gwFightAegis.player.maxHp = 120;
+const gwFoe1 = gwFightAegis.enemies[0];
+gwFoe1.hp = 200;
+gwFoe1.x = gwFightAegis.golem.x + 50;
+gwFoe1.z = gwFightAegis.golem.z;
+gwFightAegis.golem.attackCd = 0;
+gwFightAegis.golem.healPulseTimer = 0.02;
+gwFightAegis._updateGolem(0.05);
+check(
+  gwFightAegis.player.hp === 60 && gwFoe1.chillTimer >= 2.0,
+  'golem_combat_repair_pulse_heals_hero_and_gravity_well_chills_foe'
+);
+
+// Live Combat25D verification: Mana Dynamo ST charge + Beam Gravity Slow
+LandMake.applyGolemPreset(gwState, 'beam_artillery');
+LandMake.placeGolemLogicBlock(gwState, 4, 'gravity_well');
+const gwFightBeam = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileMana: { light: 2, wind: 2, dark: 1 },
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 10, dominantElement: 'light' },
+  hero: gwState.hero,
+  corral: gwState.corral,
+  golem: gwState.golem,
+  activeAllyMode: 'golem',
+  heroStats: LandMake.getEffectiveHeroStats(gwState),
+});
+gwFightBeam.player.st = 10;
+const gwFoe2 = gwFightBeam.enemies[0];
+gwFoe2.hp = 200;
+gwFoe2.x = gwFightBeam.golem.x + 120;
+gwFoe2.z = gwFightBeam.golem.z;
+gwFightBeam.golem.attackCd = 0;
+gwFightBeam._updateGolem(0.05);
+const stAfterBeam = gwFightBeam.player.st;
+const beamProj = gwFightBeam.projectiles.find((pr) => pr.fromPlayer && pr.piercing && pr.gravitySlow >= 2.0);
+// Advance combat until beam hits gwFoe2
+for (let step = 0; step < 10 && (!gwFoe2.chillTimer || gwFoe2.chillTimer <= 0); step++) {
+  gwFightBeam.update(0.05, {});
+}
+check(
+  stAfterBeam === 18 && Boolean(beamProj) && gwFoe2.chillTimer >= 2.0,
+  'golem_combat_mana_dynamo_charges_st_and_beam_applies_gravity_slow'
+);
+
+// Save v7 legacy backfill auto-unlocks all 10 Logic Blocks while keeping schemaVersion === 7
+const legacy6Blocks = JSON.parse(LandMake.serializeGameState(gwState));
+legacy6Blocks.golem.unlockedBlocks = ['guard_player', 'flank_enemy', 'heavy_slam', 'elemental_beam', 'counter_sync', 'draw_aggro'];
+const gwBackfill = LandMake.deserializeGameState(JSON.stringify(legacy6Blocks), { silent: true });
+check(
+  gwBackfill.ok &&
+    gwBackfill.state.schemaVersion === 7 &&
+    gwBackfill.state.golem.unlockedBlocks.length === 10 &&
+    gwBackfill.state.golem.unlockedBlocks.includes('mana_dynamo') &&
+    gwBackfill.state.golem.unlockedBlocks.includes('overclock_core'),
+  'golem_workshop_save_v7_backfill_unlocks_all_10_blocks'
+);
+
+// === STORY GUESTS BOND PASSIVE AURAS, MILESTONES & ORCHARD GIFTING ===
+const sgDefs = Object.values(StoryGuests.STORY_GUESTS);
+check(
+  sgDefs.length === 8 &&
+    sgDefs.every(
+      (g) =>
+        Boolean(HomeWorkshops.PRODUCE_CATALOG[g.favoriteProduceId]) &&
+        Boolean(g.giftFavoriteBark) &&
+        g.bondAura &&
+        g.bondAura.tiers.length === 3
+    ),
+  'story_guests_all_8_have_favorite_produce_and_3_tier_bond_auras'
+);
+
+const bondState = LandMake.createInitialGameState();
+bondState.gold = 200;
+bondState.storyGuests.unlocked = ['sir_kettleton', 'captain_dune'];
+const baseStatsNoGuest = LandMake.getEffectiveHeroStats(bondState);
+LandMake.setActiveStoryGuest(bondState, 'captain_dune');
+const statsDuneLv1 = LandMake.getEffectiveHeroStats(bondState);
+check(
+  statsDuneLv1.totalAtk === baseStatsNoGuest.totalAtk + 3 &&
+    statsDuneLv1.critChance >= Number((baseStatsNoGuest.critChance + 0.04).toFixed(2)) &&
+    statsDuneLv1.guestAura.tier === 1 &&
+    statsDuneLv1.guestAura.auraName === "Corsair's Edge",
+  'story_guest_bond_aura_applies_to_effective_hero_stats_at_lv1'
+);
+
+// Favorite Produce gifting (+60 XP) vs Standard Produce (+30 XP) vs Hearth Toast (15g / +20 XP)
+LandMake.setActiveStoryGuest(bondState, 'sir_kettleton');
+bondState.orchard.produceBag.heart_mint = 2;
+bondState.orchard.produceBag.dialaurel = 1;
+const favGift = LandMake.giftStoryGuest(bondState, 'sir_kettleton', 'heart_mint');
+const stdGift = LandMake.giftStoryGuest(bondState, 'sir_kettleton', 'dialaurel');
+const bondPreGold = bondState.gold;
+const toastGift = LandMake.giftStoryGuest(bondState, 'sir_kettleton', 'hearth_toast');
+check(
+  favGift.ok &&
+    favGift.isFavorite === true &&
+    favGift.xpGained === 60 &&
+    favGift.leveledUp === true &&
+    favGift.level === 2 &&
+    bondState.orchard.produceBag.heart_mint === 1 &&
+    stdGift.ok &&
+    stdGift.isFavorite === false &&
+    stdGift.xpGained === 30 &&
+    toastGift.ok &&
+    toastGift.xpGained === 20 &&
+    bondState.gold === bondPreGold - 15 &&
+    bondState.storyGuests.bondXp.sir_kettleton === 110,
+  'story_guest_orchard_gifting_favorite_standard_and_hearth_toast'
+);
+
+// Bond Milestones at Lv.3 & Lv.5 scale Hero Aura + Guest Unite Art + actionCd
+const kettleLv1Prof = StoryGuests.getGuestCombatProfile('sir_kettleton', 0);
+bondState.storyGuests.bondXp.sir_kettleton = 120; // Lv.3
+const kettleLv3Prof = StoryGuests.getGuestCombatProfile('sir_kettleton', 120);
+const statsKettleLv3 = LandMake.getEffectiveHeroStats(bondState);
+bondState.storyGuests.bondXp.sir_kettleton = 240; // Lv.5
+const kettleLv5Prof = StoryGuests.getGuestCombatProfile('sir_kettleton', 240);
+const statsKettleLv5 = LandMake.getEffectiveHeroStats(bondState);
+check(
+  kettleLv3Prof.bondTier === 2 &&
+    kettleLv3Prof.uniteArt.dmgMult > kettleLv1Prof.uniteArt.dmgMult &&
+    kettleLv3Prof.uniteArt.healAmt > kettleLv1Prof.uniteArt.healAmt &&
+    statsKettleLv3.totalDef === baseStatsNoGuest.totalDef + 4 &&
+    kettleLv5Prof.bondTier === 3 &&
+    kettleLv5Prof.uniteArt.dmgMult > kettleLv3Prof.uniteArt.dmgMult &&
+    kettleLv5Prof.actionCd < kettleLv1Prof.actionCd &&
+    statsKettleLv5.totalDef === baseStatsNoGuest.totalDef + 6 &&
+    statsKettleLv5.guestHpRegen === 1.2,
+  'story_guest_bond_milestones_lv3_and_lv5_scale_aura_and_unite_art'
+);
+
+// Save v7 round-trip preserves guest bondXp and schemaVersion === 7
+const bondSaved = LandMake.serializeGameState(bondState);
+const bondLoaded = LandMake.deserializeGameState(bondSaved, { silent: true });
+check(
+  bondLoaded.ok &&
+    bondLoaded.state.schemaVersion === 7 &&
+    bondLoaded.state.storyGuests.bondXp.sir_kettleton === 240 &&
+    bondLoaded.state.storyGuests.activeGuestId === 'sir_kettleton',
+  'story_guest_bond_xp_roundtrips_cleanly_under_save_v7'
+);
+
+// === RING RING LAND 4TH BOARD (CELESTIAL CLOCKWORK SPIRE) & PET TRAIT AFFINITIES ===
+const celBoard = RingRingLand.getBoard('celestial_spire');
+check(
+  RingRingLand.BOARDS.length === 4 &&
+    celBoard &&
+    celBoard.id === 'celestial_spire' &&
+    celBoard.difficulty === 4 &&
+    celBoard.nodes.length === 12 &&
+    celBoard.boss.name === 'Chrono Mecha-Rabite' &&
+    Object.keys(RingRingLand.TRAIT_AFFINITIES).length === 4,
+  'ring_ring_land_4th_board_celestial_spire_and_trait_affinities_defined'
+);
+
+const celState = LandMake.createInitialGameState();
+celState.corral.personality = { aggressive: 1, protective: 1, lucky: 6 }; // Lucky Seeker!
+const luckAff = RingRingLand.getPetTraitAffinity(celState);
+const lockedCel = RingRingLand.startExpedition(celState, 'celestial_spire', 'rabite', () => 0.3);
+celState.ringRingLand.totalClears = 3;
+RingRingLand.syncUnlockedBoards(celState);
+const celQuick = RingRingLand.quickResolveExpedition(celState, 'celestial_spire', 'rabite', () => 0.35);
+check(
+  luckAff.id === 'lucky' &&
+    luckAff.goldMult === 1.25 &&
+    luckAff.bonusTreasure === true &&
+    lockedCel.ok === false &&
+    celQuick.ok === true &&
+    celQuick.summary.boardId === 'celestial_spire' &&
+    celQuick.summary.traitAffinity.id === 'lucky' &&
+    celQuick.summary.rewards.gold >= Math.round(320 * 1.25) &&
+    celQuick.summary.rewards.spiritCoins >= 4,
+  'ring_ring_land_celestial_spire_unlocks_at_3_clears_and_applies_lucky_affinity'
+);
+
+const aggState = LandMake.createInitialGameState();
+aggState.corral.personality = { aggressive: 8, protective: 0, lucky: 0 };
+const proState = LandMake.createInitialGameState();
+proState.corral.personality = { aggressive: 0, protective: 8, lucky: 0 };
+check(
+  RingRingLand.getPetTraitAffinity(aggState).id === 'aggressive' &&
+    RingRingLand.getPetTraitAffinity(aggState).atkMult === 1.20 &&
+    RingRingLand.getPetTraitAffinity(proState).id === 'protective' &&
+    RingRingLand.getPetTraitAffinity(proState).dmgTakenMult === 0.75,
+  'ring_ring_land_aggressive_and_protective_trait_affinities_resolve'
+);
+
+// === REGRESSION: DUMA DESERT & ALL 35 PLAYABLE LANDS HAVE FINITE ENEMY RADII & VALID ARTIFACT LINKS ===
+const badRadiusIds = Object.values(Schemas.ENEMIES)
+  .filter((e) => !Number.isFinite(e.radius) || e.radius <= 0)
+  .map((e) => e.id);
+check(badRadiusIds.length === 0, 'all_65_enemies_define_positive_finite_radius');
+
+const dumaState = LandMake.createInitialGameState();
+const dumaArt = Schemas.ARTIFACTS.glass_sands_hourglass;
+const dumaBattle = new Combat25D({
+  encounterId: dumaArt.encounterId,
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 10, dominantElement: 'fire' },
+  heroStats: LandMake.getEffectiveHeroStats(dumaState),
+  hero: dumaState.hero,
+  corral: dumaState.corral,
+  golem: dumaState.golem,
+  multiRoom: true,
+  expeditionDepth: 'deep',
+  tileMana: dumaArt.baseMana,
+});
+dumaBattle.update(0.05, {});
+check(
+  dumaBattle.artifact.id === 'glass_sands_hourglass' &&
+    dumaBattle.enemies.length >= 2 &&
+    dumaBattle.enemies.every((e) => Number.isFinite(e.radius) && e.radius > 0),
+  'duma_desert_spawns_valid_artifact_and_finite_enemy_radii'
+);
+
+// === 20-BOSS BESTIARY REMATCH & TIME-ATTACK MEDAL ARENA ===
+const rmState = LandMake.createInitialGameState();
+const rmEntries = CodexData.buildBossRematchCodex(rmState, Schemas, WeaponStyles);
+check(
+  rmEntries.length === 20 &&
+    rmEntries.every((b) => b.parTimes.goldSec > 0 && b.parTimes.goldSec < b.parTimes.silverSec && b.parTimes.silverSec < b.parTimes.bronzeSec && !b.unlocked),
+  'boss_rematch_codex_lists_all_20_bosses_with_ordered_par_times'
+);
+
+const firstBossId = rmEntries[0].id;
+const lockedAttempt = LandMake.createBossRematchEncounter(rmState, firstBossId);
+rmState.bestiary[firstBossId] = 1;
+const unlockedAttempt = LandMake.createBossRematchEncounter(rmState, firstBossId);
+check(
+  lockedAttempt.ok === false &&
+    unlockedAttempt.ok === true &&
+    unlockedAttempt.encounter.isBossRematch === true &&
+    unlockedAttempt.encounter.waves.length === 1 &&
+    unlockedAttempt.encounter.waves[0][0].type === firstBossId,
+  'boss_rematch_requires_story_defeat_then_builds_1v1_encounter'
+);
+
+// Spawns cleanly in Combat25D even when No Encounters QoL is enabled
+const rmBattle = new Combat25D({
+  customEncounter: unlockedAttempt.encounter,
+  rematchBossId: firstBossId,
+  artifactId: unlockedAttempt.encounter.sourceArtifactId,
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 30, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(rmState),
+  hero: rmState.hero,
+  corral: rmState.corral,
+  golem: rmState.golem,
+  noEncounters: true,
+});
+rmBattle.update(0.05, {});
+check(
+  rmBattle.rematchBossId === firstBossId &&
+    rmBattle.enemies.length === 1 &&
+    rmBattle.enemies[0].type === firstBossId &&
+    rmBattle.skippedEncounterWaves === 0,
+  'boss_rematch_combat25d_spawns_1v1_boss_bypassing_no_encounters'
+);
+
+// Medal progression (Bronze -> Silver -> Gold), no downgrade on slower clear, and one-time First-Gold bounty
+const par0 = unlockedAttempt.parTimes;
+const coinsBefore = rmState.spiritCoins;
+const bronzeRun = LandMake.completeBossRematch(rmState, firstBossId, par0.bronzeSec + 12, { gold: 0, materials: {}, essences: {} });
+const silverRun = LandMake.completeBossRematch(rmState, firstBossId, par0.silverSec - 1, { gold: 0, materials: {}, essences: {} });
+const goldRun = LandMake.completeBossRematch(rmState, firstBossId, par0.goldSec - 4, { gold: 0, materials: {}, essences: {} });
+const slowRepeat = LandMake.completeBossRematch(rmState, firstBossId, par0.bronzeSec + 20, { gold: 0, materials: {}, essences: {} });
+const repeatGold = LandMake.completeBossRematch(rmState, firstBossId, par0.goldSec - 6, { gold: 0, materials: {}, essences: {} });
+check(
+  bronzeRun.ok &&
+    bronzeRun.medal === 'bronze' &&
+    bronzeRun.firstGold === false &&
+    silverRun.medal === 'silver' &&
+    goldRun.medal === 'gold' &&
+    goldRun.firstGold === true &&
+    goldRun.goldBounty === 40 &&
+    goldRun.spiritCoinsEarned === 1 &&
+    rmState.spiritCoins === coinsBefore + 1 &&
+    slowRepeat.record.medal === 'gold' &&
+    repeatGold.firstGold === false &&
+    repeatGold.record.bestTime === Number((par0.goldSec - 6).toFixed(1)),
+  'boss_rematch_medals_upgrade_without_downgrade_and_first_gold_bounty_grants_once'
+);
+
+// Permanent Hero ATK milestones at 5 / 10 / 20 Gold Medals (+1 / +2 / +4 ATK)
+const baseAtkBeforeMilestones = LandMake.getEffectiveHeroStats(rmState).totalAtk;
+for (let i = 1; i < 5; i++) {
+  const b = rmEntries[i];
+  rmState.bestiary[b.id] = 1;
+  LandMake.completeBossRematch(rmState, b.id, b.parTimes.goldSec - 2, {});
+}
+const atkAt5 = LandMake.getEffectiveHeroStats(rmState);
+for (let i = 5; i < 10; i++) {
+  const b = rmEntries[i];
+  rmState.bestiary[b.id] = 1;
+  LandMake.completeBossRematch(rmState, b.id, b.parTimes.goldSec - 2, {});
+}
+const atkAt10 = LandMake.getEffectiveHeroStats(rmState);
+for (let i = 10; i < 20; i++) {
+  const b = rmEntries[i];
+  rmState.bestiary[b.id] = 1;
+  LandMake.completeBossRematch(rmState, b.id, b.parTimes.goldSec - 2, {});
+}
+const atkAt20 = LandMake.getEffectiveHeroStats(rmState);
+check(
+  atkAt5.bossRematchBonusAtk === 1 &&
+    atkAt5.totalAtk === baseAtkBeforeMilestones + 1 &&
+    atkAt10.bossRematchBonusAtk === 2 &&
+    atkAt10.totalAtk === baseAtkBeforeMilestones + 2 &&
+    atkAt20.bossRematchBonusAtk === 4 &&
+    atkAt20.totalAtk === baseAtkBeforeMilestones + 4 &&
+    LandMake.summarizeBossRematch(rmState).goldCount === 20,
+  'boss_rematch_5_10_20_gold_milestones_award_1_2_4_permanent_hero_atk'
+);
+
+// Save v7 round-trip & legacy backfill preserves schemaVersion === 7
+const rmSaved = LandMake.serializeGameState(rmState);
+const rmLoaded = LandMake.deserializeGameState(rmSaved, { silent: true });
+const rmLegacyPayload = JSON.parse(rmSaved);
+delete rmLegacyPayload.bossRematchRecords;
+const rmLegacyLoaded = LandMake.deserializeGameState(JSON.stringify(rmLegacyPayload), { silent: true });
+check(
+  rmLoaded.ok &&
+    rmLoaded.state.schemaVersion === 7 &&
+    Object.keys(rmLoaded.state.bossRematchRecords).length === 20 &&
+    rmLegacyLoaded.ok &&
+    rmLegacyLoaded.state.schemaVersion === 7 &&
+    rmLegacyLoaded.state.bossRematchRecords &&
+    typeof rmLegacyLoaded.state.bossRematchRecords === 'object',
+  'boss_rematch_records_roundtrip_and_backfill_cleanly_under_save_v7'
+);
+
+// === TTK-BASED DYNAMIC DIFFICULTY ADJUSTMENT (DDA) PARITY ===
+const dm = DifficultyManager.createDifficultyManager();
+// 1. Warmup (<3 kills stays 1.0) + deadzone [0.90, 1.10] stays 1.0 + boss & hazard exclusion
+dm.reportEnemyKilled({ expectedTtk: 4.0, actualTtk: 1.0, isBoss: false, killSource: 'player' });
+dm.reportEnemyKilled({ expectedTtk: 4.0, actualTtk: 1.0, isBoss: false, killSource: 'player' });
+const pendingAfter2 = dm.pendingMultiplier;
+dm.reportEnemyKilled({ expectedTtk: 4.0, actualTtk: 1.0, isBoss: true, killSource: 'player' });
+dm.reportEnemyKilled({ expectedTtk: 4.0, actualTtk: 0.5, isBoss: false, killSource: 'hazard' });
+dm.reportEnemyKilled({ expectedTtk: 4.0, actualTtk: 0.5, isBoss: false, isDummy: true, killSource: 'player' });
+check(
+  pendingAfter2 === 1.0 &&
+    dm.getSampleCount() === 2 &&
+    dm.activeMultiplier === 1.0,
+  'dda_warmup_boss_hazard_dummy_exclusion_and_no_midfight_mutation'
+);
+
+// 2. Fast kills ramp pendingMultiplier upward (clamped <= 1.50), activeMultiplier stays 1.0 until commit
+for (let i = 0; i < 10; i++) {
+  dm.reportEnemyKilled({ expectedTtk: 5.0, actualTtk: 1.5, isBoss: false, killSource: 'player' });
+}
+const fastPending = dm.pendingMultiplier;
+const activeBeforeCommit = dm.activeMultiplier;
+dm.commitPendingDifficulty();
+const bossSpawnMult = dm.getSpawnMultiplier(true);
+const regSpawnMult = dm.getSpawnMultiplier(false);
+check(
+  fastPending > 1.15 &&
+    fastPending <= 1.50 &&
+    activeBeforeCommit === 1.0 &&
+    dm.activeMultiplier === fastPending &&
+    bossSpawnMult <= 1.30 &&
+    regSpawnMult === fastPending,
+  'dda_fast_kills_ramp_pending_commit_on_wave_and_clamp_boss'
+);
+
+// 3. Deadzone [0.90, 1.10] keeps multiplier steady at 1.0, slow kills ease down >= 0.75
+const dmDz = DifficultyManager.createDifficultyManager();
+for (let i = 0; i < 5; i++) {
+  dmDz.reportEnemyKilled({ expectedTtk: 4.0, actualTtk: 3.85, isBoss: false, killSource: 'player' });
+}
+const dmSlow = DifficultyManager.createDifficultyManager();
+for (let i = 0; i < 12; i++) {
+  dmSlow.reportEnemyKilled({ expectedTtk: 3.0, actualTtk: 10.0, isBoss: false, killSource: 'player' });
+}
+check(
+  dmDz.pendingMultiplier === 1.0 &&
+    dmSlow.pendingMultiplier < 0.95 &&
+    dmSlow.pendingMultiplier >= 0.75,
+  'dda_deadzone_holds_1x_and_slow_kills_ease_within_075_floor'
+);
+
+// 4. Combat25D wave scaling applies sub-linear curves & live TTK reporting; Boss Rematch/Rush/Dojo bypass DDA at 1.00x
+const ddaState = LandMake.createInitialGameState();
+const dmLive = DifficultyManager.createDifficultyManager();
+dmLive.activeMultiplier = 1.45;
+dmLive.pendingMultiplier = 1.45;
+const ddaBattle = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(ddaState),
+  hero: ddaState.hero,
+  corral: ddaState.corral,
+  golem: ddaState.golem,
+  difficultyManager: dmLive,
+  adaptiveDifficulty: true,
+});
+const baseSlimeHp = Schemas.ENEMIES.bramble_slime.maxHp;
+const scaledSlime = ddaBattle.enemies[0];
+// Kill enemy via player damage -> sample recorded; kill second via hazard -> ignored!
+ddaBattle.time = 2.0;
+ddaBattle._damageEnemy(scaledSlime, 9999, 1, true, false);
+const countAfterPlayerDdaKill = dmLive.getSampleCount();
+if (ddaBattle.enemies.length > 1) {
+  const hazTarget = ddaBattle.enemies[1];
+  ddaBattle._damageEnemy(hazTarget, 9999, 1, true, false, { killSource: 'hazard' });
+}
+const countAfterHazardDdaKill = dmLive.getSampleCount();
+
+// Protected Time-Attack Boss Rematch bypasses DDA cleanly at 1.00x
+ddaState.bestiary.lord_brambelot = 1;
+const rmEnc = LandMake.createBossRematchEncounter(ddaState, 'lord_brambelot');
+const ddaRematchBattle = new Combat25D({
+  customEncounter: rmEnc.encounter,
+  rematchBossId: 'lord_brambelot',
+  artifactId: rmEnc.encounter.sourceArtifactId,
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(ddaState),
+  hero: ddaState.hero,
+  corral: ddaState.corral,
+  golem: ddaState.golem,
+  difficultyManager: dmLive,
+  adaptiveDifficulty: true,
+});
+check(
+  scaledSlime.ddaAppliedMult === 1.45 &&
+    scaledSlime.maxHp > baseSlimeHp &&
+    scaledSlime.maxHp < Math.round(baseSlimeHp * 1.45) &&
+    countAfterPlayerDdaKill === 1 &&
+    countAfterHazardDdaKill === 1 &&
+    ddaRematchBattle.isDdaBypassed() === true &&
+    ddaRematchBattle.enemies[0].ddaAppliedMult === 1.0 &&
+    ddaRematchBattle.getDdaSnapshot().bypassed === true,
+  'dda_combat25d_nonlinear_scaling_live_ttk_hazard_exclusion_and_time_attack_bypass'
+);
+
+// 5. StorybookAudio persists adaptiveDifficulty in fadiel_audio_settings_v1 without resetting bgmStep
+const memStoreDda = new Map();
+const mockStorageDda = {
+  getItem: (k) => (memStoreDda.has(k) ? memStoreDda.get(k) : null),
+  setItem: (k, v) => memStoreDda.set(k, String(v)),
+};
+const ddaAudio = new sandbox.LOM.StorybookAudio();
+ddaAudio.bgmStep = 14;
+ddaAudio.setAdaptiveDifficulty(false, false);
+ddaAudio.saveAudioSettings(mockStorageDda);
+const ddaAudio2 = new sandbox.LOM.StorybookAudio();
+ddaAudio2.loadAudioSettings(mockStorageDda);
+check(
+  ddaAudio.bgmStep === 14 &&
+    ddaAudio.getAdaptiveDifficulty() === false &&
+    ddaAudio2.getAdaptiveDifficulty() === false &&
+    ddaAudio2.getAudioSettings().adaptiveDifficulty === false,
+  'dda_adaptive_difficulty_persists_in_audio_settings_without_resetting_bgm_step'
+);
+
+// Clean up shared singleton state after tests
+DifficultyManager.resetShared();
+
+// === LIVE BOSS REMATCH SPLIT-TIMER PACE HUD SNAPSHOT ===
+const paceState = LandMake.createInitialGameState();
+paceState.bestiary.lord_brambelot = 1;
+const paceEnc = LandMake.createBossRematchEncounter(paceState, 'lord_brambelot');
+const paceBattle = new Combat25D({
+  customEncounter: paceEnc.encounter,
+  rematchBossId: 'lord_brambelot',
+  rematchParTimes: paceEnc.parTimes,
+  rematchBestTime: 19.4,
+  artifactId: paceEnc.encounter.sourceArtifactId,
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(paceState),
+  hero: paceState.hero,
+  corral: paceState.corral,
+  golem: paceState.golem,
+});
+paceBattle.time = 10.0;
+const pGold = paceBattle.getRematchPaceSnapshot();
+paceBattle.time = paceEnc.parTimes.goldSec - 2.5;
+const pWarn = paceBattle.getRematchPaceSnapshot();
+paceBattle.time = paceEnc.parTimes.goldSec + 4.0;
+const pSilver = paceBattle.getRematchPaceSnapshot();
+paceBattle.time = paceEnc.parTimes.silverSec + 8.0;
+const pBronze = paceBattle.getRematchPaceSnapshot();
+const nonRematchBattle = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(paceState),
+  hero: paceState.hero,
+  corral: paceState.corral,
+  golem: paceState.golem,
+});
+check(
+  pGold &&
+    pGold.currentMedal === 'gold' &&
+    pGold.warnGold === false &&
+    pGold.bestTime === 19.4 &&
+    pWarn.currentMedal === 'gold' &&
+    pWarn.warnGold === true &&
+    pSilver.currentMedal === 'silver' &&
+    pSilver.targetSec === paceEnc.parTimes.silverSec &&
+    pBronze.currentMedal === 'bronze' &&
+    pBronze.targetSec === null &&
+    nonRematchBattle.getRematchPaceSnapshot() === null,
+  'boss_rematch_live_split_timer_pace_tracks_gold_warning_silver_bronze_and_pb'
+);
+
+// === ENDLESS MANA SPIRE OVERHAUL: 20-BOSS ROTATION, F5/10/20 MILESTONES & BLESSING DRAFT ===
+const DungeonExp = sandbox.LOM.DungeonExpeditions;
+const spireBossIds = new Set();
+for (let f = 3; f <= 60; f += 3) {
+  spireBossIds.add(DungeonExp.pickSpireBossForFloor(f, Schemas));
+}
+check(
+  spireBossIds.size === 20 &&
+    DungeonExp.ENDLESS_SPIRE_MILESTONES.length === 3 &&
+    DungeonExp.ENDLESS_SPIRE_BLESSINGS.length === 6,
+  'endless_spire_rotates_all_20_bosses_and_defines_3_milestones_6_blessings'
+);
+
+// Permanent Floor 5 / 10 / 20 Milestones (+1/+2/+4 ATK, +10/+20/+40 HP, one-time Spirit Coins & Star Quartz)
+const spState = LandMake.createInitialGameState();
+const baseSpAtk = LandMake.getEffectiveHeroStats(spState).totalAtk;
+const baseSpHp = spState.hero.maxHp;
+const baseSpCoins = spState.spiritCoins;
+const baseSpQuartz = spState.materials.star_quartz || 0;
+
+const spF5 = LandMake.recordEndlessProgress(spState, 5, { gold: 100 });
+const statsAtF5 = LandMake.getEffectiveHeroStats(spState);
+const spF5Repeat = LandMake.recordEndlessProgress(spState, 5, { gold: 50 });
+const spF10 = LandMake.recordEndlessProgress(spState, 10, { gold: 200 });
+const statsAtF10 = LandMake.getEffectiveHeroStats(spState);
+const spF20 = LandMake.recordEndlessProgress(spState, 20, { gold: 400 });
+const statsAtF20 = LandMake.getEffectiveHeroStats(spState);
+// Verify spireBonusAtk directly contributes +4 to totalAtk on identical day/mastery state
+const clonedZeroSpire = Object.assign({}, spState, { endlessBestFloor: 0, endlessMilestonesClaimed: [] });
+const statsWithoutSpire = LandMake.getEffectiveHeroStats(clonedZeroSpire);
+check(
+  spF5.newlyClaimedMilestones.length === 1 &&
+    spF5Repeat.newlyClaimedMilestones.length === 0 &&
+    statsAtF5.spireBonusAtk === 1 &&
+    statsAtF5.spireBonusHp === 10 &&
+    spState.hero.maxHp === baseSpHp + 40 &&
+    statsAtF10.spireBonusAtk === 2 &&
+    statsAtF10.spireBonusHp === 20 &&
+    statsAtF20.spireBonusAtk === 4 &&
+    statsAtF20.spireBonusHp === 40 &&
+    statsAtF20.totalAtk === statsWithoutSpire.totalAtk + 4 &&
+    spState.spiritCoins === baseSpCoins + 10 &&
+    spState.materials.star_quartz === baseSpQuartz + 6 &&
+    spF10.newlyClaimedMilestones.length === 1 &&
+    spF20.newlyClaimedMilestones.length === 1,
+  'endless_spire_f5_f10_f20_milestones_award_permanent_atk_hp_and_onetime_bounties'
+);
+
+// Boss Floor 3 clear opens 3-choice Spire Blessing Draft, pauses, and choosing applies boon & advances to Floor 4
+let draftHookFired = null;
+const spCombat = new Combat25D({
+  encounterId: 'endless_mana_spire',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 35, totalMana: 6, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(spState),
+  hero: spState.hero,
+  corral: spState.corral,
+  golem: spState.golem,
+  onSpireDraftReady: (d) => { draftHookFired = d; },
+});
+spCombat._spawnEndlessFloor(3);
+const f3Boss = spCombat.enemies[0];
+const f3IsBoss = Boolean(f3Boss && f3Boss.isBoss);
+// Kill F3 boss and tick update to trigger Boss Floor 3 Blessing Draft!
+f3Boss.hp = 0;
+spCombat.update(0.05, {});
+const draftChoices = spCombat.pendingSpireDraft && spCombat.pendingSpireDraft.choices;
+const atkBeforeBoon = spCombat.heroStats.totalAtk;
+const maxHpBeforeBoon = spCombat.player.maxHp;
+const chosenId = draftChoices ? draftChoices[0].id : null;
+const pickRes = chosenId ? spCombat.chooseSpireBlessing(chosenId) : { ok: false };
+const hudAfterPick = spCombat.getSpireHudSnapshot();
+check(
+  f3IsBoss &&
+    draftHookFired !== null &&
+    Array.isArray(draftChoices) &&
+    draftChoices.length === 3 &&
+    pickRes.ok === true &&
+    spCombat.paused === false &&
+    spCombat.endlessFloor === 4 &&
+    hudAfterPick &&
+    hudAfterPick.floor === 4 &&
+    hudAfterPick.activeBlessings.length === 1 &&
+    (spCombat.heroStats.totalAtk >= atkBeforeBoon || spCombat.player.maxHp >= maxHpBeforeBoon),
+  'endless_spire_boss_floor_3_triggers_3choice_blessing_draft_and_advances_to_floor_4'
+);
+
+// Save v7 round-trip & legacy backfill preserves endlessMilestonesClaimed & schemaVersion === 7
+const spSaved = LandMake.serializeGameState(spState);
+const spLoaded = LandMake.deserializeGameState(spSaved, { silent: true });
+const spLegacy = JSON.parse(spSaved);
+delete spLegacy.endlessMilestonesClaimed;
+const spLegacyLoaded = LandMake.deserializeGameState(JSON.stringify(spLegacy), { silent: true });
+check(
+  spLoaded.ok &&
+    spLoaded.state.schemaVersion === 7 &&
+    spLoaded.state.endlessMilestonesClaimed.length === 3 &&
+    spLegacyLoaded.ok &&
+    spLegacyLoaded.state.schemaVersion === 7 &&
+    Array.isArray(spLegacyLoaded.state.endlessMilestonesClaimed),
+  'endless_spire_milestones_roundtrip_and_backfill_cleanly_under_save_v7'
+);
+
+// === NEXT UNMASTERED BOSS HELPER FOR INSTANT REMATCH LOOP ===
+const nuState = LandMake.createInitialGameState();
+const allRmBosses = CodexData.buildBossRematchCodex(nuState, Schemas, WeaponStyles);
+const nb0 = allRmBosses[0];
+const nb1 = allRmBosses[1];
+const nb2 = allRmBosses[2];
+nuState.bestiary[nb0.id] = 1;
+nuState.bestiary[nb1.id] = 1;
+nuState.bestiary[nb2.id] = 1;
+const pickAfter0 = CodexData.findNextUnmasteredBoss(nuState, Schemas, nb0.id);
+LandMake.completeBossRematch(nuState, nb1.id, nb1.parTimes.goldSec - 2, {});
+const pickAfter0Skip1 = CodexData.findNextUnmasteredBoss(nuState, Schemas, nb0.id);
+const pickWrapFrom2 = CodexData.findNextUnmasteredBoss(nuState, Schemas, nb2.id);
+LandMake.completeBossRematch(nuState, nb0.id, nb0.parTimes.goldSec - 2, {});
+LandMake.completeBossRematch(nuState, nb2.id, nb2.parTimes.goldSec - 2, {});
+const pickWhenAllGold = CodexData.findNextUnmasteredBoss(nuState, Schemas, nb0.id);
+check(
+  pickAfter0 &&
+    pickAfter0.id === nb1.id &&
+    pickAfter0Skip1 &&
+    pickAfter0Skip1.id === nb2.id &&
+    pickWrapFrom2 &&
+    pickWrapFrom2.id === nb0.id &&
+    pickWhenAllGold === null,
+  'codex_find_next_unmastered_boss_skips_gold_wraps_and_returns_null_when_all_gold'
+);
+
+// === BOSS RUSH COLISEUM TIME-ATTACK MEDALS, FIRST-GOLD BOUNTY & LIVE SPLIT HUD ===
+const rushState = LandMake.createInitialGameState();
+const rushCoinsBefore = rushState.spiritCoins;
+const rBrz = LandMake.completeBossRush(rushState, 175.0, { gold: 0 });
+const rSlv = LandMake.completeBossRush(rushState, 120.0, { gold: 0 });
+const rGld = LandMake.completeBossRush(rushState, 82.4, { gold: 0 });
+const rSlow = LandMake.completeBossRush(rushState, 190.0, { gold: 0 });
+const rGld2 = LandMake.completeBossRush(rushState, 75.0, { gold: 0 });
+const rushMedalCombat = new Combat25D({
+  encounterId: 'boss_rush_coliseum',
+  bossRushBestTime: rushState.bossRushBestTime,
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 40, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(rushState),
+  hero: rushState.hero,
+  corral: rushState.corral,
+  golem: rushState.golem,
+});
+rushMedalCombat.time = 88.0; // Within 10s warning window before 95s Gold Par!
+const rushPaceWarn = rushMedalCombat.getBossRushPaceSnapshot();
+rushMedalCombat.time = 130.0;
+const rushPaceSilver = rushMedalCombat.getBossRushPaceSnapshot();
+const rushSaved = LandMake.serializeGameState(rushState);
+const rushLegacy = JSON.parse(rushSaved);
+delete rushLegacy.bossRushMedal;
+delete rushLegacy.bossRushGoldClaimed;
+const rushLoaded = LandMake.deserializeGameState(JSON.stringify(rushLegacy), { silent: true });
+check(
+  rBrz.medal === 'bronze' &&
+    rSlv.medal === 'silver' &&
+    rGld.medal === 'gold' &&
+    rGld.firstGold === true &&
+    rGld.spiritCoinsEarned === 3 &&
+    rGld.goldBounty === 150 &&
+    rushState.spiritCoins === rushCoinsBefore + 3 &&
+    rushState.bossRushMedal === 'gold' &&
+    rSlow.medal === 'bronze' &&
+    rGld2.firstGold === false &&
+    rushPaceWarn &&
+    rushPaceWarn.currentMedal === 'gold' &&
+    rushPaceWarn.warnGold === true &&
+    rushPaceWarn.bestTime === 75.0 &&
+    rushPaceSilver.currentMedal === 'silver' &&
+    rushLoaded.ok &&
+    rushLoaded.state.schemaVersion === 7 &&
+    rushLoaded.state.bossRushMedal === null &&
+    rushLoaded.state.bossRushGoldClaimed === false,
+  'boss_rush_coliseum_medals_first_gold_bounty_live_pace_and_save_v7_backfill'
+);
+
+// === DAILY SEEDED CHALLENGES, 6 SPIRE MUTATORS, STREAK CHEST & SAVE V7 BACKFILL ===
+const dailyState = LandMake.createInitialGameState();
+const dDay1 = '2026-12-22';
+const dDay2 = '2026-12-23';
+const dDay3 = '2026-12-24';
+const dSum1 = DailyChallenges.summarizeDailyState(dailyState, dDay1);
+const dMut1a = DailyChallenges.getDailySpireMutator(dDay1);
+const dMut1b = DailyChallenges.getDailySpireMutator(dDay1);
+const dBoss3a = DailyChallenges.pickDailySpireBossForFloor(dDay1, 3, Schemas);
+const dBoss3b = DailyChallenges.pickDailySpireBossForFloor(dDay1, 3, Schemas);
+const dDraft = DailyChallenges.rollDailySpireBlessingDraft(dDay1, 3, [], DungeonExpeditions);
+const reroll1 = DailyChallenges.rerollDailyContract(dailyState, dSum1.contracts[0].id, dDay1);
+const reroll2 = DailyChallenges.rerollDailyContract(dailyState, dSum1.contracts[1].id, dDay1);
+// Complete & claim all 3 contracts on Day 1, Day 2, Day 3 to verify 3-day streak & milestone!
+const claimDay = (dateKey) => {
+  const s = DailyChallenges.summarizeDailyState(dailyState, dateKey);
+  for (const c of s.contracts) {
+    DailyChallenges.recordDailyProgress(dailyState, c.eventType, c.target, dateKey);
+    const cr = DailyChallenges.claimDailyContract(dailyState, c.id, dateKey);
+    assert.equal(cr.ok, true);
+  }
+  return DailyChallenges.claimDailyFullClearChest(dailyState, dateKey);
+};
+const chest1 = claimDay(dDay1);
+const chest2 = claimDay(dDay2);
+const chest3 = claimDay(dDay3);
+const chest3Dup = DailyChallenges.claimDailyFullClearChest(dailyState, dDay3);
+const dSpireRec = DailyChallenges.recordDailySpireResult(dailyState, 4, dDay3);
+const dSpireCombat = new Combat25D({
+  encounterId: 'endless_mana_spire',
+  dailySeedKey: dDay3,
+  dailySpireBest: dSpireRec.bestFloor,
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 40, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(dailyState),
+  hero: dailyState.hero,
+  corral: dailyState.corral,
+  golem: dailyState.golem,
+});
+const dSpireHud = dSpireCombat.getSpireHudSnapshot();
+const dSaved = LandMake.serializeGameState(dailyState);
+const dLegacy = JSON.parse(dSaved);
+delete dLegacy.dailyChallenges;
+const dLoaded = LandMake.deserializeGameState(JSON.stringify(dLegacy), { silent: true });
+check(
+  DailyChallenges.DAILY_SPIRE_MUTATORS.length === 6 &&
+    dMut1a.id === dMut1b.id &&
+    dBoss3a === dBoss3b &&
+    dDraft.length === 3 &&
+    reroll1.ok === true &&
+    reroll2.ok === false &&
+    chest1.ok &&
+    chest1.streak === 1 &&
+    chest2.ok &&
+    chest2.streak === 2 &&
+    chest3.ok &&
+    chest3.streak === 3 &&
+    chest3.unlockedMilestones.some((m) => m.days === 3) &&
+    chest3Dup.ok === false &&
+    dSpireRec.isNewDailyBest === true &&
+    dSpireRec.bestFloor === 4 &&
+    dSpireHud &&
+    dSpireHud.dailySeedKey === dDay3 &&
+    dSpireHud.dailyMutator &&
+    dSpireHud.dailySpireBest === 4 &&
+    dLoaded.ok &&
+    dLoaded.state.schemaVersion === 7 &&
+    dLoaded.state.dailyChallenges &&
+    Array.isArray(dLoaded.state.dailyChallenges.contracts) &&
+    dLoaded.state.dailyChallenges.contracts.length === 3,
+  'daily_seeded_challenges_6_mutators_streak_milestones_spire_hud_and_save_v7_backfill'
+);
+
+// === COMBAT DIFFICULTY OVERHAUL: ANTI-STUNLOCK POISE, BOSS ARMOR & TOTAL ATK SOFT-CAP ===
+const poiseState = LandMake.createInitialGameState();
+const poiseFight = new Combat25D({
+  encounterId: 'moss_glade_skirmish',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'earth' },
+  heroStats: { ...LandMake.getEffectiveHeroStats(poiseState), totalAtk: 60 },
+  hero: poiseState.hero,
+  corral: poiseState.corral,
+  golem: poiseState.golem,
+});
+const pEnemy = poiseFight.enemies[0];
+pEnemy.hp = 500;
+pEnemy.maxHp = 500;
+// 3 consecutive light stun hits trigger anti-stunlock Poise super-armor!
+poiseFight._damageEnemy(pEnemy, 10, 1, false, false);
+poiseFight._damageEnemy(pEnemy, 10, 1, false, false);
+poiseFight._damageEnemy(pEnemy, 10, 1, false, false);
+const poiseActive = (pEnemy.poiseArmorTimer || 0) > 1.5;
+pEnemy.state = 'windup';
+pEnemy.stateTimer = 0.25;
+poiseFight._damageEnemy(pEnemy, 10, 1, false, false);
+const resistedStunlock = pEnemy.state === 'windup';
+check(
+  poiseFight.heroStats.totalAtk < 60 &&
+    poiseFight.heroStats.totalAtk > 35 &&
+    poiseActive &&
+    resistedStunlock,
+  'combat_difficulty_overhaul_poise_super_armor_and_atk_soft_cap'
+);
+
+console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

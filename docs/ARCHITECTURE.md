@@ -1,0 +1,269 @@
+# Legend of Mana–Inspired 2D/2.5D Action RPG — Vertical Slice Architecture
+
+## 1. Design Goals & Tech Stack
+- **Stack:** Modular ES6-compatible JavaScript + HTML5 2D Canvas + WebAudio API (zero external build step; runs directly from `index.html` over `file://` or any HTTP server, and executes headlessly in Node.js for automated logic verification).
+- **Separation of Concerns:**
+  - `src/data/combat_tuning.js` — Pure extracted helper module holding `COMBAT_TUNING`, `EQUIPABLE_ABILITIES` (all 9 abilities), `SPECIAL_TECHNIQUES` (including Multi-Ability Spark Chains), Z-lane hitbox math, attack phase specs (`startup`/`active`/`recovery`), drop magnet kinematics, rising pitch chime stepping, and Spark evaluation.
+  - `src/data/world_scaling.js` — Pure extracted helper module for Distance-from-Home calculations, difficulty tier badges (`T1`–`T3`), tile modifier scaling, placement preview scaling, and Mana Instrument Spirit Coin harvesting.
+  - `src/data/tempering_math.js` — Pure extracted helper module for 3-slot Mystic Card push-shift queue math, Secret Forge Synergy detection, elemental affinity/weakness multiplier summation, and elemental weakness/resistance damage (`0.78×` resist).
+  - `src/engine/companion_sync.js` — Pure extracted helper module for companion stance normalization/cycling, Heavy Knockback & ST Sync Follow-Up eligibility/damage, and species-specific contextual combat barks.
+  - `src/data/saga_expansion.js` — Grand Saga Expansion catalog adding 12 new Lands (24 total), 20 new episodic quests (31 total), 3 new Story Arcs (6 total), 6 new World Resonances (11 total), 12 new regular enemies + 5 new Multi-Phase Bosses (33 total), and the 8-Boss Mythic Coliseum Gauntlet (`mythic_boss_rush`).
+  - `src/data/saga_epilogue.js` — Saga Epilogue Expansion filling all **36 tiles** of the 6×6 World Map (+12 Lands → **36 total**, 100% reachable from `apotheosis_of_mana_tree`), +24 Quests → **55 total**, +6 Story Arcs → **12 total**, +4 Secret Encounters → **10 total**, +7 World Resonances → **18 total**, +16 Enemies/Bosses → **49 total / 12 Multi-Phase Bosses**, and the **12-Boss Astral Pantheon Gauntlet** (`pantheon_boss_rush`).
+  - `src/data/grand_chronicle.js` — Grand Chronicle Expansion bringing Fa'Diel Chronicles to **36 Lands**, **100 Reachable Quests**, **20 Story Arcs**, **26 World Resonances**, **16 Secret Encounters**, **65 Enemies / 20 Multi-Phase Bosses**, and the **20-Boss Eternal Pantheon Gauntlet** (`eternal_20_boss_rush`).
+  - `src/data/dungeon_expeditions.js` — Multi-room expedition depth expander (`standard` 4 / `deep` 6 / `abyssal` 10 / `odyssey` 14 / `eternal` 20-room +350% loot), repeatable **World Tiers I–X** (`1.0×` → `15.0×` HP & rewards), **Lv.200 Hero**, **Lv.25 Mastery**, and infinite **World Cycle NG+**.
+  - `src/data/weapon_styles.js` — Pure extracted Milestone 3 helper module for per-weapon Quick/Heavy frame data profiles, weapon-specific ST trees (`Blade Tempest`, `Skewer Comet`, `Whirlwind Kick`, `Meteor Upper`, `Moonbeam Arrow`, `Astral Sanctuary`, `Seismic Crush`), weapon-aware Spark evaluation, and Boss Phase 2/3 elemental shift profiles.
+  - `src/data/home_workshops.js` — Pure extracted Milestone 3 helper module for Trent's 3-plot Seed Orchard (`round_seed`, `crooked_seed`, `spiny_seed`, `oblong_seed` → `Dialaurel`, `Spiny Carrot`, `Gold Clover`, `Bellgrapes`) and Monster Corral Pet Personality Raising (`aggressive`, `protective`, `lucky`).
+  - `src/data/story_arcs.js` — Pure extracted Milestone 3 helper module grouping the 11 episodes into 3 Story Arcs with Arc Finale banners/epilogues and Mana/Resonance-gated Secret Encounters.
+  - `src/data/instrument_magic.js` — Milestone 4 Combat Instrument Magic module: adds *Wisp's Chime* light beam, Spirit Coin tuning (`Lv.0–5`), Land Make room Spirit Mana scaling, harmonic WebAudio chord specs, and Boss elemental-weakness Break/Stagger math.
+  - `src/data/golem_workshop.js` — Milestone 4 Clockwork Golem 3×3 Logic-Block Workshop: 6 Logic Blocks, orthogonal element-match & named Circuit Synergies (`Iron Bastion`, `Taunt Crusher`, `Prism Blitz`), live profile compiler, and Pet vs. Golem active ally toggle wired via `companion_sync.js`.
+  - `src/data/new_game_plus.js` — Milestone 4 New Game+ Difficulty Modes (`normal`, `nightmare`, `no_future`), exclusive Mystic Card (`eternal_mana_sovereign`) & mastery badges, and explicit carry-over vs. 6×6 World Map reset rules.
+  - `src/data/codex_data.js` — Milestone 4 pure view-model builders for the gamepad-friendly **Codex** (`ST Spark Tree` per weapon class with locked hints + `Bestiary` with elemental weaknesses, stagger tips, and drop tables).
+  - `src/data/save_schema.js` — Pure extracted Milestone 4 helper module for versioned Save Schema v7 serialization, validation, legacy migration (v1–v6 → v7), graceful recovery, Base64/JSON code export/import, and `summarizeSavePayload()`.
+  - `src/data/ring_ring_land.js` — **Ring Ring Land** pet expedition mini-game: 3 unlockable branching boards (`meadow_trail`, `cinder_circuit`, `mana_spire`), 3 movement cards/turn, round-by-round auto-battler `timeline`, `pathSteps` hop animation, `retreatExpedition()`, and `quickResolveExpedition()`.
+  - `src/data/biome_audio.js` — **5 bespoke chamber-folk biome tracks** (`biome_desert`, `biome_snow`, `biome_beach`, `biome_mines`, `biome_observatory`), complete 36/36 `LAND_BIOME_MAP`, 8 procedural ambient SFX beds (`ambienceEnabled`), and 5 layered biome atmosphere particle profiles.
+  - `src/data/forge_codex.js` — **8 active Forge Material Traits** (`iron`, `dior_wood`, `mythril`, `lorimar_iron`, `dragonbone`, `obsidian`, `alumina`, `adamantite`) + persisted **Forge Discovery Notebook** (`state.forgeCodex`) rewarding first-time Synergies (`+1 Spirit Coin`, `+25g`) and every 4 unique Material×Spirit recipes (`+1 ATK`, `+10 Max HP`, capped at 4 milestones).
+  - `src/data/quest_flowchart.js` — Interactive **Story Arc & Quest Dependency Flowchart** (`20 Arcs / 100 Quests / Secret Encounters`), prerequisite artifact chips, 1-click Land/Satchel jump actions, and 7-day **Mana Day Weather** profiles for the 6×6 parchment map.
+  - `src/data/story_guests.js` — 8 recruitable Story Guests with unique Dual-Tech Unite Arts and Sync Follow-Ups.
+  - `src/data/fairytale_chronicles.js` — Narrative completion module providing 35/35 playable Land 2-choice `STORYBOOK_EVENTS` and 100/100 Quest `CACTUS_POEMS`.
+  - `src/engine/asset_loader.js` — Pure extracted Milestone 4 `AssetLoader` class & singleton with zero-breakage procedural fallbacks for optional backgrounds, portraits, sprites, and audio tracks.
+  - `src/data/schemas.js` — Immutable content catalogs (Artifacts, Quests, Enemies, Materials, Essences); re-exports `COMBAT_TUNING`, `EQUIPABLE_ABILITIES`, and `SPECIAL_TECHNIQUES` from `combat_tuning.js`.
+  - `src/data/land_make.js` — Pure simulation state for the **6×6 World Grid**, **Elemental Mana Propagation**, **Quest Trigger Evaluation**, and **Weapon Tempering**.
+  - `src/engine/combat_25d.js` — Deterministic fixed-timestep **2.5D side-scrolling combat simulation** (`x` horizontal, `z` depth plane, `y` elevation), completely decoupled from rendering.
+  - `src/engine/renderer.js` — Hand-painted **storybook watercolor** Canvas renderer (translucent pigment washes, parchment grain, dappled light shafts, Y-sorted 2.5D sprites, squash-and-stretch, hitstop, bouncing damage numbers).
+  - `src/engine/audio.js` — Procedural harp, flute, chime, and impact WebAudio synthesizer.
+  - `src/main.js` & `index.html` — High-level UI & screen coordinator (`OVERWORLD` ↔ `HOME_HUB` ↔ `COMBAT` ↔ `STORY_CARD`).
+
+---
+
+## 2. Core Data Schemas (JSON-Compatible)
+
+### 2.1 Artifact Schema
+Each Artifact manifests a physical Land on the 6×6 grid and radiates Elemental Mana to itself and adjacent tiles.
+
+```json
+{
+  "id": "mossy_stone",
+  "name": "Mossy Stone",
+  "landName": "Whispering Woods",
+  "landType": "dungeon",
+  "icon": "🌿",
+  "primaryElement": "earth",
+  "baseMana": { "earth": 3, "fire": 0, "water": 1, "wind": 2, "light": 1, "dark": 0 },
+  "radiation": { "earth": 2, "water": 1, "wind": 1 },
+  "encounterId": "whispering_woods_glade",
+  "palette": {
+    "sky": "#d9f0d8",
+    "washA": "#78b88a",
+    "washB": "#f4d78c",
+    "ground": "#6e9e63"
+  },
+  "flavor": "A warm stone braided with singing ferns. Dewdrops whisper old riddles inside."
+}
+```
+
+### 2.2 6×6 World Map Grid & Mana Propagation Schema
+Each cell `(col, row)` in `grid[6][6]` stores:
+
+```json
+{
+  "col": 2,
+  "row": 2,
+  "artifactId": "mossy_stone",
+  "cleared": false,
+  "mana": { "earth": 4, "fire": 0, "water": 2, "wind": 2, "light": 2, "dark": 0 },
+  "modifiers": {
+    "dominantElement": "earth",
+    "enemyHpMult": 1.12,
+    "lootBonusPct": 24,
+    "dangerTier": 2
+  }
+}
+```
+
+**Mana Propagation Rules (`recalculateMana()`):**
+1. Every tile starts at `{ earth: 0, fire: 0, water: 0, wind: 0, light: 0, dark: 0 }`.
+2. Each placed Artifact contributes its `baseMana` to its own tile.
+3. Each placed Artifact radiates its `radiation` values to all 4 orthogonal neighbors (`(col±1, row)` and `(col, row±1)`), clamped to `[0, 5]`.
+4. **Dynamic Gameplay Coupling:**
+   - Total tile Mana (`sum`) scales `lootBonusPct = sum * 4%` and `enemyHpMult = 1.0 + max(0, sum - 4) * 0.04`.
+   - High Fire/Dark Mana increases enemy aggression; high Earth/Water/Light Mana increases Essence drop rates and unlocks elemental side-quests.
+
+### 2.3 Episodic Nonlinear Quest Schema
+Quests are self-contained fairytales that activate dynamically based on map state rather than a linear chapter counter.
+
+```json
+{
+  "id": "teapots_lost_whistle",
+  "title": "The Teapot's Lost Whistle",
+  "arc": "Whimsical Folktale",
+  "npcName": "Sir Kettleton",
+  "npcRole": "Dramatic Talking Teapot",
+  "trigger": {
+    "requiredArtifacts": ["mailbox", "mossy_stone"],
+    "minElementOnLand": { "landArtifact": "mossy_stone", "element": "earth", "level": 3 }
+  },
+  "targetArtifactId": "mossy_stone",
+  "introLine": "Hark, noble traveler! Those bouncy Bramble Slimes pinched my brass whistle! How shall I boil dramatic tea without a proper shriek?!",
+  "outroLine": "Fweet-fweet! My glorious whistle sings again! Pray take this Flame Crystal—it kept my saucer toasty!",
+  "rewards": {
+    "artifactId": "flame_crystal",
+    "materials": { "moss_fiber": 2 },
+    "essences": { "earth": 2, "light": 1 },
+    "gold": 45
+  }
+}
+```
+
+### 2.4 2.5D Combat & Weapon Tempering Schemas
+- **2.5D Coordinate Space:** Entities live in `(x, z, y)`:
+  - `x`: side-scrolling horizontal axis (`[52, 908]`)
+  - `z`: depth axis across the walkable lane (`[270, 442]`) — determines draw order and hitbox depth tolerance (`|dz| <= 30px`)
+  - `y`: elevation above the ground shadow (`y >= 0`) for hops, launches, and bouncing crystal drops
+- **Weapon State:**
+  - `baseAtk`, `temperLevel`, `infusedElement`, `history[]` — tempering consumes 1 Monster Material + 1 Elemental Essence at the Home Hub anvil to boost attack power and coat weapon slashes in elemental effects (Burn / Chill / Stun / Leech / Radiant Crit).
+
+---
+
+## 3. Vertical Slice Playable Loop
+1. **Overworld (6×6 Land Make):** Place starter **Mailbox (Home)** on any tile → adjacent tiles glow → place **Mossy Stone (Whispering Woods)** next to Home → watch Earth/Water/Wind/Light Mana radiate across tiles and trigger *"The Teapot's Lost Whistle"*.
+2. **Home Hub:** Click **Home** to rest, read Sir Kettleton's quest in the **Journal**, and **Temper** your blade with dropped materials & essences.
+3. **2.5D Real-Time Combat:** Click **Whispering Woods** → side-scrolling 2.5D arena with **Light/Heavy combos, Dash, Guard/Parry, Special Technique gauge**, **Mochi the AI Rabite companion**, and **Bramble Slimes** (plus **Cinder Imps** once you unlock & place Cinder Market).
+4. **Reward & Expansion:** Win the encounter → earn the **Flame Crystal Artifact** + Materials/Essences → return to the 6×6 Overworld → place **Cinder Market** next to your lands and watch Fire Mana transform neighboring tiles!
+
+---
+
+## 4. Implemented Expansions (Steps 2–5)
+- **Step 2 (Storybook Expansion):** 3-Slot Mystic Tempering Card push-shift queue, 4 playable Mana Instruments (`[I]`), 7-Day Fa'Diel Mana Calendar, `localStorage` Save/Load, and multi-phase Boss **Lord Brambelot**.
+- **Step 3 (Corral, Golem & Bazaar):** Monster Egg Hatchery (`Rabite`, `Polter Box`, `Baby Land Dragon`), Trent's Orchard ripening & Pet feeding (`Lv.1–10`), Clockwork Golem Workshop (`Brass → Mythril → Adamant` with `Striker`/`Guardian`/`Laser` Logic Blocks), live **Synchro Link** aura, Peddler Pip's Bazaar, NPC banter, and procedural WebAudio BGM sequencer.
+- **Step 4 (Mana Tree Finale & World Mastery):** Expanded to **9 Artifacts & 8 Folktales** (adding *Lumina Sanctuary*, *Duma Dunes*, and *Sanctuary of Mana* with 3-phase finale boss **Arch-Dragon Aurelion**), **6 Weapon Classes** (`Sword`, `Spear`, `Hammer`, `Spirit Bow`, `Starlight Gloves`, `Mana Staff`) with mid-combat `[Q]`/`[E]` hot-swapping, **3 World Resonances**, Combo Style Rank meter, Full Lil' Sprout Diary reader, and **No Future Mode** (`1.6×` enemy scaling, `2×` Gold).
+- **Step 5 (Relics, Ring Menu, 2P Co-Op & Coliseum):** 4 forgeable Workshop Relics (`Faerie Bell`, `Mirror Charm`, `Dragon Pendant`, `Ring of Mana`), classic `[Tab]` **Mana Ring Menu** pause overlay with `[H]` Orchard Fruit emergency heal, drop-in local **2P Co-Op ("Lumi")**, **Sir Kettleton's 3-Wave Boss Rush Coliseum** with speedrun timer, and an **Illustrated Bestiary**.
+- **Step 6 (Complete Storybook Edition):** Expanded to **12 Artifacts, 11 Folktales & 5 World Resonances** (*S.S. Buccaneer*, *Junkyard of Echoes*, and *Jumi Starlight Core* featuring 3-phase blink superboss **Elazul's Shadow**), **Lv.5+ Pet Evolution** (`King Rabite`, `Gilded Emperor Chest`, `Solar Wyrm`), **2 New Relics** (`Corsair's Lucky Coin`, `Jumi Tear Core`), **HTML5 Gamepad API** support, a mobile/tablet **Touch Arcade Pad**, and an **Illustrated Storybook Title Screen**.
+- **Step 7 (Spirits, Dual-Tech Unite Arts & Trophies):** Hovering **Elemental Mana Spirits** charmable with `[I]` Mana Instruments for **Spirit Coins**, a Home **Elemental Spirit Altar** with stackable permanent blessings (`Spirit Vigor`, `Spirit Might`, `Spirit Fortune`), **5 Synchro Dual-Tech Unite Arts** (`[R]` at 60% ST), a **10-Trophy Achievement Shelf**, and base64 **Shareable Storybook Save Codes** (`Export/Import`).
+- **Step 8 (Endless Spire, Mastery & Wardrobe):** **Weapon Mastery Lv.1–5** per weapon class (`+2 ATK & +5% ST` per rank), the infinite scaling **Endless Mana Spire** (bosses every 3rd floor, mid-floor healing, banked spoils on retreat/defeat), **5 Hero Wardrobe Outfits**, **Sir Kettleton's Musical Jukebox**, and **12 Achievements**.
+- **Step 9 (Hand-Painted Storybook Art & Full Orchestral Score):** **20 hand-painted 1990s JRPG gouache & watercolor assets** (6 `960×480` biome stages, floating castle diorama, Hero Concept Sheet & Portrait, 3 Monster Manual portraits for Mossy Teacup Spirit, Lord Brambelot & Arch-Dragon Aurelion, and 8 sliced `128×128` Artifact medallions covering all 12 Lands), an interactive **🎨 Storybook Art Gallery** modal, painted **Boss Portrait Medallions** on the Boss HP bar, and **7 full multi-voice orchestral WebAudio themes** with Concert Hall Reverb & dialogue ducking.
+- **Step 10 (Dynamic Mana Weather, Weapon Naming & Town Noticeboard):** 6 live atmospheric **Elemental Mana Weather** particle systems & combat boons driven by 6×6 Land-Make radiation, **Custom Blacksmith Weapon Naming**, **Sir Kettleton's Town Noticeboard** (4 claimable fairytale errands), and a **Post-Battle Performance Recap** telemetry card.
+- **Step 11 (Pet Bond, Glowing Resonances, NG+ Prestige & Audio Mixer):** **Pet Naming & 5-Heart Bond System** scaling Synchro Link up to `+25% ATK / +30% ST`, glowing golden **Resonant Land highlights** on the 6×6 map, **New Game+ Storybook Prestige** (fresh 6×6 map keeping gear/pets/relics/trophies), perceptual squared **Music & SFX volume sliders**, and an in-game **❓ Adventurer's Guide**.
+- **Step 12 (Secret Forge Synergies, Arena Mana Berries, Lucky Crits & Auto-Save):** 3 discoverable **2-Card Mystic Forge Synergies** (`Faerie Canopy`, `Crimson Fang`, `Astral Choir`), interactive **Arena Mana Berries** (`+20 HP & +25 ST`), **Lucky Critical Strikes (`1.5× DMG`)**, **Golem Naming & Tier-3 Overdrive (`+25%` faster attacks + aura)**, and seamless automatic `localStorage` Auto-Save.
+- **Step 13 (Hero RPG Leveling, Elemental Weakness Wheel, Quick-Travel & Photo Mode):** **Hero Leveling (`Lv.1 → Lv.20`, `+6 Max HP & +1 ATK` per level)** with combat XP drops, **Elemental Counter Wheel** (`Fire ↔ Water`, `Earth ↔ Wind`, `Light ↔ Dark` for `+25% WEAKNESS!` hits), an **Overworld Quick-Travel Strip**, and a **📸 Combat Photo Snapshot** postcard exporter.
+- **Step 14 (Sparring Dojo, 3rd-Hit Finisher Bursts & Quickstart README):** **Home Treehouse Sparring Grounds** featuring indestructible training dummy **Sir Strawsworth** with a live **DPS & Peak Hit Meter** (starts at `100% ST`), expanded **3rd-Hit Combo Finisher** elemental bursts, **Tomorrow's Mana Day preview** on Rest, and a complete `README.md`.
+
+---
+
+## 5. Milestone 1 — Tactile *Legend of Mana* Combat, Drops & Ability-to-ST Spark Architecture
+
+### 5.1 Centralized Combat Tuning (`src/data/combat_tuning.js`, re-exported via `Schemas.COMBAT_TUNING`)
+All core combat frame windows, hitstop durations, knockbacks, drop physics, Z-lane hitbox checks, and single/multi-ability Spark evaluation live as pure functions in `src/data/combat_tuning.js` (and are re-exported on `Schemas` for backward compatibility):
+- **Z-Axis Lane Tolerance:** `zLaneTolerance: 26` px (`ARENA.depthHitTol`), mirrored visually by the turquoise Nearest-Target Z-Alignment Reticle and Hero shadow guide ticks in `renderer.js`.
+- **Quick 3-Hit Combo:** Explicit `startup (0.025s) → active (0.115s) → recovery (0.08s / 0.14s finisher)` state machine with `3 frames` (`0.050s`) impact hitstop and `130` knockback.
+- **Heavy Attack:** Telegraphed `startup (0.12s) → active (0.14s, forward lunge +28px) → recovery (0.16s)` state machine with `5 frames` (`0.083s`) hitstop, directional camera shake, `265` knockback, and `+22` Boss Guard-Break stagger.
+- **Physical Drops:** `xpCrystalMagnetRadius: 122`, `coinMagnetRadius: 110`, `bounceGravity: 540`, `bounceRestitution: 0.48`, and `risingPitchWindowSec: 2.2` for consecutive pentatonic pickup chimes (`audio.playCrystal(pitchStep)`).
+
+### 5.2 Equipable Abilities & Mid-Combat "Spark!" ST State Machine
+- **4 Equipable Abilities (`Schemas.EQUIPABLE_ABILITIES`):**
+  1. **Lunge (`Space` / `1` / Gamepad `B`)**: Forward burst dash with Shadowstep dodge bonus.
+  2. **Backflip (`N` / `2` / Gamepad `LB+B`)**: Acrobatic evasive somersault with extended `0.36s` i-frames.
+  3. **Guard (`L` / `3` / Gamepad `LB`)**: Defensive brace & golden Perfect Parry counter.
+  4. **Jump (`M` / `4` / Gamepad `LB+A`)**: Vertical leap (`vy: 345`) that evades grounded sweeps and enables aerial plunges.
+- **Mid-Combat Sparking (`Combat25D.recordAbilityUse`):**
+  - Hero persists `abilitySlots`, `abilityUses`, `unlockedSTs`, and `activeSTId` across battles and saves.
+  - Reaching an ST's `unlockReq` (`3` uses of `lunge → Rising Crush`, `backflip → Crescent Moon`, `guard → Aegis Counter`, `jump → Sky Plunge`) sparks the technique immediately mid-fight with `+35 ST`, a golden 💡 lightbulb burst, `audio.playSpark()`, and a celebratory banner.
+  - Press `U` / `RB` at `100% ST` to execute the active Special Technique with `0.72s` invulnerability, and `C` (or the HUD button) to cycle between Weapon Default ST and Sparked STs.
+
+### 5.3 Visual & Audio Feedback Pipeline
+- **`src/engine/sprites_lom.js`**: Articulated *Legend of Mana* chibi-heroic Hero (all 6 visible held weapons, 5 outfits, Heavy wind-up, Backflip spin, Jump, Spark lightbulb), P2 Lumi, 3 Monster Corral Pets, Clockwork Golem, 6 Elemental Mana Spirits, and all 12 bespoke Enemies & Bosses.
+- **`src/engine/renderer.js`**: Strict foot-position (`z`) sorting across all actors, props, chests, bouncing **XP Crystals**, and spinning **Lucre Coins**; directional trauma screen shake; hitstop impact flash; ST Callout & Spark pop-up banners; and bottom-left 4-Slot Ability HUD strip showing live cooldowns and Spark progress.
+
+---
+
+## 6. Milestone 2 — 8-Spirit Mana, Distance Scaling, Companion AI & Multi-Room Dungeons
+
+### 6.1 8 Mana Spirits & Distance-from-Home Scaling (`schemas.js`, `src/data/world_scaling.js` & `land_make.js`)
+- Every grid tile tracks both legacy 6-element `tile.mana` and the authentic **8 Mana Spirits** (`tile.spirits`: `wisp`, `shade`, `dryad`, `aura`, `sala`, `gnome`, `jinn`, `undine`), propagated orthogonally from each Artifact's `ARTIFACT_SPIRIT_PROFILES` entry.
+- `WorldScaling.getDistanceFromHome(placedArtifacts, col, row)` (wrapped by `LandMake.getDistanceFromHome`) and `WorldScaling.computeTileModifiers()` compute Manhattan grid distance from the `mailbox` (Home) tile and drive:
+  - `enemyLevel = 1 + dist * 2`
+  - `enemyHpMult` (base Mana scaling × `1.0 + max(0, dist - 1) * 0.14`)
+  - `aggressionMult` (`1.0 + dist * 0.08 + (sala + shade) * 0.02`, accelerating enemy speed & shortening wind-up frames)
+  - `rareDropBonusPct` (`dist * 12 + (aura + shade) * 4`, awarding frontier bonus Material drops)
+  - Difficulty tier labels (`T1` Gentle / `T2` Frontier / `T3` Abyssal), surfaced directly on placeable empty tiles in the Land Make map preview.
+- Mana Instruments (`[I]`) use `WorldScaling.computeSpiritCoinHarvest()` to award `1` Spirit Coin (`2` on high-Mana `totalMana >= 8` tiles) when charming hovering Spirits, or coax `1` ambient Spirit Coin per room on `totalMana >= 6` tiles.
+- `TemperingMath` (`src/data/tempering_math.js`) powers the 3-slot push-shift Mystic Card queue, supporting **Gold (`25g`)**, **Material**, or **1 Spirit Coin** tempering. All 6 elements are represented (including `ocean_spirit` for Water); tempering with a Spirit Coin or Material (or slotting onto a neutral weapon) shifts weapon elemental affinity and stacks matching-element weakness multipliers (up to `1.65×`), while Gold slotting preserves an existing anvil Essence infusion. Also preserves `0.78×` elemental resistance when weapon and enemy elements match.
+- `WatercolorRenderer.applyOverworldManaVisual(cell, tile)` surfaces each Land's dominant 8-Spirit icon & `Lv.X` badge directly on the 6×6 World Map, while combat rooms apply the tile's dominant spirit ambient watercolor tint and subtle room boons (`Dryad` vitality, `Jinn` speed, `Aura` Lucre bonus, etc.).
+
+### 6.2 Upgraded 2.5D AI Companion & Sync Follow-Ups (`src/engine/companion_sync.js`, `combat_25d.js` & `sprites_lom.js`)
+- Cycleable stances (`[T]` / Gamepad R-Stick Down / `setAllyStance`):
+  - **⚔ Aggressive (`assault`)**: Flanks on the opposite X-side of the target from the Hero and dashes in for `+35%` (`+45%` in Aggressive) **Sync Follow-Up** combo strikes on Hero-launched/knocked-back foes.
+  - **🛡 Defensive (`guard`)**: Stays tightly beside the Hero for Synchro Link + HP regen and intercepts lunging enemies with stun tackles.
+  - **✨ Support (`looter`)**: Sweeps wide for XP Crystals/Lucre Coins and casts periodic `+10 HP & +8 ST` Support Cheers.
+- Hero **Heavy Attacks** open a `1.4s` `companionSyncWindow` and **Special Techniques** immediately trigger `_triggerCompanionSyncFollowUp('special_tech')`, displaying species-specific contextual combat barks (`Rabite`, `Polter Box`, `Land Dragon`) via `CompanionSync.getSyncFollowUpBark()`.
+- Companion now tracks `hp`/`maxHp` with a downed state (`💫 REVIVE`)—players revive downed companions by standing nearby for `1.2s`, eating Orchard Fruit (`[H]`), or playing Undine's Harp (`[I]`).
+
+### 6.3 Multi-Room Linked Dungeons & Quest Framing (`combat_25d.js`, `renderer.js`, `main.js`)
+- Live dungeon runs pass `multiRoom: true` and Quest metadata (`questTitle`, `questNpc`, `questPortrait`), opening Room 1 with an illustrated **"📜 STORYBOOK QUEST START"** scroll banner.
+- Clearing non-final rooms opens a glowing right-edge directional exit portal (**`GO ▶▶ ROOM X/Y`**); walking into `x >= 835` transitions cleanly into the next room, and clearing the final room triggers the **"★ QUEST COMPLETE: [Title]!"** fanfare modal awarding the next Artifact.
+
+---
+
+## 7. Milestone 3 — Weapon Styles, Seed Orchard, Pet Personalities, Story Arcs & Boss Phase Shifts
+- **Weapon-Specific Combat Styles & ST Trees (`src/data/weapon_styles.js`):** Each weapon class (`sword`, `spear`, `hammer`, `bow`, `gloves`, `staff`) applies distinct Quick/Heavy frame multipliers and stun bonuses, plus 2–3 weapon-specific Sparkable STs (`Blade Tempest`, `Skewer Comet`, `Whirlwind Kick`, `Meteor Upper`, `Moonbeam Arrow`, `Astral Sanctuary`, `Seismic Crush`) wired through `CombatTuning.evaluateAbilitySpark()`.
+- **Trent's Seed Orchard & Pet Personality Raising (`src/data/home_workshops.js`):** Plant dropped seeds in 3 Orchard plots; each completed dungeon advances growth by 1 stage and yields Produce (`Dialaurel`, `Spiny Carrot`, `Gold Clover`, `Bellgrapes`). Feeding Produce permanently raises Pet Personality traits (`aggressive`, `protective`, `lucky`) and `traitBonuses`, scaling `CompanionSync.computeSyncFollowUpDamage()` and encounter gold rewards.
+- **3 Interwoven Story Arcs & Secret Encounters (`src/data/story_arcs.js`):** Groups all 11 nonlinear episodes into *Faerie & Rose Folktales*, *Jumi Starlight & Mana Finale*, and *Corsair & Clockwork Voyages*, surfacing progress in the Quest Journal, awarding Arc Finale gold/seeds + epilogue banners on completion, and unlocking Resonance/Mana-gated Secret Encounters (`Prismatic Mana Convergence`, `Clockwork Hearth Nexus`).
+- **Boss Phase 2 Elemental Shifts & Z-Lane Telegraphs (`weapon_styles.js`, `combat_25d.js`, `renderer.js`):** `Lord Brambelot` (`dark → fire`), `Elazul's Shadow` (`light → dark → light`), and `Arch-Dragon Aurelion` (`light → wind → fire`) shift elements on Phase transitions with elemental banners/bursts, increased stagger on countered-element hits (`+18`), and ground-projected Z-lane telegraph corridors tinted by the boss's active element.
+- **8-Spirit Blacksmithing & 4+4 Deck:** 5 classic *Legend of Mana* materials (`Iron`, `Dior Wood`, `Mythril`, `Lorimar Iron`, `Dragonbone`) infused with the 8 Mana Spirits evolve weapon ATK, visual blade aura tiers, armor DEF/Max HP, and elemental damage resistances alongside 9 equipable abilities and branching multi-room dungeons.
+
+---
+
+## 8. Milestone 4 — Persistence, Asset Pipeline & Storybook Polish
+
+### 8.1 Versioned `localStorage` Save-Data Schema (`SAVE_SCHEMA_VERSION = 7`)
+- **Storage Keys:**
+  - Main Save: `fadiel_chronicles_save_v8` (defined as `Schemas.SAVE_STORAGE_KEY`)
+  - Audio Settings: `fadiel_audio_settings_v1` (defined as `Schemas.AUDIO_SETTINGS_KEY`, stores `{ masterVolume, musicVolume, sfxVolume, muted }`)
+- **Helpers (`src/data/save_schema.js`, wrapped by `Schemas` & `LandMake`):**
+  - `serializeGameState(state)` — stamps `schemaVersion: SAVE_SCHEMA_VERSION` and `savedAt` ISO timestamp, returning a formatted JSON string.
+  - `deserializeGameState(raw)` — validates JSON structure, grid integrity (`6×6`), and `schemaVersion`; normalizes `corral.companionStance` cleanly (`assault` / `guard` / `looter`, preserving Support stance across reloads!). Returns `{ ok, state, recovered, migrated, fromVersion, reason }`.
+  - `summarizeSavePayload(raw, maxSchemaVersion)` — lightweight summary validator shared in parity with `src/components/FaDielView.tsx`'s `readFaDielSaveSummary()` (reads top-level `gold` with fallback to `hero.gold`, validates 6×6 grid, and rejects future `schemaVersion > 7`).
+    - **Legacy saves (`schemaVersion < 7` or unversioned):** Automatically migrated in-place (`migrated: true`) with backfilled `abilitySlots`, `stSlots`, `armor`, `corral.companionStance`, `feelSettings`, `storyGuests`, and recalculated 8-Spirit Mana propagation.
+    - **Corrupted JSON, malformed grids, or unsupported future versions:** Logs a `console.warn` and falls back to a fresh initial state (`ok: false, recovered: true`) so the game never crashes.
+- **Persisted State Snapshot:**
+  ```json
+  {
+    "schemaVersion": 7,
+    "savedAt": "2026-12-16T18:00:00.000Z",
+    "grid": "6x6 tiles (artifactId, cleared, mana, spirits[8], modifiers)",
+    "inventoryArtifacts": ["..."],
+    "hero": {
+      "level": 1, "xp": 0, "hp": 100, "maxHp": 100, "baseAtk": 14,
+      "abilitySlots": ["lunge", "backflip", "guard", "jump"],
+      "abilityUses": {}, "unlockedSTs": [], "stSlots": [null, null, null, null],
+      "weapon": { "id": "sword", "materialId": "iron", "spiritInfusions": {}, "temperLevel": 0, "infusedElement": "none" },
+      "armor": { "name": "Traveler Tunic", "materialId": "iron", "def": 2, "hpBonus": 0, "spiritInfusions": {} }
+    },
+    "gold": 50,
+    "corral": { "activeSpecies": "rabite", "petLevel": 1, "petBond": 1, "customPetName": "", "companionStance": "assault", "eggs": 1 },
+    "completedQuests": [],
+    "diary": ["..."],
+    "feelSettings": { "shakeIntensity": "normal", "reducedFlash": false }
+  }
+  ```
+- **Auto-Save Triggers:** Automatically writes to `localStorage` when returning to the **Home Hub**, finishing **Weapon Tempering / 8-Spirit Forging**, or completing a **Quest / Combat Victory**.
+- **Title Screen & Pause Menu Controls:** Title screen displays **Continue** only when `deserializeGameState(localStorage.getItem(SAVE_STORAGE_KEY)).ok` is `true`, alongside **New Adventure**. The Pause / Settings overlay (`Esc` / Gamepad `Start`) exposes **Save Now**, **Export JSON**, **Download `.json`**, **Import JSON**, and two-click **Reset Save**.
+
+### 8.2 Asset Manifest, Preloader & `assets/` Drop-In Naming Convention
+`LOM.AssetLoader` (`src/engine/asset_loader.js`, re-exported via `src/engine/sprites_lom.js`) preloads `Schemas.ASSET_MANIFEST` on startup with a storybook progress bar and enforces the **Zero-Breakage Procedural Fallback Rule**: any missing or failed image/audio file resolves cleanly as `{ status: 'fallback', fallback: true }` and seamlessly uses the built-in procedural watercolor Canvas renderer and Web Audio synth.
+
+Dropping files into `/public/fadiel/assets/` automatically activates them without code edits:
+
+| Asset Category | Drop-In Path & Naming Convention | Procedural Fallback |
+| :--- | :--- | :--- |
+| **Zone Backgrounds** | `assets/backgrounds/<land_slug>.jpg` (e.g., `whispering_woods.jpg`, `home_hub.jpg`, `thornspire_boss.jpg`, `cinder_market.jpg`, `lumina_sanctuary.jpg`, `duma_dunes.jpg`, `mana_sanctuary.jpg`) | Layered watercolor washes, light shafts & hand-inked silhouettes |
+| **Character & Storyteller Portraits** | `assets/characters/<id>.jpg` (e.g., `hero_portrait.jpg`, `lord_brambelot.jpg`, `sir_kettleton.jpg`, `pet_rabite.jpg`) | Stylized storybook portrait badges |
+| **Artifact Icons** | `assets/icons/<artifact_id>.jpg` (128×128 medallions) | Emoji & parchment rune tokens |
+| **Optional Sprite Overrides** | `assets/sprites/hero.png`, `assets/sprites/enemy_<type>.png` (e.g., `enemy_bramble_slime.png`, `enemy_cinder_imp.png`), `assets/sprites/boss_<type>.png` (e.g., `boss_lord_brambelot.png`) | Articulated Legend of Mana procedural vector/watercolor sprites |
+| **Optional BGM Tracks** | `assets/audio/bgm_overworld.ogg` (or `.mp3`), `assets/audio/bgm_town.ogg`, `assets/audio/bgm_combat.ogg`, `assets/audio/bgm_boss.ogg` | Multi-voice chamber-orchestra Web Audio synthesizer with 4-state crossfades |
+| **Optional SFX Clips** | `assets/audio/sfx_hit.ogg`, `assets/audio/sfx_parry.ogg`, `assets/audio/sfx_spark.ogg`, `assets/audio/sfx_victory.ogg` (`.ogg` or `.mp3`) | Procedural Web Audio chimes, harp glissandos & impact cues |
+
+### 8.3 Dynamic BGM Crossfade, Storybook Polish & Pause/Settings Overlay
+- **4-State Dynamic BGM Crossfading (`src/engine/audio.js`):** `audio.crossfadeBgm(mode, durationSec)` smoothly dips and rises a dedicated `musicCrossfadeBus` gain node across *Overworld Map* (`overworld`), *Home Hub Waltz* (`town`), *Dungeon Exploration* (`combat`), and *Boss Battle* (`boss`), unlocking cleanly on the first `pointerdown` or `keydown` gesture.
+- **Storybook Juice (`renderer.js`, `combat_25d.js`, `main.js`):** Parchment-fade screen transitions, iris-wipe dungeon room transitions (soft sepia fade when `reducedFlash` is enabled), color-coded bouncing damage numbers (`normal` white `#fffdf5`, `weakness` large gold `#ffd166`, `resisted` muted gray `#b0b8c1`, `heal` emerald `#4ade80`), zone-specific ambient particles (falling town petals, drifting golden mana motes, rising boss embers), and soft storybook vignette framing.
+- **Pause / Settings Overlay (`gamepad_ui.js`, `index.html`, `main.js`):** Accessible via `Esc`, header `⚙ Pause`, or Gamepad `Start`; freezes combat cleanly while open, persists Master/Music/SFX volume + Mute to `localStorage`, and dynamically displays Keyboard or Gamepad (Xbox/PlayStation/Nintendo) controls based on the last used input device.
+

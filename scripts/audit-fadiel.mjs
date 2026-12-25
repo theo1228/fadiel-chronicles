@@ -1,0 +1,395 @@
+#!/usr/bin/env node
+/**
+ * Zero-dependency Fa'Diel Chronicles Integrity Audit Gate.
+ * Verifies:
+ *   1. Every entry in asset-manifest.json and Schemas.ASSET_MANIFEST exists on disk
+ *   2. SAVE_SCHEMA_VERSION pinned to 7 in src/data/schemas.js
+ *   3. Dual-registration of every data/engine JS module in index.html and tests/verify_fadiel.mjs
+ *   4. 36/36 Artifacts, 8/8 Mana Spirits, 8/8 Forge Material Traits, 35/35 Crossroads Events,
+ *      100/100 Lil' Sprout Poems, and 20/20 bespoke Boss Portraits (all present on disk)
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..');
+const fadielRoot = repoRoot;
+const srcRoot = path.join(fadielRoot, 'src');
+
+const errors = [];
+const checks = [];
+function assertCheck(ok, label, detail = '') {
+  checks.push({ ok, label, detail });
+  if (!ok) errors.push(`${label}${detail ? `: ${detail}` : ''}`);
+}
+
+// 1. Dual-registration check
+const indexHtml = fs.readFileSync(path.join(fadielRoot, 'index.html'), 'utf8');
+const verifySrc = fs.readFileSync(path.join(repoRoot, 'tests/verify_fadiel.mjs'), 'utf8');
+const domOnly = new Set(['engine/renderer.js']);
+const moduleFiles = [];
+for (const sub of ['data', 'engine']) {
+  const dir = path.join(srcRoot, sub);
+  for (const name of fs.readdirSync(dir).sort()) {
+    if (name.endsWith('.js')) moduleFiles.push(`${sub}/${name}`);
+  }
+}
+const missingInHtml = moduleFiles.filter((rel) => !indexHtml.includes(`src/${rel}`));
+const missingInVerify = moduleFiles.filter((rel) => !domOnly.has(rel) && !verifySrc.includes(`'${rel}'`));
+assertCheck(
+  missingInHtml.length === 0,
+  `index.html registers all ${moduleFiles.length} data/engine modules`,
+  missingInHtml.join(', ')
+);
+assertCheck(
+  missingInVerify.length === 0,
+  `verify_fadiel.mjs loads all ${moduleFiles.length - domOnly.size} headless modules`,
+  missingInVerify.join(', ')
+);
+
+// 2. Load headless Fa'Diel catalog in VM
+const sandbox = {
+  console, Math, Date, JSON, Set, Map, Array, Object, Number, String, Boolean, RegExp, Error, Promise,
+  setTimeout, clearTimeout, Buffer,
+  btoa: (str) => Buffer.from(str, 'binary').toString('base64'),
+  atob: (str) => Buffer.from(str, 'base64').toString('binary'),
+  LOM: {},
+};
+sandbox.window = sandbox;
+sandbox.globalThis = sandbox;
+vm.createContext(sandbox);
+
+const loadOrder = [
+  'data/saga_expansion.js',
+  'data/saga_epilogue.js',
+  'data/grand_chronicle.js',
+  'data/fairytale_chronicles.js',
+  'data/dungeon_expeditions.js',
+  'data/instrument_magic.js',
+  'data/golem_workshop.js',
+  'data/new_game_plus.js',
+  'data/codex_data.js',
+  'data/weapon_styles.js',
+  'data/combat_tuning.js',
+  'data/home_workshops.js',
+  'data/story_arcs.js',
+  'data/story_guests.js',
+  'data/schemas.js',
+  'data/biome_audio.js',
+  'data/forge_codex.js',
+  'data/quest_flowchart.js',
+  'data/ring_ring_land.js',
+  'data/daily_challenges.js',
+  'engine/difficulty_manager.js',
+];
+for (const rel of loadOrder) {
+  const full = path.join(srcRoot, rel);
+  vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
+}
+
+const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, HomeWorkshops, InstrumentMagic, QuestFlowchart, RingRingLand, StoryArcs, StoryGuests, WeaponStyles } = sandbox.LOM;
+
+// 3. Save Schema version pinned check
+assertCheck(
+  Schemas.SAVE_SCHEMA_VERSION === 7,
+  `SAVE_SCHEMA_VERSION pinned (${Schemas.SAVE_SCHEMA_VERSION} === 7)`
+);
+
+// 4. asset-manifest.json & Schemas.ASSET_MANIFEST disk checks
+const manifestJson = JSON.parse(fs.readFileSync(path.join(fadielRoot, 'assets/asset-manifest.json'), 'utf8'));
+const manifestMissing = manifestJson.assets.filter((a) => !fs.existsSync(path.join(fadielRoot, a.path)));
+assertCheck(
+  manifestMissing.length === 0,
+  `asset-manifest.json entries exist on disk (${manifestJson.assets.length})`,
+  manifestMissing.map((a) => a.path).join(', ')
+);
+
+const schemaRequiredAssets = [
+  ...(Schemas.ASSET_MANIFEST.backgrounds || []),
+  ...(Schemas.ASSET_MANIFEST.portraits || []),
+];
+const schemaMissing = schemaRequiredAssets.filter((a) => !fs.existsSync(path.join(fadielRoot, a.src)));
+assertCheck(
+  schemaMissing.length === 0,
+  `Schemas.ASSET_MANIFEST backgrounds & portraits exist (${schemaRequiredAssets.length})`,
+  schemaMissing.map((a) => a.src).join(', ')
+);
+
+// 5. 36-Artifact, 8-Spirit, 8-Material-Trait, 35-Event, 100-Poem & 20-Boss Portrait parity
+const artIds = Object.keys(Schemas.ARTIFACTS);
+const missSpiritProf = artIds.filter((id) => !Schemas.ARTIFACT_SPIRIT_PROFILES[id]);
+const missBiomeMap = artIds.filter((id) => !BiomeAudio.LAND_BIOME_MAP[id]);
+assertCheck(artIds.length === 36 && missSpiritProf.length === 0, '36/36 Artifacts have ARTIFACT_SPIRIT_PROFILES', missSpiritProf.join(', '));
+assertCheck(artIds.length === 36 && missBiomeMap.length === 0, '36/36 Artifacts have BiomeAudio.LAND_BIOME_MAP', missBiomeMap.join(', '));
+
+const all8 = ['wisp', 'shade', 'dryad', 'aura', 'sala', 'gnome', 'jinn', 'undine'];
+const missSpirit = all8.filter((s) => !Schemas.MANA_SPIRITS.includes(s) || !Schemas.MANA_SPIRIT_META[s] || !Schemas.SPIRIT_FORGE_RECIPES[s]);
+assertCheck(missSpirit.length === 0, '8/8 Mana Spirits have metadata & forge recipes', missSpirit.join(', '));
+
+const matIds = Object.keys(Schemas.FORGE_MATERIALS);
+const missTraits = matIds.filter((id) => !ForgeCodex.MATERIAL_TRAITS[id]);
+assertCheck(matIds.length === 8 && missTraits.length === 0, '8/8 Forge Materials have active MATERIAL_TRAITS', missTraits.join(', '));
+
+const playable = Object.values(Schemas.ARTIFACTS).filter((a) => a.landType !== 'hub');
+const missEvents = playable.filter((a) => !(Schemas.STORYBOOK_EVENTS[a.id] && Schemas.STORYBOOK_EVENTS[a.id].choices && Schemas.STORYBOOK_EVENTS[a.id].choices.length === 2));
+assertCheck(playable.length === 35 && missEvents.length === 0, '35/35 playable Lands have 2-choice STORYBOOK_EVENTS', missEvents.map((a) => a.id).join(', '));
+
+const missPoems = Schemas.QUESTS.filter((q) => !(Schemas.CACTUS_POEMS[q.id] && Schemas.CACTUS_POEMS[q.id].title && Schemas.CACTUS_POEMS[q.id].lines));
+assertCheck(Schemas.QUESTS.length === 100 && missPoems.length === 0, '100/100 Quests have CACTUS_POEMS', missPoems.map((q) => q.id).join(', '));
+
+const bosses = Object.values(Schemas.ENEMIES).filter((e) => e.isBoss);
+const missBossArt = bosses.filter((b) => !b.portrait || !fs.existsSync(path.join(fadielRoot, b.portrait)));
+const uniqueBossArt = new Set(bosses.map((b) => b.portrait));
+assertCheck(
+  bosses.length === 20 && missBossArt.length === 0 && uniqueBossArt.size === 20,
+  `20/20 Bosses have unique bespoke watercolor portraits (${uniqueBossArt.size}/20 unique)`,
+  missBossArt.map((b) => b.id).join(', ')
+);
+
+// 6. Stage Background & Art Gallery parity
+const manifestBgPaths = new Set(manifestJson.assets.map((a) => a.path));
+const schemaBgPaths = new Set((Schemas.ASSET_MANIFEST.backgrounds || []).map((a) => a.src));
+const artBgIssues = Object.values(Schemas.ARTIFACTS)
+  .filter((a) => !a.bgImage || !fs.existsSync(path.join(fadielRoot, a.bgImage)) || !schemaBgPaths.has(a.bgImage) || !manifestBgPaths.has(a.bgImage))
+  .map((a) => `${a.id}(${a.bgImage || 'missing'})`);
+const uniqueArtBgs = new Set(Object.values(Schemas.ARTIFACTS).map((a) => a.bgImage));
+assertCheck(
+  artBgIssues.length === 0 && uniqueArtBgs.size >= 31,
+  `36/36 Artifacts use manifest-registered existing stage backgrounds (${uniqueArtBgs.size}/31 distinct Lands unique)`,
+  artBgIssues.join(', ')
+);
+
+const encBgIssues = Object.values(Schemas.ENCOUNTERS || {})
+  .filter((enc) => enc && enc.bgImage && !fs.existsSync(path.join(fadielRoot, enc.bgImage)))
+  .map((enc) => `${enc.id}(${enc.bgImage})`);
+assertCheck(encBgIssues.length === 0, 'All encounter bgImage paths exist on disk', encBgIssues.join(', '));
+
+const mainJsSrc = fs.readFileSync(path.join(srcRoot, 'main.js'), 'utf8');
+const galleryBlockMatch = mainJsSrc.match(/const galleryItems = \[([\s\S]*?)\];/);
+const gallerySrcs = galleryBlockMatch
+  ? Array.from(galleryBlockMatch[1].matchAll(/'(assets\/[^']+)'/g), (m) => m[1])
+  : [];
+const missingGalleryDisk = gallerySrcs.filter((src) => !fs.existsSync(path.join(fadielRoot, src)));
+const missingGalleryBgs = Array.from(schemaBgPaths).filter((src) => !gallerySrcs.includes(src));
+assertCheck(
+  gallerySrcs.length >= 79 && missingGalleryDisk.length === 0 && missingGalleryBgs.length === 0,
+  `Art Gallery lists all ${schemaBgPaths.size} stage backgrounds & valid files (${gallerySrcs.length} paintings)`,
+  [...missingGalleryDisk, ...missingGalleryBgs].join(', ')
+);
+
+const fcSummary = QuestFlowchart.buildQuestFlowchart({}, Schemas, StoryArcs);
+const rlBoard4 = RingRingLand.getBoard('celestial_spire');
+assertCheck(
+  fcSummary.totals.totalQuests === 100 &&
+    RingRingLand.BOARDS.length === 4 &&
+    rlBoard4 &&
+    rlBoard4.id === 'celestial_spire' &&
+    rlBoard4.nodes.length === 12 &&
+    Object.keys(RingRingLand.TRAIT_AFFINITIES || {}).length === 4,
+  'QuestFlowchart (100 quests) & RingRingLand (4 boards incl. Celestial Spire + 4 trait affinities) valid'
+);
+
+// 7. Trent's Orchard 2-Seed Crossbreeding & Harvest Almanac parity
+const orchardHybrids = Object.values(HomeWorkshops.PRODUCE_CATALOG).filter((p) => p.isHybrid);
+const badDistill = orchardHybrids.filter(
+  (p) => !Array.isArray(p.distillSpirits) || p.distillSpirits.length !== 2 || p.distillSpirits.some((sp) => !all8.includes(sp))
+);
+assertCheck(
+  Object.keys(HomeWorkshops.SEED_CATALOG).length === 4 &&
+    Object.keys(HomeWorkshops.CROSSBREED_RECIPES).length === 6 &&
+    Object.keys(HomeWorkshops.PRODUCE_CATALOG).length === 10 &&
+    orchardHybrids.length === 6 &&
+    HomeWorkshops.ALMANAC_MILESTONES.length === 3 &&
+    badDistill.length === 0,
+  'Trent Orchard 4 seeds / 6 crossbreeds / 10 produce / 8-Spirit distill parity',
+  badDistill.map((p) => p.id).join(', ')
+);
+
+// 8. 6-Element Playable Mana Instrument Parity (water, wind, fire, earth, light, dark)
+const all6Elements = ['earth', 'fire', 'water', 'wind', 'light', 'dark'];
+const instList = Object.values(Schemas.INSTRUMENTS || {});
+const coveredElements = new Set(instList.map((i) => i.element));
+const missInstElem = all6Elements.filter((el) => !coveredElements.has(el));
+const badInstSpecs = instList
+  .filter((i) => !InstrumentMagic.INSTRUMENT_SPELLS[i.id] || !InstrumentMagic.INSTRUMENT_TUNE_RECIPES[i.id])
+  .map((i) => i.id);
+assertCheck(
+  instList.length === 6 && missInstElem.length === 0 && badInstSpecs.length === 0,
+  '6/6 Elements have playable Mana Instruments, spells & tune recipes',
+  [...missInstElem, ...badInstSpecs].join(', ')
+);
+
+// 9. Biome Audio, Ambience, Atmosphere & Jukebox Parity
+const biomeTrackIds = Object.keys(BiomeAudio.BIOME_TRACKS || {});
+const missingBiomeAtmos = biomeTrackIds.filter((id) => {
+  const b = BiomeAudio.BIOME_TRACKS[id] && BiomeAudio.BIOME_TRACKS[id].biome;
+  return !(b && BiomeAudio.BIOME_ATMOSPHERE[b]);
+});
+const missingJukeboxTracks = biomeTrackIds.filter((id) => !mainJsSrc.includes(`'${id}'`));
+const badAmbienceLands = Object.entries(BiomeAudio.LAND_BIOME_MAP || {})
+  .filter(([, cfg]) => !cfg || !BiomeAudio.BIOME_AMBIENCE[cfg.ambience])
+  .map(([k]) => k);
+assertCheck(
+  biomeTrackIds.length >= 8 &&
+    Object.keys(BiomeAudio.BIOME_AMBIENCE || {}).length >= 10 &&
+    missingBiomeAtmos.length === 0 &&
+    missingJukeboxTracks.length === 0 &&
+    badAmbienceLands.length === 0,
+  `Biome Audio parity (${biomeTrackIds.length} tracks, ${Object.keys(BiomeAudio.BIOME_AMBIENCE || {}).length} ambiences, Jukebox & atmospheres synced)`,
+  [...missingBiomeAtmos, ...missingJukeboxTracks, ...badAmbienceLands].join(', ')
+);
+
+// 10. Clockwork Golem Workshop 10-Block / 6-Synergy / 3-Preset Parity
+const golemBlockIds = Object.keys(GolemWorkshop.LOGIC_BLOCKS || {});
+const golemSynergies = GolemWorkshop.NAMED_SYNERGIES || [];
+const golemPresets = Object.values(GolemWorkshop.TACTICAL_PRESETS || {});
+const badSynergyPairs = golemSynergies
+  .filter((s) => !s.pair || s.pair.length !== 2 || !GolemWorkshop.LOGIC_BLOCKS[s.pair[0]] || !GolemWorkshop.LOGIC_BLOCKS[s.pair[1]])
+  .map((s) => s.id);
+const badPresets = golemPresets
+  .filter((pr) => {
+    if (!Array.isArray(pr.grid) || pr.grid.length !== 9) return true;
+    const comp = GolemWorkshop.compileGolemGrid(pr.grid);
+    return comp.synergies.length < 2 || comp.activeLinks.length < 2;
+  })
+  .map((pr) => pr.id);
+assertCheck(
+  golemBlockIds.length === 10 &&
+    golemSynergies.length === 6 &&
+    golemPresets.length === 3 &&
+    badSynergyPairs.length === 0 &&
+    badPresets.length === 0 &&
+    mainJsSrc.includes('golem-circuit-svg') &&
+    mainJsSrc.includes('data-golem-preset'),
+  `Clockwork Golem Workshop parity (${golemBlockIds.length} blocks, ${golemSynergies.length} circuits, ${golemPresets.length} presets + SVG overlay)`,
+  [...badSynergyPairs, ...badPresets].join(', ')
+);
+
+// 11. Story Guests Bond Passive Aura & Orchard Gifting Parity
+const allGuests = Object.values((StoryGuests && StoryGuests.STORY_GUESTS) || {});
+const badGuests = allGuests
+  .filter((g) => {
+    const hasFav = Boolean(g.favoriteProduceId && HomeWorkshops.PRODUCE_CATALOG[g.favoriteProduceId]);
+    const hasAura = Boolean(g.bondAura && g.bondAura.id && Array.isArray(g.bondAura.tiers) && g.bondAura.tiers.length === 3);
+    const hasPortrait = Boolean(g.portrait && fs.existsSync(path.join(fadielRoot, g.portrait)));
+    return !(hasFav && hasAura && g.giftFavoriteBark && hasPortrait);
+  })
+  .map((g) => g.id);
+assertCheck(
+  allGuests.length === 8 &&
+    badGuests.length === 0 &&
+    mainJsSrc.includes('data-sg-gift'),
+  `Story Guests Bond Aura & Orchard Gifting parity (${allGuests.length}/8 guests with 3-tier auras, favorite produce & Parlor gifting)`,
+  badGuests.join(', ')
+);
+
+// 12. Enemy Numeric Radius & Playable Encounter Artifact Linkage Gate (prevents Canvas2D NaN crashes)
+const badEnemyRadius = Object.values(Schemas.ENEMIES || {})
+  .filter((e) => !Number.isFinite(e.radius) || e.radius <= 0 || !Number.isFinite(e.maxHp || e.hp))
+  .map((e) => e.id);
+const badEncArtifact = Object.values(Schemas.ARTIFACTS || {})
+  .filter((a) => a.encounterId && (!Schemas.ENCOUNTERS[a.encounterId] || Schemas.ENCOUNTERS[a.encounterId].artifactId !== a.id))
+  .map((a) => `${a.id}->${a.encounterId}`);
+assertCheck(
+  badEnemyRadius.length === 0 && badEncArtifact.length === 0,
+  `All ${Object.keys(Schemas.ENEMIES || {}).length} enemies have finite radius/HP & all 35 playable encounters link artifactId`,
+  [...badEnemyRadius, ...badEncArtifact].join(', ')
+);
+
+// 13. 20-Boss Bestiary Rematch & Time-Attack Medal Arena Parity
+const rematchEntries = CodexData && typeof CodexData.buildBossRematchCodex === 'function'
+  ? CodexData.buildBossRematchCodex({}, Schemas, WeaponStyles)
+  : [];
+const badRematchEntries = rematchEntries
+  .filter((b) => {
+    const p = b.parTimes;
+    const validPar = Boolean(p && p.goldSec > 0 && p.goldSec < p.silverSec && p.silverSec < p.bronzeSec);
+    const hasPortrait = Boolean(b.portrait && fs.existsSync(path.join(fadielRoot, b.portrait)));
+    const hasBg = Boolean(b.bgImage && fs.existsSync(path.join(fadielRoot, b.bgImage)));
+    return !(validPar && hasPortrait && hasBg);
+  })
+  .map((b) => b.id);
+assertCheck(
+  rematchEntries.length === 20 &&
+    Array.isArray(CodexData.BOSS_REMATCH_MILESTONES) &&
+    CodexData.BOSS_REMATCH_MILESTONES.length === 3 &&
+    badRematchEntries.length === 0 &&
+    mainJsSrc.includes('data-boss-rematch') &&
+    mainJsSrc.includes('boss_rematch_arena') &&
+    Boolean(CodexData.BOSS_RUSH_PAR_TIMES) &&
+    fs.readFileSync(path.join(srcRoot, 'engine/renderer.js'), 'utf8').includes('getRematchPaceSnapshot') &&
+    fs.readFileSync(path.join(srcRoot, 'engine/renderer.js'), 'utf8').includes('getBossRushPaceSnapshot'),
+  `20-Boss Bestiary Rematch & Time-Attack Medal parity (${rematchEntries.length}/20 bosses with ordered par times, portraits, stages, Codex tab & live split HUD)`,
+  badRematchEntries.join(', ')
+);
+
+// 14. Adaptive Difficulty (TTK DDA) Parity Gate
+const ddaDef = (DifficultyManager && DifficultyManager.DEFAULTS) || {};
+const rendererSrc = fs.readFileSync(path.join(srcRoot, 'engine/renderer.js'), 'utf8');
+assertCheck(
+  Boolean(DifficultyManager) &&
+    ddaDef.windowSize === 10 &&
+    ddaDef.minSamplesBeforeScaling === 3 &&
+    ddaDef.minMultiplier === 0.75 &&
+    ddaDef.maxMultiplier === 1.50 &&
+    ddaDef.bossMinMultiplier === 0.85 &&
+    ddaDef.bossMaxMultiplier === 1.30 &&
+    ddaDef.deadzoneLow === 0.90 &&
+    ddaDef.deadzoneHigh === 1.10 &&
+    indexHtml.includes('id="btn-pause-dda"') &&
+    mainJsSrc.includes("e.code === 'F3'") &&
+    rendererSrc.includes('getDdaSnapshot'),
+  `Adaptive Difficulty (TTK DDA) parity (10-kill window, 0.75-1.50 clamp, Boss 0.85-1.30, Pause toggle & F3 HUD badge)`
+);
+
+// 15. Endless Mana Spire Floor Milestones, 6-Blessing Draft & 20-Boss Rotation Gate
+const spireBossSet = new Set();
+for (let f = 3; f <= 60; f += 3) {
+  spireBossSet.add(DungeonExpeditions.pickSpireBossForFloor(f, Schemas));
+}
+const spireDraftSample = DungeonExpeditions.rollSpireBlessingDraft(3, []);
+assertCheck(
+  Array.isArray(DungeonExpeditions.ENDLESS_SPIRE_MILESTONES) &&
+    DungeonExpeditions.ENDLESS_SPIRE_MILESTONES.length === 3 &&
+    Array.isArray(DungeonExpeditions.ENDLESS_SPIRE_BLESSINGS) &&
+    DungeonExpeditions.ENDLESS_SPIRE_BLESSINGS.length === 6 &&
+    spireBossSet.size === 20 &&
+    spireDraftSample.length === 3 &&
+    mainJsSrc.includes('data-spire-boon') &&
+    rendererSrc.includes('getSpireHudSnapshot'),
+  `Endless Mana Spire parity (F5/10/20 milestones, 6 blessings, 3-choice draft, 20-Boss rotation & Spire HUD)`
+);
+
+// 16. Daily Seeded Challenges, 6 Mutators & Daily Spire Parity Gate
+const dailySample = DailyChallenges && DailyChallenges.generateDailyContracts('2026-12-24');
+const dailyMutA = DailyChallenges && DailyChallenges.getDailySpireMutator('2026-12-24');
+const dailyMutB = DailyChallenges && DailyChallenges.getDailySpireMutator('2026-12-24');
+assertCheck(
+  Boolean(DailyChallenges) &&
+    Array.isArray(DailyChallenges.DAILY_SPIRE_MUTATORS) &&
+    DailyChallenges.DAILY_SPIRE_MUTATORS.length === 6 &&
+    Array.isArray(DailyChallenges.DAILY_CONTRACT_TEMPLATES) &&
+    DailyChallenges.DAILY_CONTRACT_TEMPLATES.length >= 6 &&
+    Array.isArray(dailySample) &&
+    dailySample.length === 3 &&
+    dailyMutA &&
+    dailyMutB &&
+    dailyMutA.id === dailyMutB.id &&
+    indexHtml.includes('id="btn-daily-board"') &&
+    indexHtml.includes('id="daily-board-modal"') &&
+    mainJsSrc.includes('launchDailySpire') &&
+    rendererSrc.includes('dailyMutator'),
+  'Daily Seeded Challenges & Daily Spire parity (6 rotating mutators, 3 date-seeded contracts, Daily Board modal & Spire HUD)'
+);
+
+// Print summary
+for (const c of checks) {
+  console.log(`${c.ok ? 'PASS' : 'FAIL'}  ${c.label}${!c.ok && c.detail ? ` -> ${c.detail}` : ''}`);
+}
+if (errors.length > 0) {
+  console.error(`\nFADIEL_AUDIT_FAILED: ${errors.length} issue(s)`);
+  process.exit(1);
+}
+console.log(`\nFADIEL_AUDIT_OK: ${checks.length}/${checks.length} checks passed`);
