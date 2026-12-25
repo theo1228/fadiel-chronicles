@@ -1840,10 +1840,12 @@
         ? `🔱 Seals: ${sealInfo.count} (+${sealInfo.goldBonusPct}%g)`
         : '🔱 Challenge Seals';
     el.btnCoop.textContent = state.coopEnabled ? '👥 2P Co-Op: ON (Lumi)' : '👥 2P Co-Op: OFF';
+    const rushMedalIcon =
+      state.bossRushMedal === 'gold' ? '🥇 ' : state.bossRushMedal === 'silver' ? '🥈 ' : state.bossRushMedal === 'bronze' ? '🥉 ' : '';
     el.btnBossRush.textContent =
       state.bossRushBestTime !== null
-        ? `🏆 Boss Rush (Best: ${state.bossRushBestTime}s)`
-        : '🏆 Boss Rush Coliseum';
+        ? `🏆 ${rushMedalIcon}Boss Rush (${state.bossRushBestTime}s)`
+        : '🏆 Boss Rush Coliseum (🥇≤95s)';
     const spireSum = LandMake.summarizeEndlessSpire(state);
     el.btnEndlessSpire.textContent =
       spireSum.bonusAtk > 0
@@ -3020,6 +3022,7 @@
     activeEncounterArtifactId = 'boss_rush_coliseum';
     activeCombat = new Combat25D({
       encounterId: 'boss_rush_coliseum',
+      bossRushBestTime: state.bossRushBestTime,
       tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 40, dominantElement: 'light' },
       heroStats: LandMake.getEffectiveHeroStats(state),
       hero: state.hero,
@@ -4036,13 +4039,17 @@
       const rush = LandMake.completeBossRush(state, activeCombat.time, loot, activeCombat.defeatedCounts);
       if (loot.spiritCoins) state.spiritCoins = (state.spiritCoins || 0) + loot.spiritCoins;
       checkAchievements();
+      autoSave();
+      const rmMeta = rush.medalMeta || { icon: '🏆', label: 'CLEAR' };
       showStoryModal({
-        icon: '🏆',
+        icon: rmMeta.icon,
         portraitSrc: 'assets/characters/teacup_spirit.jpg',
-        title: `Boss Rush Coliseum Clear! (${rush.elapsedSec}s)`,
-        speaker: `Sir Kettleton — ${rush.isNewRecord ? '★ NEW SPEEDRUN RECORD!' : `Best: ${state.bossRushBestTime}s`}`,
-        body: '"Splendid choreography! Tea and scones for the reigning champions of Fa\'Diel!"',
-        rewardsHtml: `<div class="artifact-reward">🏆 Rewards: <b>+${rush.totalGold}g</b> · <b>+1 💎 Star Quartz</b> · <b>+1 🥚 Mystery Egg</b>!</div>`,
+        title: `${rmMeta.icon} ${rmMeta.label} MEDAL — Boss Rush Clear! (${rush.elapsedSec}s)`,
+        speaker: `Sir Kettleton — ${rush.isNewRecord ? '★ NEW SPEEDRUN RECORD!' : `Best: ${state.bossRushBestTime}s`} · Par: 🥇≤${rush.parTimes.goldSec}s / 🥈≤${rush.parTimes.silverSec}s`,
+        body: rush.firstGold
+          ? '"Extraordinary speed! First-time 🥇 Gold Coliseum Bounty claimed — tea and golden scones for the champion!"'
+          : '"Splendid choreography! Tea and scones for the reigning champions of Fa\'Diel!"',
+        rewardsHtml: `<div class="artifact-reward">${rmMeta.icon} Rewards: <b>+${rush.totalGold}g</b> · <b>+1 💎 Star Quartz</b> · <b>+1 🥚 Mystery Egg</b>${rush.firstGold ? ' · <b>+3 ✨ Spirit Coins</b> (1st Gold Bounty!)' : ''}!</div>`,
         btnLabel: 'Return to Home Hub 🏡',
         onConfirm: () => switchScreen('home'),
       });

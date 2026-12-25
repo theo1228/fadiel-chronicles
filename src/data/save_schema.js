@@ -180,6 +180,8 @@
       if (!Array.isArray(parsed.claimedBestiary)) parsed.claimedBestiary = [];
       if (!parsed.bossRematchRecords || typeof parsed.bossRematchRecords !== 'object') parsed.bossRematchRecords = {};
       if (!Array.isArray(parsed.endlessMilestonesClaimed)) parsed.endlessMilestonesClaimed = [];
+      if (parsed.bossRushMedal === undefined) parsed.bossRushMedal = null;
+      if (typeof parsed.bossRushGoldClaimed !== 'boolean') parsed.bossRushGoldClaimed = false;
       if (parsed.hero && parsed.hero.relicId === undefined) parsed.hero.relicId = null;
       if (parsed.hero && !Array.isArray(parsed.hero.abilitySlots)) parsed.hero.abilitySlots = ['lunge', 'backflip', 'guard', 'jump'];
       if (parsed.hero && !parsed.hero.abilityUses) {

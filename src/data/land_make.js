@@ -134,6 +134,8 @@
       superbossCleared: false,
       bossRushClears: 0,
       bossRushBestTime: null,
+      bossRushMedal: null,
+      bossRushGoldClaimed: false,
       endlessBestFloor: 0,
       endlessMilestonesClaimed: [],
       bestComboEver: 0,
@@ -869,13 +871,41 @@
   function completeBossRush(state, elapsedSec, battleLoot, killsMap) {
     recordBestiaryKills(state, killsMap);
     state.bossRushClears = (state.bossRushClears || 0) + 1;
-    const rounded = Number((elapsedSec || 0).toFixed(1));
+    const rounded = Math.max(0.1, Number((elapsedSec || 0).toFixed(1)));
     const isNewRecord = state.bossRushBestTime === null || rounded < state.bossRushBestTime;
     if (isNewRecord) state.bossRushBestTime = rounded;
 
+    const parTimes = (CodexData && CodexData.BOSS_RUSH_PAR_TIMES) || { goldSec: 95, silverSec: 150, bronzeSec: 210 };
+    const medal =
+      CodexData && typeof CodexData.evaluateBossRushMedal === 'function'
+        ? CodexData.evaluateBossRushMedal(rounded)
+        : (rounded <= 95 ? 'gold' : rounded <= 150 ? 'silver' : 'bronze');
+    const rankMap = (CodexData && CodexData.MEDAL_RANK) || { none: 0, bronze: 1, silver: 2, gold: 3 };
+    const medalMeta = (CodexData && CodexData.MEDAL_META && CodexData.MEDAL_META[medal]) || {
+      id: medal,
+      icon: '🥉',
+      label: 'BRONZE',
+      color: '#b87333',
+    };
+    if ((rankMap[medal] || 0) > (rankMap[state.bossRushMedal || 'none'] || 0)) {
+      state.bossRushMedal = medal;
+    }
+
     const loot = battleLoot || { gold: 0, materials: {}, essences: {} };
     const goldMult = state.noFutureMode ? 2.0 : 1.0;
-    const totalGold = Math.round((250 + (loot.gold || 0)) * goldMult);
+    let totalGold = Math.round((250 + (loot.gold || 0)) * goldMult);
+    let firstGold = false;
+    let goldBounty = 0;
+    let spiritCoinsEarned = 0;
+    if (medal === 'gold' && !state.bossRushGoldClaimed) {
+      state.bossRushGoldClaimed = true;
+      firstGold = true;
+      goldBounty = 150;
+      totalGold += goldBounty;
+      spiritCoinsEarned = 3;
+      state.spiritCoins = (state.spiritCoins || 0) + spiritCoinsEarned;
+    }
+
     state.gold += totalGold;
     state.materials.star_quartz = (state.materials.star_quartz || 0) + 1;
     if (state.corral) state.corral.eggs += 1;
@@ -886,8 +916,21 @@
       state.essences[eId] = (state.essences[eId] || 0) + qty;
     }
     advanceManaDay(state);
-    state.diary.push(`🏆 Conquered Sir Kettleton's Boss Rush Coliseum in ${rounded}s (+${totalGold}g & Star Quartz)!`);
-    return { elapsedSec: rounded, isNewRecord, totalGold, bossRushClears: state.bossRushClears };
+    state.diary.push(
+      `🏆 Conquered Sir Kettleton's Boss Rush Coliseum in ${rounded}s — ${medalMeta.icon} ${medalMeta.label} Medal (+${totalGold}g & Star Quartz${firstGold ? ' + 3 ✨ Spirit Coins First-Gold Bounty!' : ''})!`
+    );
+    return {
+      elapsedSec: rounded,
+      isNewRecord,
+      totalGold,
+      bossRushClears: state.bossRushClears,
+      medal,
+      medalMeta,
+      parTimes,
+      firstGold,
+      goldBounty,
+      spiritCoinsEarned,
+    };
   }
 
   function ensureBossRematchRecords(state) {

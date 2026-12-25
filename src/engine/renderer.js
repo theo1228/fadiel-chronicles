@@ -2751,8 +2751,11 @@
         ctx.restore();
       }
 
-      // Live Boss Rematch Split-Timer Pace Pill (stacked cleanly below Weather, Story Guest, No Encounters & F3 DDA!)
-      const rmPace = combat.getRematchPaceSnapshot ? combat.getRematchPaceSnapshot() : null;
+      // Live Boss Rematch OR Boss Rush Split-Timer Pace Pill (stacked cleanly below Weather, Story Guest, No Encounters & F3 DDA!)
+      const rmPace =
+        (combat.getRematchPaceSnapshot ? combat.getRematchPaceSnapshot() : null) ||
+        (combat.getBossRushPaceSnapshot ? combat.getBossRushPaceSnapshot() : null);
+      const isRushPace = Boolean(!combat.encounter?.isBossRematch && combat.encounter?.isBossRush);
       if (rmPace) {
         ctx.save();
         const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
@@ -2780,7 +2783,8 @@
               : '#f5cfa8';
         const targetPart = rmPace.targetSec !== null ? ` / ${rmPace.targetSec}s` : ' (CLEAR)';
         const pbPart = rmPace.bestTime !== null ? ` · PB ${rmPace.bestTime.toFixed(1)}s` : '';
-        const paceLabel = `${medalIcon} ${rmPace.elapsedSec.toFixed(1)}s${targetPart}${pbPart}`;
+        const prefix = isRushPace ? `🏆 ${medalIcon} ` : `${medalIcon} `;
+        const paceLabel = `${prefix}${rmPace.elapsedSec.toFixed(1)}s${targetPart}${pbPart}`;
         const pillW = Math.max(176, Math.min(246, paceLabel.length * 6.8 + 20));
         const pillX = this.w - pillW - 14;
         ctx.fillStyle = rmPace.warnGold ? 'rgba(66, 36, 14, 0.94)' : 'rgba(34, 24, 18, 0.92)';

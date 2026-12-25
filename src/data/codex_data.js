@@ -168,6 +168,15 @@
     bronze: { id: 'bronze', icon: '🥉', label: 'BRONZE', color: '#b87333' },
   };
 
+  const BOSS_RUSH_PAR_TIMES = { goldSec: 95, silverSec: 150, bronzeSec: 210 };
+
+  function evaluateBossRushMedal(elapsedSec) {
+    const t = Math.max(0.1, Number(elapsedSec) || 0);
+    if (t <= BOSS_RUSH_PAR_TIMES.goldSec) return 'gold';
+    if (t <= BOSS_RUSH_PAR_TIMES.silverSec) return 'silver';
+    return 'bronze';
+  }
+
   function getBossParTimes(bossDef) {
     const hp = Math.max(100, Number((bossDef && (bossDef.maxHp || bossDef.hp)) || 220));
     const goldSec = Math.round(25 + Math.min(55, hp / 35));
@@ -325,10 +334,12 @@
 
   const api = {
     BOSS_REMATCH_MILESTONES,
+    BOSS_RUSH_PAR_TIMES,
     MEDAL_RANK,
     MEDAL_META,
     getBossParTimes,
     evaluateBossMedal,
+    evaluateBossRushMedal,
     findBossOriginEncounter,
     summarizeBossRematchProgress,
     findNextUnmasteredBoss,

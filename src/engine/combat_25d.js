@@ -80,6 +80,10 @@
         opts.rematchBestTime !== undefined && opts.rematchBestTime !== null
           ? Number(opts.rematchBestTime)
           : null;
+      this.bossRushBestTime =
+        opts.bossRushBestTime !== undefined && opts.bossRushBestTime !== null
+          ? Number(opts.bossRushBestTime)
+          : null;
       this.expeditionDepth = opts.expeditionDepth || null;
       this.worldTier = opts.worldTier || 1;
       this.worldCycle = Math.max(1, Number(opts.worldCycle) || 1);
@@ -1164,6 +1168,32 @@
         floor: this.endlessFloor || 1,
         activeBlessings: Array.isArray(this.spireBlessings) ? this.spireBlessings.slice() : [],
         pendingDraft: Boolean(this.pendingSpireDraft),
+      };
+    }
+
+    getBossRushPaceSnapshot() {
+      if (!this.encounter || !this.encounter.isBossRush || this.encounter.isBossRematch) return null;
+      const goldSec = 95;
+      const silverSec = 150;
+      const elapsedSec = Math.max(0, Number((this.time || 0).toFixed(1)));
+      let currentMedal = 'bronze';
+      let targetSec = null;
+      if (elapsedSec <= goldSec) {
+        currentMedal = 'gold';
+        targetSec = goldSec;
+      } else if (elapsedSec <= silverSec) {
+        currentMedal = 'silver';
+        targetSec = silverSec;
+      }
+      const remGold = goldSec - elapsedSec;
+      return {
+        elapsedSec,
+        goldSec,
+        silverSec,
+        currentMedal,
+        targetSec,
+        warnGold: currentMedal === 'gold' && remGold <= 10.0 && remGold >= 0,
+        bestTime: Number.isFinite(this.bossRushBestTime) ? this.bossRushBestTime : null,
       };
     }
 
