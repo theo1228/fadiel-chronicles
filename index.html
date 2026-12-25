@@ -313,6 +313,66 @@
       line-height: 1.25;
       pointer-events: none;
     }
+    .event-pip-stack {
+      position: absolute;
+      bottom: 2px;
+      left: 3px;
+      display: flex;
+      gap: 2px;
+      z-index: 4;
+      pointer-events: none;
+    }
+    .event-pip {
+      font-size: 0.66rem;
+      line-height: 1;
+      padding: 2px 3px;
+      border-radius: 6px;
+      background: rgba(28, 18, 38, 0.90);
+      color: #fff8e6;
+      border: 1.4px solid var(--gold);
+      box-shadow: 0 0 6px rgba(255, 224, 102, 0.65);
+      animation: pulseGold 2.1s ease-in-out infinite;
+    }
+    .grid-cell.has-rift {
+      border-color: #b197fc;
+      box-shadow: 0 0 13px rgba(177, 151, 252, 0.85), inset 0 0 10px rgba(134, 88, 224, 0.38);
+    }
+    .grid-cell.has-surge {
+      border-color: #ffd43b;
+      box-shadow: 0 0 14px rgba(255, 212, 59, 0.9), inset 0 0 10px rgba(255, 232, 128, 0.45);
+    }
+    .grid-cell.has-caravan {
+      border-color: #f4a261;
+    }
+    #world-events-ticker {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      align-items: center;
+      padding: 5px 8px;
+      margin-bottom: 7px;
+      border-radius: 8px;
+      border: 1px solid #d5bd8a;
+      background: rgba(255, 250, 234, 0.86);
+      font-size: 0.74rem;
+    }
+    .we-ticker-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1.4px solid #c99d4b;
+      background: #fff8e4;
+      color: #3d2c1e;
+      font-weight: bold;
+      font-size: 0.72rem;
+      cursor: pointer;
+    }
+    .we-ticker-chip:hover {
+      background: #ffefc4;
+      transform: translateY(-1px);
+    }
 
     /* Mana Inspector */
     .insp-title { font-weight: bold; font-size: 1rem; margin-bottom: 4px; }
@@ -718,7 +778,7 @@
       88% { opacity: 0.65; }
       100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
     }
-    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal {
+    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal {
       position: fixed;
       inset: 0;
       background: rgba(34, 24, 16, 0.68);
@@ -880,7 +940,8 @@
         Click <b>Home</b> to craft &amp; rest, or click a <b>Dungeon</b> to battle!
       </p>
       <div id="mana-day-banner" style="padding:6px 10px;border-radius:9px;margin-bottom:6px;font-size:0.8rem;display:flex;justify-content:space-between;align-items:center;border:1px solid #d5bd8a;background:rgba(255,248,224,0.82);"></div>
-      <div id="mana-lens-bar" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;align-items:center;"></div>
+      <div id="mana-lens-bar" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;align-items:center;"></div>
+      <div id="world-events-ticker"></div>
       <div id="land-grid-wrap">
         <div id="land-grid"></div>
         <div id="map-weather-tint" aria-hidden="true"></div>
@@ -1288,6 +1349,22 @@
     </div>
   </div>
 
+  <!-- LIVING 6x6 WORLD EVENTS ALMANAC & CARAVAN MODAL -->
+  <div id="world-events-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Living 6x6 World Events Almanac">
+    <div class="modal-card" style="max-width:780px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">🌀 Living 6×6 World Events Almanac</h2>
+          <div id="we-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button id="btn-we-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <div id="we-active-grid" style="display:flex;flex-direction:column;gap:9px;margin-bottom:10px;max-height:54vh;overflow-y:auto;padding-right:4px;"></div>
+      <div id="we-forecast" style="margin-bottom:8px;padding:8px 10px;border-radius:9px;border:1.5px dashed #b99962;background:#fffdf4;font-size:0.78rem;"></div>
+      <div id="we-chronicle" style="padding:9px 11px;border-radius:10px;border:2px solid var(--gold);background:#fff9ea;font-size:0.79rem;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -1312,17 +1389,18 @@
   <script src="src/data/forge_codex.js?v=52"></script>
   <script src="src/data/quest_flowchart.js?v=52"></script>
   <script src="src/data/daily_challenges.js?v=60"></script>
-  <script src="src/data/save_schema.js?v=60"></script>
-  <script src="src/data/land_make.js?v=62"></script>
+  <script src="src/data/world_events.js?v=64"></script>
+  <script src="src/data/save_schema.js?v=64"></script>
+  <script src="src/data/land_make.js?v=64"></script>
   <script src="src/engine/asset_loader.js?v=52"></script>
   <script src="src/data/biome_audio.js?v=52"></script>
-  <script src="src/engine/audio.js?v=55"></script>
+  <script src="src/engine/audio.js?v=64"></script>
   <script src="src/engine/difficulty_manager.js?v=55"></script>
   <script src="src/engine/companion_sync.js?v=52"></script>
-  <script src="src/engine/combat_25d.js?v=63"></script>
+  <script src="src/engine/combat_25d.js?v=64"></script>
   <script src="src/engine/sprites_lom.js?v=52"></script>
-  <script src="src/engine/renderer.js?v=61"></script>
-  <script src="src/engine/gamepad_ui.js?v=60"></script>
-  <script src="src/main.js?v=61"></script>
+  <script src="src/engine/renderer.js?v=64"></script>
+  <script src="src/engine/gamepad_ui.js?v=64"></script>
+  <script src="src/main.js?v=64"></script>
 </body>
 </html>

@@ -54,6 +54,7 @@ for (const rel of [
   'data/forge_codex.js',
   'data/quest_flowchart.js',
   'data/daily_challenges.js',
+  'data/world_events.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -71,6 +72,7 @@ for (const rel of [
 
 const SagaExpansion = sandbox.LOM.SagaExpansion;
 const DailyChallenges = sandbox.LOM.DailyChallenges;
+const WorldEvents = sandbox.LOM.WorldEvents;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -4004,6 +4006,192 @@ check(
     poiseActive &&
     resistedStunlock,
   'combat_difficulty_overhaul_poise_super_armor_and_atk_soft_cap'
+);
+
+// === LIVING 6x6 WORLD EVENTS: RIFTS, CARAVAN, LEY-LINE SURGE, MILESTONES, RESHAPE, NG+ & SAVE v7 ===
+const weState = LandMake.createInitialGameState();
+weState.gold = 500;
+weState.inventoryArtifacts = [
+  'mailbox',
+  'mossy_stone',
+  'flame_crystal',
+  'sunken_bell',
+  'amber_harp',
+  'crown_of_thorns',
+  'glass_prism',
+];
+// 0-1 playable Lands -> 0 events
+LandMake.placeArtifact(weState, 'mailbox', 2, 2);
+LandMake.placeArtifact(weState, 'mossy_stone', 3, 2);
+const weSum1 = LandMake.summarizeWorldEvents(weState);
+// 2 playable Lands -> 1 event
+LandMake.placeArtifact(weState, 'flame_crystal', 3, 3);
+const weSum2 = LandMake.summarizeWorldEvents(weState);
+const countEvents = (s) => (s.active.rift ? 1 : 0) + (s.active.caravan ? 1 : 0) + (s.active.surge ? 1 : 0);
+// 4 playable Lands -> 2 events
+LandMake.placeArtifact(weState, 'sunken_bell', 2, 3);
+LandMake.placeArtifact(weState, 'amber_harp', 1, 3);
+const weSum4 = LandMake.summarizeWorldEvents(weState);
+// 6 playable Lands -> full trio (Caravan + Rift + Ley-Line Surge) on 3 distinct Lands!
+LandMake.placeArtifact(weState, 'crown_of_thorns', 1, 2);
+LandMake.placeArtifact(weState, 'glass_prism', 1, 1);
+const weSum6 = LandMake.summarizeWorldEvents(weState);
+const trioArts = new Set([
+  weSum6.active.rift && weSum6.active.rift.artifactId,
+  weSum6.active.caravan && weSum6.active.caravan.artifactId,
+  weSum6.active.surge && weSum6.active.surge.artifactId,
+].filter(Boolean));
+
+// Forecast vs next day deterministic parity
+const weForecast = WorldEvents.forecastNextDay(weState, Schemas);
+LandMake.advanceManaDay(weState);
+const weNextSum = LandMake.summarizeWorldEvents(weState);
+const forecastMatched =
+  weForecast.caravan &&
+  weNextSum.active.caravan &&
+  weForecast.caravan.artifactId === weNextSum.active.caravan.artifactId &&
+  weForecast.rift &&
+  weNextSum.active.rift &&
+  weForecast.rift.artifactId === weNextSum.active.rift.artifactId &&
+  weForecast.surge &&
+  weNextSum.active.surge &&
+  weForecast.surge.artifactId === weNextSum.active.surge.artifactId;
+
+// Ley-Line Surge amplifies tile & neighbor Spirit Mana + Loot + Combat Boon + HUD snapshot
+const surgeArtId = weNextSum.active.surge.artifactId;
+const surgePos = weState.placedArtifacts[surgeArtId];
+const surgeTile = weState.grid[surgePos.row][surgePos.col];
+const hadSurgeOnTileBeforeClear = Boolean(surgeTile.modifiers.leyLineSurge);
+const surgeCombat = new Combat25D({
+  encounterId: Schemas.ARTIFACTS[surgeArtId].encounterId,
+  artifactId: surgeArtId,
+  tileModifiers: surgeTile.modifiers,
+  leyLineSurge: surgeTile.modifiers.leyLineSurge,
+  heroStats: LandMake.getEffectiveHeroStats(weState),
+  hero: weState.hero,
+  corral: weState.corral,
+  golem: weState.golem,
+});
+const surgeHud = surgeCombat.getWorldEventHudSnapshot();
+const surgeNormalComplete = LandMake.completeEncounter(weState, surgeArtId, { gold: 30, xp: 20 });
+
+// Rift Anomaly Combat: No Encounters preserves waves, TTK DDA stays active (not bypassed), HUD badge active, completion awards spoils
+const riftEnc = LandMake.buildRiftEncounter(weState);
+const riftCombat = new Combat25D({
+  customEncounter: riftEnc,
+  artifactId: riftEnc.artifactId,
+  noEncounters: true,
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 20, dominantElement: riftEnc.anomaly.element },
+  heroStats: LandMake.getEffectiveHeroStats(weState),
+  hero: weState.hero,
+  corral: weState.corral,
+  golem: weState.golem,
+});
+const riftHud = riftCombat.getWorldEventHudSnapshot();
+const riftDdaSnap = riftCombat.getDdaSnapshot();
+const riftComplete = LandMake.completeRiftEncounter(weState, riftEnc.riftAnomalyId, { gold: 40 });
+
+// Wandering Caravan: purchase item, block duplicate, Defend Caravan unlocks bonus stock & +15% discount & triggers 3-event Milestone!
+const carOffersBefore = WorldEvents.getCaravanOfferings(weState, Schemas);
+const discBefore = WorldEvents.computeCaravanDiscountPct(weState, Schemas);
+const buyOk = LandMake.purchaseCaravanItem(weState, carOffersBefore[0].id);
+const buyDup = LandMake.purchaseCaravanItem(weState, carOffersBefore[0].id);
+const carDefEnc = LandMake.buildCaravanDefenseEncounter(weState);
+const carDefCombat = new Combat25D({
+  customEncounter: carDefEnc,
+  artifactId: carDefEnc.artifactId,
+  noEncounters: true,
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 20, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(weState),
+  hero: weState.hero,
+  corral: weState.corral,
+  golem: weState.golem,
+});
+const carDefHud = carDefCombat.getWorldEventHudSnapshot();
+const hpBeforeMilestone = weState.hero.maxHp;
+const carDefDone = LandMake.completeCaravanDefense(weState, { gold: 35 });
+const hpAfterMilestone = weState.hero.maxHp;
+const carOffersAfter = WorldEvents.getCaravanOfferings(weState, Schemas);
+const discAfter = WorldEvents.computeCaravanDiscountPct(weState, Schemas);
+const effAfterMilestone = LandMake.getEffectiveHeroStats(weState);
+
+// Reshape Land carries attached event with its Artifact to new coordinates ((2,1) is always adjacent to Home at (2,2))
+const carArtId = weState.worldEvents.active.caravan.artifactId;
+const relocLift = LandMake.relocateArtifact(weState, carArtId);
+const relocPlace = LandMake.placeArtifact(weState, carArtId, 2, 1);
+const carStillOnArt = weState.worldEvents.active.caravan && weState.worldEvents.active.caravan.artifactId === carArtId;
+
+// Save Schema v7 backfill & NG+ Chronicle preservation
+const weSerialized = LandMake.serializeGameState(weState);
+const weLegacy = JSON.parse(weSerialized);
+delete weLegacy.worldEvents;
+delete weLegacy.daysPassed;
+const weDeserialized = LandMake.deserializeGameState(JSON.stringify(weLegacy), { silent: true });
+
+LandMake.startNewGamePlus(weState);
+const ngChronicleKept = weState.worldEvents.chronicle.totalResolved === 3 && weState.worldEvents.active.rift === null && weState.worldEvents.active.caravan === null;
+const weAudioInst = new sandbox.LOM.StorybookAudio();
+weAudioInst.playRiftWarp();
+weAudioInst.playCaravanBell();
+weAudioInst.playLeyLineSurge();
+const weAudioCues = sandbox.LOM.StorybookAudio.getWorldEventCueList();
+
+check(
+  countEvents(weSum1) === 0 &&
+    countEvents(weSum2) === 1 &&
+    countEvents(weSum4) === 2 &&
+    countEvents(weSum6) === 3 &&
+    trioArts.size === 3 &&
+    forecastMatched,
+  'living_world_events_progressive_scaling_and_forecast_parity'
+);
+check(
+  hadSurgeOnTileBeforeClear &&
+    surgeHud &&
+    surgeHud.kind === 'surge' &&
+    surgeNormalComplete.surgeOutcome &&
+    !surgeNormalComplete.surgeOutcome.alreadyChanneled,
+  'living_world_events_leyline_surge_map_boost_combat_boon_and_channel'
+);
+check(
+  Boolean(riftEnc) &&
+    riftCombat.enemies.length > 0 &&
+    riftHud &&
+    riftHud.kind === 'rift' &&
+    riftDdaSnap &&
+    riftDdaSnap.bypassed === false &&
+    riftComplete.ok,
+  'living_world_events_mana_rift_no_encounters_dda_and_stabilize'
+);
+check(
+  buyOk.ok &&
+    buyDup.ok === false &&
+    carDefCombat.enemies.length > 0 &&
+    carDefHud &&
+    carDefHud.kind === 'caravan_defense' &&
+    carDefDone.ok &&
+    carDefDone.newlyUnlockedMilestones.length === 1 &&
+    carDefDone.newlyUnlockedMilestones[0].id === 'leyline_wayfarer' &&
+    carOffersAfter.some((o) => o.id === WorldEvents.CARAVAN_BONUS_ITEM.id) &&
+    discAfter > discBefore &&
+    effAfterMilestone.worldEventsBonusAtk === 1 &&
+    effAfterMilestone.worldEventsBonusHp === 10 &&
+    hpAfterMilestone >= hpBeforeMilestone + 10,
+  'living_world_events_caravan_trade_defense_and_chronicle_milestones'
+);
+check(
+  relocLift.ok &&
+    relocPlace.ok &&
+    carStillOnArt &&
+    weDeserialized.ok &&
+    weDeserialized.state.schemaVersion === 7 &&
+    Boolean(weDeserialized.state.worldEvents) &&
+    ngChronicleKept &&
+    weState.hero.maxHp === 120 &&
+    weAudioCues.includes('playRiftWarp') &&
+    weAudioCues.includes('playCaravanBell') &&
+    weAudioCues.includes('playLeyLineSurge'),
+  'living_world_events_reshape_ngplus_save_v7_backfill_and_audio_cues'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

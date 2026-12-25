@@ -78,6 +78,29 @@
       this._drawManaWell(ctx, combat);
       this._drawDungeonPuzzles(ctx, combat);
       this._drawGroundSigils(ctx, combat);
+      const weVisual = combat.getWorldEventHudSnapshot ? combat.getWorldEventHudSnapshot() : null;
+      if (weVisual) {
+        ctx.save();
+        if (weVisual.auraTint) {
+          ctx.fillStyle = weVisual.auraTint;
+          ctx.fillRect(0, 0, this.w, this.h);
+        }
+        const pulse = 0.55 + 0.45 * Math.sin((combat.time || 0) * 3.6);
+        ctx.strokeStyle = weVisual.color || '#ffe066';
+        ctx.globalAlpha = 0.22 + 0.18 * pulse;
+        ctx.lineWidth = weVisual.kind === 'rift' ? 2.6 : 2.0;
+        ctx.beginPath();
+        ctx.ellipse(this.w * 0.5, 362, 165 + pulse * 14, 38 + pulse * 4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        if (weVisual.kind === 'surge' || weVisual.kind === 'rift') {
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.ellipse(this.w * 0.5, 362, 220 - pulse * 10, 50 - pulse * 3, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.restore();
+      }
       if (combat.roomCleared && (combat.exitPortal || (combat.roomExits && (combat.roomExits.east || combat.roomExits.north || combat.roomExits.west || combat.roomExits.south)))) {
         this._drawRoomExitPortal(ctx, combat);
       }
@@ -2833,6 +2856,40 @@
         ctx.font = 'bold 10px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(spireLabel, pillX + pillW / 2, spireY + 13.5);
+        ctx.restore();
+      }
+
+      // Living 6x6 World Event HUD Pill (Rift Anomaly / Caravan Defense / Ley-Line Surge — stacked cleanly below all upper plaques!)
+      const weHud = combat.getWorldEventHudSnapshot ? combat.getWorldEventHudSnapshot() : null;
+      if (weHud) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const weY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0) +
+          (rmPace ? 24 : 0) +
+          (spireHud ? 24 : 0);
+        const weLabel = weHud.label;
+        const pillW = Math.max(178, Math.min(312, weLabel.length * 6.3 + 22));
+        const pillX = this.w - pillW - 14;
+        ctx.fillStyle = weHud.kind === 'rift'
+          ? 'rgba(34, 18, 52, 0.94)'
+          : weHud.kind === 'surge'
+            ? 'rgba(42, 34, 16, 0.92)'
+            : 'rgba(46, 32, 18, 0.92)';
+        ctx.strokeStyle = weHud.color || '#ffe066';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(pillX, weY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff8dc';
+        ctx.font = 'bold 9.8px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(weLabel, pillX + pillW / 2, weY + 13.5);
         ctx.restore();
       }
 

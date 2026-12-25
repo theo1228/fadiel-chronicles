@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const we = document.getElementById('world-events-modal');
+        if (we && !we.classList.contains('hidden')) return we;
         const db = document.getElementById('daily-board-modal');
         if (db && !db.classList.contains('hidden')) return db;
         const qf = document.getElementById('quest-flowchart-modal');

@@ -12,6 +12,7 @@
   const Schemas = window.LOM.Schemas;
   const LandMake = window.LOM.LandMake;
   const DailyChallenges = window.LOM.DailyChallenges || null;
+  const WorldEvents = window.LOM.WorldEvents || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -52,6 +53,13 @@
     leylineOverlay: document.getElementById('leyline-overlay'),
     manaDayBanner: document.getElementById('mana-day-banner'),
     manaLensBar: document.getElementById('mana-lens-bar'),
+    worldEventsTicker: document.getElementById('world-events-ticker'),
+    worldEventsModal: document.getElementById('world-events-modal'),
+    btnWorldEventsClose: document.getElementById('btn-we-close'),
+    weSummary: document.getElementById('we-summary'),
+    weActiveGrid: document.getElementById('we-active-grid'),
+    weForecast: document.getElementById('we-forecast'),
+    weChronicle: document.getElementById('we-chronicle'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -492,6 +500,7 @@
   // ==================== OVERWORLD (6x6 LAND MAKE) ====================
 
   function renderOverworld() {
+    if (LandMake.syncWorldEvents) LandMake.syncWorldEvents(state);
     if (el.manaDayBanner) {
       const day = LandMake.getManaDay(state);
       const em = Schemas.ELEMENT_META[day.element] || Schemas.ELEMENT_META.light;
@@ -499,11 +508,14 @@
       const dw = Qf ? Qf.getManaDayWeather(day) : { phase: 'Daylight', icon: day.icon, tint: 'transparent', moteColor: em.color, moteChar: '✦' };
       el.manaDayBanner.style.borderColor = em.color;
       el.manaDayBanner.innerHTML =
-        `<span><b>${dw.icon} ${day.name}</b> <span class="muted">(${dw.phase})</span> — <b>${day.bonus}</b></span>` +
+        `<span><b>${dw.icon} ${day.name}</b> <span class="muted">(${dw.phase} · Day ${(state.daysPassed || 0) + 1})</span> — <b>${day.bonus}</b></span>` +
         `<span style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">` +
+        `<button id="btn-ow-world-events" class="btn btn-primary" style="padding:2px 8px;font-size:0.72rem;" title="Open Living 6x6 World Events Almanac & Caravan">🌀 Events</button>` +
         `<button id="btn-ow-next-day" class="btn" style="padding:2px 7px;font-size:0.72rem;" title="Advance the 7-Day Mana Calendar">⏭ Next Day</button>` +
         `<button id="btn-ow-flowchart" class="btn btn-primary" style="padding:2px 8px;font-size:0.72rem;">🗺 Flowchart</button>` +
         `</span>`;
+      const btnOwEvents = document.getElementById('btn-ow-world-events');
+      if (btnOwEvents) btnOwEvents.onclick = () => openWorldEventsModal();
       const btnNextDay = document.getElementById('btn-ow-next-day');
       if (btnNextDay) {
         btnNextDay.onclick = () => {
@@ -650,14 +662,26 @@
         if (tile.artifactId) {
           const art = Schemas.ARTIFACTS[tile.artifactId];
           const activeQ = LandMake.getActiveQuestForLand(state, tile.artifactId);
+          const tileEvents = LandMake.getWorldEventsForArtifact ? LandMake.getWorldEventsForArtifact(state, tile.artifactId) : [];
           cell.classList.add('placed', `land-${art.landType}`);
           if (resonantArtIds.has(tile.artifactId)) cell.classList.add('resonant');
+          for (const tev of tileEvents) {
+            if (tev.kind === 'rift') cell.classList.add('has-rift');
+            if (tev.kind === 'surge') cell.classList.add('has-surge');
+            if (tev.kind === 'caravan') cell.classList.add('has-caravan');
+          }
+          const eventPipsHtml = tileEvents.length > 0
+            ? `<span class="event-pip-stack">${tileEvents
+                .map((tev) => `<span class="event-pip" style="border-color:${tev.badgeColor};" title="${tev.label}">${tev.icon}</span>`)
+                .join('')}</span>`
+            : '';
           if (art.mapIcon) {
             cell.classList.add('has-diorama');
             cell.style.backgroundImage = `url("${art.mapIcon}")`;
             cell.innerHTML = `
               <span class="cell-name">${art.landName}</span>
               ${activeQ ? '<span class="quest-pip" title="Active Quest!">!</span>' : ''}
+              ${eventPipsHtml}
               ${tile.cleared ? '<span class="clear-pip" title="Cleared">★</span>' : ''}
             `;
           } else {
@@ -669,6 +693,7 @@
               ${tileIcon}
               <span class="cell-name">${art.landName}</span>
               ${activeQ ? '<span class="quest-pip" title="Active Quest!">!</span>' : ''}
+              ${eventPipsHtml}
               ${tile.cleared ? '<span class="clear-pip" title="Cleared">★</span>' : ''}
             `;
           }
@@ -777,6 +802,7 @@
       }
     }
 
+    renderWorldEventsTicker();
     renderLeyLines();
     updatePlacementAuraPreview();
     renderTileInspector();
@@ -784,6 +810,51 @@
     renderWorldResonances();
     renderQuickTravel();
     requestAnimationFrame(fitOverworldGridToViewport);
+  }
+
+  function renderWorldEventsTicker() {
+    if (!el.worldEventsTicker || !LandMake.summarizeWorldEvents) return;
+    const sum = LandMake.summarizeWorldEvents(state);
+    if (!sum) return;
+    if (sum.playableLandCount < 2) {
+      el.worldEventsTicker.innerHTML =
+        `<span class="muted"><b>🌀 Living World Events:</b> Place <b>2+ playable Lands</b> to awaken Shifting Mana Rifts, Wandering Caravans &amp; Ley-Line Surges (${sum.playableLandCount}/2).</span>`;
+      return;
+    }
+    const chips = [];
+    if (sum.active.rift && !sum.active.rift.resolved) {
+      chips.push(
+        `<button class="we-ticker-chip" data-we-art="${sum.active.rift.artifactId}" style="border-color:${sum.active.rift.anomaly.color};">🌀 ${sum.active.rift.anomaly.name} @ ${sum.active.rift.landName}</button>`
+      );
+    }
+    if (sum.active.caravan) {
+      chips.push(
+        `<button class="we-ticker-chip" data-we-art="${sum.active.caravan.artifactId}" style="border-color:#d99126;">🐪 Caravan (${sum.active.caravan.discountPct}% off) @ ${sum.active.caravan.landName}</button>`
+      );
+    }
+    if (sum.active.surge) {
+      const se = sum.active.surge.effect;
+      chips.push(
+        `<button class="we-ticker-chip" data-we-art="${sum.active.surge.artifactId}" style="border-color:${(se && se.color) || '#e6b800'};">⚡ ${se ? se.spiritName : 'Mana'} Surge${sum.active.surge.resolved ? ' ✓' : ''} @ ${sum.active.surge.landName}</button>`
+      );
+    }
+    el.worldEventsTicker.innerHTML =
+      `<span style="font-weight:bold;color:#523c28;">✦ Active World Events:</span> ` +
+      (chips.length > 0 ? chips.join('') : '<span class="muted">All anomalies stabilized today! Rest or advance day for fresh shifts.</span>') +
+      `<button id="btn-ticker-almanac" class="btn" style="margin-left:auto;padding:2px 8px;font-size:0.71rem;">📖 Almanac (${sum.chronicle.totalResolved})</button>`;
+    el.worldEventsTicker.querySelectorAll('.we-ticker-chip').forEach((btn) => {
+      btn.onclick = () => {
+        const artId = btn.dataset.weArt;
+        const pos = state.placedArtifacts && state.placedArtifacts[artId];
+        if (pos) {
+          inspectedCoord = { col: pos.col, row: pos.row };
+          syncOverworldCursorDOM();
+        }
+        openWorldEventsModal();
+      };
+    });
+    const alBtn = document.getElementById('btn-ticker-almanac');
+    if (alBtn) alBtn.onclick = () => openWorldEventsModal();
   }
 
   /** Dynamically size the 6x6 World Parchment square to fit 100% between top chrome and bottom gamepad bar! */
@@ -1016,6 +1087,13 @@
     const forgeHintHtml = domElLv > 0
       ? `<div style="font-size:0.74rem;color:#5b421f;background:#fff4d4;border:1px solid #d9b86c;border-radius:6px;padding:4px 7px;margin:5px 0;">🎵 <b>${(Schemas.ELEMENT_META[domElKey] && Schemas.ELEMENT_META[domElKey].label) || domElKey} Spell Power: +${spellBonusPct}%</b> · Loot +${tile.modifiers.lootBonusPct || 0}%</div>`
       : '';
+    const tileWeList = art && LandMake.getWorldEventsForArtifact ? LandMake.getWorldEventsForArtifact(state, art.id) : [];
+    const worldEventBannerHtml = tileWeList.length > 0
+      ? `<div style="background:#f8f0ff;border:1.5px solid #9d7bff;border-radius:8px;padding:6px 8px;margin:6px 0;font-size:0.76rem;">` +
+        tileWeList.map((ev) => `<div><b>${ev.icon} ${ev.label}</b></div>`).join('') +
+        `<button id="btn-insp-world-events" class="btn btn-primary" style="margin-top:5px;width:100%;font-size:0.74rem;padding:4px 8px;">🌀 Open World Events Almanac</button>` +
+        `</div>`
+      : '';
 
     el.inspectorBox.innerHTML = `
       ${previewHtml}
@@ -1029,12 +1107,16 @@
             ? `Radiated Mana: ${tile.modifiers.totalMana} · Dominant Spirit: ${domSp ? `${domSp.icon} ${domSp.name}` : 'Wisp'}${distTag}`
             : 'Uncharted parchment. Place an adjacent Artifact here.'
       }</div>
+      ${worldEventBannerHtml}
       ${forgeHintHtml}
       ${placementPreviewHtml}
       <div style="display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;">${spiritChips}</div>
       <div class="mana-grid">${manaBars}</div>
       ${relocateBtnHtml}
     `;
+
+    const inspWeBtn = document.getElementById('btn-insp-world-events');
+    if (inspWeBtn) inspWeBtn.onclick = () => openWorldEventsModal();
 
     const relBtn = document.getElementById('btn-relocate-land');
     if (relBtn && art) {
@@ -1084,6 +1166,74 @@
   }
 
   function promptEnterDungeon(tile) {
+    const art = Schemas.ARTIFACTS[tile.artifactId];
+    const tileEvents = LandMake.getWorldEventsForArtifact ? LandMake.getWorldEventsForArtifact(state, tile.artifactId) : [];
+    const activeRift = tileEvents.find((ev) => ev.kind === 'rift');
+    const activeCaravan = tileEvents.find((ev) => ev.kind === 'caravan');
+    const activeSurge = tileEvents.find((ev) => ev.kind === 'surge');
+
+    // Non-blocking World Event Crossroads: let players choose Rift/Caravan/Surge OR proceed directly into normal Land/Quest!
+    if (activeRift || activeCaravan) {
+      const choices = [];
+      let leadIcon = '🌀';
+      let leadTitle = `${art.landName} — Active World Event`;
+      let leadSpeaker = 'Living 6×6 Fa\'Diel Phenomenon';
+      const descLines = [];
+
+      if (activeRift) {
+        leadIcon = '🌀';
+        leadTitle = `${art.landName} — ${activeRift.anomaly.icon} ${activeRift.anomaly.name}`;
+        descLines.push(`<b>🌀 Shifting Mana Rift:</b> ${activeRift.anomaly.desc}`);
+        choices.push({
+          label: `🌀 Stabilize ${activeRift.anomaly.name}`,
+          sub: '2-Wave Anomaly + Elemental Boss · Bonus Gold, +2 Essences, Material & +1 Spirit Coin',
+          primary: true,
+          onSelect: () => launchRiftCombat(),
+        });
+      }
+      if (activeCaravan) {
+        const disc = WorldEvents ? WorldEvents.computeCaravanDiscountPct(state, Schemas) : 0;
+        if (!activeRift) {
+          leadIcon = '🐪';
+          leadTitle = `${art.landName} — Wandering Caravan Camp`;
+        }
+        descLines.push(`<b>🐪 Wandering Caravan:</b> Rare rotating Forge Materials, Hybrid Seeds &amp; Spirit Coins (${disc}% off today).`);
+        choices.push({
+          label: `🐪 Visit Wandering Caravan (${disc}% Off)`,
+          sub: activeCaravan.defended ? 'Browse discounted stock & unlocked Starlight Cache!' : 'Trade rare goods or Defend the Caravan for +15% extra discount!',
+          primary: !activeRift,
+          onSelect: () => openWorldEventsModal(),
+        });
+      }
+      if (activeSurge && activeSurge.effect) {
+        descLines.push(`<b>⚡ ${activeSurge.effect.spiritName} Ley-Line Surge:</b> +20% Elem DMG, +25% ST Charge, +40% Loot &amp; +2 Spirit Essences on clear.`);
+      }
+      choices.push({
+        label: `⚔ Enter Normal Land / Quest (${art.landName})`,
+        sub: 'Standard exploration & active Storybook Quests remain completely unblocked',
+        primary: false,
+        onSelect: () => enterLandNormalFlow(tile),
+      });
+
+      showStoryModal({
+        icon: leadIcon,
+        title: leadTitle,
+        speaker: leadSpeaker,
+        body: 'An anomalous current stirs across this Land on today\'s Mana Calendar. How would you like to proceed?',
+        rewardsHtml: descLines.join('<br>'),
+        choices,
+        btnLabel: '',
+      });
+      return;
+    }
+
+    if (activeSurge && activeSurge.effect && audio && audio.playLeyLineSurge) {
+      audio.playLeyLineSurge();
+    }
+    enterLandNormalFlow(tile);
+  }
+
+  function enterLandNormalFlow(tile) {
     const art = Schemas.ARTIFACTS[tile.artifactId];
     const quest = LandMake.getActiveQuestForLand(state, tile.artifactId);
     const ev = Schemas.STORYBOOK_EVENTS && Schemas.STORYBOOK_EVENTS[tile.artifactId];
@@ -3784,6 +3934,7 @@
       instrumentTuning: state.instrumentTuning || {},
       activeAllyMode: state.activeAllyMode || 'pet',
       ngPlusMode: state.ngPlusMode || 'normal',
+      leyLineSurge: tile.modifiers && tile.modifiers.leyLineSurge ? tile.modifiers.leyLineSurge : null,
       questTitle: activeQuest ? activeQuest.title : art.landName,
       questNpc: activeQuest ? `${activeQuest.npcName} — ${activeQuest.npcRole}` : `${art.icon} Frontier Expedition (Lv.${tile.modifiers.enemyLevel || 1})`,
       questPortrait: activeQuest ? activeQuest.npcPortrait : null,
@@ -4149,6 +4300,69 @@
       }
     }
 
+    if (activeEncounterArtifactId === 'world_event_rift' && activeCombat) {
+      const anId = (activeCombat.encounter && activeCombat.encounter.riftAnomalyId) || null;
+      const riftRes = LandMake.completeRiftEncounter(state, anId, loot);
+      LandMake.recordBestiaryKills(state, activeCombat.defeatedCounts);
+      if (audio && audio.playRiftWarp) audio.playRiftWarp();
+      checkAchievements();
+      autoSave();
+      renderTopStatus();
+      const msHtml = (riftRes.newlyUnlockedMilestones || [])
+        .map((m) => `<div class="artifact-reward">${m.icon} <b>WORLD EVENT MILESTONE: ${m.title}!</b> ${m.desc}</div>`)
+        .join('');
+      showStoryModal({
+        icon: '🌀',
+        title: `🌀 RIFT STABILIZED — ${riftRes.anomaly.icon} ${riftRes.anomaly.name}!`,
+        speaker: `World Events Chronicle (${riftRes.chronicle.totalResolved} Resolved · ${riftRes.chronicle.title})`,
+        body: 'The swirling dimensional tear seals shut in a shower of prismatic sparks, leaving rich mana crystal shards in its wake!',
+        rewardsHtml:
+          `<div class="artifact-reward">🌀 Spoils: <b>+${riftRes.totalGold}g</b> · <b>+${riftRes.essenceQty} ${riftRes.essenceElement} Essence</b> · <b>+1 ${riftRes.rewardMaterial}</b> · <b>+${riftRes.spiritCoinsGained} ✨ Spirit Coin</b>!</div>` +
+          msHtml,
+        btnLabel: 'Return to 6×6 World Map 🗺',
+        onConfirm: () => switchScreen('overworld'),
+      });
+      return;
+    }
+
+    if (activeEncounterArtifactId === 'world_event_caravan' && activeCombat) {
+      const carRes = LandMake.completeCaravanDefense(state, loot);
+      LandMake.recordBestiaryKills(state, activeCombat.defeatedCounts);
+      if (audio && audio.playCaravanBell) audio.playCaravanBell();
+      checkAchievements();
+      autoSave();
+      renderTopStatus();
+      const msHtml = (carRes.newlyUnlockedMilestones || [])
+        .map((m) => `<div class="artifact-reward">${m.icon} <b>WORLD EVENT MILESTONE: ${m.title}!</b> ${m.desc}</div>`)
+        .join('');
+      showStoryModal({
+        icon: '🐪',
+        title: '🐪 CARAVAN DEFENDED!',
+        speaker: `Wandering Peddler Guild (${carRes.chronicle.totalResolved} Resolved)`,
+        body: '"Splendid swordwork, traveler! Our wagons and starlight crates are safe — enjoy an extra 15% Gratitude Discount and our hidden Starlight Cache!"',
+        rewardsHtml:
+          `<div class="artifact-reward">🐪 Bounty: <b>+${carRes.totalGold}g</b> · <b>+${carRes.spiritCoinsGained} ✨ Spirit Coin</b> · <b>🎁 Starlight Cache Unlocked</b> · <b>+15% Caravan Discount Today!</b></div>` +
+          msHtml,
+        choices: [
+          {
+            label: '🐪 Shop Wandering Caravan Now',
+            primary: true,
+            onSelect: () => {
+              switchScreen('overworld');
+              openWorldEventsModal();
+            },
+          },
+          {
+            label: '🗺 Return to 6×6 World Map',
+            primary: false,
+            onSelect: () => switchScreen('overworld'),
+          },
+        ],
+        btnLabel: '',
+      });
+      return;
+    }
+
     const gradeInfo = activeCombat.getBattleGrade ? activeCombat.getBattleGrade() : { grade: 'A-RANK', bonusGold: 25, color: '#72efdd' };
     if (gradeInfo.bonusGold > 0) {
       loot.gold = (loot.gold || 0) + gradeInfo.bonusGold;
@@ -4200,6 +4414,13 @@
     }
     if (outcome.guestXpResult && outcome.guestXpResult.leveledUp) {
       rewardHtml += `<div class="artifact-reward">★ <b>GUEST BOND UP!</b> ${outcome.guestXpResult.guestName} reached <b>Lv.${outcome.guestXpResult.level}</b>!</div>`;
+    }
+    if (outcome.surgeOutcome && !outcome.surgeOutcome.alreadyChanneled) {
+      const so = outcome.surgeOutcome;
+      rewardHtml += `<div class="artifact-reward">⚡ <b>LEY-LINE SURGE CHANNELED (${so.spiritName})!</b> +${so.essencesGained} ${so.element} Essence${so.bonusCoin ? ' · +1 ✨ Spirit Coin!' : ''}!</div>`;
+      for (const m of so.newlyUnlockedMilestones || []) {
+        rewardHtml += `<div class="artifact-reward">${m.icon} <b>WORLD EVENT MILESTONE: ${m.title}!</b> ${m.desc}</div>`;
+      }
     }
     if (newArt) {
       const artThumb = newArt.iconImg
@@ -5186,6 +5407,255 @@
   if (el.btnDailyBoard) el.btnDailyBoard.onclick = () => openDailyBoardModal();
   if (el.btnDailyClose) el.btnDailyClose.onclick = () => closeDailyBoardModal();
 
+  // ==================== LIVING 6x6 WORLD EVENTS MODAL & LAUNCHERS ====================
+
+  function launchRiftCombat() {
+    if (!LandMake.buildRiftEncounter) return;
+    const customEnc = LandMake.buildRiftEncounter(state);
+    if (!customEnc) {
+      showToast('No active Mana Rift on the map today!');
+      return;
+    }
+    closeWorldEventsModal();
+    const pos = state.placedArtifacts && state.placedArtifacts[customEnc.artifactId];
+    const tile = pos && state.grid[pos.row] && state.grid[pos.row][pos.col];
+    activeEncounterArtifactId = 'world_event_rift';
+    if (audio && audio.playRiftWarp) audio.playRiftWarp();
+    activeCombat = new Combat25D({
+      customEncounter: customEnc,
+      artifactId: customEnc.artifactId,
+      tileModifiers: (tile && tile.modifiers) || { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 30, dominantElement: customEnc.anomaly.element },
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
+      orchard: state.orchard,
+      spiritCoins: state.spiritCoins || 0,
+      coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
+      worldTier: state.worldTier || 1,
+      worldCycle: state.worldCycle || 1,
+      tileMana: (tile && tile.mana) || null,
+      instrumentTuning: state.instrumentTuning || {},
+      activeAllyMode: state.activeAllyMode || 'pet',
+      ngPlusMode: state.ngPlusMode || 'normal',
+      questTitle: customEnc.title,
+      questNpc: `🌀 ${customEnc.anomaly.name} — ${customEnc.anomaly.desc}`,
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      audio,
+    });
+    if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+    keysDown.clear();
+    switchScreen('combat');
+  }
+
+  function launchCaravanDefenseCombat() {
+    if (!LandMake.buildCaravanDefenseEncounter) return;
+    const customEnc = LandMake.buildCaravanDefenseEncounter(state);
+    if (!customEnc) {
+      showToast('Caravan has already been defended today!');
+      return;
+    }
+    closeWorldEventsModal();
+    const pos = state.placedArtifacts && state.placedArtifacts[customEnc.artifactId];
+    const tile = pos && state.grid[pos.row] && state.grid[pos.row][pos.col];
+    activeEncounterArtifactId = 'world_event_caravan';
+    if (audio && audio.playCaravanBell) audio.playCaravanBell();
+    activeCombat = new Combat25D({
+      customEncounter: customEnc,
+      artifactId: customEnc.artifactId,
+      tileModifiers: (tile && tile.modifiers) || { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 25, dominantElement: 'earth' },
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
+      orchard: state.orchard,
+      spiritCoins: state.spiritCoins || 0,
+      coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
+      worldTier: state.worldTier || 1,
+      worldCycle: state.worldCycle || 1,
+      tileMana: (tile && tile.mana) || null,
+      instrumentTuning: state.instrumentTuning || {},
+      activeAllyMode: state.activeAllyMode || 'pet',
+      ngPlusMode: state.ngPlusMode || 'normal',
+      questTitle: customEnc.title,
+      questNpc: '🐪 Repel the road raiders to unlock Starlight Cache & +15% Discount!',
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      audio,
+    });
+    if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+    keysDown.clear();
+    switchScreen('combat');
+  }
+
+  function renderWorldEventsModal() {
+    if (!el.worldEventsModal || !LandMake.summarizeWorldEvents) return;
+    const sum = LandMake.summarizeWorldEvents(state);
+    if (!sum) return;
+    const dayObj = LandMake.getManaDay(state);
+    if (el.weSummary) {
+      el.weSummary.innerHTML =
+        `Day <b>${sum.day + 1}</b> (${dayObj.icon} ${dayObj.name}) · <b>${sum.playableLandCount}</b> Playable Lands Placed · ` +
+        `Gold: <b>${state.gold}g</b> · Chronicle: <b>${sum.chronicle.icon} ${sum.chronicle.title}</b> (${sum.chronicle.totalResolved} Resolved)`;
+    }
+
+    if (el.weActiveGrid) {
+      if (sum.playableLandCount < 2) {
+        el.weActiveGrid.innerHTML =
+          `<div style="padding:14px;border-radius:10px;border:1.5px dashed #c99d4b;background:#fffaf0;text-align:center;">` +
+          `<b>🗺 Place at least 2 playable Lands on the 6×6 World Map</b> to awaken Shifting Mana Rifts, Wandering Caravans &amp; Elemental Ley-Line Surges!<br>` +
+          `<span class="muted">Density scales automatically: 2–3 Lands (1 event) → 4–5 Lands (2 events) → 6+ Lands (full trio simultaneously).</span>` +
+          `</div>`;
+      } else {
+        const cards = [];
+
+        // 1. Shifting Mana Rift card
+        if (sum.active.rift) {
+          const rf = sum.active.rift;
+          const an = rf.anomaly;
+          cards.push(
+            `<div style="padding:10px 12px;border-radius:10px;border:2px solid ${an.color};background:linear-gradient(135deg,#241838,#1b2436);color:#fff8ec;">` +
+            `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">` +
+            `<div><b>🌀 ${an.icon} ${an.name}</b> <span style="opacity:0.85;">@ ${rf.landName}</span></div>` +
+            (rf.resolved
+              ? `<span style="background:#2b7a3d;color:#fff;padding:2px 8px;border-radius:999px;font-size:0.74rem;font-weight:bold;">✓ Stabilized Today</span>`
+              : `<button id="btn-we-launch-rift" class="btn btn-primary" style="padding:5px 12px;font-size:0.8rem;">⚔ Stabilize Mana Rift</button>`) +
+            `</div>` +
+            `<div style="font-size:0.78rem;margin-top:5px;color:#e6d9ff;">${an.desc}</div>` +
+            `<div style="font-size:0.74rem;margin-top:3px;color:#ffd98e;">Rewards: +${an.rewardGoldBase}g base (×${an.goldMult}) · +2 ${an.element} Essence · +1 ${an.rewardMaterial} · +1 ✨ Spirit Coin</div>` +
+            `</div>`
+          );
+        }
+
+        // 2. Wandering Caravan card
+        if (sum.active.caravan) {
+          const cv = sum.active.caravan;
+          const stockHtml = (cv.offerings || [])
+            .map(
+              (it) =>
+                `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;border:1px solid ${it.isBonusRestock ? '#d9a441' : '#dfd0ae'};background:${it.isBonusRestock ? '#fff7d6' : '#fffdf6'};">` +
+                `<div style="font-size:0.78rem;"><b>${it.icon} ${it.name}</b>${it.isBonusRestock ? ' <span style="color:#a85c00;font-weight:bold;">★ BONUS</span>' : ''}<br><span class="muted">${it.desc}</span></div>` +
+                (it.purchased
+                  ? `<span style="font-size:0.74rem;color:#4f7a53;font-weight:bold;">✓ Bought</span>`
+                  : `<button class="btn btn-primary we-buy-btn" data-item-id="${it.id}" style="padding:4px 9px;font-size:0.75rem;white-space:nowrap;">${it.finalPrice}g</button>`) +
+                `</div>`
+            )
+            .join('');
+          cards.push(
+            `<div style="padding:10px 12px;border-radius:10px;border:2px solid #d99126;background:#fffaf0;">` +
+            `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">` +
+            `<div><b>🐪 Wandering Caravan</b> <span class="muted">@ ${cv.landName} · <b>${cv.discountPct}% Discount</b></span></div>` +
+            (cv.defended
+              ? `<span style="background:#3e7c47;color:#fff;padding:2px 8px;border-radius:999px;font-size:0.73rem;font-weight:bold;">🛡 Defended (+15% &amp; Bonus Stock)</span>`
+              : `<button id="btn-we-defend-caravan" class="btn btn-primary" style="padding:5px 11px;font-size:0.78rem;">⚔ Defend Caravan (+15% &amp; Cache)</button>`) +
+            `</div>` +
+            `<div style="display:flex;flex-direction:column;gap:5px;">${stockHtml}</div>` +
+            `</div>`
+          );
+        }
+
+        // 3. Elemental Ley-Line Surge card
+        if (sum.active.surge && sum.active.surge.effect) {
+          const sg = sum.active.surge;
+          const se = sg.effect;
+          cards.push(
+            `<div style="padding:10px 12px;border-radius:10px;border:2px solid ${se.color || '#e6b800'};background:#fffdf0;">` +
+            `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">` +
+            `<div><b>⚡ ${se.spiritIcon} ${se.spiritName} Ley-Line Surge</b> <span class="muted">@ ${sg.landName}${se.onResonance ? ' (★ On World Resonance!)' : ''}</span></div>` +
+            `<button id="btn-we-enter-surge" class="btn btn-primary" style="padding:5px 11px;font-size:0.78rem;">${sg.resolved ? '⚡ Re-Enter Surged Land' : '⚡ Enter Surged Land'}</button>` +
+            `</div>` +
+            `<div style="font-size:0.77rem;margin-top:4px;color:#523c28;">Map Effect: <b>+${se.spiritManaBoost} ${se.spiritName} Spirit Mana</b> on tile &amp; 4 neighbors · <b>+${se.lootBonusPct}% Loot</b></div>` +
+            `<div style="font-size:0.75rem;color:#6e5a47;">Combat Boon: <b>+20% Elemental DMG · +25% ST Charge</b> · Guaranteed <b>+2 ${se.element} Essence</b> &amp; Spirit Coin chance on first clear today${sg.resolved ? ' (✓ Channeled Today)' : ''}.</div>` +
+            `</div>`
+          );
+        }
+
+        el.weActiveGrid.innerHTML = cards.join('');
+
+        const btnRift = document.getElementById('btn-we-launch-rift');
+        if (btnRift) btnRift.onclick = () => launchRiftCombat();
+        const btnDefend = document.getElementById('btn-we-defend-caravan');
+        if (btnDefend) btnDefend.onclick = () => launchCaravanDefenseCombat();
+        const btnSurge = document.getElementById('btn-we-enter-surge');
+        if (btnSurge && sum.active.surge) {
+          btnSurge.onclick = () => {
+            const pos = state.placedArtifacts && state.placedArtifacts[sum.active.surge.artifactId];
+            if (!pos) return;
+            closeWorldEventsModal();
+            if (audio && audio.playLeyLineSurge) audio.playLeyLineSurge();
+            enterLandNormalFlow(state.grid[pos.row][pos.col]);
+          };
+        }
+        el.weActiveGrid.querySelectorAll('.we-buy-btn').forEach((btn) => {
+          btn.onclick = () => {
+            const res = LandMake.purchaseCaravanItem(state, btn.dataset.itemId);
+            if (res.ok) {
+              if (audio && audio.playBuy) audio.playBuy();
+              showToast(`🐪 Purchased ${res.offer.icon} ${res.offer.name} (-${res.offer.finalPrice}g)!`);
+              autoSave();
+              renderTopStatus();
+              renderWorldEventsModal();
+              renderOverworld();
+            } else {
+              showToast(res.reason);
+            }
+          };
+        });
+      }
+    }
+
+    if (el.weForecast) {
+      const fc = sum.forecast;
+      const parts = [];
+      if (fc.caravan) parts.push(`🐪 Caravan → <b>${fc.caravan.landName}</b>`);
+      if (fc.rift) parts.push(`🌀 ${fc.rift.anomaly.icon} ${fc.rift.anomaly.name} → <b>${fc.rift.landName}</b>`);
+      if (fc.surge) parts.push(`⚡ Ley-Line Surge → <b>${fc.surge.landName}</b>`);
+      el.weForecast.innerHTML =
+        `<b>🔮 Tomorrow's Mana Forecast (Day ${fc.nextDay + 1}):</b> ` +
+        (parts.length > 0 ? parts.join(' · ') : 'Place 2+ playable Lands to forecast tomorrow\'s shifts.');
+    }
+
+    if (el.weChronicle) {
+      const ch = sum.chronicle;
+      const msChips = (sum.milestones || [])
+        .map(
+          (m) =>
+            `<span style="display:inline-block;padding:2px 7px;margin:2px 4px 0 0;border-radius:7px;border:1px solid ${m.unlocked ? '#3e7c47' : '#d5bd8a'};background:${m.unlocked ? '#e7f6ea' : '#fffdf7'};font-size:0.73rem;">` +
+            `${m.unlocked ? '✓' : '○'} ${m.icon} <b>${m.title}</b> (${m.threshold}): +${m.bonusAtk} ATK, +${m.bonusHp} HP, +${m.bonusLootPct}% Loot, ${m.caravanDiscountPct}% VIP` +
+            `</span>`
+        )
+        .join('');
+      el.weChronicle.innerHTML =
+        `<div><b>📜 World Events Chronicle:</b> <b>${ch.totalResolved}</b> Resolved (🌀 ${ch.riftsStabilized} Rifts · 🐪 ${ch.caravansDefended} Caravans · ⚡ ${ch.surgesChanneled} Surges · ${ch.uniqueRiftsCleared.length}/6 Rift Types)</div>` +
+        `<div style="margin-top:4px;">${msChips}</div>`;
+    }
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openWorldEventsModal() {
+    if (!el.worldEventsModal || !WorldEvents) return;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    if (LandMake.syncWorldEvents) LandMake.syncWorldEvents(state);
+    renderWorldEventsModal();
+    el.worldEventsModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeWorldEventsModal() {
+    if (!el.worldEventsModal || el.worldEventsModal.classList.contains('hidden')) return;
+    el.worldEventsModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnWorldEventsClose) el.btnWorldEventsClose.onclick = () => closeWorldEventsModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -5585,6 +6055,10 @@
   // Global Keyboard Wiring (+ Milestone 4: Esc toggles Pause/Settings, H opens Home, M returns to Map, T cycles Companion Stance!)
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
+      if (el.worldEventsModal && !el.worldEventsModal.classList.contains('hidden')) {
+        closeWorldEventsModal();
+        return;
+      }
       if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) {
         closeDailyBoardModal();
         return;
@@ -5853,6 +6327,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.worldEventsModal && !el.worldEventsModal.classList.contains('hidden')) return 'pause';
         if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) return 'pause';
         if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) return 'pause';
         if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) return 'pause';
@@ -5866,7 +6341,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) closeDailyBoardModal();
+        if (el.worldEventsModal && !el.worldEventsModal.classList.contains('hidden')) closeWorldEventsModal();
+        else if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) closeDailyBoardModal();
         else if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) closeQuestFlowchartModal();
         else if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) closeRingLandModal();
         else closePauseSettingsModal();

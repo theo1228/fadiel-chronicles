@@ -228,6 +228,38 @@
           this.heroStats.critChance = Math.min(0.95, (this.heroStats.critChance || 0.12) + this.dailyMutator.critBonus);
         }
       }
+
+      // Living 6x6 World Events: Rift Anomaly, Caravan Defense, or Elemental Ley-Line Surge Boon
+      this.worldEventContext = null;
+      this.worldEventElemDmgMult = 1.0;
+      this.worldEventStaggerMult = 1.0;
+      if (this.encounter && this.encounter.worldEventKind === 'rift' && this.encounter.anomaly) {
+        const an = this.encounter.anomaly;
+        this.worldEventContext = { kind: 'rift', anomaly: an };
+        if (an.heroAtkMult && an.heroAtkMult !== 1.0) {
+          this.heroStats.totalAtk = Math.max(1, Math.round((this.heroStats.totalAtk || 14) * an.heroAtkMult));
+        }
+        if (an.heroSpeedMult && an.heroSpeedMult !== 1.0) {
+          this.heroStats.speedMult = (this.heroStats.speedMult || 1.0) * an.heroSpeedMult;
+        }
+        if (an.stChargeMult && an.stChargeMult !== 1.0) {
+          this.heroStats.stMult = (this.heroStats.stMult || 1.0) * an.stChargeMult;
+        }
+        if (an.critBonus) {
+          this.heroStats.critChance = Math.min(0.95, (this.heroStats.critChance || 0.12) + an.critBonus);
+        }
+        if (an.elemDmgMult && an.elemDmgMult > 1.0) this.worldEventElemDmgMult = an.elemDmgMult;
+        if (an.staggerMult && an.staggerMult > 1.0) this.worldEventStaggerMult = an.staggerMult;
+      } else if (this.encounter && this.encounter.worldEventKind === 'caravan_defense') {
+        this.worldEventContext = { kind: 'caravan_defense' };
+      } else {
+        const surgeEff = opts.leyLineSurge || (this.tileModifiers && this.tileModifiers.leyLineSurge) || null;
+        if (surgeEff && !this.encounter.isBossRush && !this.encounter.isBossRematch && !this.encounter.isDojo && !this.encounter.isEndless) {
+          this.worldEventContext = { kind: 'surge', surge: surgeEff };
+          this.heroStats.stMult = (this.heroStats.stMult || 1.0) * (surgeEff.stChargeMult || 1.25);
+          this.worldEventElemDmgMult = surgeEff.elemDmgMult || 1.2;
+        }
+      }
       this.spireBlessings = [];
       this.pendingSpireDraft = null;
       this.onSpireDraftReady = typeof opts.onSpireDraftReady === 'function' ? opts.onSpireDraftReady : null;
@@ -1204,6 +1236,44 @@
       };
     }
 
+    getWorldEventHudSnapshot() {
+      const ctx = this.worldEventContext;
+      if (!ctx) return null;
+      if (ctx.kind === 'rift' && ctx.anomaly) {
+        const an = ctx.anomaly;
+        return {
+          kind: 'rift',
+          icon: '🌀',
+          label: `🌀 ${an.icon} ${an.name.toUpperCase()}`,
+          sub: an.desc,
+          color: an.color || '#c77dff',
+          auraTint: an.auraTint || 'rgba(134, 88, 224, 0.15)',
+        };
+      }
+      if (ctx.kind === 'caravan_defense') {
+        return {
+          kind: 'caravan_defense',
+          icon: '🐪',
+          label: '🐪 CARAVAN AMBUSH DEFENSE',
+          sub: 'Defend the Wandering Caravan for Bonus Restock & +15% Discount',
+          color: '#f4c95d',
+          auraTint: 'rgba(244, 201, 93, 0.10)',
+        };
+      }
+      if (ctx.kind === 'surge' && ctx.surge) {
+        const s = ctx.surge;
+        return {
+          kind: 'surge',
+          icon: '⚡',
+          label: `⚡ ${(s.spiritName || 'MANA').toUpperCase()} LEY-LINE SURGE (+20% ELEM · +25% ST)`,
+          sub: '+40% Loot & Bonus Spirit Essence on clear',
+          color: s.color || '#ffe066',
+          auraTint: 'rgba(255, 224, 102, 0.10)',
+        };
+      }
+      return null;
+    }
+
     getBossRushPaceSnapshot() {
       if (!this.encounter || !this.encounter.isBossRush || this.encounter.isBossRematch) return null;
       const goldSec = 95;
@@ -1340,7 +1410,7 @@
       const boonAtkMult = (this.storyBoon && this.storyBoon.enemyAtkMult) || 1.0;
       const specs = this.encounter.waves[idx] || [];
       this._commitDdaIfActive();
-      const isProtectedMode = Boolean(this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isEndless);
+      const isProtectedMode = Boolean(this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isEndless || this.encounter.isWorldEvent);
       const filteredSpecs = (this.noEncounters && !isProtectedMode)
         ? specs.filter((sp) => {
             const d = Schemas.ENEMIES[sp.type];
@@ -1356,17 +1426,21 @@
         this._spawnFloatingText(480, 300, '🕊 No Encounters — Calm Passage!', '#a8e6cf', true);
         return;
       }
-      const highManaTile = (this.tileModifiers.totalMana || 0) >= 8 || this.activeSeals.includes('crowned_legion');
+      const riftAnom = this.worldEventContext && this.worldEventContext.kind === 'rift' ? this.worldEventContext.anomaly : null;
+      const riftHpMult = (riftAnom && riftAnom.enemyHpMult) || 1.0;
+      const riftAtkMult = (riftAnom && riftAnom.enemyAtkMult) || 1.0;
+      const riftSpdMult = (riftAnom && riftAnom.enemySpeedMult) || 1.0;
+      const highManaTile = (this.tileModifiers.totalMana || 0) >= 8 || this.activeSeals.includes('crowned_legion') || Boolean(riftAnom);
       filteredSpecs.forEach((sp, i) => {
         const def = Schemas.ENEMIES[sp.type] || Schemas.ENEMIES.bramble_slime;
         const isElite = highManaTile && !def.isBoss && !def.isDummy && i === 0;
         const scaledHp = def.isDummy
           ? def.maxHp
-          : Math.round(def.maxHp * (this.tileModifiers.enemyHpMult || 1) * nfMult * wtMeta.hpMult * cycleScale * (isElite ? 1.4 : 1.0));
-        const scaledAtk = Math.round(def.atk * 2.15 * (this.tileModifiers.enemyAtkMult || 1) * nfAtkMult * wtMeta.atkMult * cycleScale * boonAtkMult * (isElite ? 1.22 : 1.0));
+          : Math.round(def.maxHp * (this.tileModifiers.enemyHpMult || 1) * nfMult * wtMeta.hpMult * cycleScale * riftHpMult * (isElite ? 1.4 : 1.0));
+        const scaledAtk = Math.round(def.atk * 2.15 * (this.tileModifiers.enemyAtkMult || 1) * nfAtkMult * wtMeta.atkMult * cycleScale * boonAtkMult * riftAtkMult * (isElite ? 1.22 : 1.0));
         const inst = this._makeEnemyInstance(`w${idx}_e${i}`, def, scaledHp, scaledAtk, sp.x, sp.z, i);
         if (!def.isDummy) {
-          inst.speed *= 1.32;
+          inst.speed *= 1.32 * riftSpdMult;
           inst.lungeSpeed = (inst.lungeSpeed || 240) * 1.28;
           inst.windupSec = Math.max(0.18, (inst.windupSec || 0.45) * 0.64);
         }
@@ -3774,6 +3848,9 @@
       const isWeakness = weakRes.isWeakness;
       const isResisted = weakRes.isResisted;
       totalDmg = weakRes.damage;
+      if (this.worldEventElemDmgMult > 1.0 && (el || isWeakness)) {
+        totalDmg = Math.round(totalDmg * this.worldEventElemDmgMult);
+      }
       if (this.weather.id === 'fire' && isHeavy) totalDmg = Math.round(totalDmg * 1.1);
 
       // Step 15 & 21: Beat-'em-Up Air-Juggle Bonus (+25% DMG, +50% with Spear passive!) & +3 ST
@@ -3827,7 +3904,7 @@
       if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
         const hammerMult = wc.id === 'hammer' ? 1.45 : 1.0;
         const chargeStag = isHeavy && this.player.isChargedStrike ? 1.9 : 1.0;
-        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag);
+        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0));
         e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + stagGain);
         if (e.stagger >= e.maxStagger) {
           this._triggerBossBreak(e);

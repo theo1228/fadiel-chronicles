@@ -82,6 +82,7 @@ const loadOrder = [
   'data/quest_flowchart.js',
   'data/ring_ring_land.js',
   'data/daily_challenges.js',
+  'data/world_events.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -89,7 +90,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, HomeWorkshops, InstrumentMagic, QuestFlowchart, RingRingLand, StoryArcs, StoryGuests, WeaponStyles } = sandbox.LOM;
+const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, HomeWorkshops, InstrumentMagic, QuestFlowchart, RingRingLand, StoryArcs, StoryGuests, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -382,6 +383,36 @@ assertCheck(
     mainJsSrc.includes('launchDailySpire') &&
     rendererSrc.includes('dailyMutator'),
   'Daily Seeded Challenges & Daily Spire parity (6 rotating mutators, 3 date-seeded contracts, Daily Board modal & Spire HUD)'
+);
+
+// 17. Living 6x6 World Events Parity Gate (6 Rift Anomalies, Caravan, Ley-Line Surge, Milestones, Modal, HUD & Gamepad)
+const gamepadUiSrc = fs.readFileSync(path.join(srcRoot, 'engine/gamepad_ui.js'), 'utf8');
+const riftElements = new Set((WorldEvents && WorldEvents.RIFT_ANOMALIES || []).map((r) => r.element));
+const riftEnemiesValid = Boolean(WorldEvents) && WorldEvents.RIFT_ANOMALIES.every((r) =>
+  Schemas.ENEMIES[r.bossId] &&
+  Schemas.ENEMIES[r.escortId] &&
+  Array.isArray(r.wave1) &&
+  r.wave1.length >= 2 &&
+  r.wave1.every((id) => Boolean(Schemas.ENEMIES[id]))
+);
+assertCheck(
+  Boolean(WorldEvents) &&
+    Array.isArray(WorldEvents.RIFT_ANOMALIES) &&
+    WorldEvents.RIFT_ANOMALIES.length === 6 &&
+    riftElements.size === 6 &&
+    riftEnemiesValid &&
+    Array.isArray(WorldEvents.CARAVAN_CATALOG) &&
+    WorldEvents.CARAVAN_CATALOG.length >= 8 &&
+    Array.isArray(WorldEvents.CHRONICLE_MILESTONES) &&
+    WorldEvents.CHRONICLE_MILESTONES.length === 3 &&
+    indexHtml.includes('id="world-events-ticker"') &&
+    indexHtml.includes('id="world-events-modal"') &&
+    mainJsSrc.includes('launchRiftCombat') &&
+    mainJsSrc.includes('launchCaravanDefenseCombat') &&
+    mainJsSrc.includes('openWorldEventsModal') &&
+    rendererSrc.includes('getWorldEventHudSnapshot') &&
+    gamepadUiSrc.includes('world-events-modal'),
+  'Living 6x6 World Events parity (6 Elemental Rifts, Wandering Caravan, Ley-Line Surges, 3/6/12 Milestones, Almanac modal, HUD & Gamepad)'
 );
 
 // Print summary

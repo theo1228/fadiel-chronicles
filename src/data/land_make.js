@@ -75,6 +75,11 @@
       ? require('./daily_challenges.js')
       : (root.LOM && root.LOM.DailyChallenges) || null;
 
+  const WorldEvents =
+    typeof module !== 'undefined' && module.exports
+      ? require('./world_events.js')
+      : (root.LOM && root.LOM.WorldEvents) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -132,6 +137,7 @@
       gridSize: GRID_SIZE,
       grid,
       manaDayIdx: 0,
+      daysPassed: 0,
       prestigeLoop: 0,
       noFutureMode: false,
       coopEnabled: false,
@@ -191,6 +197,14 @@
       ringRingLand: RingRingLand ? RingRingLand.createDefaultRingLandState() : { unlockedBoards: ['meadow_trail'], totalClears: 0, totalExpeditions: 0, battlesWon: 0, petStats: {}, foundCards: [], lastSummary: null, activeRun: null },
       forgeCodex: ForgeCodex ? ForgeCodex.createDefaultForgeCodex() : { synergies: [], recipes: [], milestonesClaimed: 0, bonusAtk: 0, bonusHp: 0 },
       dailyChallenges: DailyChallenges ? DailyChallenges.createDefaultDailyState() : { dateKey: '', contracts: [], rerollsUsed: 0, chestClaimed: false, streak: 0, bestStreak: 0, lastFullClearDate: null, totalContractsClaimed: 0, totalFullClears: 0, claimedStreakMilestones: [], dailySpireBest: {} },
+      worldEvents: WorldEvents ? WorldEvents.createDefaultWorldEventsState() : {
+        lastSyncDay: -1,
+        active: { rift: null, caravan: null, surge: null },
+        resolvedToday: { rift: false, caravanDefense: false, surge: false },
+        caravanPurchasesToday: [],
+        relocatingEvents: {},
+        chronicle: { totalResolved: 0, riftsStabilized: 0, caravansDefended: 0, surgesChanneled: 0, uniqueRiftsCleared: [], milestonesClaimed: [] },
+      },
       masteryBadges: [],
       unlockedExclusiveCards: [],
       lastFestivalDay: -1,
@@ -285,8 +299,13 @@
 
   function advanceManaDay(state) {
     state.manaDayIdx = ((state.manaDayIdx || 0) + 1) % Schemas.MANA_DAYS.length;
+    state.daysPassed = (state.daysPassed || 0) + 1;
     if (state.orchard) {
       state.orchard.ripeness = Math.min(100, (state.orchard.ripeness || 0) + 40);
+    }
+    if (WorldEvents && typeof WorldEvents.syncWorldEvents === 'function') {
+      WorldEvents.syncWorldEvents(state, Schemas);
+      recalculateMana(state);
     }
     return getManaDay(state);
   }
@@ -373,6 +392,9 @@
       const res = NewGamePlus.startNewGamePlus(state, modeId, createInitialGameState, opts);
       if (!res.ok) return res;
       state.prestigeLoop = (state.prestigeLoop || 0) + 1;
+      if (WorldEvents && typeof WorldEvents.resetActiveForNewGamePlus === 'function') {
+        WorldEvents.resetActiveForNewGamePlus(state);
+      }
       recalculateMana(state);
       evaluateResonances(state);
       return Object.assign({}, res, { prestigeLoop: state.prestigeLoop });
@@ -390,6 +412,9 @@
     state.activeQuests = [];
     state.completedQuests = [];
     state.activeResonances = [];
+    if (WorldEvents && typeof WorldEvents.resetActiveForNewGamePlus === 'function') {
+      WorldEvents.resetActiveForNewGamePlus(state);
+    }
     state.gold += 100;
     state.spiritCoins = (state.spiritCoins || 0) + 2;
     state.hero.hp = state.hero.maxHp;
@@ -527,7 +552,10 @@
     const sb = summarizeSpiritBlessings(state);
     const lvBonusHp = Math.max(0, ((state.hero && state.hero.level) || 1) - 1) * 6;
     const armorHpBonus = (state.hero && state.hero.armor && state.hero.armor.hpBonus) || 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus;
+    const weBonusHp = (WorldEvents && typeof WorldEvents.getChronicleBonuses === 'function')
+      ? (WorldEvents.getChronicleBonuses(state).bonusHp || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -810,6 +838,63 @@
   function recordDailySpireResult(state, reachedFloor, dateKey) {
     if (!DailyChallenges) return null;
     return DailyChallenges.recordDailySpireResult(state, reachedFloor, dateKey);
+  }
+
+  // ==================== LIVING 6x6 WORLD EVENTS WRAPPERS ====================
+  function syncWorldEvents(state, opts) {
+    if (!WorldEvents) return { changed: false, day: state.daysPassed || 0, active: { rift: null, caravan: null, surge: null } };
+    const res = WorldEvents.syncWorldEvents(state, Schemas, opts);
+    if (res && res.changed) recalculateMana(state);
+    return res;
+  }
+
+  function summarizeWorldEvents(state) {
+    if (!WorldEvents) return null;
+    WorldEvents.syncWorldEvents(state, Schemas);
+    return WorldEvents.summarizeWorldEvents(state, Schemas);
+  }
+
+  function getWorldEventsForArtifact(state, artifactId) {
+    if (!WorldEvents) return [];
+    return WorldEvents.getEventsForArtifact(state, artifactId, Schemas);
+  }
+
+  function getActiveSurgeEffect(state) {
+    if (!WorldEvents) return null;
+    return WorldEvents.getActiveSurgeEffect(state, Schemas);
+  }
+
+  function purchaseCaravanItem(state, itemId) {
+    if (!WorldEvents) return { ok: false, reason: 'World Events module unavailable.' };
+    return WorldEvents.purchaseCaravanItem(state, itemId, Schemas);
+  }
+
+  function buildRiftEncounter(state) {
+    if (!WorldEvents) return null;
+    return WorldEvents.buildRiftEncounter(state, Schemas);
+  }
+
+  function buildCaravanDefenseEncounter(state) {
+    if (!WorldEvents) return null;
+    return WorldEvents.buildCaravanDefenseEncounter(state, Schemas);
+  }
+
+  function completeRiftEncounter(state, anomalyId, battleLoot) {
+    if (!WorldEvents) return { ok: false, reason: 'World Events module unavailable.' };
+    const res = WorldEvents.completeRiftEncounter(state, anomalyId, battleLoot, Schemas);
+    if (res && res.newlyUnlockedMilestones && res.newlyUnlockedMilestones.length > 0) {
+      evaluateResonances(state);
+    }
+    return res;
+  }
+
+  function completeCaravanDefense(state, battleLoot) {
+    if (!WorldEvents) return { ok: false, reason: 'World Events module unavailable.' };
+    const res = WorldEvents.completeCaravanDefense(state, battleLoot);
+    if (res && res.newlyUnlockedMilestones && res.newlyUnlockedMilestones.length > 0) {
+      evaluateResonances(state);
+    }
+    return res;
   }
 
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
@@ -1197,6 +1282,9 @@
     const guestAura = StoryGuests && typeof StoryGuests.getActiveGuestAura === 'function'
       ? StoryGuests.getActiveGuestAura(state)
       : { atkBonus: 0, defBonus: 0, critBonus: 0, speedMult: 1.0, stMult: 1.0, instBonus: 0, lootBonusPct: 0, parryBonus: 0, hpRegen: 0, tier: 0, auraName: '' };
+    const weChronicle = WorldEvents && typeof WorldEvents.getChronicleBonuses === 'function'
+      ? WorldEvents.getChronicleBonuses(state)
+      : { bonusAtk: 0, bonusHp: 0, bonusLootPct: 0, caravanDiscountPct: 0 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -1206,6 +1294,7 @@
       orchardBonusAtk +
       bossRematchBonusAtk +
       spireBonusAtk +
+      (weChronicle.bonusAtk || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -1234,6 +1323,9 @@
       bossRematchBonusAtk,
       spireBonusAtk,
       spireBonusHp,
+      worldEventsBonusAtk: weChronicle.bonusAtk || 0,
+      worldEventsBonusHp: weChronicle.bonusHp || 0,
+      worldEventsBonusLootPct: weChronicle.bonusLootPct || 0,
       guestAura,
       weaknessMult: cards.weaknessMult,
       cardElement: cards.cardElement,
@@ -1260,7 +1352,7 @@
         (1 + forged.weaponSpeedBonus) *
         (guestAura.speedMult || 1.0),
       instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (guestAura.lootBonusPct || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (guestAura.parryBonus || 0),
       allyAtkMult: con.allyAtkMult,
       overdriveBonusSec: con.odSecBonus,
@@ -1688,11 +1780,38 @@
         }
       }
     }
+    // Living 6x6 World Events: Active Elemental Ley-Line Surge amplifies its tile & 4 orthogonal neighbors!
+    const activeSurge = WorldEvents && typeof WorldEvents.getActiveSurgeEffect === 'function'
+      ? WorldEvents.getActiveSurgeEffect(state, Schemas)
+      : null;
+    if (activeSurge && state.placedArtifacts && state.placedArtifacts[activeSurge.artifactId]) {
+      const sPos = state.placedArtifacts[activeSurge.artifactId];
+      const sTile = state.grid[sPos.row][sPos.col];
+      if (sTile && sTile.spirits && sTile.spirits[activeSurge.spiritId] !== undefined) {
+        sTile.spirits[activeSurge.spiritId] = Math.min(5, sTile.spirits[activeSurge.spiritId] + (activeSurge.spiritManaBoost || 2));
+      }
+      if (sTile && sTile.mana && sTile.mana[activeSurge.element] !== undefined) {
+        sTile.mana[activeSurge.element] = Math.min(5, sTile.mana[activeSurge.element] + (activeSurge.elementManaBoost || 1));
+      }
+      for (const nb of getNeighbors(sPos.col, sPos.row)) {
+        const nbTile = state.grid[nb.row][nb.col];
+        if (nbTile && nbTile.spirits && nbTile.spirits[activeSurge.spiritId] !== undefined) {
+          nbTile.spirits[activeSurge.spiritId] = Math.min(5, nbTile.spirits[activeSurge.spiritId] + (activeSurge.spiritManaBoost || 2));
+        }
+        if (nbTile && nbTile.mana && nbTile.mana[activeSurge.element] !== undefined) {
+          nbTile.mana[activeSurge.element] = Math.min(5, nbTile.mana[activeSurge.element] + (activeSurge.elementManaBoost || 1));
+        }
+      }
+    }
     for (let r = 0; r < GRID_SIZE; r++) {
       for (let c = 0; c < GRID_SIZE; c++) {
         const tile = state.grid[r][c];
         const dist = getDistanceFromHome(state, c, r);
         tile.modifiers = WorldScaling.computeTileModifiers(tile.mana, tile.spirits, dist, Schemas.ELEMENTS, spiritIds);
+        if (activeSurge && tile.artifactId === activeSurge.artifactId) {
+          tile.modifiers.lootBonusPct = (tile.modifiers.lootBonusPct || 0) + (activeSurge.lootBonusPct || 40);
+          tile.modifiers.leyLineSurge = activeSurge;
+        }
       }
     }
   }
@@ -1726,6 +1845,11 @@
     for (const r of unlockedResonances) {
       state.diary.push(`World Resonance Awakened: ${r.icon} ${r.name} (${r.desc})!`);
     }
+    if (WorldEvents) {
+      WorldEvents.finishArtifactRelocation(state, artifactId);
+      const weSync = WorldEvents.syncWorldEvents(state, Schemas);
+      if (weSync && weSync.changed) recalculateMana(state);
+    }
     const unlockedQuests = evaluateQuests(state);
     const unlockedSecrets = evaluateSecretEncounters(state);
     const art = Schemas.ARTIFACTS[artifactId];
@@ -1745,6 +1869,12 @@
     const pos = state.placedArtifacts[artifactId];
     if (pos) state.grid[pos.row][pos.col].cleared = true;
     addWeaponMasteryXp(state, state.hero.weapon.classId, 25);
+    const surgeOutcome = WorldEvents && typeof WorldEvents.completeSurgeChannel === 'function'
+      ? WorldEvents.completeSurgeChannel(state, artifactId, Schemas)
+      : null;
+    if (surgeOutcome && surgeOutcome.newlyUnlockedMilestones && surgeOutcome.newlyUnlockedMilestones.length > 0) {
+      evaluateResonances(state);
+    }
     advanceManaDay(state);
     if (state.orchard) {
       state.orchard.ripeness = Math.min(100, state.orchard.ripeness + 35);
@@ -1865,6 +1995,7 @@
       newlyUnlockedSecrets,
       newlyUnlockedGuests,
       guestXpResult,
+      surgeOutcome,
     };
   }
 
@@ -2012,6 +2143,7 @@
         RingRingLand,
         ForgeCodex,
         DailyChallenges,
+        WorldEvents,
       },
       options
     );
@@ -2109,6 +2241,9 @@
       state.clearedLands.push(artifactId);
     }
     state.gold -= 30;
+    if (WorldEvents && typeof WorldEvents.markArtifactRelocating === 'function') {
+      WorldEvents.markArtifactRelocating(state, artifactId);
+    }
     tile.artifactId = null;
     tile.cleared = false;
     delete state.placedArtifacts[artifactId];
@@ -2476,6 +2611,15 @@
     claimDailyFullClearChest,
     rerollDailyContract,
     recordDailySpireResult,
+    syncWorldEvents,
+    summarizeWorldEvents,
+    getWorldEventsForArtifact,
+    getActiveSurgeEffect,
+    purchaseCaravanItem,
+    buildRiftEncounter,
+    buildCaravanDefenseEncounter,
+    completeRiftEncounter,
+    completeCaravanDefense,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

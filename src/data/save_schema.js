@@ -53,6 +53,7 @@
       RingRingLand,
       ForgeCodex,
       DailyChallenges,
+      WorldEvents,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -298,9 +299,33 @@
         parsed.dailyChallenges = { dateKey: '', contracts: [], rerollsUsed: 0, chestClaimed: false, streak: 0, bestStreak: 0, lastFullClearDate: null, totalContractsClaimed: 0, totalFullClears: 0, claimedStreakMilestones: [], dailySpireBest: {} };
       }
 
+      if (typeof parsed.daysPassed !== 'number' || !Number.isFinite(parsed.daysPassed) || parsed.daysPassed < 0) {
+        parsed.daysPassed = typeof parsed.manaDayIdx === 'number' && Number.isFinite(parsed.manaDayIdx) ? parsed.manaDayIdx : 0;
+      }
+
+      // Living 6x6 World Events backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (WorldEvents && typeof WorldEvents.ensureWorldEventsState === 'function') {
+        WorldEvents.ensureWorldEventsState(parsed);
+      } else if (!parsed.worldEvents || typeof parsed.worldEvents !== 'object') {
+        parsed.worldEvents = {
+          lastSyncDay: -1,
+          active: { rift: null, caravan: null, surge: null },
+          resolvedToday: { rift: false, caravanDefense: false, surge: false },
+          caravanPurchasesToday: [],
+          relocatingEvents: {},
+          chronicle: { totalResolved: 0, riftsStabilized: 0, caravansDefended: 0, surgesChanneled: 0, uniqueRiftsCleared: [], milestonesClaimed: [] },
+        };
+      }
+
       parsed.schemaVersion = SAVE_SCHEMA_VERSION;
       recalculateMana(parsed);
       evaluateResonances(parsed);
+      if (WorldEvents && typeof WorldEvents.syncWorldEvents === 'function') {
+        const synced = WorldEvents.syncWorldEvents(parsed, Schemas);
+        if (synced && synced.changed) {
+          recalculateMana(parsed);
+        }
+      }
       return {
         ok: true,
         recovered: false,

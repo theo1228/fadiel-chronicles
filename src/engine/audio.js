@@ -2069,8 +2069,34 @@
       );
     }
 
+    /** Shimmering dimensional chime when entering or stabilizing a Shifting Mana Rift */
+    playRiftWarp() {
+      [293.66, 369.99, 440.0, 587.33, 880.0].forEach((f, i) => {
+        this._tone(f, 0.34, i % 2 === 0 ? 'triangle' : 'sine', 0.11, f * 1.06, i * 0.048);
+      });
+    }
+
+    /** Warm brass merchant bell & wooden chime for the Wandering Caravan */
+    playCaravanBell() {
+      [783.99, 1046.5, 1318.51].forEach((f, i) => {
+        this._tone(f, 0.26, 'sine', 0.10, null, i * 0.065);
+      });
+      this._tone(523.25, 0.18, 'triangle', 0.08, null, 0.02);
+    }
+
+    /** Rising chamber-harp fifths swell for Elemental Ley-Line Surges */
+    playLeyLineSurge() {
+      [392.0, 587.33, 783.99, 1174.66, 1567.98].forEach((f, i) => {
+        this._tone(f, 0.32, 'triangle', 0.10, null, i * 0.05);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
+    }
+
+    static getWorldEventCueList() {
+      return ['playRiftWarp', 'playCaravanBell', 'playLeyLineSurge'];
     }
   }
 
