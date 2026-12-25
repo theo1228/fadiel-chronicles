@@ -11,6 +11,7 @@
 
   const Schemas = window.LOM.Schemas;
   const LandMake = window.LOM.LandMake;
+  const DailyChallenges = window.LOM.DailyChallenges || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -103,6 +104,13 @@
     btnCoop: document.getElementById('btn-coop'),
     btnBossRush: document.getElementById('btn-boss-rush'),
     btnEndlessSpire: document.getElementById('btn-endless-spire'),
+    btnDailyBoard: document.getElementById('btn-daily-board'),
+    dailyBoardModal: document.getElementById('daily-board-modal'),
+    btnDailyClose: document.getElementById('btn-daily-close'),
+    dailyBoardSummary: document.getElementById('daily-board-summary'),
+    dailySpireCard: document.getElementById('daily-spire-card'),
+    dailyContractsList: document.getElementById('daily-contracts-list'),
+    dailyChestBar: document.getElementById('daily-chest-bar'),
     btnSparringDojo: document.getElementById('btn-sparring-dojo'),
     btnConstellation: document.getElementById('btn-constellation'),
     btnRenameHero: document.getElementById('btn-rename-hero'),
@@ -1853,6 +1861,19 @@
         : (state.endlessBestFloor || 0) > 0
           ? `🗼 Endless Spire (Best F${state.endlessBestFloor} · Next F${spireSum.nextMilestone ? spireSum.nextMilestone.floor : 20})`
           : '🗼 Endless Spire (F5/10/20 Milestones)';
+    if (el.btnDailyBoard && DailyChallenges) {
+      const dSum = LandMake.summarizeDailyChallenges(state);
+      if (dSum) {
+        const badge = dSum.chestReady
+          ? '🎁 CHEST READY!'
+          : dSum.readyCount > 0
+            ? `${dSum.readyCount} Ready!`
+            : dSum.streak > 0
+              ? `🔥 ${dSum.streak}d Streak`
+              : `${dSum.claimedCount}/3`;
+        el.btnDailyBoard.textContent = `📅 Daily Board (${badge})`;
+      }
+    }
     const starPts = LandMake.getAvailableStarPoints(state);
     el.btnConstellation.textContent =
       starPts.available > 0 ? `🌌 Constellation (${starPts.available} ★!)` : `🌌 Constellation (${starPts.spent}★)`;
@@ -4035,6 +4056,15 @@
       airJuggles: st.airJuggles || 0,
       propsSmashed: st.propsSmashed || 0,
     });
+    if (DailyChallenges) {
+      LandMake.recordDailyProgress(state, 'win_battles', 1);
+      if (activeCombat.encounter && (activeCombat.encounter.isBossRush || activeCombat.encounter.isBossRematch || (activeCombat.defeatedCounts && Object.keys(activeCombat.defeatedCounts).some((k) => Schemas.ENEMIES[k] && Schemas.ENEMIES[k].isBoss)))) {
+        LandMake.recordDailyProgress(state, 'defeat_boss', 1);
+      }
+      if (st.stUsed || st.instrumentsUsed) {
+        LandMake.recordDailyProgress(state, 'use_st', (st.stUsed || 0) + (st.instrumentsUsed || 0));
+      }
+    }
     if (activeEncounterArtifactId === 'boss_rush_coliseum') {
       const rush = LandMake.completeBossRush(state, activeCombat.time, loot, activeCombat.defeatedCounts);
       if (loot.spiritCoins) state.spiritCoins = (state.spiritCoins || 0) + loot.spiritCoins;
@@ -4228,18 +4258,26 @@
     if (gamepadUI) gamepadUI.suppressBriefly(420);
     if (activeEncounterArtifactId === 'endless_mana_spire' && activeCombat) {
       const res = LandMake.recordEndlessProgress(state, activeCombat.endlessFloor, activeCombat.collectedLoot, activeCombat.defeatedCounts);
+      const dailySpireRes = activeCombat.dailySeedKey
+        ? LandMake.recordDailySpireResult(state, activeCombat.endlessFloor, activeCombat.dailySeedKey)
+        : null;
       checkAchievements();
       LandMake.restAtHome(state);
       const msHtml = (res.newlyClaimedMilestones || []).length > 0
         ? `<div class="artifact-reward">🏆 <b>NEW SPIRE MILESTONE(S):</b> ${res.newlyClaimedMilestones.map((m) => m.label).join(' · ')}</div>`
         : '';
+      const dailyHtml = dailySpireRes
+        ? `<div class="artifact-reward">📅 <b>Daily Spire (${dailySpireRes.dateKey} · ${dailySpireRes.mutator.icon} ${dailySpireRes.mutator.name}):</b> ${dailySpireRes.isNewDailyBest ? `★ NEW DAILY PB F${dailySpireRes.bestFloor}!` : `Daily PB: F${dailySpireRes.bestFloor}`}</div>`
+        : '';
       const ss = res.spireSummary || LandMake.summarizeEndlessSpire(state);
       showStoryModal({
-        icon: '🗼',
-        title: `Endless Mana Spire — Reached Floor ${res.reachedFloor}!`,
+        icon: dailySpireRes ? '📅' : '🗼',
+        title: dailySpireRes
+          ? `Daily Seeded Spire (${dailySpireRes.dateKey}) — Reached Floor ${res.reachedFloor}!`
+          : `Endless Mana Spire — Reached Floor ${res.reachedFloor}!`,
         speaker: `${res.isNewRecord ? '★ NEW SPIRE RECORD!' : `Best Floor: F${state.endlessBestFloor}`} · Permanent Bonus: +${ss.bonusAtk} ATK / +${ss.bonusHp} HP`,
         body: 'You kept every coin, crystal, and Spirit Coin gathered during your climb!',
-        rewardsHtml: `<div class="artifact-reward">Banked Spoils: <b>+${res.totalGold}g</b> · Boons Drafted: <b>${(activeCombat.spireBlessings || []).length}</b> · HP fully restored at Home.</div>${msHtml}`,
+        rewardsHtml: `<div class="artifact-reward">Banked Spoils: <b>+${res.totalGold}g</b> · Boons Drafted: <b>${(activeCombat.spireBlessings || []).length}</b> · HP fully restored at Home.</div>${dailyHtml}${msHtml}`,
         btnLabel: 'Return to Home Hub',
         onConfirm: () => switchScreen('home'),
       });
@@ -4261,8 +4299,11 @@
     stopCombatLoop();
     if (activeEncounterArtifactId === 'endless_mana_spire' && activeCombat && activeCombat.endlessFloor > 1) {
       const res = LandMake.recordEndlessProgress(state, activeCombat.endlessFloor, activeCombat.collectedLoot, activeCombat.defeatedCounts);
+      if (activeCombat.dailySeedKey) {
+        LandMake.recordDailySpireResult(state, activeCombat.endlessFloor, activeCombat.dailySeedKey);
+      }
       checkAchievements();
-      showToast(`🗼 Banked Endless Spire spoils from Floor ${res.reachedFloor} (+${res.totalGold}g)!`);
+      showToast(`🗼 Banked ${activeCombat.dailySeedKey ? 'Daily' : 'Endless'} Spire spoils from Floor ${res.reachedFloor} (+${res.totalGold}g)!`);
     }
     switchScreen('overworld');
   };
@@ -4791,6 +4832,7 @@
               rlAnimNodeId = null;
               if (res.run.status === 'victory') {
                 audio.playVictory();
+                if (DailyChallenges) LandMake.recordDailyProgress(state, 'ring_land', 1);
                 showToast(`🔔 Cleared ${res.board.name}! +${res.run.rewards.gold}g & rare drops!`);
               }
               autoSave();
@@ -4985,6 +5027,164 @@
     });
   }
 
+  function launchDailySpire() {
+    if (!DailyChallenges) return;
+    const dSum = LandMake.summarizeDailyChallenges(state);
+    closeDailyBoardModal();
+    audio.playColiseumStart();
+    activeEncounterArtifactId = 'endless_mana_spire';
+    activeCombat = new Combat25D({
+      encounterId: 'endless_mana_spire',
+      dailySeedKey: dSum.dateKey,
+      dailySpireBest: dSum.todaySpireBest,
+      tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 40, totalMana: 6, dominantElement: 'light' },
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
+      orchard: state.orchard,
+      spiritCoins: state.spiritCoins || 0,
+      coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      onSpireDraftReady: (draft) => openSpireBlessingDraftModal(draft),
+      audio,
+    });
+    if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+    keysDown.clear();
+    switchScreen('combat');
+  }
+
+  function renderDailyBoardModal() {
+    if (!DailyChallenges || !el.dailyBoardModal) return;
+    const d = LandMake.summarizeDailyChallenges(state);
+    if (el.dailyBoardSummary) {
+      el.dailyBoardSummary.textContent = `${d.dateKey} · ${d.claimedCount}/3 Claimed · 🔥 ${d.streak}-Day Streak (Best: ${d.bestStreak}d) · Rerolls Left: ${d.rerollsLeft}`;
+    }
+    if (el.dailySpireCard) {
+      const m = d.mutator;
+      el.dailySpireCard.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:0.75rem;letter-spacing:0.06em;text-transform:uppercase;color:#d6c5ff;">📅 Today's Seeded Mana Spire (${d.dateKey})</div>
+            <div style="font-size:1.05rem;font-weight:bold;margin:2px 0;">${m.icon} ${m.name}</div>
+            <div style="font-size:0.8rem;color:#e5ddf8;">${m.desc}</div>
+            <div style="font-size:0.76rem;color:#ffd166;margin-top:3px;">Today's Best: <b>${d.todaySpireBest > 0 ? `Floor ${d.todaySpireBest}` : 'Not yet attempted'}</b> · Unlimited retries · Deterministic Boss &amp; Blessing seed</div>
+          </div>
+          <button id="btn-launch-daily-spire" class="btn btn-primary" style="flex-shrink:0;">🗼 Launch Daily Spire</button>
+        </div>
+      `;
+      const launchBtn = document.getElementById('btn-launch-daily-spire');
+      if (launchBtn) launchBtn.onclick = () => launchDailySpire();
+    }
+    if (el.dailyContractsList) {
+      el.dailyContractsList.innerHTML = d.contracts.map((c) => {
+        const done = (c.progress || 0) >= c.target;
+        const pct = Math.min(100, Math.round(((c.progress || 0) / Math.max(1, c.target)) * 100));
+        const actionHtml = c.claimed
+          ? `<span style="font-size:0.78rem;font-weight:bold;color:#2f855a;">✓ Claimed</span>`
+          : done
+            ? `<button class="btn btn-primary" data-daily-claim="${c.id}" style="padding:4px 10px;font-size:0.78rem;">Claim (+${c.rewardGold}g, +${c.rewardSpiritCoins}✨)</button>`
+            : d.rerollsLeft > 0
+              ? `<button class="btn" data-daily-reroll="${c.id}" style="padding:4px 9px;font-size:0.74rem;">🔄 Reroll</button>`
+              : `<span class="muted" style="font-size:0.76rem;">${c.progress}/${c.target}</span>`;
+        return `
+          <div style="padding:8px 10px;border-radius:9px;border:1.5px solid ${c.claimed ? '#9ac4a3' : done ? 'var(--gold)' : '#d9c59d'};background:${c.claimed ? '#f2fbf4' : '#fffdf7'};display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div style="flex:1;min-width:200px;">
+              <div style="font-weight:bold;font-size:0.88rem;">${c.icon} ${c.title} <span class="muted" style="font-weight:normal;font-size:0.76rem;">(+${c.rewardGold}g · +${c.rewardSpiritCoins}✨)</span></div>
+              <div style="font-size:0.78rem;color:#5c4a38;">${c.desc}</div>
+              <div style="height:6px;border-radius:4px;background:#eadbc0;margin-top:5px;overflow:hidden;">
+                <div style="height:100%;width:${pct}%;background:${c.claimed ? '#38a169' : done ? '#d99a26' : '#7b61b8'};"></div>
+              </div>
+            </div>
+            <div style="flex-shrink:0;">${actionHtml}</div>
+          </div>
+        `;
+      }).join('');
+      el.dailyContractsList.querySelectorAll('[data-daily-claim]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.claimDailyContract(state, btn.dataset.dailyClaim);
+          if (res.ok) {
+            audio.playTrophy();
+            autoSave();
+            renderHomeHub();
+            renderDailyBoardModal();
+            showToast(`📅 Claimed +${res.rewardGold}g & +${res.rewardSpiritCoins} Spirit Coin!`);
+          }
+        };
+      });
+      el.dailyContractsList.querySelectorAll('[data-daily-reroll]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.rerollDailyContract(state, btn.dataset.dailyReroll);
+          if (res.ok) {
+            audio.playSwap();
+            autoSave();
+            renderDailyBoardModal();
+            showToast(`🔄 Rerolled daily contract → ${res.contract.title}`);
+          }
+        };
+      });
+    }
+    if (el.dailyChestBar) {
+      const streakCoins = DailyChallenges.DAILY_CHEST_BASE.spiritCoins + (d.streak >= 3 ? DailyChallenges.DAILY_CHEST_BASE.streak3BonusCoins : 0);
+      const msList = d.milestones.map((m) => {
+        const got = d.claimedStreakMilestones.includes(m.days);
+        return `<span style="margin-right:8px;font-size:0.74rem;color:${got ? '#2f855a' : '#7c6244'};">${got ? '✓' : '○'} ${m.days}d: ${m.title}</span>`;
+      }).join('');
+      const btnHtml = d.chestClaimed
+        ? `<span style="font-weight:bold;color:#2f855a;font-size:0.82rem;">✓ Daily Chest Claimed Today!</span>`
+        : d.chestReady
+          ? `<button id="btn-claim-daily-chest" class="btn btn-primary">🎁 Claim Daily Chest (+${DailyChallenges.DAILY_CHEST_BASE.gold}g, +${streakCoins}✨)</button>`
+          : `<span class="muted" style="font-size:0.78rem;">Claim all 3 daily bounties to unlock (+${DailyChallenges.DAILY_CHEST_BASE.gold}g &amp; +${streakCoins}✨)</span>`;
+      el.dailyChestBar.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:bold;font-size:0.88rem;">🎁 Full-Clear Daily Chest &amp; Streak Milestones (🔥 ${d.streak}d)</div>
+            <div>${msList}</div>
+          </div>
+          <div>${btnHtml}</div>
+        </div>
+      `;
+      const chestBtn = document.getElementById('btn-claim-daily-chest');
+      if (chestBtn) {
+        chestBtn.onclick = () => {
+          const res = LandMake.claimDailyFullClearChest(state);
+          if (res.ok) {
+            audio.playTrophy();
+            autoSave();
+            renderHomeHub();
+            renderDailyBoardModal();
+            const msNote = res.unlockedMilestones.length ? ` + ${res.unlockedMilestones.map((m) => m.title).join(', ')}!` : '';
+            showToast(`🎁 Daily Chest Claimed! +${res.chestGold}g & +${res.chestCoins}✨ (🔥 ${res.streak}-Day Streak${msNote})`);
+          }
+        };
+      }
+    }
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openDailyBoardModal() {
+    if (!el.dailyBoardModal || !DailyChallenges) return;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderDailyBoardModal();
+    el.dailyBoardModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeDailyBoardModal() {
+    if (!el.dailyBoardModal || el.dailyBoardModal.classList.contains('hidden')) return;
+    el.dailyBoardModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnDailyBoard) el.btnDailyBoard.onclick = () => openDailyBoardModal();
+  if (el.btnDailyClose) el.btnDailyClose.onclick = () => closeDailyBoardModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -5026,6 +5226,7 @@
       const res = RingRingLand.quickResolveExpedition(state, rlSelectedBoardId, petId);
       if (res.ok) {
         audio.playVictory();
+        if (DailyChallenges) LandMake.recordDailyProgress(state, 'ring_land', 1);
         const r = res.run.rewards;
         showToast(`⚡ ${res.board.name} Quick Resolve: +${r.gold}g, +${r.spiritCoins} Coin(s), ${r.battlesWon} win(s)!`);
         autoSave();
@@ -5383,6 +5584,10 @@
   // Global Keyboard Wiring (+ Milestone 4: Esc toggles Pause/Settings, H opens Home, M returns to Map, T cycles Companion Stance!)
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
+      if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) {
+        closeDailyBoardModal();
+        return;
+      }
       if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) {
         closeQuestFlowchartModal();
         return;
@@ -5647,6 +5852,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) return 'pause';
         if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) return 'pause';
         if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) return 'pause';
         if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) return 'pause';
@@ -5659,7 +5865,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) closeQuestFlowchartModal();
+        if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) closeDailyBoardModal();
+        else if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) closeQuestFlowchartModal();
         else if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) closeRingLandModal();
         else closePauseSettingsModal();
       },

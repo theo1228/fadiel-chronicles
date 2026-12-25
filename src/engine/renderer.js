@@ -2814,17 +2814,20 @@
           (ddaShown ? 24 : 0) +
           (rmPace ? 24 : 0);
         const boonCount = spireHud.activeBlessings.length;
-        const spireLabel = `🗼 SPIRE F${spireHud.floor} · ${boonCount} BOON${boonCount === 1 ? '' : 'S'}${spireHud.floor % 3 === 0 ? ' · 👑 BOSS' : ''}`;
-        const pillW = Math.max(168, Math.min(240, spireLabel.length * 6.8 + 18));
+        const mut = spireHud.dailyMutator;
+        const spireLabel = mut
+          ? `📅 DAILY F${spireHud.floor} · ${mut.icon} ${mut.name}${spireHud.dailySpireBest > 0 ? ` · PB F${spireHud.dailySpireBest}` : ''}`
+          : `🗼 SPIRE F${spireHud.floor} · ${boonCount} BOON${boonCount === 1 ? '' : 'S'}${spireHud.floor % 3 === 0 ? ' · 👑 BOSS' : ''}`;
+        const pillW = Math.max(168, Math.min(286, spireLabel.length * 6.5 + 20));
         const pillX = this.w - pillW - 14;
-        ctx.fillStyle = 'rgba(30, 22, 48, 0.92)';
-        ctx.strokeStyle = spireHud.floor % 3 === 0 ? '#ffd166' : '#c77dff';
+        ctx.fillStyle = mut ? 'rgba(22, 34, 52, 0.94)' : 'rgba(30, 22, 48, 0.92)';
+        ctx.strokeStyle = spireHud.floor % 3 === 0 ? '#ffd166' : (mut ? (mut.color || '#72efdd') : '#c77dff');
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.roundRect(pillX, spireY, pillW, 20, 10);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = spireHud.floor % 3 === 0 ? '#fff2b2' : '#f0dcff';
+        ctx.fillStyle = spireHud.floor % 3 === 0 ? '#fff2b2' : (mut ? '#e0fbfc' : '#f0dcff');
         ctx.font = 'bold 10px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(spireLabel, pillX + pillW / 2, spireY + 13.5);

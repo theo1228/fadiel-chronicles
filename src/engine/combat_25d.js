@@ -49,6 +49,11 @@
       ? require('../data/dungeon_expeditions.js')
       : root.LOM.DungeonExpeditions;
 
+  const DailyChallenges =
+    typeof module !== 'undefined' && module.exports
+      ? require('../data/daily_challenges.js')
+      : (root.LOM && root.LOM.DailyChallenges) || null;
+
   const InstrumentMagic =
     typeof module !== 'undefined' && module.exports
       ? require('../data/instrument_magic.js')
@@ -201,6 +206,25 @@
       this.rareDropBonusPct = (this.tileModifiers && this.tileModifiers.rareDropBonusPct) || 0;
       this.dryadRegenTimer = 3.0;
       this.endlessFloor = 1;
+      this.dailySeedKey = (this.encounter.isEndless && typeof opts.dailySeedKey === 'string' && opts.dailySeedKey) ? opts.dailySeedKey : null;
+      this.dailySpireBest = (this.dailySeedKey && typeof opts.dailySpireBest === 'number' && Number.isFinite(opts.dailySpireBest)) ? opts.dailySpireBest : 0;
+      this.dailyMutator = (this.dailySeedKey && DailyChallenges && typeof DailyChallenges.getDailySpireMutator === 'function')
+        ? DailyChallenges.getDailySpireMutator(this.dailySeedKey)
+        : null;
+      if (this.dailyMutator) {
+        if (this.dailyMutator.heroAtkMult && this.dailyMutator.heroAtkMult !== 1.0) {
+          this.heroStats.totalAtk = Math.max(1, Math.round((this.heroStats.totalAtk || 14) * this.dailyMutator.heroAtkMult));
+        }
+        if (this.dailyMutator.heroSpeedMult && this.dailyMutator.heroSpeedMult !== 1.0) {
+          this.heroStats.speedMult = (this.heroStats.speedMult || 1.0) * this.dailyMutator.heroSpeedMult;
+        }
+        if (this.dailyMutator.stChargeMult && this.dailyMutator.stChargeMult !== 1.0) {
+          this.heroStats.stMult = (this.heroStats.stMult || 1.0) * this.dailyMutator.stChargeMult;
+        }
+        if (this.dailyMutator.critBonus) {
+          this.heroStats.critChance = Math.min(0.95, (this.heroStats.critChance || 0.12) + this.dailyMutator.critBonus);
+        }
+      }
       this.spireBlessings = [];
       this.pendingSpireDraft = null;
       this.onSpireDraftReady = typeof opts.onSpireDraftReady === 'function' ? opts.onSpireDraftReady : null;
@@ -243,9 +267,12 @@
       const boonHeal = this.storyBoon && this.storyBoon.healPct
         ? Math.round(this.heroState.maxHp * this.storyBoon.healPct)
         : 0;
-      const effMaxHp = this.activeSeals.includes('glass_blade')
+      const sealMaxHp = this.activeSeals.includes('glass_blade')
         ? Math.max(40, Math.round(this.heroState.maxHp * 0.75))
         : this.heroState.maxHp;
+      const effMaxHp = (this.dailyMutator && this.dailyMutator.heroHpMult && this.dailyMutator.heroHpMult !== 1.0)
+        ? Math.max(40, Math.round(sealMaxHp * this.dailyMutator.heroHpMult))
+        : sealMaxHp;
       const startHp = Math.min(effMaxHp, this.heroState.hp + boonHeal);
       const startSt = Math.min(100, (this.encounter.isDojo ? 100 : 40) + ((this.storyBoon && this.storyBoon.startSt) || 0));
 
@@ -1168,6 +1195,9 @@
         floor: this.endlessFloor || 1,
         activeBlessings: Array.isArray(this.spireBlessings) ? this.spireBlessings.slice() : [],
         pendingDraft: Boolean(this.pendingSpireDraft),
+        dailySeedKey: this.dailySeedKey || null,
+        dailyMutator: this.dailyMutator || null,
+        dailySpireBest: this.dailySpireBest || 0,
       };
     }
 
@@ -1551,28 +1581,38 @@
       let specs = [];
       if (floor % 3 === 0) {
         const bossType =
-          DungeonExpeditions && typeof DungeonExpeditions.pickSpireBossForFloor === 'function'
-            ? DungeonExpeditions.pickSpireBossForFloor(floor, Schemas)
-            : floor % 9 === 0
-              ? 'jumi_guardian'
-              : floor % 6 === 0
-                ? 'arch_dragon_aurelion'
-                : 'lord_brambelot';
+          (this.dailySeedKey && DailyChallenges && typeof DailyChallenges.pickDailySpireBossForFloor === 'function')
+            ? DailyChallenges.pickDailySpireBossForFloor(this.dailySeedKey, floor, Schemas)
+            : DungeonExpeditions && typeof DungeonExpeditions.pickSpireBossForFloor === 'function'
+              ? DungeonExpeditions.pickSpireBossForFloor(floor, Schemas)
+              : floor % 9 === 0
+                ? 'jumi_guardian'
+                : floor % 6 === 0
+                  ? 'arch_dragon_aurelion'
+                  : 'lord_brambelot';
         specs = [{ type: bossType, x: 730, z: 360 }];
       } else {
         const pool = ['bramble_slime', 'cinder_imp', 'marsh_wisp', 'zephyr_sprite', 'prism_golem', 'sand_scorpion', 'phantom_corsair', 'clockwork_doll'];
         const count = Math.min(4, 2 + Math.floor(floor / 3));
+        const seedOffset = this.dailySeedKey && DailyChallenges ? (DailyChallenges.hashString(this.dailySeedKey) % pool.length) : 0;
         for (let i = 0; i < count; i++) {
-          const pick = pool[(floor * 3 + i * 2) % pool.length];
+          const pick = pool[(floor * 3 + i * 2 + seedOffset) % pool.length];
           specs.push({ type: pick, x: 635 + (i % 2) * 145, z: 315 + i * 34 });
         }
       }
 
+      const mutHpMult = (this.dailyMutator && this.dailyMutator.enemyHpMult) || 1.0;
+      const mutAtkMult = (this.dailyMutator && this.dailyMutator.enemyAtkMult) || 1.0;
+      const mutSpdMult = (this.dailyMutator && this.dailyMutator.enemySpeedMult) || 1.0;
       specs.forEach((sp, i) => {
         const def = Schemas.ENEMIES[sp.type] || Schemas.ENEMIES.bramble_slime;
-        const scaledHp = Math.round(def.maxHp * floorMult * nfMult);
-        const scaledAtk = Math.round(def.atk * (1 + (floor - 1) * 0.08) * nfMult);
-        this.enemies.push(this._makeEnemyInstance(`f${floor}_e${i}`, def, scaledHp, scaledAtk, sp.x, sp.z, i));
+        const scaledHp = Math.round(def.maxHp * floorMult * nfMult * mutHpMult);
+        const scaledAtk = Math.round(def.atk * (1 + (floor - 1) * 0.08) * nfMult * mutAtkMult);
+        const inst = this._makeEnemyInstance(`f${floor}_e${i}`, def, scaledHp, scaledAtk, sp.x, sp.z, i);
+        if (mutSpdMult !== 1.0 && inst && typeof inst.speed === 'number') {
+          inst.speed = Math.round(inst.speed * mutSpdMult);
+        }
+        this.enemies.push(inst);
         if (def.isBoss) this._triggerBossIntro(def);
       });
 
@@ -3175,27 +3215,39 @@
           for (const cr of this.crystals) this._collectCrystal(cr);
           this.crystals = [];
           for (const ch of this.treasureChests) this._openTreasureChest(ch);
-          this.collectedLoot.gold += this.endlessFloor * 30;
+          const mutGoldMult = (this.dailyMutator && this.dailyMutator.goldMult) || 1.0;
+          this.collectedLoot.gold += Math.round(this.endlessFloor * 30 * mutGoldMult);
           if (this.endlessFloor % 3 === 0) {
-            this.collectedLoot.spiritCoins = (this.collectedLoot.spiritCoins || 0) + 1;
+            const extraCoin = (this.dailyMutator && this.dailyMutator.bossBonusCoins) || 0;
+            this.collectedLoot.spiritCoins = (this.collectedLoot.spiritCoins || 0) + 1 + extraCoin;
           }
-          const healAmt = Math.round(this.player.maxHp * 0.25);
-          this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
+          const noHeal = Boolean(this.dailyMutator && this.dailyMutator.noFloorHeal && this.endlessFloor % 3 !== 0);
+          const healAmt = noHeal ? 0 : Math.round(this.player.maxHp * 0.25);
+          if (healAmt > 0) this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
           if (this.player2) {
-            this.player2.hp = Math.min(this.player2.maxHp, this.player2.hp + Math.round(this.player2.maxHp * 0.25));
+            if (healAmt > 0) this.player2.hp = Math.min(this.player2.maxHp, this.player2.hp + Math.round(this.player2.maxHp * 0.25));
             this.player2.reviveTimer = 0;
           }
-          this._spawnFloatingText(this.player.x, this.player.z - 54, `FLOOR ${this.endlessFloor} CLEAR! +${healAmt} HP`, '#ffe066', true);
+          this._spawnFloatingText(
+            this.player.x,
+            this.player.z - 54,
+            noHeal ? `FLOOR ${this.endlessFloor} CLEAR! (PURIST)` : `FLOOR ${this.endlessFloor} CLEAR! +${healAmt} HP`,
+            '#ffe066',
+            true
+          );
           if (this.audio && this.audio.playFloorClear) this.audio.playFloorClear();
           if (
             this.endlessFloor % 3 === 0 &&
             DungeonExpeditions &&
             typeof DungeonExpeditions.rollSpireBlessingDraft === 'function'
           ) {
+            const choices = (this.dailySeedKey && DailyChallenges && typeof DailyChallenges.rollDailySpireBlessingDraft === 'function')
+              ? DailyChallenges.rollDailySpireBlessingDraft(this.dailySeedKey, this.endlessFloor, this.spireBlessings, DungeonExpeditions)
+              : DungeonExpeditions.rollSpireBlessingDraft(this.endlessFloor, this.spireBlessings);
             this.pendingSpireDraft = {
               clearedFloor: this.endlessFloor,
               nextFloor: this.endlessFloor + 1,
-              choices: DungeonExpeditions.rollSpireBlessingDraft(this.endlessFloor, this.spireBlessings),
+              choices,
             };
             this.paused = true;
             if (this.onSpireDraftReady) this.onSpireDraftReady(this.pendingSpireDraft);

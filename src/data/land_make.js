@@ -70,6 +70,11 @@
       ? require('./forge_codex.js')
       : root.LOM.ForgeCodex;
 
+  const DailyChallenges =
+    typeof module !== 'undefined' && module.exports
+      ? require('./daily_challenges.js')
+      : (root.LOM && root.LOM.DailyChallenges) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -185,6 +190,7 @@
       storyGuests: StoryGuests ? StoryGuests.createDefaultGuestState() : { unlocked: [], activeGuestId: null, bondXp: {} },
       ringRingLand: RingRingLand ? RingRingLand.createDefaultRingLandState() : { unlockedBoards: ['meadow_trail'], totalClears: 0, totalExpeditions: 0, battlesWon: 0, petStats: {}, foundCards: [], lastSummary: null, activeRun: null },
       forgeCodex: ForgeCodex ? ForgeCodex.createDefaultForgeCodex() : { synergies: [], recipes: [], milestonesClaimed: 0, bonusAtk: 0, bonusHp: 0 },
+      dailyChallenges: DailyChallenges ? DailyChallenges.createDefaultDailyState() : { dateKey: '', contracts: [], rerollsUsed: 0, chestClaimed: false, streak: 0, bestStreak: 0, lastFullClearDate: null, totalContractsClaimed: 0, totalFullClears: 0, claimedStreakMilestones: [], dailySpireBest: {} },
       masteryBadges: [],
       unlockedExclusiveCards: [],
       lastFestivalDay: -1,
@@ -659,6 +665,11 @@
     if (delta.spirits) s.spirits = (s.spirits || 0) + delta.spirits;
     if (delta.reactions) s.reactions = (s.reactions || 0) + delta.reactions;
     if (delta.spiritCalls) s.spiritCalls = (s.spiritCalls || 0) + delta.spiritCalls;
+    if (DailyChallenges && typeof DailyChallenges.recordDailyProgress === 'function') {
+      if (delta.kills) DailyChallenges.recordDailyProgress(state, 'defeat_enemies', delta.kills);
+      if (delta.combo) DailyChallenges.recordDailyProgress(state, 'reach_combo', delta.combo);
+      if (delta.craft) DailyChallenges.recordDailyProgress(state, 'craft_temper', delta.craft);
+    }
   }
 
   function claimAllReadyErrands(state) {
@@ -764,8 +775,41 @@
     }
 
     advanceManaDay(state);
+    if (DailyChallenges && typeof DailyChallenges.recordDailyProgress === 'function') {
+      DailyChallenges.recordDailyProgress(state, 'spire_floor', reachedFloor);
+    }
     state.diary.push(`🗼 Climbed Endless Mana Spire to Floor ${reachedFloor} (+${totalGold}g)!`);
     return { reachedFloor, isNewRecord, totalGold, newlyClaimedMilestones, spireSummary };
+  }
+
+  function summarizeDailyChallenges(state, dateKey) {
+    if (!DailyChallenges) return null;
+    return DailyChallenges.summarizeDailyState(state, dateKey);
+  }
+
+  function recordDailyProgress(state, eventType, amount, dateKey) {
+    if (!DailyChallenges) return { updatedIds: [], newlyCompleted: [] };
+    return DailyChallenges.recordDailyProgress(state, eventType, amount, dateKey);
+  }
+
+  function claimDailyContract(state, contractId, dateKey) {
+    if (!DailyChallenges) return { ok: false, reason: 'unavailable' };
+    return DailyChallenges.claimDailyContract(state, contractId, dateKey);
+  }
+
+  function claimDailyFullClearChest(state, dateKey) {
+    if (!DailyChallenges) return { ok: false, reason: 'unavailable' };
+    return DailyChallenges.claimDailyFullClearChest(state, dateKey);
+  }
+
+  function rerollDailyContract(state, contractId, dateKey) {
+    if (!DailyChallenges) return { ok: false, reason: 'unavailable' };
+    return DailyChallenges.rerollDailyContract(state, contractId, dateKey);
+  }
+
+  function recordDailySpireResult(state, reachedFloor, dateKey) {
+    if (!DailyChallenges) return null;
+    return DailyChallenges.recordDailySpireResult(state, reachedFloor, dateKey);
   }
 
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
@@ -1966,6 +2010,7 @@
         StoryGuests,
         RingRingLand,
         ForgeCodex,
+        DailyChallenges,
       },
       options
     );
@@ -2424,6 +2469,12 @@
     claimAllReadyErrands,
     summarizeEndlessSpire,
     recordEndlessProgress,
+    summarizeDailyChallenges,
+    recordDailyProgress,
+    claimDailyContract,
+    claimDailyFullClearChest,
+    rerollDailyContract,
+    recordDailySpireResult,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

@@ -718,7 +718,7 @@
       88% { opacity: 0.65; }
       100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
     }
-    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal {
+    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal {
       position: fixed;
       inset: 0;
       background: rgba(34, 24, 16, 0.68);
@@ -945,6 +945,7 @@
         <button id="btn-world-tier" class="btn">📖 World Tier I</button>
         <button id="btn-world-cycle" class="btn">🔄 World Cycle NG+</button>
         <button id="btn-endless-spire" class="btn btn-primary">🗼 Endless Spire</button>
+        <button id="btn-daily-board" class="btn btn-primary">📅 Daily Board</button>
         <button id="btn-sparring-dojo" class="btn">🪵 Sparring Dojo</button>
         <button id="btn-constellation" class="btn btn-primary">🌌 Constellation</button>
         <button id="btn-rename-hero" class="btn">✍ Name Hero</button>
@@ -1271,6 +1272,22 @@
     </div>
   </div>
 
+  <!-- DAILY BOUNTY BOARD & DAILY SEEDED SPIRE MODAL -->
+  <div id="daily-board-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Daily Bounties and Daily Seeded Spire">
+    <div class="modal-card" style="max-width:740px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">📅 Daily Bounty Board &amp; Seeded Spire</h2>
+          <div id="daily-board-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button id="btn-daily-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <div id="daily-spire-card" style="margin-bottom:10px;padding:10px 12px;border-radius:10px;border:2px solid #8a64c2;background:linear-gradient(135deg,#251d3b,#1b2a3e);color:#fff8ec;"></div>
+      <div id="daily-contracts-list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;"></div>
+      <div id="daily-chest-bar" style="padding:10px 12px;border-radius:10px;border:2px solid var(--gold);background:#fff9ea;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -1294,17 +1311,18 @@
   <script src="src/data/ring_ring_land.js?v=52"></script>
   <script src="src/data/forge_codex.js?v=52"></script>
   <script src="src/data/quest_flowchart.js?v=52"></script>
-  <script src="src/data/save_schema.js?v=59"></script>
-  <script src="src/data/land_make.js?v=59"></script>
+  <script src="src/data/daily_challenges.js?v=60"></script>
+  <script src="src/data/save_schema.js?v=60"></script>
+  <script src="src/data/land_make.js?v=60"></script>
   <script src="src/engine/asset_loader.js?v=52"></script>
   <script src="src/data/biome_audio.js?v=52"></script>
   <script src="src/engine/audio.js?v=55"></script>
   <script src="src/engine/difficulty_manager.js?v=55"></script>
   <script src="src/engine/companion_sync.js?v=52"></script>
-  <script src="src/engine/combat_25d.js?v=59"></script>
+  <script src="src/engine/combat_25d.js?v=60"></script>
   <script src="src/engine/sprites_lom.js?v=52"></script>
-  <script src="src/engine/renderer.js?v=59"></script>
-  <script src="src/engine/gamepad_ui.js?v=52"></script>
-  <script src="src/main.js?v=59"></script>
+  <script src="src/engine/renderer.js?v=60"></script>
+  <script src="src/engine/gamepad_ui.js?v=60"></script>
+  <script src="src/main.js?v=60"></script>
 </body>
 </html>

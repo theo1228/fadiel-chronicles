@@ -52,6 +52,7 @@
       StoryGuests,
       RingRingLand,
       ForgeCodex,
+      DailyChallenges,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -288,6 +289,13 @@
         ForgeCodex.ensureForgeCodex(parsed);
       } else if (!parsed.forgeCodex || typeof parsed.forgeCodex !== 'object') {
         parsed.forgeCodex = { synergies: [], recipes: [], milestonesClaimed: 0, bonusAtk: 0, bonusHp: 0 };
+      }
+
+      // Daily Seeded Challenges & Daily Spire backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (DailyChallenges && typeof DailyChallenges.ensureDailyState === 'function') {
+        DailyChallenges.ensureDailyState(parsed);
+      } else if (!parsed.dailyChallenges || typeof parsed.dailyChallenges !== 'object') {
+        parsed.dailyChallenges = { dateKey: '', contracts: [], rerollsUsed: 0, chestClaimed: false, streak: 0, bestStreak: 0, lastFullClearDate: null, totalContractsClaimed: 0, totalFullClears: 0, claimedStreakMilestones: [], dailySpireBest: {} };
       }
 
       parsed.schemaVersion = SAVE_SCHEMA_VERSION;
