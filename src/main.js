@@ -1844,10 +1844,13 @@
       state.bossRushBestTime !== null
         ? `🏆 Boss Rush (Best: ${state.bossRushBestTime}s)`
         : '🏆 Boss Rush Coliseum';
+    const spireSum = LandMake.summarizeEndlessSpire(state);
     el.btnEndlessSpire.textContent =
-      (state.endlessBestFloor || 0) > 0
-        ? `🗼 Endless Spire (Best F${state.endlessBestFloor})`
-        : '🗼 Endless Spire';
+      spireSum.bonusAtk > 0
+        ? `🗼 Spire (F${spireSum.bestFloor} · +${spireSum.bonusAtk} ATK/+${spireSum.bonusHp} HP)`
+        : (state.endlessBestFloor || 0) > 0
+          ? `🗼 Endless Spire (Best F${state.endlessBestFloor} · Next F${spireSum.nextMilestone ? spireSum.nextMilestone.floor : 20})`
+          : '🗼 Endless Spire (F5/10/20 Milestones)';
     const starPts = LandMake.getAvailableStarPoints(state);
     el.btnConstellation.textContent =
       starPts.available > 0 ? `🌌 Constellation (${starPts.available} ★!)` : `🌌 Constellation (${starPts.spent}★)`;
@@ -3035,6 +3038,42 @@
     switchScreen('combat');
   };
 
+  function openSpireBlessingDraftModal(draft) {
+    if (!draft || !Array.isArray(draft.choices) || !activeCombat) return;
+    const rows = draft.choices.map((b) => `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;margin-bottom:6px;border-radius:8px;border:1.5px solid ${b.color || '#d5bd8a'};background:#fffdf6;text-align:left;">
+        <div>
+          <b style="color:#2d2018;">${b.icon} ${b.name}</b><br>
+          <small style="color:#6e5a47;">${b.desc}</small>
+        </div>
+        <button class="btn btn-primary" data-spire-boon="${b.id}" style="padding:5px 10px;font-size:0.76rem;flex-shrink:0;">Choose</button>
+      </div>
+    `).join('');
+    showStoryModal({
+      icon: '🗼',
+      title: `Spire Boss Floor ${draft.clearedFloor} Cleared! — Choose a Spire Blessing`,
+      speaker: `Ascending to Floor ${draft.nextFloor} · Active Run Boons: ${(activeCombat.spireBlessings || []).length}`,
+      body: 'Select 1 of 3 stacking Astral Blessings to empower the remainder of your Endless Mana Spire climb!',
+      rewardsHtml: `<div>${rows}</div>`,
+      btnLabel: '',
+      onCancel: () => {
+        if (activeCombat && activeCombat.pendingSpireDraft && draft.choices[0]) {
+          activeCombat.chooseSpireBlessing(draft.choices[0].id);
+        }
+      },
+    });
+    el.modalRewards.querySelectorAll('[data-spire-boon]').forEach((btn) => {
+      btn.onclick = () => {
+        if (!activeCombat) return;
+        const picked = activeCombat.chooseSpireBlessing(btn.dataset.spireBoon);
+        hideStoryModal();
+        if (picked.ok) {
+          showToast(`${picked.blessing.icon} ${picked.blessing.name} active! Ascending to Floor ${picked.nextFloor}!`);
+        }
+      };
+    });
+  }
+
   el.btnEndlessSpire.onclick = () => {
     audio.playColiseumStart();
     activeEncounterArtifactId = 'endless_mana_spire';
@@ -3051,6 +3090,7 @@
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
       onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      onSpireDraftReady: (draft) => openSpireBlessingDraftModal(draft),
       audio,
     });
     if (!renderer) renderer = new WatercolorRenderer(el.canvas);
@@ -4153,12 +4193,16 @@
       const res = LandMake.recordEndlessProgress(state, activeCombat.endlessFloor, activeCombat.collectedLoot, activeCombat.defeatedCounts);
       checkAchievements();
       LandMake.restAtHome(state);
+      const msHtml = (res.newlyClaimedMilestones || []).length > 0
+        ? `<div class="artifact-reward">🏆 <b>NEW SPIRE MILESTONE(S):</b> ${res.newlyClaimedMilestones.map((m) => m.label).join(' · ')}</div>`
+        : '';
+      const ss = res.spireSummary || LandMake.summarizeEndlessSpire(state);
       showStoryModal({
         icon: '🗼',
         title: `Endless Mana Spire — Reached Floor ${res.reachedFloor}!`,
-        speaker: res.isNewRecord ? '★ NEW SPIRE RECORD!' : `Best Floor: F${state.endlessBestFloor}`,
+        speaker: `${res.isNewRecord ? '★ NEW SPIRE RECORD!' : `Best Floor: F${state.endlessBestFloor}`} · Permanent Bonus: +${ss.bonusAtk} ATK / +${ss.bonusHp} HP`,
         body: 'You kept every coin, crystal, and Spirit Coin gathered during your climb!',
-        rewardsHtml: `<div class="artifact-reward">Banked Spoils: <b>+${res.totalGold}g</b> · HP fully restored at Home.</div>`,
+        rewardsHtml: `<div class="artifact-reward">Banked Spoils: <b>+${res.totalGold}g</b> · Boons Drafted: <b>${(activeCombat.spireBlessings || []).length}</b> · HP fully restored at Home.</div>${msHtml}`,
         btnLabel: 'Return to Home Hub',
         onConfirm: () => switchScreen('home'),
       });

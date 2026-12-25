@@ -135,6 +135,7 @@
       bossRushClears: 0,
       bossRushBestTime: null,
       endlessBestFloor: 0,
+      endlessMilestonesClaimed: [],
       bestComboEver: 0,
       spiritCoins: 1,
       spiritBlessings: { blessing_vigor: 0, blessing_might: 0, blessing_fortune: 0 },
@@ -713,8 +714,17 @@
     return { leveledUp: levelsGained > 0, level: h.level, levelsGained, nextXp: getXpForNextLevel(h.level) };
   }
 
+  function summarizeEndlessSpire(state) {
+    if (DungeonExpeditions && typeof DungeonExpeditions.summarizeEndlessSpireProgress === 'function') {
+      return DungeonExpeditions.summarizeEndlessSpireProgress(state);
+    }
+    return { bestFloor: (state && state.endlessBestFloor) || 0, claimedFloors: [], bonusAtk: 0, bonusHp: 0, nextMilestone: null, milestones: [] };
+  }
+
   function recordEndlessProgress(state, reachedFloor, battleLoot, killsMap) {
     recordBestiaryKills(state, killsMap);
+    if (!Array.isArray(state.endlessMilestonesClaimed)) state.endlessMilestonesClaimed = [];
+    const prevSummary = summarizeEndlessSpire(state);
     const isNewRecord = reachedFloor > (state.endlessBestFloor || 0);
     if (isNewRecord) state.endlessBestFloor = reachedFloor;
     const loot = battleLoot || { gold: 0, spiritCoins: 0, materials: {}, essences: {} };
@@ -731,9 +741,29 @@
     if (reachedFloor >= 2) {
       addWeaponMasteryXp(state, state.hero.weapon.classId, Math.min(50, reachedFloor * 10));
     }
+
+    // Evaluate permanent Endless Spire Floor Milestones (Floor 5 / 10 / 20)
+    const milestones = (DungeonExpeditions && DungeonExpeditions.ENDLESS_SPIRE_MILESTONES) || [];
+    const newlyClaimedMilestones = [];
+    for (const m of milestones) {
+      if (reachedFloor >= m.floor && !state.endlessMilestonesClaimed.includes(m.floor)) {
+        state.endlessMilestonesClaimed.push(m.floor);
+        state.spiritCoins = (state.spiritCoins || 0) + (m.spiritCoins || 0);
+        state.materials.star_quartz = (state.materials.star_quartz || 0) + (m.starQuartz || 0);
+        newlyClaimedMilestones.push(m);
+        state.diary.push(`🗼✨ Spire Milestone Unlocked: ${m.title} (${m.label})!`);
+      }
+    }
+    const spireSummary = summarizeEndlessSpire(state);
+    const deltaHp = Math.max(0, (spireSummary.bonusHp || 0) - (prevSummary.bonusHp || 0));
+    if (deltaHp > 0 && state.hero) {
+      state.hero.maxHp = (state.hero.maxHp || 100) + deltaHp;
+      state.hero.hp = Math.min(state.hero.maxHp, (state.hero.hp || 100) + deltaHp);
+    }
+
     advanceManaDay(state);
     state.diary.push(`🗼 Climbed Endless Mana Spire to Floor ${reachedFloor} (+${totalGold}g)!`);
-    return { reachedFloor, isNewRecord, totalGold };
+    return { reachedFloor, isNewRecord, totalGold, newlyClaimedMilestones, spireSummary };
   }
 
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
@@ -1064,6 +1094,9 @@
     const bestiaryAtk = Array.isArray(state.claimedBestiary) ? state.claimedBestiary.length : 0;
     const bossRematchSummary = summarizeBossRematch(state);
     const bossRematchBonusAtk = bossRematchSummary.bonusAtk || 0;
+    const spireSummary = summarizeEndlessSpire(state);
+    const spireBonusAtk = spireSummary.bonusAtk || 0;
+    const spireBonusHp = spireSummary.bonusHp || 0;
     const forged = summarizeForgedEquipment(state.hero);
     const bladeAura = getWeaponBladeAura(w);
     const fBonus = (w && w.forgeBonus) || { atk: 0, critBonus: 0, stMultBonus: 0 };
@@ -1092,6 +1125,8 @@
       orchardAlmanacBonusHp: orchardBonusHp,
       orchardAlmanacBonusLootPct: orchardBonusLootPct,
       bossRematchBonusAtk,
+      spireBonusAtk,
+      spireBonusHp,
       guestAura,
       weaknessMult: cards.weaknessMult,
       cardElement: cards.cardElement,
@@ -1106,6 +1141,7 @@
         fcBonusAtk +
         orchardBonusAtk +
         bossRematchBonusAtk +
+        spireBonusAtk +
         (guestAura.atkBonus || 0) +
         cards.atkBonus +
         (day.atkBonus || 0) +
@@ -2343,6 +2379,7 @@
     getWeaponAuraTier,
     claimErrand,
     claimAllReadyErrands,
+    summarizeEndlessSpire,
     recordEndlessProgress,
     evaluateResonances,
     getActiveResonancePairs,

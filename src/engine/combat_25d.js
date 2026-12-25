@@ -197,6 +197,9 @@
       this.rareDropBonusPct = (this.tileModifiers && this.tileModifiers.rareDropBonusPct) || 0;
       this.dryadRegenTimer = 3.0;
       this.endlessFloor = 1;
+      this.spireBlessings = [];
+      this.pendingSpireDraft = null;
+      this.onSpireDraftReady = typeof opts.onSpireDraftReady === 'function' ? opts.onSpireDraftReady : null;
       this.waveBannerTimer = 1.6;
       this.bossIntro = null;
       this.time = 0;
@@ -1155,6 +1158,50 @@
       };
     }
 
+    getSpireHudSnapshot() {
+      if (!this.encounter || !this.encounter.isEndless) return null;
+      return {
+        floor: this.endlessFloor || 1,
+        activeBlessings: Array.isArray(this.spireBlessings) ? this.spireBlessings.slice() : [],
+        pendingDraft: Boolean(this.pendingSpireDraft),
+      };
+    }
+
+    chooseSpireBlessing(blessingId) {
+      if (!this.encounter || !this.encounter.isEndless || !this.pendingSpireDraft) {
+        return { ok: false, reason: 'No Spire Blessing draft pending.' };
+      }
+      const choices = this.pendingSpireDraft.choices || [];
+      const chosen = choices.find((b) => b.id === blessingId) || choices[0];
+      if (!chosen) return { ok: false, reason: 'Invalid Spire Blessing choice.' };
+      const ef = chosen.effect || {};
+      if (ef.atkMult) this.heroStats.totalAtk = Math.round((this.heroStats.totalAtk || 14) * ef.atkMult);
+      if (ef.speedMult) this.heroStats.speedMult = (this.heroStats.speedMult || 1.0) * ef.speedMult;
+      if (ef.stMult) this.heroStats.stMult = (this.heroStats.stMult || 1.0) * ef.stMult;
+      if (ef.critBonus) this.heroStats.critChance = Math.min(0.95, (this.heroStats.critChance || 0.12) + ef.critBonus);
+      if (ef.instBonus) this.heroStats.instBonus = (this.heroStats.instBonus || 0) + ef.instBonus;
+      if (ef.defBonus) this.heroStats.totalDef = (this.heroStats.totalDef || 0) + ef.defBonus;
+      if (ef.maxHpBonus) {
+        this.player.maxHp += ef.maxHpBonus;
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + ef.maxHpBonus);
+      }
+      if (ef.fullHeal) this.player.hp = this.player.maxHp;
+      if (ef.healPct) {
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.round(this.player.maxHp * ef.healPct));
+      }
+      if (ef.stInstant) this.player.st = Math.min(100, this.player.st + ef.stInstant);
+
+      this.spireBlessings.push(chosen.id);
+      const nextFloor = this.pendingSpireDraft.nextFloor || (this.endlessFloor + 1);
+      this.pendingSpireDraft = null;
+      this.paused = false;
+      this._spawnBurst(this.player.x, this.player.z, 26, chosen.color || '#ffe066', 22);
+      this._spawnFloatingText(this.player.x, this.player.z - 62, `${chosen.icon} ${chosen.name.toUpperCase()}!`, chosen.color || '#ffe066', true);
+      if (this.audio && this.audio.playTrophy) this.audio.playTrophy();
+      this._spawnEndlessFloor(nextFloor);
+      return { ok: true, blessing: chosen, nextFloor, totalBlessings: this.spireBlessings.length };
+    }
+
     _commitDdaIfActive() {
       if (this.difficultyManager && !this.isDdaBypassed() && typeof this.difficultyManager.commitPendingDifficulty === 'function') {
         this.difficultyManager.setEnabled(this.adaptiveDifficulty);
@@ -1465,6 +1512,7 @@
 
     _spawnEndlessFloor(floor) {
       this._commitDdaIfActive();
+      this.enemies = [];
       this.endlessFloor = floor;
       this.waveBannerTimer = 1.6;
       const nfMult = this.heroStats.noFutureMode ? 1.6 : 1.0;
@@ -1472,7 +1520,14 @@
 
       let specs = [];
       if (floor % 3 === 0) {
-        const bossType = floor % 9 === 0 ? 'jumi_guardian' : floor % 6 === 0 ? 'arch_dragon_aurelion' : 'lord_brambelot';
+        const bossType =
+          DungeonExpeditions && typeof DungeonExpeditions.pickSpireBossForFloor === 'function'
+            ? DungeonExpeditions.pickSpireBossForFloor(floor, Schemas)
+            : floor % 9 === 0
+              ? 'jumi_guardian'
+              : floor % 6 === 0
+                ? 'arch_dragon_aurelion'
+                : 'lord_brambelot';
         specs = [{ type: bossType, x: 730, z: 360 }];
       } else {
         const pool = ['bramble_slime', 'cinder_imp', 'marsh_wisp', 'zephyr_sprite', 'prism_golem', 'sand_scorpion', 'phantom_corsair', 'clockwork_doll'];
@@ -3102,7 +3157,21 @@
           }
           this._spawnFloatingText(this.player.x, this.player.z - 54, `FLOOR ${this.endlessFloor} CLEAR! +${healAmt} HP`, '#ffe066', true);
           if (this.audio && this.audio.playFloorClear) this.audio.playFloorClear();
-          this._spawnEndlessFloor(this.endlessFloor + 1);
+          if (
+            this.endlessFloor % 3 === 0 &&
+            DungeonExpeditions &&
+            typeof DungeonExpeditions.rollSpireBlessingDraft === 'function'
+          ) {
+            this.pendingSpireDraft = {
+              clearedFloor: this.endlessFloor,
+              nextFloor: this.endlessFloor + 1,
+              choices: DungeonExpeditions.rollSpireBlessingDraft(this.endlessFloor, this.spireBlessings),
+            };
+            this.paused = true;
+            if (this.onSpireDraftReady) this.onSpireDraftReady(this.pendingSpireDraft);
+          } else {
+            this._spawnEndlessFloor(this.endlessFloor + 1);
+          }
         } else if (this.dungeonBranch && !this.dungeonBranch.currentRoomId.startsWith('main_')) {
           const roomId = this.dungeonBranch.currentRoomId;
           if (!this.roomCleared) {

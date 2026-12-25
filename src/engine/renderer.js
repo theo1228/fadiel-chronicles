@@ -2797,6 +2797,36 @@
         ctx.restore();
       }
 
+      // Endless Mana Spire Floor & Active Boons HUD Pill (stacked cleanly below upper plaques!)
+      const spireHud = combat.getSpireHudSnapshot ? combat.getSpireHudSnapshot() : null;
+      if (spireHud) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const spireY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0) +
+          (rmPace ? 24 : 0);
+        const boonCount = spireHud.activeBlessings.length;
+        const spireLabel = `🗼 SPIRE F${spireHud.floor} · ${boonCount} BOON${boonCount === 1 ? '' : 'S'}${spireHud.floor % 3 === 0 ? ' · 👑 BOSS' : ''}`;
+        const pillW = Math.max(168, Math.min(240, spireLabel.length * 6.8 + 18));
+        const pillX = this.w - pillW - 14;
+        ctx.fillStyle = 'rgba(30, 22, 48, 0.92)';
+        ctx.strokeStyle = spireHud.floor % 3 === 0 ? '#ffd166' : '#c77dff';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(pillX, spireY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = spireHud.floor % 3 === 0 ? '#fff2b2' : '#f0dcff';
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(spireLabel, pillX + pillW / 2, spireY + 13.5);
+        ctx.restore();
+      }
+
       // Step 10: Active Elemental Mana Weather Pill under Top-Right Plaque
       if (combat.weather) {
         ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';

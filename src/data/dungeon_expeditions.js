@@ -149,12 +149,149 @@
     return expanded;
   }
 
+  const ENDLESS_SPIRE_MILESTONES = [
+    {
+      floor: 5,
+      bonusAtk: 1,
+      bonusHp: 10,
+      spiritCoins: 2,
+      starQuartz: 1,
+      title: 'Spire Climber',
+      label: 'Floor 5: +1 ATK, +10 HP (+2 Spirit Coins, +1 Star Quartz)',
+    },
+    {
+      floor: 10,
+      bonusAtk: 2,
+      bonusHp: 20,
+      spiritCoins: 3,
+      starQuartz: 2,
+      title: 'Astral Ascendant',
+      label: 'Floor 10: +2 ATK, +20 HP (+3 Spirit Coins, +2 Star Quartz)',
+    },
+    {
+      floor: 20,
+      bonusAtk: 4,
+      bonusHp: 40,
+      spiritCoins: 5,
+      starQuartz: 3,
+      title: 'Sovereign of Eternity',
+      label: 'Floor 20: +4 ATK, +40 HP (+5 Spirit Coins, +3 Star Quartz)',
+    },
+  ];
+
+  const ENDLESS_SPIRE_BLESSINGS = [
+    {
+      id: 'spire_fury',
+      name: 'Spire Fury',
+      icon: '⚔',
+      color: '#ff8a4c',
+      desc: '+18% Hero ATK for the rest of this Spire climb.',
+      effect: { atkMult: 1.18 },
+    },
+    {
+      id: 'spire_tempo',
+      name: 'Astral Tempo',
+      icon: '⚡',
+      color: '#72efdd',
+      desc: '+14% Attack/Move Speed & +15% ST Charge.',
+      effect: { speedMult: 1.14, stMult: 1.15 },
+    },
+    {
+      id: 'spire_vitality',
+      name: 'Mana Font',
+      icon: '💚',
+      color: '#80ed99',
+      desc: '+25 Max HP for this run & Full HP Restore!',
+      effect: { maxHpBonus: 25, fullHeal: true },
+    },
+    {
+      id: 'spire_crit',
+      name: 'Starlight Edge',
+      icon: '★',
+      color: '#ffe066',
+      desc: '+12% Critical Hit Chance & +25 ST immediately.',
+      effect: { critBonus: 0.12, stInstant: 25 },
+    },
+    {
+      id: 'spire_instrument',
+      name: 'Harmonic Surge',
+      icon: '🎵',
+      color: '#c77dff',
+      desc: '+25% Instrument & Special Technique Power.',
+      effect: { instBonus: 12, stMult: 1.2 },
+    },
+    {
+      id: 'spire_aegis',
+      name: 'Sovereign Ward',
+      icon: '🛡',
+      color: '#74c0fc',
+      desc: '+3 DEF for this climb & restore 50% Max HP.',
+      effect: { defBonus: 3, healPct: 0.5 },
+    },
+  ];
+
+  function summarizeEndlessSpireProgress(state) {
+    const bestFloor = Math.max(0, Number((state && state.endlessBestFloor) || 0));
+    const claimedRaw = (state && Array.isArray(state.endlessMilestonesClaimed)) ? state.endlessMilestonesClaimed : [];
+    const claimedSet = new Set(claimedRaw.map((n) => Number(n)));
+    let bonusAtk = 0;
+    let bonusHp = 0;
+    let nextMilestone = null;
+    for (const m of ENDLESS_SPIRE_MILESTONES) {
+      if (bestFloor >= m.floor || claimedSet.has(m.floor)) {
+        bonusAtk = Math.max(bonusAtk, m.bonusAtk);
+        bonusHp = Math.max(bonusHp, m.bonusHp);
+      } else if (!nextMilestone) {
+        nextMilestone = m;
+      }
+    }
+    return {
+      bestFloor,
+      claimedFloors: Array.from(claimedSet).sort((a, b) => a - b),
+      bonusAtk,
+      bonusHp,
+      nextMilestone,
+      milestones: ENDLESS_SPIRE_MILESTONES,
+    };
+  }
+
+  function pickSpireBossForFloor(floor, Schemas) {
+    const enemies = (Schemas && Schemas.ENEMIES) || {};
+    const bosses = Object.values(enemies)
+      .filter((en) => en && en.isBoss && !en.isDummy)
+      .sort((a, b) => (a.maxHp || 0) - (b.maxHp || 0));
+    if (bosses.length === 0) return 'lord_brambelot';
+    const bossIndex = Math.max(0, Math.floor(Math.max(3, Number(floor) || 3) / 3) - 1);
+    return bosses[bossIndex % bosses.length].id;
+  }
+
+  function rollSpireBlessingDraft(floor, activeBoons) {
+    const countMap = {};
+    for (const id of Array.isArray(activeBoons) ? activeBoons : []) {
+      countMap[id] = (countMap[id] || 0) + 1;
+    }
+    const total = ENDLESS_SPIRE_BLESSINGS.length;
+    const startIdx = Math.max(0, Math.floor((Number(floor) || 3) / 3) * 2) % total;
+    // Prefer less-stacked blessings while guaranteeing 3 distinct choices
+    const ranked = ENDLESS_SPIRE_BLESSINGS.map((b, i) => ({
+      blessing: b,
+      stacks: countMap[b.id] || 0,
+      order: (i - startIdx + total) % total,
+    })).sort((a, b) => a.stacks - b.stacks || a.order - b.order);
+    return ranked.slice(0, 3).map((r) => r.blessing);
+  }
+
   const api = {
     EXPEDITION_DEPTHS,
     WORLD_TIERS,
+    ENDLESS_SPIRE_MILESTONES,
+    ENDLESS_SPIRE_BLESSINGS,
     getWorldTierMeta,
     getExpeditionDepthMeta,
     expandEncounterWaves,
+    summarizeEndlessSpireProgress,
+    pickSpireBossForFloor,
+    rollSpireBlessingDraft,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
