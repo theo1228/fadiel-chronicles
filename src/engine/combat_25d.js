@@ -75,6 +75,11 @@
     constructor(opts) {
       const baseEncounter = opts.customEncounter || Schemas.ENCOUNTERS[opts.encounterId] || Schemas.ENCOUNTERS.whispering_woods_glade;
       this.rematchBossId = opts.rematchBossId || (baseEncounter && baseEncounter.rematchBossId) || null;
+      this.rematchParTimes = opts.rematchParTimes || (baseEncounter && baseEncounter.parTimes) || null;
+      this.rematchBestTime =
+        opts.rematchBestTime !== undefined && opts.rematchBestTime !== null
+          ? Number(opts.rematchBestTime)
+          : null;
       this.expeditionDepth = opts.expeditionDepth || null;
       this.worldTier = opts.worldTier || 1;
       this.worldCycle = Math.max(1, Number(opts.worldCycle) || 1);
@@ -1111,6 +1116,43 @@
     getDdaSnapshot() {
       if (!this.difficultyManager || typeof this.difficultyManager.getSnapshot !== 'function') return null;
       return this.difficultyManager.getSnapshot(this.isDdaBypassed());
+    }
+
+    getRematchPaceSnapshot() {
+      if (!this.encounter || !this.encounter.isBossRematch || !this.rematchBossId) return null;
+      const bossDef = Schemas.ENEMIES && Schemas.ENEMIES[this.rematchBossId];
+      const par =
+        this.rematchParTimes ||
+        (bossDef
+          ? (() => {
+              const hp = Math.max(100, Number(bossDef.maxHp || bossDef.hp || 220));
+              const goldSec = Math.round(25 + Math.min(55, hp / 35));
+              return { goldSec, silverSec: Math.round(goldSec * 1.55), bronzeSec: Math.round(goldSec * 2.2) };
+            })()
+          : { goldSec: 35, silverSec: 55, bronzeSec: 77 });
+      const elapsedSec = Math.max(0, Number((this.time || 0).toFixed(1)));
+      let currentMedal = 'bronze';
+      let targetSec = null;
+      if (elapsedSec <= par.goldSec) {
+        currentMedal = 'gold';
+        targetSec = par.goldSec;
+      } else if (elapsedSec <= par.silverSec) {
+        currentMedal = 'silver';
+        targetSec = par.silverSec;
+      }
+      const remainingToGold = par.goldSec - elapsedSec;
+      const warnGold = currentMedal === 'gold' && remainingToGold <= 5.0 && remainingToGold >= 0;
+      return {
+        bossId: this.rematchBossId,
+        elapsedSec,
+        goldSec: par.goldSec,
+        silverSec: par.silverSec,
+        bronzeSec: par.bronzeSec,
+        currentMedal,
+        targetSec,
+        warnGold,
+        bestTime: Number.isFinite(this.rematchBestTime) ? this.rematchBestTime : null,
+      };
     }
 
     _commitDdaIfActive() {

@@ -3321,9 +3321,12 @@
     hideStoryModal();
     audio.playColiseumStart();
     activeEncounterArtifactId = 'boss_rematch_arena';
+    const prevRmRec = state.bossRematchRecords && state.bossRematchRecords[bossId];
     activeCombat = new Combat25D({
       customEncounter: res.encounter,
       rematchBossId: bossId,
+      rematchParTimes: res.parTimes,
+      rematchBestTime: prevRmRec && prevRmRec.bestTime !== null ? prevRmRec.bestTime : null,
       artifactId: res.encounter.sourceArtifactId,
       tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 30, dominantElement: res.boss.element || 'light' },
       heroStats: LandMake.getEffectiveHeroStats(state),

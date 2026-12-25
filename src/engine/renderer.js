@@ -2751,6 +2751,52 @@
         ctx.restore();
       }
 
+      // Live Boss Rematch Split-Timer Pace Pill (stacked cleanly below Weather, Story Guest, No Encounters & F3 DDA!)
+      const rmPace = combat.getRematchPaceSnapshot ? combat.getRematchPaceSnapshot() : null;
+      if (rmPace) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const paceY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0);
+        const pulse = rmPace.warnGold ? 0.55 + 0.45 * Math.sin((combat.time || 0) * 14) : 1.0;
+        const medalIcon = rmPace.currentMedal === 'gold' ? '🥇' : rmPace.currentMedal === 'silver' ? '🥈' : '🥉';
+        const strokeCol = rmPace.warnGold
+          ? `rgba(255, 168, 42, ${pulse.toFixed(2)})`
+          : rmPace.currentMedal === 'gold'
+            ? '#ffd166'
+            : rmPace.currentMedal === 'silver'
+              ? '#c5d3e0'
+              : '#d99152';
+        const textCol = rmPace.warnGold
+          ? '#ffd166'
+          : rmPace.currentMedal === 'gold'
+            ? '#fff2b2'
+            : rmPace.currentMedal === 'silver'
+              ? '#e6f0fa'
+              : '#f5cfa8';
+        const targetPart = rmPace.targetSec !== null ? ` / ${rmPace.targetSec}s` : ' (CLEAR)';
+        const pbPart = rmPace.bestTime !== null ? ` · PB ${rmPace.bestTime.toFixed(1)}s` : '';
+        const paceLabel = `${medalIcon} ${rmPace.elapsedSec.toFixed(1)}s${targetPart}${pbPart}`;
+        const pillW = Math.max(176, Math.min(246, paceLabel.length * 6.8 + 20));
+        const pillX = this.w - pillW - 14;
+        ctx.fillStyle = rmPace.warnGold ? 'rgba(66, 36, 14, 0.94)' : 'rgba(34, 24, 18, 0.92)';
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = rmPace.warnGold ? 2.0 : 1.4;
+        ctx.beginPath();
+        ctx.roundRect(pillX, paceY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = textCol;
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(paceLabel, pillX + pillW / 2, paceY + 13.5);
+        ctx.restore();
+      }
+
       // Step 10: Active Elemental Mana Weather Pill under Top-Right Plaque
       if (combat.weather) {
         ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';
