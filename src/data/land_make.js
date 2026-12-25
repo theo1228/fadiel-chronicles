@@ -1197,6 +1197,26 @@
     const guestAura = StoryGuests && typeof StoryGuests.getActiveGuestAura === 'function'
       ? StoryGuests.getActiveGuestAura(state)
       : { atkBonus: 0, defBonus: 0, critBonus: 0, speedMult: 1.0, stMult: 1.0, instBonus: 0, lootBonusPct: 0, parryBonus: 0, hpRegen: 0, tier: 0, auraName: '' };
+    const totalAtk =
+      wClass.baseAtk +
+      (w.temperBonusAtk || 0) +
+      forged.weaponAtkBonus +
+      (fBonus.atk || 0) +
+      fcBonusAtk +
+      orchardBonusAtk +
+      bossRematchBonusAtk +
+      spireBonusAtk +
+      (guestAura.atkBonus || 0) +
+      cards.atkBonus +
+      (day.atkBonus || 0) +
+      res.atkBonus +
+      (relic ? relic.atkBonus || 0 : 0) +
+      sb.atkBonus +
+      con.atkBonus +
+      masteryAtk +
+      synAtk +
+      heroLvAtk +
+      bestiaryAtk;
     return {
       weaponClass: wClass,
       masteryLv,
@@ -1220,26 +1240,7 @@
       totalDef: forged.totalDef + (guestAura.defBonus || 0),
       elementResistances: forged.resistances,
       critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0)).toFixed(2)),
-      totalAtk:
-        wClass.baseAtk +
-        (w.temperBonusAtk || 0) +
-        forged.weaponAtkBonus +
-        (fBonus.atk || 0) +
-        fcBonusAtk +
-        orchardBonusAtk +
-        bossRematchBonusAtk +
-        spireBonusAtk +
-        (guestAura.atkBonus || 0) +
-        cards.atkBonus +
-        (day.atkBonus || 0) +
-        res.atkBonus +
-        (relic ? relic.atkBonus || 0 : 0) +
-        sb.atkBonus +
-        con.atkBonus +
-        masteryAtk +
-        synAtk +
-        heroLvAtk +
-        bestiaryAtk,
+      totalAtk,
       stMult:
         cards.stMult *
         (day.stBonus || 1.0) *

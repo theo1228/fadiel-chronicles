@@ -117,6 +117,9 @@
         },
         opts.heroStats || {}
       );
+      if (typeof this.heroStats.totalAtk === 'number' && this.heroStats.totalAtk > 24) {
+        this.heroStats.totalAtk = 24 + Math.round((this.heroStats.totalAtk - 24) * 0.45);
+      }
       this.storyBoon = opts.storyBoon || null;
       this.activeSeals = Array.isArray(this.heroStats.challengeSeals) ? this.heroStats.challengeSeals : [];
       if (this.activeSeals.includes('glass_blade')) {
@@ -1360,8 +1363,13 @@
         const scaledHp = def.isDummy
           ? def.maxHp
           : Math.round(def.maxHp * (this.tileModifiers.enemyHpMult || 1) * nfMult * wtMeta.hpMult * cycleScale * (isElite ? 1.4 : 1.0));
-        const scaledAtk = Math.round(def.atk * (this.tileModifiers.enemyAtkMult || 1) * nfAtkMult * wtMeta.atkMult * cycleScale * boonAtkMult * (isElite ? 1.15 : 1.0));
+        const scaledAtk = Math.round(def.atk * 2.15 * (this.tileModifiers.enemyAtkMult || 1) * nfAtkMult * wtMeta.atkMult * cycleScale * boonAtkMult * (isElite ? 1.22 : 1.0));
         const inst = this._makeEnemyInstance(`w${idx}_e${i}`, def, scaledHp, scaledAtk, sp.x, sp.z, i);
+        if (!def.isDummy) {
+          inst.speed *= 1.32;
+          inst.lungeSpeed = (inst.lungeSpeed || 240) * 1.28;
+          inst.windupSec = Math.max(0.18, (inst.windupSec || 0.45) * 0.64);
+        }
         if (isElite) {
           inst.isElite = true;
           inst.name = `👑 ${inst.name}`;
@@ -1565,6 +1573,8 @@
         burnTimer: 0,
         burnTick: 0,
         chillTimer: 0,
+        poiseHits: 0,
+        poiseArmorTimer: 0,
         animPhase: i * 1.3,
         didHitThisLunge: false,
       };
@@ -1607,10 +1617,12 @@
       specs.forEach((sp, i) => {
         const def = Schemas.ENEMIES[sp.type] || Schemas.ENEMIES.bramble_slime;
         const scaledHp = Math.round(def.maxHp * floorMult * nfMult * mutHpMult);
-        const scaledAtk = Math.round(def.atk * (1 + (floor - 1) * 0.08) * nfMult * mutAtkMult);
+        const scaledAtk = Math.round(def.atk * 2.15 * (1 + (floor - 1) * 0.12) * nfMult * mutAtkMult);
         const inst = this._makeEnemyInstance(`f${floor}_e${i}`, def, scaledHp, scaledAtk, sp.x, sp.z, i);
-        if (mutSpdMult !== 1.0 && inst && typeof inst.speed === 'number') {
-          inst.speed = Math.round(inst.speed * mutSpdMult);
+        if (!def.isDummy) {
+          inst.speed = Math.round((inst.speed || 95) * 1.32 * mutSpdMult);
+          inst.lungeSpeed = (inst.lungeSpeed || 240) * 1.28;
+          inst.windupSec = Math.max(0.18, (inst.windupSec || 0.45) * 0.64);
         }
         this.enemies.push(inst);
         if (def.isBoss) this._triggerBossIntro(def);
@@ -3803,9 +3815,15 @@
         this.stats.critsLanded += 1;
       }
 
-      // Step 18: Boss Guard-Break Bonus (+50% DMG while Broken!) & Stagger Buildup
+      // Step 18: Boss Guard-Break Bonus (+50% DMG while Broken!) & Enemy Armor Toughness DR
       const isBroken = e.isBoss && e.breakTimer > 0;
-      if (isBroken) totalDmg = Math.round(totalDmg * 1.5);
+      if (isBroken) {
+        totalDmg = Math.round(totalDmg * 1.5);
+      } else if (!e.isDummy && !isHeavy && !isCrit && !isWeakness && !isSpecial) {
+        // Basic light-attack spam faces armor toughness — rewarding Heavy Guard-Breaks, Parry, Crit & Elemental Weakness!
+        const armorMult = (e.isBoss || e.isElite) ? 0.58 : 0.68;
+        totalDmg = Math.max(1, Math.round(totalDmg * armorMult));
+      }
       if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
         const hammerMult = wc.id === 'hammer' ? 1.45 : 1.0;
         const chargeStag = isHeavy && this.player.isChargedStrike ? 1.9 : 1.0;
@@ -3853,10 +3871,19 @@
           e.vy = isSpecial ? 305 : isHeavy ? TUNING.heavyAttack.launchY : TUNING.quickCombo.launchY;
         }
       }
-      if (!e.isBoss || isHeavy) {
+      const inUninterruptibleBossAtk = e.isBoss && e.breakTimer <= 0 && (e.state === 'windup' || e.state === 'lunge');
+      const hasPoiseArmor = (e.poiseArmorTimer || 0) > 0 && !isBroken;
+      if ((!e.isBoss || isHeavy) && !inUninterruptibleBossAtk && !hasPoiseArmor) {
+        e.poiseHits = (e.poiseHits || 0) + 1;
+        const poiseCap = e.isBoss ? 1 : (e.isElite ? 2 : 3);
         const styleStun = WeaponStyles ? (WeaponStyles.getStyleProfile(wc.id).stunBonus || 0) : 0;
         e.state = 'stun';
-        e.stateTimer = ((isHeavy ? 0.45 : 0.24) + styleStun) * (e.isBoss ? 0.55 : 1.0);
+        e.stateTimer = ((isHeavy ? 0.36 : 0.19) + styleStun) * (e.isBoss ? 0.45 : 1.0);
+        if (e.poiseHits >= poiseCap) {
+          e.poiseHits = 0;
+          e.poiseArmorTimer = e.isBoss ? 3.0 : 2.4;
+          this._spawnFloatingText(e.x, e.z - 56, '⚡ POISE!', '#ffd166', false);
+        }
       }
 
       // Hammer bonus stun & Elemental Tempering Procs (+ Step 27 Explosive Elemental Reactions!)
@@ -4724,6 +4751,7 @@
         }
         if (e.breakTimer > 0) e.breakTimer = Math.max(0, e.breakTimer - dt);
         if (e.guardBrokenTimer > 0) e.guardBrokenTimer = Math.max(0, e.guardBrokenTimer - dt);
+        if (e.poiseArmorTimer > 0) e.poiseArmorTimer = Math.max(0, e.poiseArmorTimer - dt);
 
         if (e.burnTimer > 0) {
           e.burnTimer -= dt;
@@ -4762,10 +4790,10 @@
 
         // Boss Special Attack & Telegraphed Arena Set-Pieces
         if (e.isBoss) {
-          e.setPieceCd = (e.setPieceCd !== undefined ? e.setPieceCd : 4.4) - dt;
+          e.setPieceCd = (e.setPieceCd !== undefined ? e.setPieceCd : 2.6) - dt;
           const spSpec = Schemas.BOSS_SET_PIECES && Schemas.BOSS_SET_PIECES[e.type];
           if (spSpec && e.setPieceCd <= 0 && e.breakTimer <= 0) {
-            e.setPieceCd = e.phase >= 2 ? 4.2 : 5.6;
+            e.setPieceCd = e.phase >= 2 ? 2.5 : 3.4;
             const hz = {
               id: `hz_${Math.round(this.time * 100)}_${e.id}`,
               bossId: e.id,
@@ -4817,7 +4845,7 @@
               }
               this._spawnFloatingText(e.x, e.z - 70, e.phase === 3 ? 'JUMI STARBURST!' : 'PRISM BLINK!', '#9be0ff', true);
             } else {
-              e.orbCd = e.phase === 3 ? 1.8 : e.phase === 2 ? 2.2 : 3.3;
+              e.orbCd = e.phase === 3 ? 1.05 : e.phase === 2 ? 1.35 : 1.95;
               const spread =
                 e.phase === 3
                   ? [-0.54, -0.36, -0.18, 0, 0.18, 0.36, 0.54]
@@ -4877,9 +4905,9 @@
                 });
               }
               this._spawnFloatingText(e.x, e.z - 48, '✧ ARCANE VOLLEY!', '#a8d8ff', false);
-              e.castCd = 2.3;
+              e.castCd = 1.3;
               e.state = 'recover';
-              e.stateTimer = 0.55;
+              e.stateTimer = 0.25;
             }
           } else if (e.state === 'recover') {
             e.stateTimer -= dt;
@@ -5012,7 +5040,7 @@
           }
           if (e.stateTimer <= 0) {
             e.state = 'recover';
-            e.stateTimer = e.isBoss && e.phase === 2 ? 0.42 : 0.58;
+            e.stateTimer = e.isBoss && e.phase === 2 ? 0.20 : 0.28;
           }
         } else if (e.state === 'recover') {
           e.stateTimer -= dt;
@@ -5123,8 +5151,8 @@
           p.guardSessionCounted = true;
           this.recordAbilityUse('guard');
         }
-        const swordParry = this.heroStats.weaponClass && this.heroStats.weaponClass.id === 'sword' ? 0.08 : 0;
-        const parryWin = 0.24 + swordParry + (this.heroStats.parryWindowBonus || 0);
+        const swordParry = this.heroStats.weaponClass && this.heroStats.weaponClass.id === 'sword' ? 0.04 : 0;
+        const parryWin = 0.16 + swordParry + (this.heroStats.parryWindowBonus || 0);
         if (p.guardTime <= parryWin) {
           this.stats.parriesLanded += 1;
           const stBonus = swordParry > 0 ? 40 : 30;
@@ -5155,10 +5183,10 @@
         }
         const earthWeather = this.weather.id === 'earth' ? 0.9 : 1.0;
         const guardTraitMit = 1 - ((this.heroStats && this.heroStats.forgeTraits && this.heroStats.forgeTraits.guardMitBonus) || 0);
-        const chip = Math.max(1, Math.round(atkAmt * 0.25 * earthWeather * guardTraitMit));
+        const chip = Math.max(2, Math.round(atkAmt * 0.38 * earthWeather * guardTraitMit));
         p.hp = Math.max(0, p.hp - chip);
-        p.st = Math.min(100, p.st + 8);
-        p.invuln = 0.45;
+        p.st = Math.min(100, p.st + 6);
+        p.invuln = 0.24;
         this._spawnFloatingText(p.x, p.z - 44, `GUARD -${chip}`, '#9fd8ff', false);
         if (p.hp <= 0) this.status = 'defeat';
         return;
@@ -5178,8 +5206,8 @@
       if (p.hp <= 0 && !this.secondWindUsed && p.st >= 50) {
         this.secondWindUsed = true;
         p.st = Math.max(0, p.st - 50);
-        p.hp = Math.max(18, Math.round(p.maxHp * 0.25));
-        p.invuln = 1.45;
+        p.hp = Math.max(18, Math.round(p.maxHp * 0.14));
+        p.invuln = 0.80;
         p.state = 'idle';
         this.hitstop = 0.095;
         this._addDirectionalShake(10, 0, 0.3);
@@ -5199,7 +5227,7 @@
       this.comboCount = 0;
       this.comboTimer = 0;
       p.st = Math.min(100, p.st + (TUNING.specialTech.damageTakenStGain || 12));
-      p.invuln = 0.72;
+      p.invuln = 0.38;
       p.state = 'hurt';
       p.attackPhase = 'none';
       p.stateTimer = 0.20;
@@ -5261,12 +5289,12 @@
         const hitP1 = Math.hypot(p.x - pk.x, p.z - pk.z) <= 34;
         const hitP2 = p2 && p2.reviveTimer <= 0 && Math.hypot(p2.x - pk.x, p2.z - pk.z) <= 34;
         if (hitP1 || hitP2) {
-          p.hp = Math.min(p.maxHp, p.hp + 20);
-          p.st = Math.min(100, p.st + 25);
-          if (p2) p2.hp = Math.min(p2.maxHp, p2.hp + 20);
+          p.hp = Math.min(p.maxHp, p.hp + 10);
+          p.st = Math.min(100, p.st + 15);
+          if (p2) p2.hp = Math.min(p2.maxHp, p2.hp + 10);
           if (this.audio && this.audio.playHeal) this.audio.playHeal();
           this._spawnBurst(pk.x, pk.z, 18, '#ff9aa2', 14);
-          this._spawnFloatingText(pk.x, pk.z - 42, '+20 HP · +25 ST 🍓', '#ffe066', true);
+          this._spawnFloatingText(pk.x, pk.z - 42, '+10 HP · +15 ST 🍓', '#ffe066', true);
         } else {
           kept.push(pk);
         }
