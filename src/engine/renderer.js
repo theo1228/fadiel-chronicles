@@ -3058,6 +3058,41 @@
         ctx.restore();
       }
 
+      // 8-Spirit Resonance Sanctuary Active Patron HUD Pill (stacked cleanly below all upper plaques!)
+      const patHud = combat.getPatronHudSnapshot ? combat.getPatronHudSnapshot() : null;
+      if (patHud) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const patY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0) +
+          (rmPace ? 24 : 0) +
+          (spireHud ? 24 : 0) +
+          (weHud ? 24 : 0) +
+          (jumiHud ? 24 : 0) +
+          (feastHud ? 24 : 0) +
+          (labHud ? 24 : 0) +
+          (awHud ? 24 : 0);
+        const pLabel = patHud.label;
+        const pillW = Math.max(170, Math.min(312, pLabel.length * 6.3 + 22));
+        const pillX = this.w - pillW - 14;
+        ctx.fillStyle = 'rgba(24, 28, 46, 0.90)';
+        ctx.strokeStyle = patHud.color || '#ffe066';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(pillX, patY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff9e6';
+        ctx.font = 'bold 9.8px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(pLabel, pillX + pillW / 2, patY + 13.5);
+        ctx.restore();
+      }
+
       // Step 10: Active Elemental Mana Weather Pill under Top-Right Plaque
       if (combat.weather) {
         ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';

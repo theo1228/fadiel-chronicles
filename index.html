@@ -778,7 +778,7 @@
       88% { opacity: 0.65; }
       100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
     }
-    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal {
+    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal {
       position: fixed;
       inset: 0;
       background: rgba(34, 24, 16, 0.68);
@@ -1088,6 +1088,9 @@
       <div id="home-relics" class="craft-grid" style="grid-template-columns:repeat(2,1fr);"></div>
       <hr style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
       <h2>✦ Elemental Spirit Altar</h2>
+      <div style="margin-bottom:8px;">
+        <button id="btn-spirit-sanctuary" class="btn btn-primary">🎵 8-Spirit Resonance Sanctuary</button>
+      </div>
       <div id="home-spirit-info" class="muted" style="margin-bottom:6px;"></div>
       <div id="home-spirit-blessings" class="craft-grid"></div>
       </div>
@@ -1431,6 +1434,21 @@
     </div>
   </div>
 
+  <!-- 8-SPIRIT RESONANCE SANCTUARY MODAL -->
+  <div id="spirit-sanctuary-modal" class="hidden" role="dialog" aria-modal="true" aria-label="8-Spirit Resonance Sanctuary">
+    <div class="modal-card" style="max-width:820px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">🎵 8-Spirit Resonance Sanctuary</h2>
+          <div id="sanct-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button id="btn-sanct-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <div id="sanct-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px;"></div>
+      <div id="sanct-body" style="max-height:60vh;overflow-y:auto;padding-right:4px;display:flex;flex-direction:column;gap:9px;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -1460,17 +1478,18 @@
   <script src="src/data/hearth_kitchen.js?v=66"></script>
   <script src="src/data/mana_labyrinth.js?v=67"></script>
   <script src="src/data/weapon_awakening.js?v=68"></script>
-  <script src="src/data/save_schema.js?v=68"></script>
-  <script src="src/data/land_make.js?v=68"></script>
+  <script src="src/data/spirit_sanctuary.js?v=69"></script>
+  <script src="src/data/save_schema.js?v=69"></script>
+  <script src="src/data/land_make.js?v=69"></script>
   <script src="src/engine/asset_loader.js?v=52"></script>
   <script src="src/data/biome_audio.js?v=52"></script>
-  <script src="src/engine/audio.js?v=68"></script>
+  <script src="src/engine/audio.js?v=69"></script>
   <script src="src/engine/difficulty_manager.js?v=55"></script>
   <script src="src/engine/companion_sync.js?v=52"></script>
-  <script src="src/engine/combat_25d.js?v=68"></script>
+  <script src="src/engine/combat_25d.js?v=69"></script>
   <script src="src/engine/sprites_lom.js?v=52"></script>
-  <script src="src/engine/renderer.js?v=68"></script>
-  <script src="src/engine/gamepad_ui.js?v=68"></script>
-  <script src="src/main.js?v=68"></script>
+  <script src="src/engine/renderer.js?v=69"></script>
+  <script src="src/engine/gamepad_ui.js?v=69"></script>
+  <script src="src/main.js?v=69"></script>
 </body>
 </html>

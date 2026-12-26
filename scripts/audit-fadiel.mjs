@@ -87,6 +87,7 @@ const loadOrder = [
   'data/hearth_kitchen.js',
   'data/mana_labyrinth.js',
   'data/weapon_awakening.js',
+  'data/spirit_sanctuary.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -94,7 +95,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, HearthKitchen, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, QuestFlowchart, RingRingLand, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, HearthKitchen, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, QuestFlowchart, RingRingLand, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -513,6 +514,28 @@ assertCheck(
     rendererSrc.includes('getAwakeningHudSnapshot') &&
     gamepadUiSrc.includes('weapon-awakening-modal'),
   'Weapon Awakening Art Trees parity (6 Weapons x 2 Paths x 3 Tiers = 36 Nodes, Evolved Finishers, Grand Arms 6/12/24, Modal, HUD & Gamepad)'
+);
+
+// 22. 8-Spirit Resonance Sanctuary Parity Gate (8 Spirits Lv.1-5, 4 Chime Notes, Harmonic Loom, 12/24/40 Milestones, Modal, HUD & Gamepad)
+const sanctAll8Valid = Boolean(SpiritSanctuary) &&
+  SpiritSanctuary.SPIRIT_IDS.length === 8 &&
+  SpiritSanctuary.SPIRIT_IDS.every((sid) => {
+    const def = SpiritSanctuary.SPIRIT_SANCTUARY_CATALOG[sid];
+    return Boolean(def && Array.isArray(def.motif) && def.motif.length >= 3 && def.patronAura);
+  });
+assertCheck(
+  sanctAll8Valid &&
+    Array.isArray(SpiritSanctuary.CHIME_NOTES) &&
+    SpiritSanctuary.CHIME_NOTES.length === 4 &&
+    Array.isArray(SpiritSanctuary.GRAND_HARMONY_MILESTONES) &&
+    SpiritSanctuary.GRAND_HARMONY_MILESTONES.length === 3 &&
+    indexHtml.includes('id="btn-spirit-sanctuary"') &&
+    indexHtml.includes('id="spirit-sanctuary-modal"') &&
+    mainJsSrc.includes('openSpiritSanctuaryModal') &&
+    mainJsSrc.includes('handleSanctuaryNoteInput') &&
+    rendererSrc.includes('getPatronHudSnapshot') &&
+    gamepadUiSrc.includes('spirit-sanctuary-modal'),
+  '8-Spirit Resonance Sanctuary parity (8 Spirits Lv.1-5, 4-Note Harmony Game, Harmonic Loom, 12/24/40 Milestones, Modal, HUD & Gamepad)'
 );
 
 // Print summary

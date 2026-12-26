@@ -58,6 +58,7 @@
       HearthKitchen,
       ManaLabyrinth,
       WeaponAwakening,
+      SpiritSanctuary,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -378,6 +379,22 @@
           activePaths: { sword: 'paladin_aegis', spear: 'skyward_dragoon', hammer: 'earthshaker_titan', bow: 'moonlight_ranger', gloves: 'cyclone_brawler', staff: 'astral_archmage' },
           milestonesClaimed: [],
           totalRespecs: 0,
+        };
+      }
+
+      // 8-Spirit Resonance Sanctuary backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (SpiritSanctuary && typeof SpiritSanctuary.ensureSanctuaryState === 'function') {
+        SpiritSanctuary.ensureSanctuaryState(parsed);
+      } else if (!parsed.spiritSanctuary || typeof parsed.spiritSanctuary !== 'object') {
+        parsed.spiritSanctuary = {
+          spiritXp: { wisp: 0, shade: 0, dryad: 0, aura: 0, sala: 0, gnome: 0, jinn: 0, undine: 0 },
+          activePatronId: 'wisp',
+          lastFreeHarmonyDay: -1,
+          perfectStreak: 0,
+          bestStreak: 0,
+          totalSessions: 0,
+          totalCoinsWoven: 0,
+          milestonesClaimed: [],
         };
       }
 

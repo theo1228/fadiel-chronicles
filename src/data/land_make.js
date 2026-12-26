@@ -100,6 +100,11 @@
       ? require('./weapon_awakening.js')
       : (root.LOM && root.LOM.WeaponAwakening) || null;
 
+  const SpiritSanctuary =
+    typeof module !== 'undefined' && module.exports
+      ? require('./spirit_sanctuary.js')
+      : (root.LOM && root.LOM.SpiritSanctuary) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -260,6 +265,16 @@
         activePaths: { sword: 'paladin_aegis', spear: 'skyward_dragoon', hammer: 'earthshaker_titan', bow: 'moonlight_ranger', gloves: 'cyclone_brawler', staff: 'astral_archmage' },
         milestonesClaimed: [],
         totalRespecs: 0,
+      },
+      spiritSanctuary: SpiritSanctuary ? SpiritSanctuary.createDefaultSanctuaryState() : {
+        spiritXp: { wisp: 0, shade: 0, dryad: 0, aura: 0, sala: 0, gnome: 0, jinn: 0, undine: 0 },
+        activePatronId: 'wisp',
+        lastFreeHarmonyDay: -1,
+        perfectStreak: 0,
+        bestStreak: 0,
+        totalSessions: 0,
+        totalCoinsWoven: 0,
+        milestonesClaimed: [],
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -630,7 +645,10 @@
     const awakeningHp = (WeaponAwakening && typeof WeaponAwakening.getActiveAwakeningProfile === 'function')
       ? (WeaponAwakening.getActiveAwakeningProfile(state, activeWClass).hpBonus || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp;
+    const sanctuaryHp = (SpiritSanctuary && typeof SpiritSanctuary.summarizeSanctuaryBonuses === 'function')
+      ? (SpiritSanctuary.summarizeSanctuaryBonuses(state).hpBonus || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -1180,6 +1198,48 @@
     return res;
   }
 
+  // ==================== 8-SPIRIT RESONANCE SANCTUARY WRAPPERS ====================
+  function summarizeSpiritSanctuary(state) {
+    if (!SpiritSanctuary) return null;
+    return SpiritSanctuary.summarizeSanctuary(state);
+  }
+
+  function resolveSanctuaryHarmony(state, spiritId, playedNotes, opts) {
+    if (!SpiritSanctuary) return { ok: false, reason: 'Spirit Sanctuary unavailable.' };
+    const res = SpiritSanctuary.resolveHarmonySession(state, spiritId, playedNotes, opts);
+    if (res && res.ok) {
+      evaluateResonances(state);
+      if (res.newlyUnlockedMilestones && res.newlyUnlockedMilestones.some((m) => m.homeManaBonus > 0)) {
+        recalculateMana(state);
+      }
+    }
+    return res;
+  }
+
+  function weaveSanctuarySpiritCoin(state, spiritId) {
+    if (!SpiritSanctuary) return { ok: false, reason: 'Spirit Sanctuary unavailable.' };
+    return SpiritSanctuary.weaveSpiritCoin(state, spiritId);
+  }
+
+  function offerSanctuaryTribute(state, spiritId) {
+    if (!SpiritSanctuary) return { ok: false, reason: 'Spirit Sanctuary unavailable.' };
+    const res = SpiritSanctuary.offerSpiritTribute(state, spiritId);
+    if (res && res.ok) {
+      evaluateResonances(state);
+      if (res.newlyUnlockedMilestones && res.newlyUnlockedMilestones.some((m) => m.homeManaBonus > 0)) {
+        recalculateMana(state);
+      }
+    }
+    return res;
+  }
+
+  function setSanctuaryPatron(state, spiritId) {
+    if (!SpiritSanctuary) return { ok: false, reason: 'Spirit Sanctuary unavailable.' };
+    const res = SpiritSanctuary.setActivePatron(state, spiritId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -1582,6 +1642,9 @@
     const awakeningProf = WeaponAwakening && typeof WeaponAwakening.getActiveAwakeningProfile === 'function'
       ? WeaponAwakening.getActiveAwakeningProfile(state, w.classId)
       : { atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, critDmgBonus: 0, stMultBonus: 0, speedBonus: 0, weaknessMultBonus: 0, parryWindowBonus: 0, parryHeal: 0, instBonus: 0, hpRegen: 0, staggerMult: 1.0, airJuggleBonus: 0, dashStrikeBonus: 0, heavyDmgBonus: 0, activePathUnlocked: 0, hasFinisher: false, evolvedFinisher: null };
+    const sanctuaryBonuses = SpiritSanctuary && typeof SpiritSanctuary.summarizeSanctuaryBonuses === 'function'
+      ? SpiritSanctuary.summarizeSanctuaryBonuses(state)
+      : { atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, speedBonus: 0, lootBonusPct: 0, instBonus: 0, hpRegen: 0, staggerMult: 1.0, spiritCallMult: 1.0, homeManaBonus: 0, patron: null };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -1596,6 +1659,7 @@
       (kitchenBonuses.atkBonus || 0) +
       (labMastery.atkBonus || 0) +
       (awakeningProf.atkBonus || 0) +
+      (sanctuaryBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -1641,14 +1705,18 @@
       awakeningBonusDef: awakeningProf.defBonus || 0,
       awakeningBonusHp: awakeningProf.hpBonus || 0,
       awakeningProfile: awakeningProf,
+      sanctuaryBonusAtk: sanctuaryBonuses.atkBonus || 0,
+      sanctuaryBonusDef: sanctuaryBonuses.defBonus || 0,
+      sanctuaryBonusHp: sanctuaryBonuses.hpBonus || 0,
+      sanctuaryProfile: sanctuaryBonuses,
       orchardHealBonusPct: kitchenBonuses.orchardHealBonusPct || 0,
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -1664,6 +1732,7 @@
         (1 + (kitchenBonuses.stMultBonus || 0)) *
         (1 + (labMastery.stMultBonus || 0)) *
         (1 + (awakeningProf.stMultBonus || 0)) *
+        (1 + (sanctuaryBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -1674,13 +1743,14 @@
         (1 + (jumiBonuses.speedBonus || 0)) *
         (1 + (kitchenBonuses.speedBonus || 0)) *
         (1 + (awakeningProf.speedBonus || 0)) *
+        (1 + (sanctuaryBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
-      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
+      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (guestAura.instBonus || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0)),
       overdriveBonusSec: con.odSecBonus,
-      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0)).toFixed(2)),
+      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0)).toFixed(2)),
       guestHpRegen: Number((guestAura.hpRegen || 0).toFixed(2)),
       noFutureMode: Boolean(state.noFutureMode),
       challengeSeals: Array.isArray(state.challengeSeals) ? state.challengeSeals.slice() : [],
@@ -2104,6 +2174,22 @@
         }
       }
     }
+    // 8-Spirit Resonance Sanctuary: 40/40 Voice of the Mana Tree grants +1 Spirit Mana to Home & 4 neighbors!
+    const homeHarmonyBonus = SpiritSanctuary && typeof SpiritSanctuary.getGrandHarmonyBonuses === 'function'
+      ? (SpiritSanctuary.getGrandHarmonyBonuses(state).homeManaBonus || 0)
+      : 0;
+    if (homeHarmonyBonus > 0 && state.placedArtifacts && state.placedArtifacts.mailbox) {
+      const hPos = state.placedArtifacts.mailbox;
+      const hTargets = [state.grid[hPos.row][hPos.col]].concat(
+        getNeighbors(hPos.col, hPos.row).map((nb) => state.grid[nb.row][nb.col])
+      );
+      for (const t of hTargets) {
+        if (!t || !t.spirits) continue;
+        for (const sp of spiritIds) {
+          t.spirits[sp] = Math.min(5, (t.spirits[sp] || 0) + homeHarmonyBonus);
+        }
+      }
+    }
     // Living 6x6 World Events: Active Elemental Ley-Line Surge amplifies its tile & 4 orthogonal neighbors!
     const activeSurge = WorldEvents && typeof WorldEvents.getActiveSurgeEffect === 'function'
       ? WorldEvents.getActiveSurgeEffect(state, Schemas)
@@ -2488,6 +2574,7 @@
         HearthKitchen,
         ManaLabyrinth,
         WeaponAwakening,
+        SpiritSanctuary,
       },
       options
     );
@@ -3000,6 +3087,11 @@
     unlockWeaponAwakeningNode,
     setWeaponAwakeningPath,
     respecWeaponAwakening,
+    summarizeSpiritSanctuary,
+    resolveSanctuaryHarmony,
+    weaveSanctuarySpiritCoin,
+    offerSanctuaryTribute,
+    setSanctuaryPatron,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

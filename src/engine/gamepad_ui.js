@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const ss = document.getElementById('spirit-sanctuary-modal');
+        if (ss && !ss.classList.contains('hidden')) return ss;
         const wa = document.getElementById('weapon-awakening-modal');
         if (wa && !wa.classList.contains('hidden')) return wa;
         const ml = document.getElementById('mana-labyrinth-modal');

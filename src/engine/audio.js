@@ -2176,6 +2176,28 @@
       });
     }
 
+    /** Resonant harp chime tone (Do / Mi / Sol / Si) for the 8-Spirit Resonance Sanctuary mini-game */
+    playSanctuaryNote(noteIdx = 0) {
+      const freqs = [523.25, 659.25, 783.99, 987.77];
+      const f = freqs[((noteIdx % 4) + 4) % 4];
+      this._tone(f, 0.34, 'triangle', 0.12);
+      this._tone(f * 2, 0.24, 'sine', 0.06, null, 0.02);
+    }
+
+    /** Shimmering 8-Spirit choir arpeggio on Perfect Harmony resolution */
+    playSanctuaryPerfect() {
+      [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51].forEach((f, i) => {
+        this._tone(f, 0.32, i % 2 === 0 ? 'triangle' : 'sine', 0.11, null, i * 0.045);
+      });
+    }
+
+    /** Crisp golden coin-weaving chime for the Harmonic Loom */
+    playSpiritWeave() {
+      [659.25, 880.0, 1174.66, 1567.98].forEach((f, i) => {
+        this._tone(f, 0.26, 'sine', 0.10, null, i * 0.05);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2198,6 +2220,10 @@
 
     static getAwakeningCueList() {
       return ['playAwakeningUnlock', 'playAwakenedFinisher', 'playAwakeningRespec'];
+    }
+
+    static getSanctuaryCueList() {
+      return ['playSanctuaryNote', 'playSanctuaryPerfect', 'playSpiritWeave'];
     }
   }
 

@@ -17,6 +17,7 @@
   const HearthKitchen = window.LOM.HearthKitchen || null;
   const ManaLabyrinth = window.LOM.ManaLabyrinth || null;
   const WeaponAwakening = window.LOM.WeaponAwakening || null;
+  const SpiritSanctuary = window.LOM.SpiritSanctuary || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -90,6 +91,12 @@
     awWeaponTabs: document.getElementById('aw-weapon-tabs'),
     awBody: document.getElementById('aw-body'),
     awGrandBar: document.getElementById('aw-grand-bar'),
+    btnSpiritSanctuary: document.getElementById('btn-spirit-sanctuary'),
+    spiritSanctuaryModal: document.getElementById('spirit-sanctuary-modal'),
+    btnSanctClose: document.getElementById('btn-sanct-close'),
+    sanctSummary: document.getElementById('sanct-summary'),
+    sanctTabs: document.getElementById('sanct-tabs'),
+    sanctBody: document.getElementById('sanct-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -6746,6 +6753,265 @@
   if (el.btnWeaponAwakening) el.btnWeaponAwakening.onclick = () => openWeaponAwakeningModal();
   if (el.btnAwClose) el.btnAwClose.onclick = () => closeWeaponAwakeningModal();
 
+  // ==================== 8-SPIRIT RESONANCE SANCTUARY MODAL ====================
+  let sanctActiveTab = 'harmony';
+  let sanctSelectedSpirit = 'wisp';
+  let sanctPlayedNotes = [];
+
+  function playSanctuaryMotifPreview(spiritId) {
+    if (!SpiritSanctuary) return;
+    const motif = SpiritSanctuary.getSpiritMotif(spiritId);
+    motif.forEach((nIdx, i) => {
+      setTimeout(() => {
+        if (audio && audio.playSanctuaryNote) audio.playSanctuaryNote(nIdx);
+        const btn = document.querySelector(`.sanct-chime-btn[data-note-idx="${nIdx}"]`);
+        if (btn) {
+          btn.style.transform = 'scale(1.08)';
+          setTimeout(() => { btn.style.transform = ''; }, 190);
+        }
+      }, i * 320);
+    });
+  }
+
+  function handleSanctuaryNoteInput(noteIdx) {
+    if (!SpiritSanctuary || !el.spiritSanctuaryModal || el.spiritSanctuaryModal.classList.contains('hidden')) return;
+    if (sanctActiveTab !== 'harmony') return;
+    const target = SpiritSanctuary.getSpiritMotif(sanctSelectedSpirit);
+    if (audio && audio.playSanctuaryNote) audio.playSanctuaryNote(noteIdx);
+    sanctPlayedNotes.push(noteIdx);
+    if (sanctPlayedNotes.length >= target.length) {
+      const notesCopy = sanctPlayedNotes.slice(0, target.length);
+      sanctPlayedNotes = [];
+      const res = LandMake.resolveSanctuaryHarmony(state, sanctSelectedSpirit, notesCopy);
+      if (res.ok) {
+        if (res.perfect && audio && audio.playSanctuaryPerfect) audio.playSanctuaryPerfect();
+        showToast(
+          res.perfect
+            ? `✨ PERFECT HARMONY with ${res.spirit.icon} ${res.spirit.name}! +${res.xpGained} XP, +1 Essence & +1 ✨ Spirit Coin (Streak ${res.perfectStreak})!`
+            : `🎵 Harmonized with ${res.spirit.icon} ${res.spirit.name} (${Math.round(res.accuracy * 100)}%): +${res.xpGained} XP & +1 Essence!`
+        );
+        if (res.newlyUnlockedMilestones && res.newlyUnlockedMilestones.length > 0) {
+          const m = res.newlyUnlockedMilestones[0];
+          showToast(`${m.icon} Grand Mana Harmony: ${m.title}! ${m.desc}`);
+        }
+        autoSave();
+        renderTopStatus();
+        if (screen === 'home') renderHomeHub();
+        if (screen === 'overworld') renderOverworld();
+      } else {
+        showToast(res.reason);
+      }
+    }
+    renderSpiritSanctuaryModal();
+  }
+
+  function renderSpiritSanctuaryModal() {
+    if (!el.spiritSanctuaryModal || !SpiritSanctuary || !LandMake.summarizeSpiritSanctuary) return;
+    const sum = LandMake.summarizeSpiritSanctuary(state);
+    if (!sum) return;
+    const gh = sum.bonuses.grandHarmony;
+    const pt = sum.bonuses.patron;
+
+    if (el.sanctSummary) {
+      el.sanctSummary.innerHTML =
+        `Active Patron: <b>${pt.icon} ${pt.name} Lv.${pt.level}</b> ([B] Spirit Call ×${sum.bonuses.spiritCallMult}) · ` +
+        `Combined Levels: <b>${gh.totalLevels}/${gh.maxTotalLevels}</b> (${gh.icon} ${gh.title}) · ` +
+        `Spirit Coins: <b>✨ ${state.spiritCoins || 0}</b> · Gold: <b>${state.gold}g</b>`;
+    }
+
+    if (el.sanctTabs) {
+      const tabs = [
+        { id: 'harmony', label: `🎵 Harmony Mini-Game (${sum.freeHarmonyAvailable ? 'FREE!' : '20g'})` },
+        { id: 'shrine', label: `✨ 8-Spirit Shrine & Patron (${gh.totalLevels}/40)` },
+        { id: 'loom', label: '🧵 Harmonic Loom & Milestones' },
+      ];
+      el.sanctTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${sanctActiveTab === t.id ? 'btn-primary' : ''}" data-sanct-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.sanctTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          sanctActiveTab = btn.dataset.sanctTab || 'harmony';
+          sanctPlayedNotes = [];
+          renderSpiritSanctuaryModal();
+        };
+      });
+    }
+
+    if (!el.sanctBody) return;
+
+    if (sanctActiveTab === 'harmony') {
+      const spInfo = sum.spirits.find((s) => s.id === sanctSelectedSpirit) || sum.spirits[0];
+      const spPicker = sum.spirits
+        .map((s) => `<button class="btn ${s.id === spInfo.id ? 'btn-primary' : ''} sanct-pick-sp" data-sp-id="${s.id}" style="padding:3px 8px;font-size:0.74rem;">${s.icon} ${s.name} Lv.${s.level}</button>`)
+        .join('');
+      const motifLabels = spInfo.motif
+        .map((nIdx, i) => {
+          const note = SpiritSanctuary.CHIME_NOTES[nIdx];
+          const done = i < sanctPlayedNotes.length;
+          const ok = done && sanctPlayedNotes[i] === nIdx;
+          return `<span style="padding:3px 9px;border-radius:7px;border:1.5px solid ${note.color};background:${done ? (ok ? '#2b7a3d' : '#a83232') : '#241c34'};color:#fff8ec;font-weight:bold;font-size:0.8rem;">${note.label} [${note.key}]</span>`;
+        })
+        .join(' → ');
+      const chimeBtns = SpiritSanctuary.CHIME_NOTES
+        .map(
+          (n) =>
+            `<button class="btn btn-primary sanct-chime-btn" data-note-idx="${n.idx}" style="padding:12px 10px;border-color:${n.color};background:linear-gradient(135deg,#2a213b,#1d2b3c);color:#fff8ec;font-size:0.9rem;transition:transform 0.14s ease;">` +
+            `<b>🎵 ${n.label}</b><br><span style="font-size:0.72rem;color:${n.color};">Key [${n.key}]</span></button>`
+        )
+        .join('');
+
+      el.sanctBody.innerHTML =
+        `<div style="display:flex;gap:5px;flex-wrap:wrap;">${spPicker}</div>` +
+        `<div style="padding:11px 13px;border-radius:10px;border:2px solid ${spInfo.color};background:linear-gradient(135deg,#221a36,#182738);color:#fff8ec;">` +
+        `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">` +
+        `<div><b>${spInfo.icon} ${spInfo.name}</b> Lv.${spInfo.level}/5 (${spInfo.xp}${spInfo.nextXp ? `/${spInfo.nextXp}` : ' MAX'} XP) · Streak: <b>${sum.perfectStreak}</b></div>` +
+        `<div style="display:flex;gap:6px;flex-wrap:wrap;">` +
+        `<button id="btn-sanct-listen" class="btn" style="padding:4px 10px;font-size:0.75rem;">🔊 Listen to Motif</button>` +
+        `<button id="btn-sanct-quick" class="btn btn-primary" style="padding:4px 10px;font-size:0.75rem;">⚡ Quick Harmonize (${sum.freeHarmonyAvailable ? 'Free' : '20g'})</button>` +
+        `</div></div>` +
+        `<div style="margin:10px 0;font-size:0.8rem;"><b>Melody Motif:</b> ${motifLabels}</div>` +
+        `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">${chimeBtns}</div>` +
+        `<div style="margin-top:8px;font-size:0.74rem;color:#d6e2ff;">Play the matching chime sequence (Click or Keys <b>1–4</b>)! Perfect Harmony awards <b>+1 ✨ Spirit Coin</b>, <b>+1 ${spInfo.name} Essence</b> &amp; Streak XP!</div>` +
+        `</div>`;
+
+      el.sanctBody.querySelectorAll('.sanct-pick-sp').forEach((btn) => {
+        btn.onclick = () => {
+          sanctSelectedSpirit = btn.dataset.spId;
+          sanctPlayedNotes = [];
+          renderSpiritSanctuaryModal();
+        };
+      });
+      el.sanctBody.querySelectorAll('.sanct-chime-btn').forEach((btn) => {
+        btn.onclick = () => handleSanctuaryNoteInput(Number(btn.dataset.noteIdx));
+      });
+      const listenBtn = document.getElementById('btn-sanct-listen');
+      if (listenBtn) listenBtn.onclick = () => playSanctuaryMotifPreview(spInfo.id);
+      const quickBtn = document.getElementById('btn-sanct-quick');
+      if (quickBtn) {
+        quickBtn.onclick = () => {
+          const res = LandMake.resolveSanctuaryHarmony(state, spInfo.id, [], { quick: true });
+          if (res.ok) {
+            if (audio && audio.playSpiritCharm) audio.playSpiritCharm();
+            showToast(`⚡ Quick Harmonized with ${res.spirit.icon} ${res.spirit.name}: +${res.xpGained} XP & +1 Essence!`);
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            renderSpiritSanctuaryModal();
+          } else showToast(res.reason);
+        };
+      }
+    } else if (sanctActiveTab === 'shrine') {
+      const cards = sum.spirits
+        .map(
+          (s) =>
+            `<div style="padding:8px 10px;border-radius:9px;border:2px solid ${s.isPatron ? s.color : '#d5bd8a'};background:${s.isPatron ? '#fff9e6' : '#fffdf6'};font-size:0.77rem;">` +
+            `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">` +
+            `<b>${s.icon} ${s.name} Lv.${s.level}/5</b>` +
+            (s.isPatron
+              ? `<span style="background:#2b7a3d;color:#fff;padding:2px 7px;border-radius:999px;font-size:0.7rem;font-weight:bold;">★ PATRON</span>`
+              : `<button class="btn btn-primary sanct-set-patron" data-sp-id="${s.id}" style="padding:2px 8px;font-size:0.71rem;">Attune Patron</button>`) +
+            `</div>` +
+            `<div style="margin-top:3px;color:#4b3622;">${s.passivePerLvDesc}</div>` +
+            `<div class="muted" style="font-size:0.72rem;">${s.patronDesc}</div>` +
+            `<div style="margin-top:5px;display:flex;justify-content:space-between;align-items:center;gap:6px;">` +
+            `<span class="muted">XP: ${s.xp}${s.nextXp ? `/${s.nextXp}` : ' (MAX)'}</span>` +
+            (s.level < 5
+              ? `<button class="btn sanct-tribute-btn" data-sp-id="${s.id}" style="padding:2px 8px;font-size:0.71rem;">✨ Tribute (+40 XP · 1 Coin + 25g)</button>`
+              : `<span style="color:#b87b00;font-weight:bold;font-size:0.71rem;">★ MAX LV.5</span>`) +
+            `</div></div>`
+        )
+        .join('');
+      el.sanctBody.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">${cards}</div>`;
+      el.sanctBody.querySelectorAll('.sanct-set-patron').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.setSanctuaryPatron(state, btn.dataset.spId);
+          if (res.ok) {
+            if (audio && audio.playSwap) audio.playSwap();
+            showToast(`✨ Attuned Active Patron Spirit: ${res.patron.icon} ${res.patron.name} Lv.${res.level}!`);
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            renderSpiritSanctuaryModal();
+          }
+        };
+      });
+      el.sanctBody.querySelectorAll('.sanct-tribute-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.offerSanctuaryTribute(state, btn.dataset.spId);
+          if (res.ok) {
+            if (audio && audio.playSanctuaryPerfect) audio.playSanctuaryPerfect();
+            showToast(`✨ Honored ${res.spirit.icon} ${res.spirit.name} (+40 XP → Lv.${res.level})!`);
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            renderSpiritSanctuaryModal();
+          } else showToast(res.reason);
+        };
+      });
+    } else {
+      const loomCards = sum.spirits
+        .map(
+          (s) =>
+            `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;border:1px solid ${s.color};background:#fffdf6;font-size:0.77rem;">` +
+            `<span><b>${s.icon} ${s.name} Essence:</b> ${s.essenceCount}</span>` +
+            `<button class="btn ${s.essenceCount >= 3 ? 'btn-primary' : ''} sanct-weave-btn" data-sp-id="${s.id}" style="padding:3px 9px;font-size:0.72rem;">🧵 Weave 3 → 1 ✨ Coin</button>` +
+            `</div>`
+        )
+        .join('');
+      const msCards = sum.milestones
+        .map(
+          (m) =>
+            `<div style="padding:5px 8px;border-radius:7px;border:1px solid ${m.unlocked ? '#2b7a3d' : '#d5bd8a'};background:${m.unlocked ? '#e7f6ea' : '#fffaf0'};font-size:0.76rem;">` +
+            `${m.unlocked ? '✓' : '○'} ${m.icon} <b>${m.title}</b> (${m.threshold}/40 Spirit Levels): ${m.desc}</div>`
+        )
+        .join('');
+      el.sanctBody.innerHTML =
+        `<div style="font-weight:bold;font-size:0.82rem;">🧵 Harmonic Loom (Weave 3 Spirit Essences → +1 ✨ Spirit Coin · Woven: ${sum.totalCoinsWoven})</div>` +
+        `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">${loomCards}</div>` +
+        `<div style="font-weight:bold;font-size:0.82rem;margin-top:4px;">🏆 Grand Mana Harmony Milestones (${gh.totalLevels}/40)</div>` +
+        `<div style="display:flex;flex-direction:column;gap:4px;">${msCards}</div>`;
+      el.sanctBody.querySelectorAll('.sanct-weave-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.weaveSanctuarySpiritCoin(state, btn.dataset.spId);
+          if (res.ok) {
+            if (audio && audio.playSpiritWeave) audio.playSpiritWeave();
+            showToast(`🧵 Wove 3× ${res.spirit.icon} ${res.spirit.name} Essence into +1 ✨ Spirit Coin!`);
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            renderSpiritSanctuaryModal();
+          } else showToast(res.reason);
+        };
+      });
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openSpiritSanctuaryModal(initialTab) {
+    if (!el.spiritSanctuaryModal || !SpiritSanctuary) return;
+    if (initialTab) sanctActiveTab = initialTab;
+    sanctPlayedNotes = [];
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderSpiritSanctuaryModal();
+    el.spiritSanctuaryModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeSpiritSanctuaryModal() {
+    if (!el.spiritSanctuaryModal || el.spiritSanctuaryModal.classList.contains('hidden')) return;
+    el.spiritSanctuaryModal.classList.add('hidden');
+    sanctPlayedNotes = [];
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnSpiritSanctuary) el.btnSpiritSanctuary.onclick = () => openSpiritSanctuaryModal('harmony');
+  if (el.btnSanctClose) el.btnSanctClose.onclick = () => closeSpiritSanctuaryModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -7144,6 +7410,16 @@
 
   // Global Keyboard Wiring (+ Milestone 4: Esc toggles Pause/Settings, H opens Home, M returns to Map, T cycles Companion Stance!)
   window.addEventListener('keydown', (e) => {
+    if (el.spiritSanctuaryModal && !el.spiritSanctuaryModal.classList.contains('hidden')) {
+      if (e.code === 'Escape') {
+        closeSpiritSanctuaryModal();
+        return;
+      }
+      if (sanctActiveTab === 'harmony' && (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4')) {
+        handleSanctuaryNoteInput(Number(e.code.slice(-1)) - 1);
+        return;
+      }
+    }
     if (e.code === 'Escape') {
       if (el.weaponAwakeningModal && !el.weaponAwakeningModal.classList.contains('hidden')) {
         closeWeaponAwakeningModal();
@@ -7433,6 +7709,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.spiritSanctuaryModal && !el.spiritSanctuaryModal.classList.contains('hidden')) return 'pause';
         if (el.weaponAwakeningModal && !el.weaponAwakeningModal.classList.contains('hidden')) return 'pause';
         if (el.manaLabyrinthModal && !el.manaLabyrinthModal.classList.contains('hidden')) return 'pause';
         if (el.hearthKitchenModal && !el.hearthKitchenModal.classList.contains('hidden')) return 'pause';
@@ -7451,7 +7728,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.weaponAwakeningModal && !el.weaponAwakeningModal.classList.contains('hidden')) closeWeaponAwakeningModal();
+        if (el.spiritSanctuaryModal && !el.spiritSanctuaryModal.classList.contains('hidden')) closeSpiritSanctuaryModal();
+        else if (el.weaponAwakeningModal && !el.weaponAwakeningModal.classList.contains('hidden')) closeWeaponAwakeningModal();
         else if (el.manaLabyrinthModal && !el.manaLabyrinthModal.classList.contains('hidden')) closeManaLabyrinthModal();
         else if (el.hearthKitchenModal && !el.hearthKitchenModal.classList.contains('hidden')) closeHearthKitchenModal();
         else if (el.jumiWorkshopModal && !el.jumiWorkshopModal.classList.contains('hidden')) closeJumiWorkshopModal();

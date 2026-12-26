@@ -59,6 +59,7 @@ for (const rel of [
   'data/hearth_kitchen.js',
   'data/mana_labyrinth.js',
   'data/weapon_awakening.js',
+  'data/spirit_sanctuary.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -81,6 +82,7 @@ const JumiWorkshop = sandbox.LOM.JumiWorkshop;
 const HearthKitchen = sandbox.LOM.HearthKitchen;
 const ManaLabyrinth = sandbox.LOM.ManaLabyrinth;
 const WeaponAwakening = sandbox.LOM.WeaponAwakening;
+const SpiritSanctuary = sandbox.LOM.SpiritSanctuary;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -4675,6 +4677,91 @@ check(
     awCues.includes('playAwakenedFinisher') &&
     awCues.includes('playAwakeningRespec'),
   'weapon_awakening_presets_save_v7_backfill_ngplus_and_audio_cues'
+);
+
+// === 8-SPIRIT RESONANCE SANCTUARY: 4-NOTE HARMONY, QUICK CHARM, HARMONIC LOOM, PATRON HUD, 40/40 HOME MANA, NG+ & SAVE v7 ===
+const sState = LandMake.createInitialGameState();
+sState.gold = 300;
+sState.spiritEssences.sala = 4;
+const salaMotif = SpiritSanctuary.getSpiritMotif('sala');
+// Free daily Harmony Session with Perfect motif -> +XP, +1 Essence, +1 Spirit Coin, streak=1!
+const hPerf = LandMake.resolveSanctuaryHarmony(sState, 'sala', salaMotif);
+// Second session same day costs 20g (Quick Harmonize)
+const hQuick = LandMake.resolveSanctuaryHarmony(sState, 'sala', [], { quick: true });
+// Harmonic Loom weaves 3 Sala Spirit Essences -> +1 Spirit Coin; Tribute offers 1 Coin + 25g -> +40 XP
+const weaveOk = LandMake.weaveSanctuarySpiritCoin(sState, 'sala');
+const tribOk = LandMake.offerSanctuaryTribute(sState, 'sala');
+const setPat = LandMake.setSanctuaryPatron(sState, 'sala');
+
+check(
+  hPerf.ok &&
+    hPerf.freeSession === true &&
+    hPerf.perfect === true &&
+    hPerf.spiritCoinsGained === 1 &&
+    hPerf.perfectStreak === 1 &&
+    hQuick.ok &&
+    hQuick.freeSession === false &&
+    hQuick.goldCost === 20 &&
+    weaveOk.ok &&
+    tribOk.ok &&
+    tribOk.level >= 3 &&
+    setPat.ok &&
+    setPat.patron.id === 'sala',
+  'spirit_sanctuary_harmony_minigame_quick_charm_loom_tribute_and_patron'
+);
+
+// Test 40/40 Grand Mana Harmony (Voice of the Mana Tree) -> +1 Spirit Mana on Home & neighbors + Combat Patron HUD!
+LandMake.placeArtifact(sState, 'mailbox', 2, 2);
+LandMake.placeArtifact(sState, 'mossy_stone', 3, 2);
+const homeWispBefore = sState.grid[2][2].spirits.wisp;
+for (const sid of SpiritSanctuary.SPIRIT_IDS) {
+  sState.spiritSanctuary.spiritXp[sid] = 300; // Lv.5 each -> 40/40!
+}
+LandMake.recalculateMana(sState);
+LandMake.evaluateResonances(sState);
+const homeWispAfter = sState.grid[2][2].spirits.wisp;
+const sEff = LandMake.getEffectiveHeroStats(sState);
+const sCombat = new Combat25D({
+  encounterId: 'moss_glade_skirmish',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'earth' },
+  heroStats: sEff,
+  hero: sState.hero,
+  corral: sState.corral,
+  golem: sState.golem,
+});
+const patHud = sCombat.getPatronHudSnapshot();
+check(
+  SpiritSanctuary.getTotalSpiritLevels(sState) === 40 &&
+    homeWispAfter === Math.min(5, homeWispBefore + 1) &&
+    sEff.sanctuaryProfile.spiritCallMult === 1.7 &&
+    sEff.sanctuaryBonusAtk >= 12 &&
+    sEff.sanctuaryBonusHp >= 74 &&
+    patHud && patHud.id === 'sala' && patHud.level === 5,
+  'spirit_sanctuary_40_40_grand_harmony_home_mana_and_patron_hud'
+);
+
+// Save Schema v7 backfill, NG+ carryover & Audio cues
+const sSaved = LandMake.serializeGameState(sState);
+const sLegacy = JSON.parse(sSaved);
+delete sLegacy.spiritSanctuary;
+const sBackfilled = LandMake.deserializeGameState(JSON.stringify(sLegacy), { silent: true });
+LandMake.startNewGamePlus(sState);
+const sAudio = new sandbox.LOM.StorybookAudio();
+sAudio.playSanctuaryNote(0);
+sAudio.playSanctuaryNote(3);
+sAudio.playSanctuaryPerfect();
+sAudio.playSpiritWeave();
+const sCues = sandbox.LOM.StorybookAudio.getSanctuaryCueList();
+check(
+  sBackfilled.ok &&
+    sBackfilled.state.schemaVersion === 7 &&
+    Boolean(sBackfilled.state.spiritSanctuary) &&
+    SpiritSanctuary.getTotalSpiritLevels(sState) === 40 &&
+    sState.spiritSanctuary.activePatronId === 'sala' &&
+    sCues.includes('playSanctuaryNote') &&
+    sCues.includes('playSanctuaryPerfect') &&
+    sCues.includes('playSpiritWeave'),
+  'spirit_sanctuary_save_v7_backfill_ngplus_carryover_and_audio_cues'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

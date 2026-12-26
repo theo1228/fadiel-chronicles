@@ -238,6 +238,7 @@
       this.jumiProcFlashTimer = 0;
       this.jumiProcFlashColor = '#72efdd';
       this.awakeningProfile = (this.heroStats && this.heroStats.awakeningProfile) || null;
+      this.sanctuaryProfile = (this.heroStats && this.heroStats.sanctuaryProfile) || null;
 
       // Branching Mana Tree Labyrinth Boons & Cursed Relics
       this.labyrinthModifiers = (this.encounter && this.encounter.isLabyrinth && this.encounter.labyrinthModifiers) ? this.encounter.labyrinthModifiers : null;
@@ -1377,6 +1378,21 @@
         unlockedCount: ap.activePathUnlocked,
         hasFinisher: Boolean(ap.hasFinisher),
         label: `${ap.pathIcon || '⚡'} ${ap.pathName.toUpperCase()} (${tierBadge})`,
+      };
+    }
+
+    getPatronHudSnapshot() {
+      const sp = this.sanctuaryProfile;
+      if (!sp || !sp.patron) return null;
+      const pt = sp.patron;
+      return {
+        id: pt.id,
+        name: pt.name,
+        icon: pt.icon || '✨',
+        color: pt.color || '#ffe066',
+        level: pt.level || 1,
+        spiritCallMult: sp.spiritCallMult || 1.35,
+        label: `✨ PATRON: ${pt.icon} ${pt.name.toUpperCase()} Lv.${pt.level || 1}`,
       };
     }
 
@@ -3331,7 +3347,8 @@
       this._spawnGroundSigil(p.x, p.z, meta.color);
       this._spawnBurst(p.x, p.z, 26, meta.color, 26);
 
-      const scaleBonus = Math.round((this.heroStats.totalAtk || 14) * 0.65);
+      const spiritCallMult = (this.sanctuaryProfile && this.sanctuaryProfile.spiritCallMult) || 1.0;
+      const scaleBonus = Math.round((this.heroStats.totalAtk || 14) * 0.65 * spiritCallMult);
       if (el === 'earth') {
         // Gnome: Quaking crystal pillars + 1.8s Stun + +30 Boss Stagger!
         const dmg = 34 + scaleBonus;
@@ -4188,7 +4205,8 @@
         const jumiStagMult = (this.jumiProfile && this.jumiProfile.staggerMult) || 1.0;
         const labStagMult = this.labyrinthStaggerMult || 1.0;
         const awStagMult = (this.awakeningProfile && this.awakeningProfile.staggerMult) || 1.0;
-        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0) * jumiStagMult * labStagMult * awStagMult);
+        const sanctStagMult = (this.sanctuaryProfile && this.sanctuaryProfile.staggerMult) || 1.0;
+        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0) * jumiStagMult * labStagMult * awStagMult * sanctStagMult);
         e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + stagGain);
         if (e.stagger >= e.maxStagger) {
           this._triggerBossBreak(e);
