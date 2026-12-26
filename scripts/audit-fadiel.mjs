@@ -95,6 +95,7 @@ const loadOrder = [
   'data/arcana_grimoire.js',
   'data/skyship_fleet.js',
   'data/alchemy_satchel.js',
+  'data/village_theater.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -102,7 +103,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -710,6 +711,29 @@ assertCheck(
     rendererSrc.includes('getAlchemyHudSnapshot') &&
     gamepadUiSrc.includes('alchemy-satchel-modal'),
   'Alchemical Combat Potion Belt & Mythic Relic Awakening parity (6 Elixirs, 6 Relics Lv.1-3, 3 Milestones, Combat [5], UI, HUD & Gamepad)'
+);
+
+// 30. Living Home Village & Cactus Storybook Theater Parity Gate (12 Townfolk, 3 Daily Visitors, 3 Harmony Milestones, 100 Poems & 35 Crossroads Archive, UI, HUD & Gamepad)
+const vilArchiveSample = VillageTheater && VillageTheater.buildTheaterArchive({ completedQuests: [], placedArtifacts: {} }, Schemas, sandbox.LOM.FairytaleChronicles);
+assertCheck(
+  Boolean(VillageTheater) &&
+    Array.isArray(VillageTheater.TOWNFOLK_CAST) &&
+    VillageTheater.TOWNFOLK_CAST.length === 12 &&
+    VillageTheater.getDailyVisitors(0).length === 3 &&
+    Array.isArray(VillageTheater.HARMONY_MILESTONES) &&
+    VillageTheater.HARMONY_MILESTONES.length === 3 &&
+    Array.isArray(VillageTheater.THEATER_MOODS) &&
+    VillageTheater.THEATER_MOODS.length === 5 &&
+    vilArchiveSample &&
+    vilArchiveSample.poems.length === 100 &&
+    vilArchiveSample.crossroads.length === 35 &&
+    indexHtml.includes('id="btn-village-theater"') &&
+    indexHtml.includes('id="village-theater-modal"') &&
+    mainJsSrc.includes('openVillageTheaterModal') &&
+    mainJsSrc.includes('renderVillageTheaterModal') &&
+    rendererSrc.includes('getVillageHudSnapshot') &&
+    gamepadUiSrc.includes('village-theater-modal'),
+  'Living Home Village & Cactus Storybook Theater parity (12 Townfolk, 3 Daily Visitors, 100 Poems & 35 Crossroads Theater, UI, HUD & Gamepad)'
 );
 
 // Print summary

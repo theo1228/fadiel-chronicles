@@ -67,6 +67,7 @@ for (const rel of [
   'data/arcana_grimoire.js',
   'data/skyship_fleet.js',
   'data/alchemy_satchel.js',
+  'data/village_theater.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -97,6 +98,7 @@ const HomeEstate = sandbox.LOM.HomeEstate;
 const ArcanaGrimoire = sandbox.LOM.ArcanaGrimoire;
 const SkyshipFleet = sandbox.LOM.SkyshipFleet;
 const AlchemySatchel = sandbox.LOM.AlchemySatchel;
+const VillageTheater = sandbox.LOM.VillageTheater;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -5353,6 +5355,68 @@ check(
     alCues.includes('playElixirDrink') &&
     alCues.includes('playRelicAwaken'),
   'alchemy_satchel_elixirs_relic_awakening_combat_use_hud_save_v7_ngplus_and_audio'
+);
+
+// === LIVING HOME VILLAGE & CACTUS STORYBOOK THEATER: 12 TOWNFOLK, 3 DAILY VISITORS, FAVORS, BLESSINGS, 100/35 THEATER, HUD, SAVE v7, NG+ & AUDIO ===
+const vtState = LandMake.createInitialGameState();
+vtState.gold = 300;
+const day0Vis = VillageTheater.getDailyVisitors(0).map((v) => v.id);
+const day1Vis = VillageTheater.getDailyVisitors(1).map((v) => v.id);
+const shardsBeforeVil = vtState.jumiWorkshop.shards;
+
+// Chat & Favor with Elazul (+3 Hearts + 1 Raw Jumi Shard) + Sir Kettleton (+3 Hearts) -> 6 Hearts -> Friendly Neighbor Milestone!
+const chEl = LandMake.chatVillageVisitor(vtState, 'elazul');
+const chElDup = LandMake.chatVillageVisitor(vtState, 'elazul');
+const favEl = LandMake.fulfillVillageFavor(vtState, 'elazul');
+const chKet = LandMake.chatVillageVisitor(vtState, 'sir_kettleton');
+const favKet = LandMake.fulfillVillageFavor(vtState, 'sir_kettleton');
+const setBl = LandMake.setVillageBlessing(vtState, 'elazul');
+const vtSum = LandMake.summarizeVillageTheater(vtState);
+const vtStats = LandMake.getEffectiveHeroStats(vtState);
+
+// Combat HUD snapshot reflects Active Village Blessing
+const vtFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  heroStats: vtStats,
+  hero: vtState.hero,
+  corral: vtState.corral,
+});
+const vtHud = vtFight.getVillageHudSnapshot();
+
+// Save Schema v7 backfill, NG+ carryover & Audio cues
+const vtSaved = LandMake.serializeGameState(vtState);
+const vtLegacy = JSON.parse(vtSaved);
+delete vtLegacy.villageTheater;
+const vtBackfilled = LandMake.deserializeGameState(JSON.stringify(vtLegacy), { silent: true });
+LandMake.startNewGamePlus(vtState);
+const vtAudio = new sandbox.LOM.StorybookAudio();
+vtAudio.playVillageChime();
+vtAudio.playTheaterCurtain();
+const vtCues = sandbox.LOM.StorybookAudio.getVillageCueList();
+
+check(
+  day0Vis.length === 3 && day1Vis.length === 3 && day0Vis[0] !== day1Vis[0] &&
+    chEl.ok && chElDup.ok === false && favEl.ok &&
+    vtState.jumiWorkshop.shards === shardsBeforeVil + 1 &&
+    chKet.ok && favKet.ok &&
+    vtSum.bonuses.totalHearts === 6 &&
+    setBl.ok &&
+    vtStats.villageBonusAtk >= 4 &&
+    vtStats.villageBossDmgPct === 8 &&
+    vtHud && vtHud.id === 'elazul' && vtHud.label.includes('LAPIS KNIGHT'),
+  'village_theater_visitors_favors_harmony_and_combat_hud'
+);
+
+check(
+  vtSum.archive.poems.length === 100 &&
+    vtSum.archive.crossroads.length === 35 &&
+    vtBackfilled.ok &&
+    vtBackfilled.state.schemaVersion === 7 &&
+    Boolean(vtBackfilled.state.villageTheater) &&
+    vtState.villageTheater.hearts.elazul === 3 &&
+    vtCues.includes('playVillageChime') &&
+    vtCues.includes('playTheaterCurtain'),
+  'village_theater_100_poems_35_crossroads_save_v7_ngplus_and_audio'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

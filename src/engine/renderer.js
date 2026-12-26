@@ -3324,6 +3324,48 @@
         ctx.restore();
       }
 
+      // Living Home Village Active Townfolk Blessing HUD Pill (stacked cleanly below all upper plaques!)
+      const villageHud = combat.getVillageHudSnapshot ? combat.getVillageHudSnapshot() : null;
+      if (villageHud) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const vilY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0) +
+          (rmPace ? 24 : 0) +
+          (spireHud ? 24 : 0) +
+          (weHud ? 24 : 0) +
+          (jumiHud ? 24 : 0) +
+          (feastHud ? 24 : 0) +
+          (labHud ? 24 : 0) +
+          (awHud ? 24 : 0) +
+          (patHud ? 24 : 0) +
+          (guildHud ? 24 : 0) +
+          (petColHud ? 24 : 0) +
+          (estateHud ? 24 : 0) +
+          (arcanaHud ? 24 : 0) +
+          (skyshipHud ? 24 : 0) +
+          (alchemyHud ? 24 : 0);
+        const vLabel = villageHud.label;
+        const pillW = Math.max(180, Math.min(312, vLabel.length * 6.3 + 22));
+        const pillX = this.w - pillW - 14;
+        ctx.fillStyle = 'rgba(42, 28, 36, 0.92)';
+        ctx.strokeStyle = villageHud.color || '#ffd43b';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(pillX, vilY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff5e4';
+        ctx.font = 'bold 9.6px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(vLabel, pillX + pillW / 2, vilY + 13.5);
+        ctx.restore();
+      }
+
       // Step 10: Active Elemental Mana Weather Pill under Top-Right Plaque
       if (combat.weather) {
         ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';

@@ -66,6 +66,7 @@
       ArcanaGrimoire,
       SkyshipFleet,
       AlchemySatchel,
+      VillageTheater,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -491,6 +492,21 @@
           totalBrewed: 0,
           totalUsed: 0,
           relicAwakenings: {},
+        };
+      }
+
+      // Living Home Village & Cactus Storybook Theater backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (VillageTheater && typeof VillageTheater.ensureVillageState === 'function') {
+        VillageTheater.ensureVillageState(parsed);
+      } else if (!parsed.villageTheater || typeof parsed.villageTheater !== 'object') {
+        parsed.villageTheater = {
+          hearts: {},
+          chattedDay: {},
+          favoredDay: {},
+          activeBlessingId: null,
+          totalChats: 0,
+          totalFavors: 0,
+          theaterReplays: 0,
         };
       }
 

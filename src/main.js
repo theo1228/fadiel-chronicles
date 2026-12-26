@@ -25,6 +25,7 @@
   const ArcanaGrimoire = window.LOM.ArcanaGrimoire || null;
   const SkyshipFleet = window.LOM.SkyshipFleet || null;
   const AlchemySatchel = window.LOM.AlchemySatchel || null;
+  const VillageTheater = window.LOM.VillageTheater || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -148,6 +149,12 @@
     alchSummary: document.getElementById('alch-summary'),
     alchTabs: document.getElementById('alch-tabs'),
     alchBody: document.getElementById('alch-body'),
+    btnVillageTheater: document.getElementById('btn-village-theater'),
+    villageTheaterModal: document.getElementById('village-theater-modal'),
+    btnVilClose: document.getElementById('btn-vil-close'),
+    vilSummary: document.getElementById('vil-summary'),
+    vilTabs: document.getElementById('vil-tabs'),
+    vilBody: document.getElementById('vil-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -8712,6 +8719,220 @@
   if (el.btnAlchemySatchel) el.btnAlchemySatchel.onclick = () => openAlchemySatchelModal('elixirs');
   if (el.btnAlchClose) el.btnAlchClose.onclick = () => closeAlchemySatchelModal();
 
+  // ==================== LIVING HOME VILLAGE & CACTUS STORYBOOK THEATER MODAL ====================
+  let vilActiveTab = 'square';
+  let vilShowAllArchive = false;
+
+  function renderVillageTheaterModal() {
+    if (!el.villageTheaterModal || !VillageTheater || !LandMake.summarizeVillageTheater) return;
+    const sum = LandMake.summarizeVillageTheater(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.vilSummary) {
+      const blText = b.activeVillager ? `${b.activeVillager.icon} ${b.activeVillager.blessingName}` : 'None (Befriend & Equip!)';
+      el.vilSummary.innerHTML =
+        `🏡 Mana Day <b>#${sum.today + 1}</b> · Village Harmony: <b>❤️ ${b.totalHearts}/${b.maxHearts}</b> (<b>${b.harmonyTitle}</b>) · ` +
+        `Active Blessing: <b>${blText}</b> · Aura: <b>+${b.atkBonus} ATK, +${b.hpBonus} HP, +${b.lootBonusPct}% Loot</b>`;
+    }
+
+    if (el.vilTabs) {
+      const tabs = [
+        { id: 'square', label: `🏡 Town Square (3 Visitors)` },
+        { id: 'cast', label: `💛 Townfolk & Harmony (12)` },
+        { id: 'poems', label: `🌵 Cactus Theater (${sum.archive.poems.filter((p) => p.unlocked).length}/${sum.archive.poems.length})` },
+        { id: 'crossroads', label: `📖 Crossroads Theater (${sum.archive.crossroads.filter((c) => c.unlocked).length}/${sum.archive.crossroads.length})` },
+      ];
+      el.vilTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${vilActiveTab === t.id ? 'btn-primary' : ''}" data-vil-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.vilTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          vilActiveTab = btn.dataset.vilTab || 'square';
+          if ((vilActiveTab === 'poems' || vilActiveTab === 'crossroads') && audio && audio.playTheaterCurtain) {
+            audio.playTheaterCurtain();
+          }
+          renderVillageTheaterModal();
+        };
+      });
+    }
+
+    if (!el.vilBody) return;
+
+    if (vilActiveTab === 'square') {
+      el.vilBody.innerHTML = `
+        <div style="font-size:0.76rem;color:#5d452c;margin-bottom:8px;">
+          3 beloved Fa'Diel townfolk visit Hillside Village each Mana Day! Chat for a free gift (+1 ❤️) and fulfill their Favor (+2 ❤️ &amp; cross-system treasure).
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:9px;">
+          ${sum.visitors
+            .map((v) => {
+              const canFavor = !v.favoredToday && sum.gold >= v.favorCostGold;
+              return `<div style="border:1.5px solid ${v.color};border-radius:10px;padding:10px;background:rgba(255,250,236,0.95);display:flex;flex-direction:column;justify-content:space-between;gap:6px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <b style="font-size:0.86rem;">${v.icon} ${v.name}</b>
+                    <span style="font-size:0.72rem;font-weight:bold;color:#c92a2a;">❤️ ${v.hearts}/5</span>
+                  </div>
+                  <div style="font-size:0.69rem;color:#6c5334;">${v.role}</div>
+                  <div style="font-size:0.72rem;font-style:italic;color:#3d2814;margin:5px 0;">${v.vignette}</div>
+                  <div style="font-size:0.69rem;color:#5d452c;">Blessing: <b>${v.blessingName}</b> (${v.blessingDesc})</div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:5px;padding-top:5px;border-top:1px dashed #d7c097;">
+                  <button class="btn ${v.chattedToday ? '' : 'btn-primary'} vil-chat-btn" data-vil-id="${v.id}" ${v.chattedToday ? 'disabled' : ''} style="padding:4px 7px;font-size:0.71rem;">
+                    ${v.chattedToday ? '✓ Chatted Today' : `💬 Chat (+1 ❤️ · +${v.chatGold}g & ${v.chatEssence.toUpperCase()})`}
+                  </button>
+                  <button class="btn ${canFavor ? 'btn-primary' : ''} vil-favor-btn" data-vil-id="${v.id}" ${canFavor ? '' : 'disabled'} style="padding:4px 7px;font-size:0.71rem;">
+                    ${v.favoredToday ? '✓ Favor Fulfilled' : `🎁 Favor (${v.favorCostGold}g → +2 ❤️ & ${v.favorLabel})`}
+                  </button>
+                </div>
+              </div>`;
+            })
+            .join('')}
+        </div>`;
+      el.vilBody.querySelectorAll('.vil-chat-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.chatVillageVisitor(state, btn.dataset.vilId);
+          if (!res || !res.ok) { showToast((res && res.reason) || 'Unable to chat.'); return; }
+          if (audio && audio.playVillageChime) audio.playVillageChime();
+          autoSave(); renderTopStatus(); renderHomeHub();
+          showToast(`💬 ${res.villager.icon} ${res.villager.name}: +1 ❤️ (${res.hearts}/5) & +${res.goldGain}g!`);
+          renderVillageTheaterModal();
+        };
+      });
+      el.vilBody.querySelectorAll('.vil-favor-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.fulfillVillageFavor(state, btn.dataset.vilId);
+          if (!res || !res.ok) { showToast((res && res.reason) || 'Unable to fulfill favor.'); return; }
+          if (audio && audio.playVillageChime) audio.playVillageChime();
+          autoSave(); renderTopStatus(); renderHomeHub();
+          showToast(`🎁 Helped ${res.villager.icon} ${res.villager.name} (+2 ❤️) → ${res.rewardLabel}!`);
+          renderVillageTheaterModal();
+        };
+      });
+    } else if (vilActiveTab === 'cast') {
+      const msHtml = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:9px;">
+          ${sum.milestones
+            .map(
+              (ms) => `<div style="border:1.5px solid ${ms.unlocked ? '#e0a800' : '#cbb082'};border-radius:9px;padding:7px;background:${ms.unlocked ? 'rgba(255,244,196,0.95)' : 'rgba(246,238,220,0.68)'};text-align:center;">
+                <b style="font-size:0.76rem;">${ms.icon} ${ms.title} (${ms.threshold} ❤️)</b>
+                <div style="font-size:0.68rem;color:#5d452c;">${ms.desc}</div>
+              </div>`
+            )
+            .join('')}
+        </div>`;
+      const castHtml = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;">
+          ${sum.allCast
+            .map(
+              (v) => `<div style="border:1.5px solid ${v.isActiveBlessing ? '#e0a800' : v.hearts > 0 ? v.color : '#cbb082'};border-radius:9px;padding:7px 9px;background:rgba(255,250,236,0.94);">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <b style="font-size:0.78rem;">${v.icon} ${v.name}</b>
+                  <span style="font-size:0.7rem;color:#c92a2a;">❤️ ${v.hearts}/5</span>
+                </div>
+                <div style="font-size:0.68rem;color:#5d452c;margin:2px 0 4px;">${v.blessingName}: ${v.blessingDesc}</div>
+                <button class="btn ${v.isActiveBlessing ? '' : 'btn-primary'} vil-bless-btn" data-vil-id="${v.id}" ${v.hearts < 1 || v.isActiveBlessing ? 'disabled' : ''} style="width:100%;padding:3px 6px;font-size:0.69rem;">
+                  ${v.isActiveBlessing ? '★ Active Blessing' : v.hearts >= 1 ? 'Equip Blessing' : '🔒 Chat to Unlock'}
+                </button>
+              </div>`
+            )
+            .join('')}
+        </div>`;
+      el.vilBody.innerHTML = msHtml + castHtml;
+      el.vilBody.querySelectorAll('.vil-bless-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.setVillageBlessing(state, btn.dataset.vilId);
+          if (res && res.ok) {
+            if (audio && audio.playVillageChime) audio.playVillageChime();
+            autoSave(); renderTopStatus(); renderHomeHub();
+            showToast(`🎭 Equipped ${res.villager.icon} ${res.villager.blessingName}!`);
+            renderVillageTheaterModal();
+          }
+        };
+      });
+    } else {
+      const moodBar = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;padding:6px 9px;border-radius:8px;background:rgba(255,247,225,0.92);border:1px solid #d5b47a;">
+          <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+            <b style="font-size:0.73rem;">🎵 Theater BGM:</b>
+            ${sum.archive.moods.map((m) => `<button class="btn vil-mood-btn" data-mood="${m.id}" style="padding:2px 7px;font-size:0.69rem;">${m.icon} ${m.name}</button>`).join('')}
+          </div>
+          <button id="btn-vil-toggle-archive" class="btn" style="padding:2px 8px;font-size:0.7rem;">${vilShowAllArchive ? 'Showing: Full Archive' : 'Showing: Unlocked Only'}</button>
+        </div>`;
+
+      if (vilActiveTab === 'poems') {
+        const list = vilShowAllArchive ? sum.archive.poems : sum.archive.poems.filter((p) => p.unlocked);
+        el.vilBody.innerHTML = moodBar + (list.length
+          ? `<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:7px;">
+              ${list
+                .slice(0, 40)
+                .map(
+                  (p) => `<div style="border:1px solid #c9a66b;border-radius:9px;padding:8px 10px;background:rgba(255,250,236,0.94);">
+                    <div style="font-size:0.78rem;font-weight:bold;">🌵 ${p.title} ${p.unlocked ? '' : '<span class="muted">(Archive)</span>'}</div>
+                    <div style="font-size:0.72rem;font-style:italic;color:#4a3520;margin-top:3px;">"${p.poem}"</div>
+                  </div>`
+                )
+                .join('')}
+            </div>`
+          : `<div class="muted" style="text-align:center;padding:16px;">Complete quests to fill Lil' Sprout's Diary — or click <b>Showing: Unlocked Only</b> above to browse the Full 100-Poem Archive!</div>`);
+      } else {
+        const list = vilShowAllArchive ? sum.archive.crossroads : sum.archive.crossroads.filter((c) => c.unlocked);
+        el.vilBody.innerHTML = moodBar + (list.length
+          ? `<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:7px;">
+              ${list
+                .map(
+                  (c) => `<div style="border:1px solid #c9a66b;border-radius:9px;padding:8px 10px;background:rgba(255,250,236,0.94);">
+                    <div style="font-size:0.8rem;font-weight:bold;">${c.icon} ${c.landName} — ${c.title}</div>
+                    <div style="font-size:0.71rem;color:#5d452c;margin:3px 0;"><b>${c.speaker}:</b> "${c.body}"</div>
+                    <div style="font-size:0.68rem;color:#7a5e3c;">Choices: ${c.choices.map((ch) => `[${ch.label}]`).join(' · ')}</div>
+                  </div>`
+                )
+                .join('')}
+            </div>`
+          : `<div class="muted" style="text-align:center;padding:16px;">Place Artifacts on your 6×6 Map to unlock Land Crossroads — or toggle Full Archive above to preview all 35!</div>`);
+      }
+
+      el.vilBody.querySelectorAll('.vil-mood-btn').forEach((btn) => {
+        btn.onclick = () => {
+          if (audio && audio.playBgm) audio.playBgm(btn.dataset.mood);
+          showToast(`🎵 Theater Score switched to ${btn.textContent}`);
+        };
+      });
+      const tog = document.getElementById('btn-vil-toggle-archive');
+      if (tog) {
+        tog.onclick = () => {
+          vilShowAllArchive = !vilShowAllArchive;
+          renderVillageTheaterModal();
+        };
+      }
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openVillageTheaterModal(tab) {
+    if (!el.villageTheaterModal || !VillageTheater) return;
+    if (tab) vilActiveTab = tab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderVillageTheaterModal();
+    el.villageTheaterModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeVillageTheaterModal() {
+    if (!el.villageTheaterModal || el.villageTheaterModal.classList.contains('hidden')) return;
+    el.villageTheaterModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnVillageTheater) el.btnVillageTheater.onclick = () => openVillageTheaterModal('square');
+  if (el.btnVilClose) el.btnVilClose.onclick = () => closeVillageTheaterModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -9121,6 +9342,10 @@
       }
     }
     if (e.code === 'Escape') {
+      if (el.villageTheaterModal && !el.villageTheaterModal.classList.contains('hidden')) {
+        closeVillageTheaterModal();
+        return;
+      }
       if (el.alchemySatchelModal && !el.alchemySatchelModal.classList.contains('hidden')) {
         closeAlchemySatchelModal();
         return;
@@ -9441,6 +9666,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.villageTheaterModal && !el.villageTheaterModal.classList.contains('hidden')) return 'pause';
         if (el.alchemySatchelModal && !el.alchemySatchelModal.classList.contains('hidden')) return 'pause';
         if (el.skyshipFleetModal && !el.skyshipFleetModal.classList.contains('hidden')) return 'pause';
         if (el.arcanaGrimoireModal && !el.arcanaGrimoireModal.classList.contains('hidden')) return 'pause';
@@ -9467,7 +9693,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.alchemySatchelModal && !el.alchemySatchelModal.classList.contains('hidden')) closeAlchemySatchelModal();
+        if (el.villageTheaterModal && !el.villageTheaterModal.classList.contains('hidden')) closeVillageTheaterModal();
+        else if (el.alchemySatchelModal && !el.alchemySatchelModal.classList.contains('hidden')) closeAlchemySatchelModal();
         else if (el.skyshipFleetModal && !el.skyshipFleetModal.classList.contains('hidden')) closeSkyshipFleetModal();
         else if (el.arcanaGrimoireModal && !el.arcanaGrimoireModal.classList.contains('hidden')) closeArcanaGrimoireModal();
         else if (el.homeEstateModal && !el.homeEstateModal.classList.contains('hidden')) closeHomeEstateModal();

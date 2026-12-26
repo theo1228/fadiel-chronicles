@@ -2324,6 +2324,20 @@
       });
     }
 
+    /** Cheerful village bell greeting when chatting or helping Hillside townfolk */
+    playVillageChime() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        this._tone(f, 0.24, 'triangle', 0.10, null, i * 0.05);
+      });
+    }
+
+    /** Gentle storybook harp glissando when opening a Cactus or Crossroads replay in the Theater */
+    playTheaterCurtain() {
+      [392.0, 493.88, 587.33, 783.99, 987.77].forEach((f, i) => {
+        this._tone(f, 0.30, 'sine', 0.09, null, i * 0.055);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2378,6 +2392,10 @@
 
     static getAlchemyCueList() {
       return ['playElixirBrew', 'playElixirDrink', 'playRelicAwaken'];
+    }
+
+    static getVillageCueList() {
+      return ['playVillageChime', 'playTheaterCurtain'];
     }
   }
 

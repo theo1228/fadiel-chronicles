@@ -140,6 +140,11 @@
       ? require('./alchemy_satchel.js')
       : (root.LOM && root.LOM.AlchemySatchel) || null;
 
+  const VillageTheater =
+    typeof module !== 'undefined' && module.exports
+      ? require('./village_theater.js')
+      : (root.LOM && root.LOM.VillageTheater) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -357,6 +362,15 @@
         totalBrewed: 0,
         totalUsed: 0,
         relicAwakenings: {},
+      },
+      villageTheater: VillageTheater ? VillageTheater.createDefaultVillageState() : {
+        hearts: {},
+        chattedDay: {},
+        favoredDay: {},
+        activeBlessingId: null,
+        totalChats: 0,
+        totalFavors: 0,
+        theaterReplays: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -751,7 +765,10 @@
     const alchemyHp = (AlchemySatchel && typeof AlchemySatchel.getAlchemyBonuses === 'function')
       ? (AlchemySatchel.getAlchemyBonuses(state).hpBonus || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp + alchemyHp;
+    const villageHp = (VillageTheater && typeof VillageTheater.getVillageBonuses === 'function')
+      ? (VillageTheater.getVillageBonuses(state).hpBonus || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp + alchemyHp + villageHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -1563,6 +1580,34 @@
     return res;
   }
 
+  // ==================== LIVING HOME VILLAGE & CACTUS STORYBOOK THEATER WRAPPERS ====================
+  function summarizeVillageTheater(state) {
+    if (!VillageTheater) return null;
+    const ftc = (typeof root !== 'undefined' && root.LOM && root.LOM.FairytaleChronicles) || null;
+    return VillageTheater.summarizeVillageTheater(state, Schemas, ftc);
+  }
+
+  function chatVillageVisitor(state, villagerId) {
+    if (!VillageTheater) return { ok: false, reason: 'Village Theater unavailable.' };
+    const res = VillageTheater.chatWithVillager(state, villagerId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function fulfillVillageFavor(state, villagerId) {
+    if (!VillageTheater) return { ok: false, reason: 'Village Theater unavailable.' };
+    const res = VillageTheater.fulfillVillagerFavor(state, villagerId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function setVillageBlessing(state, villagerId) {
+    if (!VillageTheater) return { ok: false, reason: 'Village Theater unavailable.' };
+    const res = VillageTheater.setActiveVillagerBlessing(state, villagerId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -1989,6 +2034,9 @@
     const alchemyBonuses = AlchemySatchel && typeof AlchemySatchel.getAlchemyBonuses === 'function'
       ? AlchemySatchel.getAlchemyBonuses(state)
       : { potencyMult: 1.0, atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, speedBonus: 0, lootBonusPct: 0, parryBonus: 0, hpRegen: 0, bossDmgPct: 0, equippedElixir: null, equippedStock: 0 };
+    const villageBonuses = VillageTheater && typeof VillageTheater.getVillageBonuses === 'function'
+      ? VillageTheater.getVillageBonuses(state)
+      : { totalHearts: 0, maxHearts: 60, activeVillager: null, atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, speedBonus: 0, instBonus: 0, hpRegen: 0, lootBonusPct: 0, orchardHealPct: 0, bossDmgPct: 0 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2011,6 +2059,7 @@
       (arcanaBonuses.atkBonus || 0) +
       (skyshipBonuses.atkBonus || 0) +
       (alchemyBonuses.atkBonus || 0) +
+      (villageBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2086,14 +2135,18 @@
       alchemyBonusHp: alchemyBonuses.hpBonus || 0,
       alchemyBossDmgPct: alchemyBonuses.bossDmgPct || 0,
       alchemyProfile: alchemyBonuses,
-      orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0),
+      villageBonusAtk: villageBonuses.atkBonus || 0,
+      villageBonusHp: villageBonuses.hpBonus || 0,
+      villageBossDmgPct: villageBonuses.bossDmgPct || 0,
+      villageProfile: villageBonuses,
+      orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0) + (villageBonuses.orchardHealPct || 0),
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -2115,6 +2168,7 @@
         (1 + (arcanaBonuses.stMultBonus || 0)) *
         (1 + (skyshipBonuses.stMultBonus || 0)) *
         (1 + (alchemyBonuses.stMultBonus || 0)) *
+        (1 + (villageBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -2131,13 +2185,14 @@
         (1 + (arcanaBonuses.speedBonus || 0)) *
         (1 + (skyshipBonuses.speedBonus || 0)) *
         (1 + (alchemyBonuses.speedBonus || 0)) *
+        (1 + (villageBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
-      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
+      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (guestAura.instBonus || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + (estateBonuses.companionDmgPct || 0) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
-      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0)).toFixed(2)),
+      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0) + (villageBonuses.hpRegen || 0)).toFixed(2)),
       guestHpRegen: Number((guestAura.hpRegen || 0).toFixed(2)),
       noFutureMode: Boolean(state.noFutureMode),
       challengeSeals: Array.isArray(state.challengeSeals) ? state.challengeSeals.slice() : [],
@@ -2969,6 +3024,7 @@
         ArcanaGrimoire,
         SkyshipFleet,
         AlchemySatchel,
+        VillageTheater,
       },
       options
     );
@@ -3520,6 +3576,10 @@
     brewAlchemyElixir,
     equipAlchemyElixir,
     awakenHeroRelic,
+    summarizeVillageTheater,
+    chatVillageVisitor,
+    fulfillVillageFavor,
+    setVillageBlessing,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

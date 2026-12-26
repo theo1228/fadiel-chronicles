@@ -244,6 +244,7 @@
       this.arcanaProfile = (this.heroStats && this.heroStats.arcanaProfile) || null;
       this.skyshipProfile = (this.heroStats && this.heroStats.skyshipProfile) || null;
       this.alchemyProfile = (this.heroStats && this.heroStats.alchemyProfile) || null;
+      this.villageProfile = (this.heroStats && this.heroStats.villageProfile) || null;
       this.alchemySatchel = opts.alchemySatchel || null;
       this.elixirBuff = null;
       this.skyBarrageFired = false;
@@ -1536,6 +1537,19 @@
         id: elx.id,
         color: elx.color || '#63e6be',
         label: `🧪 [5] ${elx.icon} ${elx.name.toUpperCase()} ×${qty}`,
+      };
+    }
+
+    getVillageHudSnapshot() {
+      const vp = this.villageProfile;
+      if (!vp || !vp.activeVillager) return null;
+      const av = vp.activeVillager;
+      return {
+        id: av.id,
+        name: av.name,
+        icon: av.icon,
+        color: av.color || '#ffd43b',
+        label: `🎭 VILLAGE: ${av.icon} ${av.blessingName.toUpperCase()}`,
       };
     }
 
@@ -4373,8 +4387,8 @@
       if (isHeavy && this.awakeningProfile && this.awakeningProfile.heavyDmgBonus > 0) {
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
-      // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0);
+      // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village Boss DMG bonus
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
       }
