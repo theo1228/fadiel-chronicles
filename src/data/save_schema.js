@@ -62,6 +62,7 @@
       GrandAlmanac,
       GuildContracts,
       PetColosseum,
+      HomeEstate,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -435,6 +436,18 @@
           totalDuelsWon: 0,
           shopPurchases: 0,
           activeMatch: null,
+        };
+      }
+
+      // Home Estate & Enchanted Furniture Diorama backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (HomeEstate && typeof HomeEstate.ensureEstateState === 'function') {
+        HomeEstate.ensureEstateState(parsed);
+      } else if (!parsed.homeEstate || typeof parsed.homeEstate !== 'object') {
+        parsed.homeEstate = {
+          craftedIds: ['plush_rabite_rug'],
+          slots: { hearth: null, study_alcove: null, trophy_wall: null, window_nook: null, centerpiece: null, garden_balcony: null },
+          lastHospitalityDay: -1,
+          totalHospitalities: 0,
         };
       }
 

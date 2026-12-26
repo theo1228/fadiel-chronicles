@@ -2247,6 +2247,20 @@
       });
     }
 
+    /** Warm wooden carpentry knock & harp sparkle when crafting Home Estate furniture */
+    playFurnitureCraft() {
+      this._tone(196.0, 0.10, 'triangle', 0.12, null, 0);
+      this._tone(392.0, 0.14, 'triangle', 0.10, null, 0.06);
+      this._tone(587.33, 0.24, 'sine', 0.10, null, 0.12);
+    }
+
+    /** Cozy treehouse hearth chime when placing furnishings or claiming Daily Hospitality */
+    playEstateChime() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        this._tone(f, 0.28, 'sine', 0.10, null, i * 0.055);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2285,6 +2299,10 @@
 
     static getPetColosseumCueList() {
       return ['playEggHatch', 'playPetEvolve', 'playColosseumBell'];
+    }
+
+    static getEstateCueList() {
+      return ['playFurnitureCraft', 'playEstateChime'];
     }
   }
 

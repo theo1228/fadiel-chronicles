@@ -240,6 +240,7 @@
       this.awakeningProfile = (this.heroStats && this.heroStats.awakeningProfile) || null;
       this.sanctuaryProfile = (this.heroStats && this.heroStats.sanctuaryProfile) || null;
       this.petColProfile = (this.heroStats && this.heroStats.petColProfile) || null;
+      this.estateProfile = (this.heroStats && this.heroStats.estateProfile) || null;
       this.guildAffixes = (this.encounter && this.encounter.isGuildContract && this.encounter.guildAffixes) || null;
 
       // Branching Mana Tree Labyrinth Boons & Cursed Relics
@@ -1465,6 +1466,20 @@
         ribbons: pc.ribbonCount || 0,
         color: ap.color || '#ffd43b',
         label: `🐾 ${ap.icon} STG.${ap.stage} ${ap.name.toUpperCase()}${rib}`,
+      };
+    }
+
+    getEstateHudSnapshot() {
+      const ep = this.estateProfile;
+      if (!ep || !ep.primarySet) return null;
+      const ps = ep.primarySet;
+      return {
+        setId: ps.id,
+        name: ps.name,
+        tier: ps.tier,
+        color: ps.color || '#ffd43b',
+        comfort: ep.comfort || 0,
+        label: `🏡 ESTATE: ${ps.icon} ${ps.name.toUpperCase()} (${ps.tier}PC)`,
       };
     }
 
@@ -4237,8 +4252,8 @@
       if (isHeavy && this.awakeningProfile && this.awakeningProfile.heavyDmgBonus > 0) {
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
-      // Guild Hunter Rank Boss DMG bonus
-      const guildBossPct = (this.heroStats && this.heroStats.guildBossDmgPct) || 0;
+      // Guild Hunter Rank + Home Estate Trophy Hall Boss DMG bonus
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
       }

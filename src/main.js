@@ -21,6 +21,7 @@
   const GrandAlmanac = window.LOM.GrandAlmanac || null;
   const GuildContracts = window.LOM.GuildContracts || null;
   const PetColosseum = window.LOM.PetColosseum || null;
+  const HomeEstate = window.LOM.HomeEstate || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -120,6 +121,12 @@
     petColSummary: document.getElementById('petcol-summary'),
     petColTabs: document.getElementById('petcol-tabs'),
     petColBody: document.getElementById('petcol-body'),
+    btnHomeEstate: document.getElementById('btn-home-estate'),
+    homeEstateModal: document.getElementById('home-estate-modal'),
+    btnEstateClose: document.getElementById('btn-estate-close'),
+    estateSummary: document.getElementById('estate-summary'),
+    estateTabs: document.getElementById('estate-tabs'),
+    estateBody: document.getElementById('estate-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -7828,6 +7835,222 @@
   if (el.btnPetColosseum) el.btnPetColosseum.onclick = () => openPetColosseumModal('hatchery');
   if (el.btnPetColClose) el.btnPetColClose.onclick = () => closePetColosseumModal();
 
+  // ==================== HOME ESTATE & ENCHANTED FURNITURE DIORAMA MODAL ====================
+  let estateActiveTab = 'diorama';
+  let estateSelectedSlotId = 'centerpiece';
+
+  function renderHomeEstateModal() {
+    if (!el.homeEstateModal || !HomeEstate || !LandMake.summarizeHomeEstate) return;
+    const sum = LandMake.summarizeHomeEstate(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.estateSummary) {
+      const setLabel = b.primarySet ? `${b.primarySet.icon} ${b.primarySet.name} (${b.primarySet.tier}pc)` : 'No Set Active (Place 2+ matching style)';
+      el.estateSummary.innerHTML =
+        `🏡 Comfort: <b>${b.comfort}</b> · Crafted: <b>${b.craftedCount}/${b.totalFurnishings}</b> · ` +
+        `Active Set: <b>${setLabel}</b> · Aura: <b>+${b.atkBonus} ATK, +${b.hpBonus} HP, +${b.lootBonusPct}% Loot</b>`;
+    }
+
+    if (el.estateTabs) {
+      const tabs = [
+        { id: 'diorama', label: `🏡 Treehouse Diorama (${b.placedCount}/${b.totalSlots})` },
+        { id: 'workshop', label: `🔨 Furniture Workshop (${b.craftedCount}/${b.totalFurnishings})` },
+        { id: 'trophies', label: `🏆 Trophy Wall & Sets (${b.trophyWall.totalTrophies})` },
+      ];
+      el.estateTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${estateActiveTab === t.id ? 'btn-primary' : ''}" data-estate-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.estateTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          estateActiveTab = btn.dataset.estateTab || 'diorama';
+          renderHomeEstateModal();
+        };
+      });
+    }
+
+    if (!el.estateBody) return;
+
+    if (estateActiveTab === 'diorama') {
+      const craftedOpts = sum.catalog.filter((f) => f.crafted);
+      const activeSlotObj = sum.slots.find((s) => s.id === estateSelectedSlotId) || sum.slots[0];
+      const setsHtml = b.activeSets.length
+        ? b.activeSets.map((st) => `<span style="padding:2px 8px;border-radius:999px;background:#2d241c;color:${st.color};font-size:0.72rem;font-weight:bold;">${st.icon} ${st.name} (${st.tier}pc)</span>`).join(' ')
+        : `<span class="muted" style="font-size:0.73rem;">Place 2 or 3 furnishings of the same Style to activate Set Synergies!</span>`;
+
+      el.estateBody.innerHTML = `
+        <div style="margin-bottom:8px;">${sum.floorplanSvg}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;border-radius:9px;border:1px solid #d5b47a;background:rgba(255,247,225,0.92);margin-bottom:9px;">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><b>Active Sets:</b> ${setsHtml}</div>
+          <button id="btn-estate-hospitality" class="btn ${sum.canClaimHospitality ? 'btn-primary' : ''}" ${sum.canClaimHospitality ? '' : 'disabled'} style="padding:4px 10px;font-size:0.75rem;">
+            ${sum.canClaimHospitality ? `🎁 Claim Daily Hospitality (+${25 + Math.floor(b.comfort / 2)}g &amp; Essence)` : '✓ Daily Hospitality Claimed'}
+          </button>
+        </div>
+        <div style="border:1.5px solid #c9a66b;border-radius:10px;padding:9px 11px;background:rgba(255,250,236,0.94);">
+          <div style="font-size:0.82rem;font-weight:bold;margin-bottom:6px;">
+            Selected Slot: ${activeSlotObj.icon} ${activeSlotObj.name} — Currently: ${activeSlotObj.item ? `${activeSlotObj.item.icon} ${activeSlotObj.item.name}` : 'Empty'}
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
+            ${sum.slots
+              .map(
+                (sl) => `<button class="btn ${sl.id === activeSlotObj.id ? 'btn-primary' : ''} estate-slot-btn" data-slot-id="${sl.id}" style="padding:3px 8px;font-size:0.72rem;">${sl.icon} ${sl.name}</button>`
+              )
+              .join('')}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn estate-place-btn" data-furn-id="" style="padding:4px 8px;font-size:0.73rem;">✕ Clear Slot</button>
+            ${craftedOpts
+              .map((f) => {
+                const here = activeSlotObj.furnitureId === f.id;
+                return `<button class="btn ${here ? 'btn-primary' : ''} estate-place-btn" data-furn-id="${f.id}" style="padding:4px 8px;font-size:0.73rem;border-color:${f.style.color};">
+                  ${f.icon} ${f.name} (${f.style.icon})
+                </button>`;
+              })
+              .join('')}
+          </div>
+        </div>`;
+
+      el.estateBody.querySelectorAll('.estate-svg-slot, .estate-slot-btn').forEach((node) => {
+        node.onclick = () => {
+          estateSelectedSlotId = node.dataset.slotId;
+          renderHomeEstateModal();
+        };
+      });
+      el.estateBody.querySelectorAll('.estate-place-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const fid = btn.dataset.furnId || null;
+          const res = LandMake.placeEstateFurnishing(state, activeSlotObj.id, fid);
+          if (res && res.ok) {
+            if (audio && audio.playEstateChime) audio.playEstateChime();
+            autoSave();
+            renderTopStatus();
+            renderHomeHub();
+            renderHomeEstateModal();
+          }
+        };
+      });
+      const hospBtn = document.getElementById('btn-estate-hospitality');
+      if (hospBtn) {
+        hospBtn.onclick = () => {
+          const res = LandMake.claimEstateHospitality(state);
+          if (!res || !res.ok) {
+            showToast((res && res.reason) || 'Unable to claim Hospitality.');
+            return;
+          }
+          if (audio && audio.playEstateChime) audio.playEstateChime();
+          autoSave();
+          renderTopStatus();
+          renderHomeHub();
+          showToast(`🏡 Estate Hospitality: +${res.goldGain}g & +1 ${res.essenceId.toUpperCase()} Essence${res.bonusSpice ? ' + 1 Spice' : ''}${res.bonusSeed ? ' + 1 Seed' : ''}!`);
+          renderHomeEstateModal();
+        };
+      }
+    } else if (estateActiveTab === 'workshop') {
+      el.estateBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+          ${sum.catalog
+            .map((f) => {
+              const essHave = f.costEssence ? (sum.essences[f.costEssence] || 0) : 1;
+              const canCraft = !f.crafted && sum.gold >= f.costGold && essHave >= 1;
+              return `<div style="border:1.5px solid ${f.crafted ? f.style.color : '#cbb082'};border-radius:10px;padding:8px 10px;background:${f.crafted ? 'rgba(255,250,236,0.95)' : 'rgba(244,236,220,0.72)'};display:flex;flex-direction:column;justify-content:space-between;gap:5px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                    <b style="font-size:0.81rem;">${f.icon} ${f.name}</b>
+                    <span style="font-size:0.66rem;padding:1px 6px;border-radius:999px;background:#2d241c;color:${f.style.color};">${f.style.icon} ${f.style.name}</span>
+                  </div>
+                  <div style="font-size:0.71rem;color:#5d452c;margin-top:2px;">Comfort +${f.comfort} · ${f.desc}</div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px;border-top:1px dashed #d7c097;">
+                  ${
+                    f.crafted
+                      ? `<span style="font-size:0.7rem;font-weight:bold;color:#2b8a3e;">✓ ${f.placedSlotName ? `Placed: ${f.placedSlotName}` : 'Owned (In Storage)'}</span>`
+                      : `<span style="font-size:0.7rem;color:#6c5334;">${f.costGold}g${f.costEssence ? ` + 1 ${f.costEssence.toUpperCase()}` : ''}</span>
+                         <button class="btn ${canCraft ? 'btn-primary' : ''} estate-craft-btn" data-craft-id="${f.id}" ${canCraft ? '' : 'disabled'} style="padding:3px 8px;font-size:0.71rem;">🔨 Craft</button>`
+                  }
+                </div>
+              </div>`;
+            })
+            .join('')}
+        </div>`;
+      el.estateBody.querySelectorAll('.estate-craft-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.craftEstateFurnishing(state, btn.dataset.craftId);
+          if (!res || !res.ok) {
+            showToast((res && res.reason) || 'Unable to craft furnishing.');
+            return;
+          }
+          if (audio && audio.playFurnitureCraft) audio.playFurnitureCraft();
+          autoSave();
+          renderTopStatus();
+          renderHomeHub();
+          showToast(`🔨 Crafted ${res.item.icon} ${res.item.name}${res.autoPlacedSlot ? ' (auto-placed in Treehouse!)' : ''}!`);
+          renderHomeEstateModal();
+        };
+      });
+    } else {
+      const tw = b.trophyWall;
+      el.estateBody.innerHTML = `
+        <div style="border:1.5px solid #e0a800;border-radius:10px;padding:9px 11px;margin-bottom:9px;background:rgba(255,246,204,0.92);">
+          <div style="font-size:0.84rem;font-weight:bold;">🏆 Live Synced Treehouse Trophy Wall (${tw.totalTrophies} Displayed → +${tw.prestigeComfort} Comfort, +${tw.prestigeLootPct}% Loot${tw.prestigeAtk ? `, +${tw.prestigeAtk} ATK` : ' · Display 6+ for +2 ATK'})</div>
+          <div style="font-size:0.74rem;color:#5d452c;margin-top:3px;">
+            🛡 Guild Raid Trophies: <b>${tw.guildTrophies}/8</b> · 🎀 Pet Colosseum Ribbons: <b>${tw.petRibbons}/4</b> · 👑 Eternal Almanac Crown: <b>${tw.hasEternalCrown ? 'DISPLAYED ★' : 'Locked'}</b>
+          </div>
+        </div>
+        <div style="margin-bottom:9px;">
+          <div style="font-size:0.83rem;font-weight:bold;margin-bottom:5px;">✨ Room Style Set Synergies (2-Piece &amp; 3-Piece Bonuses)</div>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:7px;">
+            ${sum.styles
+              .map(
+                (st) => `<div style="border:1.5px solid ${st.color};border-radius:9px;padding:7px 9px;background:rgba(255,250,236,0.92);">
+                  <b style="font-size:0.79rem;">${st.icon} ${st.name}</b>
+                  <div style="font-size:0.7rem;color:#5d452c;">2pc: ${st.set2Desc}</div>
+                  <div style="font-size:0.7rem;color:#3d2814;font-weight:bold;">3pc: ${st.set3Desc}</div>
+                </div>`
+              )
+              .join('')}
+          </div>
+        </div>
+        <div>
+          <div style="font-size:0.83rem;font-weight:bold;margin-bottom:5px;">🏰 Master Decorator Milestones (${b.craftedCount}/${b.totalFurnishings} Crafted · Title: ${b.decoratorTitle})</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;">
+            ${sum.milestones
+              .map(
+                (ms) => `<div style="border:1.5px solid ${ms.unlocked ? '#e0a800' : '#cbb082'};border-radius:9px;padding:8px;background:${ms.unlocked ? 'rgba(255,244,196,0.95)' : 'rgba(246,238,220,0.65)'};text-align:center;">
+                  <div style="font-size:1.15rem;">${ms.icon}</div>
+                  <div style="font-size:0.76rem;font-weight:bold;">${ms.title} (${ms.threshold}/12)</div>
+                  <div style="font-size:0.69rem;color:#5d452c;">${ms.desc}</div>
+                </div>`
+              )
+              .join('')}
+          </div>
+        </div>`;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openHomeEstateModal(tab) {
+    if (!el.homeEstateModal || !HomeEstate) return;
+    if (tab) estateActiveTab = tab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderHomeEstateModal();
+    el.homeEstateModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeHomeEstateModal() {
+    if (!el.homeEstateModal || el.homeEstateModal.classList.contains('hidden')) return;
+    el.homeEstateModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnHomeEstate) el.btnHomeEstate.onclick = () => openHomeEstateModal('diorama');
+  if (el.btnEstateClose) el.btnEstateClose.onclick = () => closeHomeEstateModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -8237,6 +8460,10 @@
       }
     }
     if (e.code === 'Escape') {
+      if (el.homeEstateModal && !el.homeEstateModal.classList.contains('hidden')) {
+        closeHomeEstateModal();
+        return;
+      }
       if (el.petColosseumModal && !el.petColosseumModal.classList.contains('hidden')) {
         closePetColosseumModal();
         return;
@@ -8537,6 +8764,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.homeEstateModal && !el.homeEstateModal.classList.contains('hidden')) return 'pause';
         if (el.petColosseumModal && !el.petColosseumModal.classList.contains('hidden')) return 'pause';
         if (el.guildHallModal && !el.guildHallModal.classList.contains('hidden')) return 'pause';
         if (el.grandAlmanacModal && !el.grandAlmanacModal.classList.contains('hidden')) return 'pause';
@@ -8559,7 +8787,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.petColosseumModal && !el.petColosseumModal.classList.contains('hidden')) closePetColosseumModal();
+        if (el.homeEstateModal && !el.homeEstateModal.classList.contains('hidden')) closeHomeEstateModal();
+        else if (el.petColosseumModal && !el.petColosseumModal.classList.contains('hidden')) closePetColosseumModal();
         else if (el.guildHallModal && !el.guildHallModal.classList.contains('hidden')) closeGuildHallModal();
         else if (el.grandAlmanacModal && !el.grandAlmanacModal.classList.contains('hidden')) closeGrandAlmanacModal();
         else if (el.spiritSanctuaryModal && !el.spiritSanctuaryModal.classList.contains('hidden')) closeSpiritSanctuaryModal();

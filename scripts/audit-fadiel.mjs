@@ -91,6 +91,7 @@ const loadOrder = [
   'data/grand_almanac.js',
   'data/guild_contracts.js',
   'data/pet_colosseum.js',
+  'data/home_estate.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -98,7 +99,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -617,6 +618,30 @@ assertCheck(
     rendererSrc.includes('getPetColosseumHudSnapshot') &&
     gamepadUiSrc.includes('pet-colosseum-modal'),
   'Monster Corral Evolution & Pet Colosseum parity (12 Species x 3 Stages, 4 Cups, 3 Breeder Milestones, 5 Prize Shop Items, UI, HUD & Gamepad)'
+);
+
+// 26. Home Estate & Enchanted Furniture Diorama Parity Gate (6 Slots, 4 Styles x 3 = 12 Furnishings, SVG Floorplan, Trophy Wall Sync, Milestones, UI, HUD & Gamepad)
+const estateCatalogValid = Boolean(HomeEstate) &&
+  Array.isArray(HomeEstate.ROOM_SLOTS) &&
+  HomeEstate.ROOM_SLOTS.length === 6 &&
+  Object.keys(HomeEstate.ROOM_STYLES || {}).length === 4 &&
+  Array.isArray(HomeEstate.FURNITURE_CATALOG) &&
+  HomeEstate.FURNITURE_CATALOG.length === 12 &&
+  Object.keys(HomeEstate.ROOM_STYLES).every(
+    (sid) => HomeEstate.FURNITURE_CATALOG.filter((f) => f.styleId === sid).length === 3
+  );
+assertCheck(
+  estateCatalogValid &&
+    Array.isArray(HomeEstate.DECORATOR_MILESTONES) &&
+    HomeEstate.DECORATOR_MILESTONES.length === 3 &&
+    typeof HomeEstate.buildEstateFloorplanSvg === 'function' &&
+    indexHtml.includes('id="btn-home-estate"') &&
+    indexHtml.includes('id="home-estate-modal"') &&
+    mainJsSrc.includes('openHomeEstateModal') &&
+    mainJsSrc.includes('renderHomeEstateModal') &&
+    rendererSrc.includes('getEstateHudSnapshot') &&
+    gamepadUiSrc.includes('home-estate-modal'),
+  'Home Estate & Enchanted Furniture Diorama parity (6 Slots, 4 Styles x 3 = 12 Furnishings, SVG Floorplan, Trophy Wall, Milestones, UI, HUD & Gamepad)'
 );
 
 // Print summary

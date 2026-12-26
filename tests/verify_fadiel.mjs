@@ -63,6 +63,7 @@ for (const rel of [
   'data/grand_almanac.js',
   'data/guild_contracts.js',
   'data/pet_colosseum.js',
+  'data/home_estate.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -89,6 +90,7 @@ const SpiritSanctuary = sandbox.LOM.SpiritSanctuary;
 const GrandAlmanac = sandbox.LOM.GrandAlmanac;
 const GuildContracts = sandbox.LOM.GuildContracts;
 const PetColosseum = sandbox.LOM.PetColosseum;
+const HomeEstate = sandbox.LOM.HomeEstate;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -5059,6 +5061,75 @@ check(
     pcCues.includes('playPetEvolve') &&
     pcCues.includes('playColosseumBell'),
   'pet_colosseum_tactical_and_quick_cups_shop_save_v7_ngplus_and_audio'
+);
+
+// === HOME ESTATE & ENCHANTED FURNITURE DIORAMA: 6 SLOTS, 12 FURNISHINGS, 2PC/3PC SETS, SVG FLOORPLAN, TROPHY WALL, HOSPITALITY, HUD, SAVE v7, NG+ & AUDIO ===
+const heState = LandMake.createInitialGameState();
+heState.gold = 500;
+heState.essences.fire = 3;
+heState.essences.water = 3;
+heState.essences.light = 3;
+const heHpBefore = heState.hero.maxHp;
+
+// Place starter rug + craft 2 Cozy Hearth furnishings -> auto-placed -> triggers 3-Piece Cozy Hearth Set Synergy!
+const pl0 = LandMake.placeEstateFurnishing(heState, 'centerpiece', 'plush_rabite_rug');
+const cr1 = LandMake.craftEstateFurnishing(heState, 'amber_mana_brazier');
+const cr2 = LandMake.craftEstateFurnishing(heState, 'kettleton_tea_service');
+const cr3 = LandMake.craftEstateFurnishing(heState, 'starlight_bookshelf'); // 4th crafted -> Decorator Milestone #1!
+const heSummary = LandMake.summarizeHomeEstate(heState);
+const heStats = LandMake.getEffectiveHeroStats(heState);
+
+// Sync Live Trophy Wall (4 Guild Trophies + 2 Pet Ribbons = 6 -> +2 ATK prestige!)
+heState.guildHall.trophyIds = ['cinder_sanctuary_purge', 'abyssal_trench_hunt', 'crystal_wyrm_extermination', 'clockwork_sovereign_trial'];
+heState.petColosseum.cupRibbons = ['bronze_meadow', 'silver_tide'];
+const heTwBonuses = HomeEstate.getEstateBonuses(heState);
+
+// Combat HUD snapshot reflects 3pc Cozy Hearth set
+const heFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  heroStats: LandMake.getEffectiveHeroStats(heState),
+  hero: heState.hero,
+  corral: heState.corral,
+});
+const heHud = heFight.getEstateHudSnapshot();
+
+// Daily Estate Hospitality Gift (once per day, Comfort >= 50 grants Pantry Spice)
+const spicesBefore = heState.hearthKitchen.pantrySpices;
+const hosp1 = LandMake.claimEstateHospitality(heState);
+const hospDup = LandMake.claimEstateHospitality(heState);
+
+// Save Schema v7 backfill, NG+ carryover & Audio cues
+const heSaved = LandMake.serializeGameState(heState);
+const heLegacy = JSON.parse(heSaved);
+delete heLegacy.homeEstate;
+const heBackfilled = LandMake.deserializeGameState(JSON.stringify(heLegacy), { silent: true });
+LandMake.startNewGamePlus(heState);
+const heAudio = new sandbox.LOM.StorybookAudio();
+heAudio.playFurnitureCraft();
+heAudio.playEstateChime();
+const heCues = sandbox.LOM.StorybookAudio.getEstateCueList();
+
+check(
+  pl0.ok && cr1.ok && cr2.ok && cr3.ok &&
+    heSummary.floorplanSvg.includes('<svg') &&
+    heSummary.bonuses.primarySet &&
+    heSummary.bonuses.primarySet.id === 'cozy_hearth' &&
+    heSummary.bonuses.primarySet.tier === 3 &&
+    heState.hero.maxHp > heHpBefore + 40 &&
+    heStats.orchardHealBonusPct >= 35 &&
+    heTwBonuses.trophyWall.totalTrophies === 6 &&
+    heTwBonuses.trophyWall.prestigeAtk === 2 &&
+    heHud && heHud.tier === 3 && heHud.label.includes('COZY HEARTH') &&
+    hosp1.ok && hosp1.bonusSpice === 1 &&
+    heState.hearthKitchen.pantrySpices === spicesBefore + 1 &&
+    hospDup.ok === false &&
+    heBackfilled.ok &&
+    heBackfilled.state.schemaVersion === 7 &&
+    Boolean(heBackfilled.state.homeEstate) &&
+    heState.homeEstate.craftedIds.includes('kettleton_tea_service') &&
+    heCues.includes('playFurnitureCraft') &&
+    heCues.includes('playEstateChime'),
+  'home_estate_diorama_sets_trophy_wall_hospitality_hud_save_v7_ngplus_and_audio'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);
