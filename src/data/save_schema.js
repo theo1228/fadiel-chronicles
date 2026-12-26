@@ -64,6 +64,7 @@
       PetColosseum,
       HomeEstate,
       ArcanaGrimoire,
+      SkyshipFleet,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -461,6 +462,21 @@
           activeDeck: [null, null],
           totalFusions: 0,
           totalUpgrades: 0,
+        };
+      }
+
+      // SS Buccaneer Skyship & Airship Expeditions backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (SkyshipFleet && typeof SkyshipFleet.ensureSkyshipState === 'function') {
+        SkyshipFleet.ensureSkyshipState(parsed);
+      } else if (!parsed.skyshipFleet || typeof parsed.skyshipFleet !== 'object') {
+        parsed.skyshipFleet = {
+          unlockedVessels: ['wind_sail_skiff'],
+          activeVesselId: 'wind_sail_skiff',
+          upgrades: { hull: 1, sails: 1, cannons: 1 },
+          voyagesCompleted: 0,
+          chartedRouteIds: [],
+          totalCargoHauls: 0,
+          activeVoyage: null,
         };
       }
 

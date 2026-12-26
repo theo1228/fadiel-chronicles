@@ -65,6 +65,7 @@ for (const rel of [
   'data/pet_colosseum.js',
   'data/home_estate.js',
   'data/arcana_grimoire.js',
+  'data/skyship_fleet.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -93,6 +94,7 @@ const GuildContracts = sandbox.LOM.GuildContracts;
 const PetColosseum = sandbox.LOM.PetColosseum;
 const HomeEstate = sandbox.LOM.HomeEstate;
 const ArcanaGrimoire = sandbox.LOM.ArcanaGrimoire;
+const SkyshipFleet = sandbox.LOM.SkyshipFleet;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -5207,6 +5209,75 @@ check(
     agCues.includes('playArcanaFuse') &&
     agCues.includes('playArcanaProc'),
   'arcana_grimoire_fusion_ranks_deck_live_procs_hud_save_v7_ngplus_and_audio'
+);
+
+// === SS BUCCANEER SKYSHIP & AIRSHIP EXPEDITIONS: 3 VESSELS, 3 UPGRADES, 6 ROUTES, CAPTAIN CHOICES, SKY-BARRAGE, HUD, SAVE v7, NG+ & AUDIO ===
+const skState = LandMake.createInitialGameState();
+skState.gold = 400;
+skState.essences = { earth: 5, fire: 5, water: 5, wind: 5, light: 5, dark: 5 };
+const shardsBeforeSky = skState.jumiWorkshop.shards;
+const petalsBeforeSky = skState.manaLabyrinth.astralPetals;
+
+// 1. Interactive 2-Stage Captain Voyage on Starlight Nebula -> Raw Jumi Shard!
+const vStart = LandMake.startSkyshipVoyage(skState, 'starlight_nebula');
+const vLeg1 = LandMake.chooseSkyshipAction(skState, 'bold');
+const vLeg2 = LandMake.chooseSkyshipAction(skState, 'safe');
+
+// 2. Two Quick Sails -> reaches 3 Voyages -> Admiral Rank 1 + Free SS Buccaneer commission!
+const q1 = LandMake.quickSailSkyship(skState, 'sovereign_horizon');
+const q2 = LandMake.quickSailSkyship(skState, 'emerald_cloudbank');
+const freeBuc = LandMake.unlockSkyshipVessel(skState, 'ss_buccaneer');
+const upHull = LandMake.upgradeSkyshipSystem(skState, 'hull');
+const upCan = LandMake.upgradeSkyshipSystem(skState, 'cannons');
+const skSum = LandMake.summarizeSkyshipFleet(skState);
+const skStats = LandMake.getEffectiveHeroStats(skState);
+
+// 3. Combat Opening Sky-Barrage (+12 Boss Stagger on first Boss hit) & HUD Pill
+const skEnc = LandMake.buildGuildContractEncounter(skState, 'cinder_sanctuary_purge', []);
+const skFight = new Combat25D({
+  customEncounter: skEnc,
+  heroStats: skStats,
+  hero: skState.hero,
+  corral: skState.corral,
+});
+const skHud = skFight.getSkyshipHudSnapshot();
+skFight._damageEnemy(skFight.enemies[0], 15, 1, false, false);
+const bossStaggerAfterBarrage = skFight.enemies[0].stagger;
+
+// 4. Save Schema v7 backfill, NG+ carryover & Audio cues
+const skSaved = LandMake.serializeGameState(skState);
+const skLegacy = JSON.parse(skSaved);
+delete skLegacy.skyshipFleet;
+const skBackfilled = LandMake.deserializeGameState(JSON.stringify(skLegacy), { silent: true });
+LandMake.startNewGamePlus(skState);
+const skAudio = new sandbox.LOM.StorybookAudio();
+skAudio.playSkyHorn();
+skAudio.playSkyCannon();
+skAudio.playShipUpgrade();
+const skCues = sandbox.LOM.StorybookAudio.getSkyshipCueList();
+
+check(
+  vStart.ok && vLeg1.ok && !vLeg1.finished && vLeg2.ok && vLeg2.finished &&
+    skState.jumiWorkshop.shards === shardsBeforeSky + 1 &&
+    q1.ok && q2.ok &&
+    skState.manaLabyrinth.astralPetals === petalsBeforeSky + 2 &&
+    freeBuc.ok && freeBuc.freeByVoyages === true &&
+    upHull.ok && upCan.ok &&
+    skSum.starChartSvg.includes('<svg') &&
+    skSum.bonuses.rank >= 1 &&
+    skStats.skyshipBonusAtk >= 5 &&
+    skStats.skyshipBossDmgPct >= 14 &&
+    skHud && skHud.vesselId === 'ss_buccaneer' && skHud.label.includes('SS BUCCANEER') &&
+    skFight.skyBarrageFired === true &&
+    bossStaggerAfterBarrage >= 12 &&
+    skBackfilled.ok &&
+    skBackfilled.state.schemaVersion === 7 &&
+    Boolean(skBackfilled.state.skyshipFleet) &&
+    skState.skyshipFleet.unlockedVessels.includes('ss_buccaneer') &&
+    skCues.includes('playSkyHorn') &&
+    skCues.includes('playSkyCannon') &&
+    skCues.includes('playShipUpgrade'),
+  'skyship_fleet_voyages_upgrades_barrage_hud_save_v7_ngplus_and_audio'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

@@ -23,6 +23,7 @@
   const PetColosseum = window.LOM.PetColosseum || null;
   const HomeEstate = window.LOM.HomeEstate || null;
   const ArcanaGrimoire = window.LOM.ArcanaGrimoire || null;
+  const SkyshipFleet = window.LOM.SkyshipFleet || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -134,6 +135,12 @@
     arcanaSummary: document.getElementById('arcana-summary'),
     arcanaTabs: document.getElementById('arcana-tabs'),
     arcanaBody: document.getElementById('arcana-body'),
+    btnSkyshipFleet: document.getElementById('btn-skyship-fleet'),
+    skyshipFleetModal: document.getElementById('skyship-fleet-modal'),
+    btnSkyshipClose: document.getElementById('btn-skyship-close'),
+    skyshipSummary: document.getElementById('skyship-summary'),
+    skyshipTabs: document.getElementById('skyship-tabs'),
+    skyshipBody: document.getElementById('skyship-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -8287,6 +8294,242 @@
   if (el.btnArcanaGrimoire) el.btnArcanaGrimoire.onclick = () => openArcanaGrimoireModal('deck');
   if (el.btnArcanaClose) el.btnArcanaClose.onclick = () => closeArcanaGrimoireModal();
 
+  // ==================== SS BUCCANEER SKYSHIP & AIRSHIP EXPEDITIONS MODAL ====================
+  let skyshipActiveTab = 'chart';
+
+  function renderSkyshipFleetModal() {
+    if (!el.skyshipFleetModal || !SkyshipFleet || !LandMake.summarizeSkyshipFleet) return;
+    const sum = LandMake.summarizeSkyshipFleet(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.skyshipSummary) {
+      el.skyshipSummary.innerHTML =
+        `Flagship: <b>${b.activeVessel.icon} ${b.activeVessel.name}</b> · ${b.admiralIcon} <b>${b.admiralTitle}</b> (${b.voyagesCompleted} Voyages · Charted ${b.chartedCount}/${b.totalRoutes}) · ` +
+        `Hull Lv.${b.upgrades.hull} · Sails Lv.${b.upgrades.sails} · Cannons Lv.${b.upgrades.cannons} · ` +
+        `Aura: <b>+${b.atkBonus} ATK, +${b.hpBonus} HP, +${b.lootBonusPct}% Loot${b.skyBarrageStagger ? `, 💣+${b.skyBarrageStagger} Barrage` : ''}</b>`;
+    }
+
+    if (el.skyshipTabs) {
+      const tabs = [
+        { id: 'chart', label: `🗺 Horizon Star-Chart (${b.chartedCount}/${b.totalRoutes})` },
+        { id: 'shipyard', label: `⚓ Shipyard & Fleet (${sum.vessels.filter((v) => v.unlocked).length}/3)` },
+        { id: 'ranks', label: `👑 Admiral Ranks (${b.voyagesCompleted} Voyages)` },
+      ];
+      el.skyshipTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${skyshipActiveTab === t.id ? 'btn-primary' : ''}" data-sky-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.skyshipTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          skyshipActiveTab = btn.dataset.skyTab || 'chart';
+          renderSkyshipFleetModal();
+        };
+      });
+    }
+
+    if (!el.skyshipBody) return;
+
+    if (skyshipActiveTab === 'chart') {
+      const v = sum.activeVoyage;
+      if (v) {
+        const route = SkyshipFleet.ROUTE_BY_ID[v.routeId];
+        const enc = v.status === 'sailing' && route ? route.encounters[v.stageIdx] : null;
+        el.skyshipBody.innerHTML = `
+          <div style="margin-bottom:8px;">${sum.starChartSvg}</div>
+          <div style="border:1.5px solid ${(route && route.color) || '#74c0fc'};border-radius:10px;padding:10px 12px;background:rgba(255,250,236,0.95);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <b>${route ? `${route.icon} ${route.name}` : 'Voyage'} — ${v.status === 'sailing' ? `Leg ${v.stageIdx + 1}/2 · Cargo Mult ${v.cargoMult.toFixed(2)}×` : '⚓ Docked at Home Port!'}</b>
+              <button class="btn sky-clear-voyage-btn" style="padding:3px 8px;font-size:0.73rem;">← Return to Star-Chart</button>
+            </div>
+            ${
+              enc
+                ? `<div style="font-size:0.82rem;margin-bottom:8px;color:#3d2814;">"${enc.prompt}"</div>
+                   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                     <button class="btn btn-primary sky-choice-btn" data-choice="bold" style="flex:1;">⚡ Bold: ${enc.boldLabel}</button>
+                     <button class="btn sky-choice-btn" data-choice="safe" style="flex:1;">🧭 Safe: ${enc.safeLabel}</button>
+                   </div>`
+                : `<div style="padding:8px;border-radius:8px;background:rgba(255,244,196,0.95);font-weight:bold;margin-bottom:8px;">
+                     ⚓ Cargo Delivered: +${v.rewards.goldGain}g · +1 ${v.rewards.essence.toUpperCase()} Essence · ${v.rewards.specialLabel}!
+                   </div>`
+            }
+            <div style="font-size:0.73rem;font-family:monospace;background:#1a2538;color:#e7f5ff;padding:8px 10px;border-radius:8px;line-height:1.45;">
+              ${v.log.map((l) => `<div>${l}</div>`).join('')}
+            </div>
+          </div>`;
+        el.skyshipBody.querySelectorAll('.sky-choice-btn').forEach((btn) => {
+          btn.onclick = () => {
+            const res = LandMake.chooseSkyshipAction(state, btn.dataset.choice);
+            if (res && res.ok) {
+              if (res.finished && audio && audio.playSkyHorn) audio.playSkyHorn();
+              else if (audio && audio.playSwap) audio.playSwap();
+              if (res.finished) { autoSave(); renderTopStatus(); renderHomeHub(); }
+              renderSkyshipFleetModal();
+            }
+          };
+        });
+        const clr = el.skyshipBody.querySelector('.sky-clear-voyage-btn');
+        if (clr) {
+          clr.onclick = () => {
+            if (state.skyshipFleet) state.skyshipFleet.activeVoyage = null;
+            renderSkyshipFleetModal();
+          };
+        }
+      } else {
+        el.skyshipBody.innerHTML = `
+          <div style="margin-bottom:9px;">${sum.starChartSvg}</div>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+            ${sum.routes
+              .map(
+                (r) => `<div style="border:1.5px solid ${r.charted ? '#e0a800' : r.color};border-radius:10px;padding:9px 11px;background:rgba(255,250,236,0.94);display:flex;flex-direction:column;justify-content:space-between;gap:5px;">
+                  <div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <b style="font-size:0.84rem;">${r.icon} ${r.name}</b>
+                      <span style="font-size:0.68rem;font-weight:bold;color:${r.charted ? '#b8860b' : '#5d452c'};">${r.charted ? '★ CHARTED' : `Tier ${r.difficulty}`}</span>
+                    </div>
+                    <div style="font-size:0.71rem;color:#5d452c;margin-top:2px;">Haul: ~${r.baseGold}g+ · 1 ${r.essence.toUpperCase()} Essence · <b>${r.specialLabel}</b></div>
+                  </div>
+                  <div style="display:flex;gap:6px;padding-top:4px;border-top:1px dashed #d7c097;">
+                    <button class="btn btn-primary sky-sail-btn" data-route-id="${r.id}" style="flex:1;padding:4px 8px;font-size:0.73rem;">⛵ Set Sail</button>
+                    <button class="btn sky-quick-btn" data-route-id="${r.id}" style="padding:4px 8px;font-size:0.73rem;">⚡ Quick Sail</button>
+                  </div>
+                </div>`
+              )
+              .join('')}
+          </div>`;
+        el.skyshipBody.querySelectorAll('.sky-sail-btn, .sky-route-node').forEach((btn) => {
+          btn.onclick = () => {
+            const res = LandMake.startSkyshipVoyage(state, btn.dataset.routeId);
+            if (res && res.ok) {
+              if (audio && audio.playSkyHorn) audio.playSkyHorn();
+              renderSkyshipFleetModal();
+            }
+          };
+        });
+        el.skyshipBody.querySelectorAll('.sky-quick-btn').forEach((btn) => {
+          btn.onclick = () => {
+            const res = LandMake.quickSailSkyship(state, btn.dataset.routeId);
+            if (res && res.ok && res.rewards) {
+              if (audio && audio.playSkyHorn) audio.playSkyHorn();
+              autoSave(); renderTopStatus(); renderHomeHub();
+              showToast(`⛵ Quick Sail Cargo: +${res.rewards.goldGain}g, +1 ${res.rewards.essence.toUpperCase()} & ${res.rewards.specialLabel}!`);
+              renderSkyshipFleetModal();
+            }
+          };
+        });
+      }
+    } else if (skyshipActiveTab === 'shipyard') {
+      el.skyshipBody.innerHTML = `
+        <div style="font-size:0.84rem;font-weight:bold;margin-bottom:6px;">⛵ Storybook Airship Fleet</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:11px;">
+          ${sum.vessels
+            .map((v) => {
+              const canUnlock = !v.unlocked && (v.freeUnlockReady || sum.gold >= v.unlockGold);
+              return `<div style="border:1.5px solid ${v.isActive ? '#e0a800' : v.color};border-radius:10px;padding:9px 10px;background:${v.unlocked ? 'rgba(255,250,236,0.95)' : 'rgba(244,236,220,0.72)'};display:flex;flex-direction:column;justify-content:space-between;gap:5px;">
+                <div>
+                  <b style="font-size:0.84rem;">${v.icon} ${v.name}</b>
+                  <div style="font-size:0.7rem;color:#5d452c;margin-top:3px;">Cargo +${v.cargoBonusPct}% · ${v.desc}</div>
+                </div>
+                ${
+                  v.unlocked
+                    ? `<button class="btn ${v.isActive ? '' : 'btn-primary'} sky-equip-vessel-btn" data-vessel-id="${v.id}" ${v.isActive ? 'disabled' : ''} style="padding:4px 8px;font-size:0.73rem;">${v.isActive ? '★ Active Flagship' : 'Set Flagship'}</button>`
+                    : `<button class="btn ${canUnlock ? 'btn-primary' : ''} sky-unlock-vessel-btn" data-vessel-id="${v.id}" ${canUnlock ? '' : 'disabled'} style="padding:4px 8px;font-size:0.73rem;">${v.freeUnlockReady ? '★ Commission Free!' : `Commission (${v.unlockGold}g)`}</button>`
+                }
+              </div>`;
+            })
+            .join('')}
+        </div>
+        <div style="font-size:0.84rem;font-weight:bold;margin-bottom:6px;">🔧 Shared Fleet System Upgrades (Lv.1–5)</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+          ${sum.upgrades
+            .map((u) => {
+              const essHave = sum.essences[u.essence] || 0;
+              const canUp = !u.isMax && sum.gold >= u.nextCostGold && essHave >= 1;
+              return `<div style="border:1.5px solid #c9a66b;border-radius:10px;padding:9px 10px;background:rgba(255,250,236,0.94);display:flex;flex-direction:column;justify-content:space-between;gap:5px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <b style="font-size:0.82rem;">${u.icon} ${u.name}</b>
+                    <span style="font-size:0.7rem;font-weight:bold;">Lv.${u.level}/${u.maxLevel}</span>
+                  </div>
+                  <div style="font-size:0.7rem;color:#5d452c;margin-top:2px;">${u.desc}</div>
+                </div>
+                ${
+                  u.isMax
+                    ? `<span style="font-size:0.72rem;font-weight:bold;color:#b8860b;">🌟 MAX LEVEL</span>`
+                    : `<button class="btn ${canUp ? 'btn-primary' : ''} sky-up-btn" data-sys-id="${u.id}" ${canUp ? '' : 'disabled'} style="padding:4px 8px;font-size:0.72rem;">Upgrade (${u.nextCostGold}g + 1 ${u.essence.toUpperCase()})</button>`
+                }
+              </div>`;
+            })
+            .join('')}
+        </div>`;
+      el.skyshipBody.querySelectorAll('.sky-unlock-vessel-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.unlockSkyshipVessel(state, btn.dataset.vesselId);
+          if (!res || !res.ok) { showToast((res && res.reason) || 'Unable to commission vessel.'); return; }
+          if (audio && audio.playSkyHorn) audio.playSkyHorn();
+          autoSave(); renderTopStatus(); renderHomeHub();
+          showToast(`⛵ Commissioned ${res.vessel.icon} ${res.vessel.name}!`);
+          renderSkyshipFleetModal();
+        };
+      });
+      el.skyshipBody.querySelectorAll('.sky-equip-vessel-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.setActiveSkyshipVessel(state, btn.dataset.vesselId);
+          if (res && res.ok) {
+            if (audio && audio.playSwap) audio.playSwap();
+            autoSave(); renderTopStatus(); renderHomeHub();
+            renderSkyshipFleetModal();
+          }
+        };
+      });
+      el.skyshipBody.querySelectorAll('.sky-up-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.upgradeSkyshipSystem(state, btn.dataset.sysId);
+          if (!res || !res.ok) { showToast((res && res.reason) || 'Unable to upgrade system.'); return; }
+          if (audio && audio.playShipUpgrade) audio.playShipUpgrade();
+          autoSave(); renderTopStatus(); renderHomeHub();
+          showToast(`🔧 ${res.upgrade.icon} ${res.upgrade.name} upgraded to Lv.${res.newLevel}!`);
+          renderSkyshipFleetModal();
+        };
+      });
+    } else {
+      el.skyshipBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:9px;">
+          ${sum.ranks
+            .map(
+              (r) => `<div style="border:1.5px solid ${r.unlocked ? '#e0a800' : '#cbb082'};border-radius:10px;padding:10px 12px;background:${r.unlocked ? 'rgba(255,244,196,0.95)' : 'rgba(246,238,220,0.68)'};">
+                <div style="font-size:1.2rem;">${r.icon} <b style="font-size:0.86rem;">${r.title} (${r.threshold} Voyages)</b> ${r.unlocked ? '✓' : '🔒'}</div>
+                <div style="font-size:0.74rem;color:#5d452c;margin-top:4px;">${r.desc}</div>
+              </div>`
+            )
+            .join('')}
+        </div>`;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openSkyshipFleetModal(tab) {
+    if (!el.skyshipFleetModal || !SkyshipFleet) return;
+    if (tab) skyshipActiveTab = tab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderSkyshipFleetModal();
+    el.skyshipFleetModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeSkyshipFleetModal() {
+    if (!el.skyshipFleetModal || el.skyshipFleetModal.classList.contains('hidden')) return;
+    el.skyshipFleetModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnSkyshipFleet) el.btnSkyshipFleet.onclick = () => openSkyshipFleetModal('chart');
+  if (el.btnSkyshipClose) el.btnSkyshipClose.onclick = () => closeSkyshipFleetModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -8696,6 +8939,10 @@
       }
     }
     if (e.code === 'Escape') {
+      if (el.skyshipFleetModal && !el.skyshipFleetModal.classList.contains('hidden')) {
+        closeSkyshipFleetModal();
+        return;
+      }
       if (el.arcanaGrimoireModal && !el.arcanaGrimoireModal.classList.contains('hidden')) {
         closeArcanaGrimoireModal();
         return;
@@ -9004,6 +9251,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.skyshipFleetModal && !el.skyshipFleetModal.classList.contains('hidden')) return 'pause';
         if (el.arcanaGrimoireModal && !el.arcanaGrimoireModal.classList.contains('hidden')) return 'pause';
         if (el.homeEstateModal && !el.homeEstateModal.classList.contains('hidden')) return 'pause';
         if (el.petColosseumModal && !el.petColosseumModal.classList.contains('hidden')) return 'pause';
@@ -9028,7 +9276,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.arcanaGrimoireModal && !el.arcanaGrimoireModal.classList.contains('hidden')) closeArcanaGrimoireModal();
+        if (el.skyshipFleetModal && !el.skyshipFleetModal.classList.contains('hidden')) closeSkyshipFleetModal();
+        else if (el.arcanaGrimoireModal && !el.arcanaGrimoireModal.classList.contains('hidden')) closeArcanaGrimoireModal();
         else if (el.homeEstateModal && !el.homeEstateModal.classList.contains('hidden')) closeHomeEstateModal();
         else if (el.petColosseumModal && !el.petColosseumModal.classList.contains('hidden')) closePetColosseumModal();
         else if (el.guildHallModal && !el.guildHallModal.classList.contains('hidden')) closeGuildHallModal();

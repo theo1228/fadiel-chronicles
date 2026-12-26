@@ -93,6 +93,7 @@ const loadOrder = [
   'data/pet_colosseum.js',
   'data/home_estate.js',
   'data/arcana_grimoire.js',
+  'data/skyship_fleet.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -100,7 +101,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, ArcanaGrimoire, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, ArcanaGrimoire, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -666,6 +667,29 @@ assertCheck(
     rendererSrc.includes('getArcanaHudSnapshot') &&
     gamepadUiSrc.includes('arcana-grimoire-modal'),
   'Mystic Arcana Card Grimoire & Tarot Foundry parity (12 Minor + 6 Major = 18 Cards, Rank I-III, 4 Milestones, Procs, UI, HUD & Gamepad)'
+);
+
+// 28. SS Buccaneer Skyship & Airship Expeditions Parity Gate (3 Vessels, 3 Upgrades, 6 Routes x 2 Encounters, 4 Admiral Ranks, SVG Star-Chart, UI, HUD & Gamepad)
+const skyshipValid = Boolean(SkyshipFleet) &&
+  Array.isArray(SkyshipFleet.VESSELS) &&
+  SkyshipFleet.VESSELS.length === 3 &&
+  Array.isArray(SkyshipFleet.SHIP_UPGRADES) &&
+  SkyshipFleet.SHIP_UPGRADES.length === 3 &&
+  Array.isArray(SkyshipFleet.HORIZON_ROUTES) &&
+  SkyshipFleet.HORIZON_ROUTES.length === 6 &&
+  SkyshipFleet.HORIZON_ROUTES.every((r) => Array.isArray(r.encounters) && r.encounters.length === 2);
+assertCheck(
+  skyshipValid &&
+    Array.isArray(SkyshipFleet.ADMIRAL_RANKS) &&
+    SkyshipFleet.ADMIRAL_RANKS.length === 4 &&
+    typeof SkyshipFleet.buildStarChartSvg === 'function' &&
+    indexHtml.includes('id="btn-skyship-fleet"') &&
+    indexHtml.includes('id="skyship-fleet-modal"') &&
+    mainJsSrc.includes('openSkyshipFleetModal') &&
+    mainJsSrc.includes('renderSkyshipFleetModal') &&
+    rendererSrc.includes('getSkyshipHudSnapshot') &&
+    gamepadUiSrc.includes('skyship-fleet-modal'),
+  'SS Buccaneer Skyship & Airship Expeditions parity (3 Vessels, 3 Upgrades, 6 Routes, 4 Admiral Ranks, SVG Star-Chart, UI, HUD & Gamepad)'
 );
 
 // Print summary

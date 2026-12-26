@@ -2282,6 +2282,27 @@
       });
     }
 
+    /** Nautical brass airship horn when departing on a Horizon Voyage */
+    playSkyHorn() {
+      [220.0, 329.63, 440.0, 554.37].forEach((f, i) => {
+        this._tone(f, 0.42, i === 0 ? 'sawtooth' : 'triangle', 0.09, null, i * 0.08);
+      });
+    }
+
+    /** Booming broadside cannon salute for Sky-Barrage Boss Stagger */
+    playSkyCannon() {
+      this._tone(110.0, 0.24, 'sawtooth', 0.14, null, 0);
+      this._tone(164.81, 0.20, 'triangle', 0.11, null, 0.05);
+      this._tone(440.0, 0.22, 'sine', 0.09, null, 0.11);
+    }
+
+    /** Crisp shipyard ratchet chime when upgrading Hull / Sails / Cannons */
+    playShipUpgrade() {
+      [392.0, 523.25, 659.25, 783.99].forEach((f, i) => {
+        this._tone(f, 0.24, 'triangle', 0.10, null, i * 0.05);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2328,6 +2349,10 @@
 
     static getArcanaCueList() {
       return ['playArcanaAwaken', 'playArcanaFuse', 'playArcanaProc'];
+    }
+
+    static getSkyshipCueList() {
+      return ['playSkyHorn', 'playSkyCannon', 'playShipUpgrade'];
     }
   }
 

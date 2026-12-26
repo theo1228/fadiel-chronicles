@@ -242,6 +242,8 @@
       this.petColProfile = (this.heroStats && this.heroStats.petColProfile) || null;
       this.estateProfile = (this.heroStats && this.heroStats.estateProfile) || null;
       this.arcanaProfile = (this.heroStats && this.heroStats.arcanaProfile) || null;
+      this.skyshipProfile = (this.heroStats && this.heroStats.skyshipProfile) || null;
+      this.skyBarrageFired = false;
       this.phoenixRebirthUsed = false;
       this.arcanaGraceCd = 0;
       this.guildAffixes = (this.encounter && this.encounter.isGuildContract && this.encounter.guildAffixes) || null;
@@ -1494,6 +1496,20 @@
         count: ap.activeCards.length,
         color: ap.activeCards[0].color || '#b197fc',
         label: `🃏 ARCANA: ${parts.join(' · ')}`,
+      };
+    }
+
+    getSkyshipHudSnapshot() {
+      const sp = this.skyshipProfile;
+      if (!sp || !sp.auraActive || !sp.activeVessel) return null;
+      const v = sp.activeVessel;
+      const cannonTag = sp.skyBarrageStagger > 0 ? ` · 💣+${sp.skyBarrageStagger}` : '';
+      return {
+        vesselId: v.id,
+        name: v.name,
+        icon: v.icon,
+        color: v.color || '#74c0fc',
+        label: `⛵ SKYSHIP: ${v.icon} ${v.name.toUpperCase()}${cannonTag}`,
       };
     }
 
@@ -4266,10 +4282,19 @@
       if (isHeavy && this.awakeningProfile && this.awakeningProfile.heavyDmgBonus > 0) {
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
-      // Guild Hunter Rank + Home Estate Trophy Hall + Arcana Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0);
+      // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship Boss DMG bonus
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
+      }
+      // Skyship Cannons Opening Sky-Barrage (1x/battle bonus Boss Stagger on first Boss strike!)
+      if (e.isBoss && !this.skyBarrageFired && e.maxStagger > 0 && e.breakTimer <= 0 && this.skyshipProfile && this.skyshipProfile.skyBarrageStagger > 0) {
+        this.skyBarrageFired = true;
+        e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + this.skyshipProfile.skyBarrageStagger);
+        this._spawnBurst(e.x, e.z, 24, '#ff922b', 20);
+        if (this.audio && this.audio.playSkyCannon) this.audio.playSkyCannon();
+        this._spawnFloatingText(e.x, e.z - 64, `⛵ SKY-BARRAGE! +${this.skyshipProfile.skyBarrageStagger} STAGGER!`, '#ff922b', true);
+        if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
       }
       // Major Arcana Live Procs: Arcane Echo (+10/16/24% Special/Weakness) & Dragonic Surge (+10/16/24% Heavy/Boss)
       const aProcs = this.arcanaProfile && this.arcanaProfile.procs;

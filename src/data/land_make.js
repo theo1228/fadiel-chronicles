@@ -130,6 +130,11 @@
       ? require('./arcana_grimoire.js')
       : (root.LOM && root.LOM.ArcanaGrimoire) || null;
 
+  const SkyshipFleet =
+    typeof module !== 'undefined' && module.exports
+      ? require('./skyship_fleet.js')
+      : (root.LOM && root.LOM.SkyshipFleet) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -331,6 +336,15 @@
         activeDeck: [null, null],
         totalFusions: 0,
         totalUpgrades: 0,
+      },
+      skyshipFleet: SkyshipFleet ? SkyshipFleet.createDefaultSkyshipState() : {
+        unlockedVessels: ['wind_sail_skiff'],
+        activeVesselId: 'wind_sail_skiff',
+        upgrades: { hull: 1, sails: 1, cannons: 1 },
+        voyagesCompleted: 0,
+        chartedRouteIds: [],
+        totalCargoHauls: 0,
+        activeVoyage: null,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -719,7 +733,10 @@
     const arcanaHp = (ArcanaGrimoire && typeof ArcanaGrimoire.getArcanaBonuses === 'function')
       ? (ArcanaGrimoire.getArcanaBonuses(state).hpBonus || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp;
+    const skyshipHp = (SkyshipFleet && typeof SkyshipFleet.getSkyshipBonuses === 'function')
+      ? (SkyshipFleet.getSkyshipBonuses(state).hpBonus || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -1460,6 +1477,52 @@
     return res;
   }
 
+  // ==================== SS BUCCANEER SKYSHIP & AIRSHIP EXPEDITIONS WRAPPERS ====================
+  function summarizeSkyshipFleet(state) {
+    if (!SkyshipFleet) return null;
+    return SkyshipFleet.summarizeSkyshipFleet(state);
+  }
+
+  function unlockSkyshipVessel(state, vesselId) {
+    if (!SkyshipFleet) return { ok: false, reason: 'Skyship Fleet unavailable.' };
+    const res = SkyshipFleet.unlockVessel(state, vesselId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function setActiveSkyshipVessel(state, vesselId) {
+    if (!SkyshipFleet) return { ok: false, reason: 'Skyship Fleet unavailable.' };
+    const res = SkyshipFleet.setActiveVessel(state, vesselId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function upgradeSkyshipSystem(state, systemId) {
+    if (!SkyshipFleet) return { ok: false, reason: 'Skyship Fleet unavailable.' };
+    const res = SkyshipFleet.upgradeShipSystem(state, systemId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function startSkyshipVoyage(state, routeId) {
+    if (!SkyshipFleet) return { ok: false, reason: 'Skyship Fleet unavailable.' };
+    return SkyshipFleet.startVoyage(state, routeId);
+  }
+
+  function chooseSkyshipAction(state, choice) {
+    if (!SkyshipFleet) return { ok: false, reason: 'Skyship Fleet unavailable.' };
+    const res = SkyshipFleet.chooseCaptainAction(state, choice);
+    if (res && res.ok && res.finished) evaluateResonances(state);
+    return res;
+  }
+
+  function quickSailSkyship(state, routeId) {
+    if (!SkyshipFleet) return { ok: false, reason: 'Skyship Fleet unavailable.' };
+    const res = SkyshipFleet.quickSailVoyage(state, routeId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -1880,6 +1943,9 @@
     const arcanaBonuses = ArcanaGrimoire && typeof ArcanaGrimoire.getArcanaBonuses === 'function'
       ? ArcanaGrimoire.getArcanaBonuses(state)
       : { awakenedCount: 0, totalCards: 18, majorCount: 0, totalMajor: 6, activeCards: [], procs: {}, atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, speedBonus: 0, instBonus: 0, hpRegen: 0, orchardHealPct: 0, bossDmgPct: 0 };
+    const skyshipBonuses = SkyshipFleet && typeof SkyshipFleet.getSkyshipBonuses === 'function'
+      ? SkyshipFleet.getSkyshipBonuses(state)
+      : { auraActive: false, rank: 0, atkBonus: 0, defBonus: 0, hpBonus: 0, speedBonus: 0, lootBonusPct: 0, bossDmgPct: 0, stMultBonus: 0, instBonus: 0, skyBarrageStagger: 0, activeVessel: null };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -1900,6 +1966,7 @@
       (petColBonuses.bonusAtk || 0) +
       (estateBonuses.atkBonus || 0) +
       (arcanaBonuses.atkBonus || 0) +
+      (skyshipBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -1967,12 +2034,16 @@
       arcanaBonusHp: arcanaBonuses.hpBonus || 0,
       arcanaBossDmgPct: arcanaBonuses.bossDmgPct || 0,
       arcanaProfile: arcanaBonuses,
+      skyshipBonusAtk: skyshipBonuses.atkBonus || 0,
+      skyshipBonusHp: skyshipBonuses.hpBonus || 0,
+      skyshipBossDmgPct: skyshipBonuses.bossDmgPct || 0,
+      skyshipProfile: skyshipBonuses,
       orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0),
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0),
       elementResistances: forged.resistances,
       critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
@@ -1994,6 +2065,7 @@
         (1 + (petColBonuses.bonusStMult || 0)) *
         (1 + (estateBonuses.stMultBonus || 0)) *
         (1 + (arcanaBonuses.stMultBonus || 0)) *
+        (1 + (skyshipBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -2008,9 +2080,10 @@
         (1 + (petColBonuses.bonusSpeed || 0)) *
         (1 + (estateBonuses.speedBonus || 0)) *
         (1 + (arcanaBonuses.speedBonus || 0)) *
+        (1 + (skyshipBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
-      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
+      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (guestAura.instBonus || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + (estateBonuses.companionDmgPct || 0) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
@@ -2844,6 +2917,7 @@
         PetColosseum,
         HomeEstate,
         ArcanaGrimoire,
+        SkyshipFleet,
       },
       options
     );
@@ -3384,6 +3458,13 @@
     fuseMajorArcanaCard,
     upgradeArcanaCard,
     equipArcanaBlessing,
+    summarizeSkyshipFleet,
+    unlockSkyshipVessel,
+    setActiveSkyshipVessel,
+    upgradeSkyshipSystem,
+    startSkyshipVoyage,
+    chooseSkyshipAction,
+    quickSailSkyship,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,
