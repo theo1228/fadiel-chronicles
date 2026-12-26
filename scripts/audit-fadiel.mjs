@@ -98,6 +98,7 @@ const loadOrder = [
   'data/village_theater.js',
   'data/concert_hall.js',
   'data/star_forge.js',
+  'data/hall_of_fame.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -105,7 +106,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, CodexData, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, CodexData, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -779,6 +780,26 @@ assertCheck(
     rendererSrc.includes('getStarForgeHudSnapshot') &&
     gamepadUiSrc.includes('star-forge-modal'),
   'Celestial Star-Forge & 6 Legendary Named Weapons parity (6 Weapons x 6 Classes, ★1-★3 Infusion, Passives, Milestones, UI, HUD & Gamepad)'
+);
+
+// 33. Combat Hall of Fame & Custom Boss Arena Sandbox Parity Gate (8 Mastery Titles, 6 Valid Stages, 6 Weathers, Sandbox Practice Mods, UI, HUD & Gamepad)
+const hofStagesValid = Boolean(HallOfFame) &&
+  Array.isArray(HallOfFame.SANDBOX_STAGES) &&
+  HallOfFame.SANDBOX_STAGES.length === 6 &&
+  HallOfFame.SANDBOX_STAGES.every((st) => Boolean(st.bgImage) && fs.existsSync(path.join(fadielRoot, st.bgImage)));
+assertCheck(
+  hofStagesValid &&
+    Array.isArray(HallOfFame.SANDBOX_WEATHERS) &&
+    HallOfFame.SANDBOX_WEATHERS.length === 6 &&
+    Array.isArray(HallOfFame.MASTERY_TITLES) &&
+    HallOfFame.MASTERY_TITLES.length === 8 &&
+    indexHtml.includes('id="btn-hall-of-fame"') &&
+    indexHtml.includes('id="hall-of-fame-modal"') &&
+    mainJsSrc.includes('openHallOfFameModal') &&
+    mainJsSrc.includes('launchSandboxCombat') &&
+    rendererSrc.includes('getHallOfFameHudSnapshot') &&
+    gamepadUiSrc.includes('hall-of-fame-modal'),
+  'Combat Hall of Fame & Custom Boss Arena Sandbox parity (8 Mastery Titles, 6 Valid Stages, 6 Weathers, Sandbox Mods, UI, HUD & Gamepad)'
 );
 
 // Print summary

@@ -69,6 +69,7 @@
       VillageTheater,
       ConcertHall,
       StarForge,
+      HallOfFame,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -533,6 +534,17 @@
           forgedStars: {},
           equippedByClass: {},
           totalInfusions: 0,
+        };
+      }
+
+      // Combat Hall of Fame & Custom Boss Arena Sandbox backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (HallOfFame && typeof HallOfFame.ensureHallOfFameState === 'function') {
+        HallOfFame.ensureHallOfFameState(parsed);
+      } else if (!parsed.hallOfFame || typeof parsed.hallOfFame !== 'object') {
+        parsed.hallOfFame = {
+          records: { battlesWon: 0, peakHit: 0, maxCombo: 0, totalParries: 0, totalShadowsteps: 0, totalAirJuggles: 0, totalBossesDefeated: 0, sandboxSessions: 0 },
+          unlockedTitles: [],
+          activeTitleId: null,
         };
       }
 

@@ -155,6 +155,11 @@
       ? require('./star_forge.js')
       : (root.LOM && root.LOM.StarForge) || null;
 
+  const HallOfFame =
+    typeof module !== 'undefined' && module.exports
+      ? require('./hall_of_fame.js')
+      : (root.LOM && root.LOM.HallOfFame) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -393,6 +398,11 @@
         forgedStars: {},
         equippedByClass: {},
         totalInfusions: 0,
+      },
+      hallOfFame: HallOfFame ? HallOfFame.createDefaultHallOfFameState() : {
+        records: { battlesWon: 0, peakHit: 0, maxCombo: 0, totalParries: 0, totalShadowsteps: 0, totalAirJuggles: 0, totalBossesDefeated: 0, sandboxSessions: 0 },
+        unlockedTitles: [],
+        activeTitleId: null,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -796,7 +806,10 @@
     const starForgeHp = (StarForge && typeof StarForge.getStarForgeBonuses === 'function')
       ? (StarForge.getStarForgeBonuses(state, activeWClass).hpBonus || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp + alchemyHp + villageHp + concertHp + starForgeHp;
+    const hofHp = (HallOfFame && typeof HallOfFame.getHallOfFameBonuses === 'function')
+      ? (HallOfFame.getHallOfFameBonuses(state).hpBonus || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp + alchemyHp + villageHp + concertHp + starForgeHp + hofHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -1698,6 +1711,29 @@
     return res;
   }
 
+  // ==================== COMBAT HALL OF FAME & CUSTOM BOSS ARENA SANDBOX WRAPPERS ====================
+  function summarizeHallOfFame(state) {
+    if (!HallOfFame) return null;
+    return HallOfFame.summarizeHallOfFame(state, Schemas);
+  }
+
+  function recordHallOfFameBattle(state, telemetry) {
+    if (!HallOfFame) return { ok: false, newlyUnlocked: [] };
+    return HallOfFame.recordBattleTelemetry(state, telemetry);
+  }
+
+  function equipHallOfFameTitle(state, titleId) {
+    if (!HallOfFame) return { ok: false, reason: 'Hall of Fame unavailable.' };
+    const res = HallOfFame.equipMasteryTitle(state, titleId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function buildCustomSandboxEncounter(bossId, options) {
+    if (!HallOfFame) return null;
+    return HallOfFame.buildSandboxEncounter(bossId, options, Schemas);
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -2133,6 +2169,9 @@
     const starForgeBonuses = StarForge && typeof StarForge.getStarForgeBonuses === 'function'
       ? StarForge.getStarForgeBonuses(state, w.classId)
       : { forgedCount: 0, activeWeapon: null, atkBonus: 0, hpBonus: 0, bossDmgPct: 0, critBonus: 0, speedBonus: 0, instBonus: 0, stMultBonus: 0 };
+    const hofBonuses = HallOfFame && typeof HallOfFame.getHallOfFameBonuses === 'function'
+      ? HallOfFame.getHallOfFameBonuses(state)
+      : { activeTitle: null, atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, speedBonus: 0, stMultBonus: 0, parryBonus: 0, bossDmgPct: 0 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2158,6 +2197,7 @@
       (villageBonuses.atkBonus || 0) +
       (concertBonuses.atkBonus || 0) +
       (starForgeBonuses.atkBonus || 0) +
+      (hofBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2245,14 +2285,18 @@
       starForgeBonusHp: starForgeBonuses.hpBonus || 0,
       starForgeBossDmgPct: starForgeBonuses.bossDmgPct || 0,
       starForgeProfile: starForgeBonuses,
+      hofBonusAtk: hofBonuses.atkBonus || 0,
+      hofBonusHp: hofBonuses.hpBonus || 0,
+      hofBossDmgPct: hofBonuses.bossDmgPct || 0,
+      hofProfile: hofBonuses,
       orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0) + (villageBonuses.orchardHealPct || 0),
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -2277,6 +2321,7 @@
         (1 + (villageBonuses.stMultBonus || 0)) *
         (1 + (concertBonuses.stMultBonus || 0)) *
         (1 + (starForgeBonuses.stMultBonus || 0)) *
+        (1 + (hofBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -2296,10 +2341,11 @@
         (1 + (villageBonuses.speedBonus || 0)) *
         (1 + (concertBonuses.speedBonus || 0)) *
         (1 + (starForgeBonuses.speedBonus || 0)) *
+        (1 + (hofBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
       instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (guestAura.instBonus || 0),
       dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
-      parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
+      parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (hofBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + (estateBonuses.companionDmgPct || 0) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
       hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0) + (villageBonuses.hpRegen || 0) + (concertBonuses.hpRegen || 0)).toFixed(2)),
@@ -3137,6 +3183,7 @@
         VillageTheater,
         ConcertHall,
         StarForge,
+        HallOfFame,
       },
       options
     );
@@ -3702,6 +3749,10 @@
     forgeStarWeapon,
     infuseStarWeapon,
     toggleStarWeaponEquip,
+    summarizeHallOfFame,
+    recordHallOfFameBattle,
+    equipHallOfFameTitle,
+    buildCustomSandboxEncounter,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

@@ -247,6 +247,8 @@
       this.villageProfile = (this.heroStats && this.heroStats.villageProfile) || null;
       this.concertProfile = (this.heroStats && this.heroStats.concertProfile) || null;
       this.starForgeProfile = (this.heroStats && this.heroStats.starForgeProfile) || null;
+      this.hofProfile = (this.heroStats && this.heroStats.hofProfile) || null;
+      this.sandboxOptions = (this.encounter && this.encounter.isSandbox && this.encounter.sandboxOptions) || null;
       this.starConduitCd = 0;
       this.alchemySatchel = opts.alchemySatchel || null;
       this.elixirBuff = null;
@@ -1271,7 +1273,7 @@
     }
 
     isDdaBypassed() {
-      return Boolean(this.encounter && (this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isGuildContract));
+      return Boolean(this.encounter && (this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isGuildContract || this.encounter.isSandbox));
     }
 
     setAdaptiveDifficulty(flag) {
@@ -1584,6 +1586,29 @@
       };
     }
 
+    getHallOfFameHudSnapshot() {
+      if (this.sandboxOptions) {
+        const flags = [];
+        if (this.sandboxOptions.infiniteSt) flags.push('∞ST');
+        if (this.sandboxOptions.practiceInvuln) flags.push('NO-KO');
+        if (this.sandboxOptions.mythicSparring) flags.push('1.5×');
+        return {
+          isSandbox: true,
+          color: '#b197fc',
+          label: `🏆 SANDBOX${flags.length ? ` · ${flags.join(' ')}` : ''}`,
+        };
+      }
+      const hp = this.hofProfile;
+      if (!hp || !hp.activeTitle) return null;
+      const t = hp.activeTitle;
+      return {
+        isSandbox: false,
+        id: t.id,
+        color: t.color || '#ffd43b',
+        label: `🏆 ${t.icon} ${t.name.toUpperCase()}`,
+      };
+    }
+
     _triggerJumiProcs(triggerType, targetEnemy) {
       const jp = this.jumiProfile;
       if (!jp || !Array.isArray(jp.procs) || jp.procs.length === 0) return 0;
@@ -1844,7 +1869,7 @@
       const boonAtkMult = (this.storyBoon && this.storyBoon.enemyAtkMult) || 1.0;
       const specs = this.encounter.waves[idx] || [];
       this._commitDdaIfActive();
-      const isProtectedMode = Boolean(this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isEndless || this.encounter.isWorldEvent || this.encounter.isLabyrinth || this.encounter.isGuildContract);
+      const isProtectedMode = Boolean(this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isEndless || this.encounter.isWorldEvent || this.encounter.isLabyrinth || this.encounter.isGuildContract || this.encounter.isSandbox);
       const filteredSpecs = (this.noEncounters && !isProtectedMode)
         ? specs.filter((sp) => {
             const d = Schemas.ENEMIES[sp.type];
@@ -1871,8 +1896,9 @@
         const def = Schemas.ENEMIES[sp.type] || Schemas.ENEMIES.bramble_slime;
         const isElite = highManaTile && !def.isBoss && !def.isDummy && i === 0;
         const ga = def.isBoss && this.guildAffixes ? this.guildAffixes : null;
-        const guildHpMult = (ga && ga.bossHpMult) || 1.0;
-        const guildAtkMult = (ga && ga.bossAtkMult) || 1.0;
+        const sbMult = (def.isBoss && this.sandboxOptions && this.sandboxOptions.mythicSparring) ? 1.5 : 1.0;
+        const guildHpMult = ((ga && ga.bossHpMult) || 1.0) * sbMult;
+        const guildAtkMult = ((ga && ga.bossAtkMult) || 1.0) * sbMult;
         const scaledHp = def.isDummy
           ? def.maxHp
           : Math.round(def.maxHp * (this.tileModifiers.enemyHpMult || 1) * nfMult * wtMeta.hpMult * cycleScale * riftHpMult * guildHpMult * (isElite ? 1.4 : 1.0));
@@ -4162,6 +4188,9 @@
         this.elixirBuff.timer = Math.max(0, this.elixirBuff.timer - dt);
         if (this.elixirBuff.timer <= 0) this.elixirBuff = null;
       }
+      if (this.sandboxOptions && this.sandboxOptions.infiniteSt) {
+        p.st = 100;
+      }
       // Step 26: Classic Secret/Legend of Mana Hold-to-Charge Heavy Power Meter!
       if (inp.heavyHold && p.state !== 'special' && p.state !== 'hurt') {
         p.chargeTime = Math.min(0.60, (p.chargeTime || 0) + dt);
@@ -4418,8 +4447,8 @@
       if (isHeavy && this.awakeningProfile && this.awakeningProfile.heavyDmgBonus > 0) {
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
-      // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert + Star-Forge Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0);
+      // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert + Star-Forge + HoF Boss DMG bonus
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
       }
@@ -5932,6 +5961,13 @@
       const finalDmg = Math.max(1, Math.round(afterDef * (1 - Math.min(60, resistPct) / 100) * traitTakenMult));
 
       p.hp = Math.max(0, p.hp - finalDmg);
+      // Sandbox Practice Mode: Hero never drops below 1 HP during practice drills!
+      if (p.hp <= 0 && this.sandboxOptions && this.sandboxOptions.practiceInvuln) {
+        p.hp = 1;
+        p.invuln = 0.55;
+        this._spawnFloatingText(p.x, p.z - 56, '🛡 SANDBOX PRACTICE SAVE', '#b197fc', false);
+        return;
+      }
       // Major Arcana Proc: Phoenix of Mana Rebirth (1x/battle fatal hit survival!)
       const phoenixRank = (this.arcanaProfile && this.arcanaProfile.procs && this.arcanaProfile.procs.phoenix_rebirth) || 0;
       if (p.hp <= 0 && phoenixRank > 0 && !this.phoenixRebirthUsed) {

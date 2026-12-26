@@ -2370,6 +2370,19 @@
       });
     }
 
+    /** Crisp victory trumpet fanfare when unlocking a Hall of Fame Mastery Title */
+    playTitleUnlock() {
+      [440.0, 554.37, 659.25, 880.0, 1108.73].forEach((f, i) => {
+        this._tone(f, 0.34, 'triangle', 0.11, null, i * 0.055);
+      });
+    }
+
+    /** Clean brass sparring bell when launching a Custom Boss Arena Sandbox drill */
+    playSandboxBell() {
+      this._tone(523.25, 0.22, 'triangle', 0.11, null, 0);
+      this._tone(783.99, 0.30, 'sine', 0.10, null, 0.07);
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2436,6 +2449,10 @@
 
     static getStarForgeCueList() {
       return ['playStarForge', 'playStarInfuse'];
+    }
+
+    static getHallOfFameCueList() {
+      return ['playTitleUnlock', 'playSandboxBell'];
     }
   }
 

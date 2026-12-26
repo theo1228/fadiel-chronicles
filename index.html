@@ -778,7 +778,7 @@
       88% { opacity: 0.65; }
       100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
     }
-    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal, #guild-hall-modal, #pet-colosseum-modal, #home-estate-modal, #arcana-grimoire-modal, #skyship-fleet-modal, #alchemy-satchel-modal, #village-theater-modal, #concert-hall-modal, #star-forge-modal {
+    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal, #guild-hall-modal, #pet-colosseum-modal, #home-estate-modal, #arcana-grimoire-modal, #skyship-fleet-modal, #alchemy-satchel-modal, #village-theater-modal, #concert-hall-modal, #star-forge-modal, #hall-of-fame-modal {
       position: fixed;
       inset: 0;
       background: rgba(34, 24, 16, 0.68);
@@ -1019,6 +1019,7 @@
         <button id="btn-village-theater" class="btn btn-primary">🎭 Village &amp; Theater</button>
         <button id="btn-concert-hall" class="btn btn-primary">🎵 Concert Hall</button>
         <button id="btn-star-forge" class="btn btn-primary">✨ Star-Forge</button>
+        <button id="btn-hall-of-fame" class="btn btn-primary">🏆 Hall &amp; Sandbox</button>
         <button id="btn-daily-board" class="btn btn-primary">📅 Daily Board</button>
         <button id="btn-home-almanac" class="btn btn-primary">📚 Grand Almanac</button>
         <button id="btn-sparring-dojo" class="btn">🪵 Sparring Dojo</button>
@@ -1612,6 +1613,21 @@
     </div>
   </div>
 
+  <!-- COMBAT HALL OF FAME & CUSTOM BOSS ARENA SANDBOX MODAL -->
+  <div id="hall-of-fame-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Combat Hall of Fame & Custom Boss Arena Sandbox">
+    <div class="modal-card" style="max-width:880px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">🏆 Combat Hall of Fame &amp; Custom Boss Arena Sandbox</h2>
+          <div id="hof-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button id="btn-hof-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <div id="hof-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px;"></div>
+      <div id="hof-body" style="max-height:56vh;overflow-y:auto;padding-right:4px;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -1652,17 +1668,18 @@
   <script src="src/data/village_theater.js?v=77"></script>
   <script src="src/data/concert_hall.js?v=78"></script>
   <script src="src/data/star_forge.js?v=80"></script>
-  <script src="src/data/save_schema.js?v=80"></script>
-  <script src="src/data/land_make.js?v=80"></script>
+  <script src="src/data/hall_of_fame.js?v=81"></script>
+  <script src="src/data/save_schema.js?v=81"></script>
+  <script src="src/data/land_make.js?v=81"></script>
   <script src="src/engine/asset_loader.js?v=52"></script>
   <script src="src/data/biome_audio.js?v=52"></script>
-  <script src="src/engine/audio.js?v=80"></script>
+  <script src="src/engine/audio.js?v=81"></script>
   <script src="src/engine/difficulty_manager.js?v=55"></script>
   <script src="src/engine/companion_sync.js?v=52"></script>
-  <script src="src/engine/combat_25d.js?v=80"></script>
+  <script src="src/engine/combat_25d.js?v=81"></script>
   <script src="src/engine/sprites_lom.js?v=52"></script>
-  <script src="src/engine/renderer.js?v=80"></script>
-  <script src="src/engine/gamepad_ui.js?v=80"></script>
-  <script src="src/main.js?v=80"></script>
+  <script src="src/engine/renderer.js?v=81"></script>
+  <script src="src/engine/gamepad_ui.js?v=81"></script>
+  <script src="src/main.js?v=81"></script>
 </body>
 </html>

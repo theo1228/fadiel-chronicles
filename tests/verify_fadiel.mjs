@@ -70,6 +70,7 @@ for (const rel of [
   'data/village_theater.js',
   'data/concert_hall.js',
   'data/star_forge.js',
+  'data/hall_of_fame.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -103,6 +104,7 @@ const AlchemySatchel = sandbox.LOM.AlchemySatchel;
 const VillageTheater = sandbox.LOM.VillageTheater;
 const ConcertHall = sandbox.LOM.ConcertHall;
 const StarForge = sandbox.LOM.StarForge;
+const HallOfFame = sandbox.LOM.HallOfFame;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -5545,6 +5547,66 @@ check(
     sfCues.includes('playStarForge') &&
     sfCues.includes('playStarInfuse'),
   'star_forge_6_legendary_weapons_infusion_passives_hotswap_hud_save_v7_ngplus_and_audio'
+);
+
+// === COMBAT HALL OF FAME & CUSTOM BOSS ARENA SANDBOX: TELEMETRY, 8 TITLES, SANDBOX PRACTICE MODS, HUD, SAVE v7, NG+ & AUDIO ===
+const hofState = LandMake.createInitialGameState();
+const hofHpBefore = hofState.hero.maxHp;
+const recRes = LandMake.recordHallOfFameBattle(hofState, {
+  victory: true,
+  peakHit: 210,
+  maxCombo: 32,
+  parries: 12,
+  bossKills: 10,
+});
+const eqTitle = LandMake.equipHallOfFameTitle(hofState, 'boss_slayer');
+const hofStats = LandMake.getEffectiveHeroStats(hofState);
+
+// Build Custom Boss Arena Sandbox (Infinite ST, No-KO Practice, 1.5x Mythic Sparring)
+const sbStd = LandMake.buildCustomSandboxEncounter('flame_abbot_ignis', { stageId: 'gorgon', weatherId: 'fire', infiniteSt: false, practiceInvuln: false, mythicSparring: false });
+const sbMythic = LandMake.buildCustomSandboxEncounter('flame_abbot_ignis', { stageId: 'gorgon', weatherId: 'fire', infiniteSt: true, practiceInvuln: true, mythicSparring: true });
+const sbStdFight = new Combat25D({ customEncounter: sbStd, heroStats: hofStats, hero: hofState.hero, corral: hofState.corral, noEncounters: true });
+const sbFight = new Combat25D({ customEncounter: sbMythic, heroStats: hofStats, hero: hofState.hero, corral: hofState.corral, noEncounters: true });
+sbFight.player.st = 5;
+sbFight.update(0.05, {});
+const stRefilled = sbFight.player.st;
+sbFight.player.invuln = 0;
+sbFight.player.hp = 10;
+sbFight._hitPlayer(999, sbFight.enemies[0], 'fire');
+const practiceHp = sbFight.player.hp;
+const sbHud = sbFight.getHallOfFameHudSnapshot();
+
+// Save Schema v7 backfill, NG+ carryover & Audio cues
+const hofSaved = LandMake.serializeGameState(hofState);
+const hofLegacy = JSON.parse(hofSaved);
+delete hofLegacy.hallOfFame;
+const hofBackfilled = LandMake.deserializeGameState(JSON.stringify(hofLegacy), { silent: true });
+LandMake.startNewGamePlus(hofState);
+const hofAudio = new sandbox.LOM.StorybookAudio();
+hofAudio.playTitleUnlock();
+hofAudio.playSandboxBell();
+const hofCues = sandbox.LOM.StorybookAudio.getHallOfFameCueList();
+
+check(
+  recRes.ok && recRes.newlyUnlocked.length >= 4 &&
+    eqTitle.ok &&
+    hofStats.hofBonusAtk === 4 &&
+    hofStats.hofBossDmgPct === 12 &&
+    hofState.hero.maxHp >= hofHpBefore + 30 &&
+    sbFight.isDdaBypassed() === true &&
+    sbFight.enemies.length === 1 &&
+    sbFight.enemies[0].maxHp > sbStdFight.enemies[0].maxHp &&
+    stRefilled === 100 &&
+    practiceHp === 1 &&
+    sbFight.status === 'fighting' &&
+    sbHud && sbHud.isSandbox === true && sbHud.label.includes('∞ST') &&
+    hofBackfilled.ok &&
+    hofBackfilled.state.schemaVersion === 7 &&
+    Boolean(hofBackfilled.state.hallOfFame) &&
+    hofState.hallOfFame.unlockedTitles.includes('boss_slayer') &&
+    hofCues.includes('playTitleUnlock') &&
+    hofCues.includes('playSandboxBell'),
+  'hall_of_fame_telemetry_titles_sandbox_practice_hud_save_v7_ngplus_and_audio'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

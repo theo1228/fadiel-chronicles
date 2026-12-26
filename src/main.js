@@ -28,6 +28,7 @@
   const VillageTheater = window.LOM.VillageTheater || null;
   const ConcertHall = window.LOM.ConcertHall || null;
   const StarForge = window.LOM.StarForge || null;
+  const HallOfFame = window.LOM.HallOfFame || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -169,6 +170,12 @@
     sfSummary: document.getElementById('sf-summary'),
     sfTabs: document.getElementById('sf-tabs'),
     sfBody: document.getElementById('sf-body'),
+    btnHallOfFame: document.getElementById('btn-hall-of-fame'),
+    hallOfFameModal: document.getElementById('hall-of-fame-modal'),
+    btnHofClose: document.getElementById('btn-hof-close'),
+    hofSummary: document.getElementById('hof-summary'),
+    hofTabs: document.getElementById('hof-tabs'),
+    hofBody: document.getElementById('hof-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -4333,6 +4340,51 @@
       airJuggles: st.airJuggles || 0,
       propsSmashed: st.propsSmashed || 0,
     });
+    if (HallOfFame && LandMake.recordHallOfFameBattle) {
+      const bossKillCount = activeCombat.defeatedCounts
+        ? Object.entries(activeCombat.defeatedCounts).reduce((acc, [k, v]) => acc + (Schemas.ENEMIES[k] && Schemas.ENEMIES[k].isBoss ? v : 0), 0)
+        : 0;
+      const hofRec = LandMake.recordHallOfFameBattle(state, {
+        isSandbox: activeEncounterArtifactId === 'custom_sandbox',
+        victory: true,
+        peakHit: st.peakHit || 0,
+        maxCombo: activeCombat.maxCombo || 0,
+        parries: st.parriesLanded || 0,
+        shadowsteps: st.shadowsteps || 0,
+        airJuggles: st.airJuggles || 0,
+        bossKills: bossKillCount,
+      });
+      if (hofRec && hofRec.newlyUnlocked && hofRec.newlyUnlocked.length > 0 && audio && audio.playTitleUnlock) {
+        audio.playTitleUnlock();
+      }
+    }
+    if (activeEncounterArtifactId === 'custom_sandbox' && activeCombat) {
+      autoSave();
+      renderTopStatus();
+      renderHomeHub();
+      showStoryModal({
+        icon: '🏆',
+        title: '🏆 SANDBOX DRILL COMPLETE!',
+        speaker: `Custom Boss Arena — Peak Hit: ${st.peakHit || 0} · Max Combo: ${activeCombat.maxCombo || 0} · Parries: ${st.parriesLanded || 0}`,
+        body: 'Training telemetry recorded to your Combat Hall of Fame! Adjust modifiers or pick a new Boss to keep mastering your combos.',
+        choices: [
+          {
+            label: '🏆 Return to Hall & Sandbox',
+            primary: true,
+            onSelect: () => {
+              switchScreen('home');
+              openHallOfFameModal('sandbox');
+            },
+          },
+          {
+            label: '🏡 Return to Home Hub',
+            primary: false,
+            onSelect: () => switchScreen('home'),
+          },
+        ],
+      });
+      return;
+    }
     if (DailyChallenges) {
       LandMake.recordDailyProgress(state, 'win_battles', 1);
       if (activeCombat.encounter && (activeCombat.encounter.isBossRush || activeCombat.encounter.isBossRematch || (activeCombat.defeatedCounts && Object.keys(activeCombat.defeatedCounts).some((k) => Schemas.ENEMIES[k] && Schemas.ENEMIES[k].isBoss)))) {
@@ -9296,6 +9348,192 @@
   if (el.btnStarForge) el.btnStarForge.onclick = () => openStarForgeModal('weapons');
   if (el.btnSfClose) el.btnSfClose.onclick = () => closeStarForgeModal();
 
+  // ==================== COMBAT HALL OF FAME & CUSTOM BOSS ARENA SANDBOX MODAL ====================
+  let hofActiveTab = 'sandbox';
+  let sandboxCfg = { bossId: 'flame_abbot_ignis', stageId: 'mana_apex', weatherId: 'light', infiniteSt: true, practiceInvuln: true, mythicSparring: false };
+
+  function launchSandboxCombat() {
+    if (!HallOfFame || !LandMake.buildCustomSandboxEncounter) return;
+    const encounter = LandMake.buildCustomSandboxEncounter(sandboxCfg.bossId, sandboxCfg);
+    if (!encounter) return;
+    closeHallOfFameModal();
+    activeEncounterArtifactId = 'custom_sandbox';
+    if (audio && audio.playSandboxBell) audio.playSandboxBell();
+    activeCombat = new Combat25D({
+      customEncounter: encounter,
+      artifactId: 'mana_seed',
+      tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: sandboxCfg.weatherId || 'light' },
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
+      orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
+      spiritCoins: state.spiritCoins || 0,
+      coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
+      worldTier: 1,
+      worldCycle: 1,
+      instrumentTuning: state.instrumentTuning || {},
+      activeAllyMode: state.activeAllyMode || 'pet',
+      ngPlusMode: 'normal',
+      questTitle: encounter.title,
+      questNpc: '🏆 Custom Boss Arena Sandbox',
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      audio,
+    });
+    if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+    keysDown.clear();
+    switchScreen('combat');
+  }
+
+  function renderHallOfFameModal() {
+    if (!el.hallOfFameModal || !HallOfFame || !LandMake.summarizeHallOfFame) return;
+    const sum = LandMake.summarizeHallOfFame(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+    const r = sum.records;
+
+    if (el.hofSummary) {
+      const titleText = b.activeTitle ? `${b.activeTitle.icon} ${b.activeTitle.name} (${b.activeTitle.desc})` : 'None equipped';
+      el.hofSummary.innerHTML =
+        `🏆 Titles: <b>${b.unlockedCount}/${b.totalTitles}</b> · Active Title: <b>${titleText}</b> · ` +
+        `Peak Hit: <b>${r.peakHit}</b> · Max Combo: <b>${r.maxCombo}</b> · Bosses Vanquished: <b>${r.totalBossesDefeated}</b>`;
+    }
+
+    if (el.hofTabs) {
+      const tabs = [
+        { id: 'sandbox', label: `🏟 Custom Boss Sandbox (20 Bosses)` },
+        { id: 'titles', label: `🏆 Records & Mastery Titles (${b.unlockedCount}/${b.totalTitles})` },
+      ];
+      el.hofTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${hofActiveTab === t.id ? 'btn-primary' : ''}" data-hof-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.hofTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          hofActiveTab = btn.dataset.hofTab || 'sandbox';
+          renderHallOfFameModal();
+        };
+      });
+    }
+
+    if (!el.hofBody) return;
+
+    if (hofActiveTab === 'sandbox') {
+      el.hofBody.innerHTML = `
+        <div style="border:1.5px solid #b197fc;border-radius:10px;padding:11px 13px;background:rgba(255,250,236,0.95);">
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:10px;">
+            <div>
+              <label style="font-size:0.74rem;font-weight:bold;display:block;margin-bottom:4px;">👑 Select Boss (20)</label>
+              <select id="hof-sb-boss" style="width:100%;padding:5px;border-radius:6px;border:1px solid #c9a66b;">
+                ${sum.bosses.map((bs) => `<option value="${bs.id}" ${bs.id === sandboxCfg.bossId ? 'selected' : ''}>${bs.name} (${bs.element.toUpperCase()})</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label style="font-size:0.74rem;font-weight:bold;display:block;margin-bottom:4px;">🗺 Select Stage (6)</label>
+              <select id="hof-sb-stage" style="width:100%;padding:5px;border-radius:6px;border:1px solid #c9a66b;">
+                ${sum.stages.map((st) => `<option value="${st.id}" ${st.id === sandboxCfg.stageId ? 'selected' : ''}>${st.icon} ${st.name}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label style="font-size:0.74rem;font-weight:bold;display:block;margin-bottom:4px;">🌦 Mana Weather (6)</label>
+              <select id="hof-sb-weather" style="width:100%;padding:5px;border-radius:6px;border:1px solid #c9a66b;">
+                ${sum.weathers.map((wt) => `<option value="${wt.id}" ${wt.id === sandboxCfg.weatherId ? 'selected' : ''}>${wt.icon} ${wt.name}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:11px;">
+            <button class="btn ${sandboxCfg.infiniteSt ? 'btn-primary' : ''} hof-sb-toggle" data-flag="infiniteSt" style="flex:1;padding:5px 8px;font-size:0.74rem;">${sandboxCfg.infiniteSt ? '☑' : '☐'} ∞ Infinite ST (100%)</button>
+            <button class="btn ${sandboxCfg.practiceInvuln ? 'btn-primary' : ''} hof-sb-toggle" data-flag="practiceInvuln" style="flex:1;padding:5px 8px;font-size:0.74rem;">${sandboxCfg.practiceInvuln ? '☑' : '☐'} 🛡 No-KO Practice Mode</button>
+            <button class="btn ${sandboxCfg.mythicSparring ? 'btn-primary' : ''} hof-sb-toggle" data-flag="mythicSparring" style="flex:1;padding:5px 8px;font-size:0.74rem;">${sandboxCfg.mythicSparring ? '☑' : '☐'} 🔥 1.5× Mythic Sparring</button>
+          </div>
+          <button id="btn-hof-launch-sandbox" class="btn btn-primary" style="width:100%;padding:8px;font-size:0.86rem;">⚔ Launch Custom Boss Arena Sandbox</button>
+        </div>`;
+
+      const selBoss = document.getElementById('hof-sb-boss');
+      const selStage = document.getElementById('hof-sb-stage');
+      const selWeather = document.getElementById('hof-sb-weather');
+      if (selBoss) selBoss.onchange = () => { sandboxCfg.bossId = selBoss.value; };
+      if (selStage) selStage.onchange = () => { sandboxCfg.stageId = selStage.value; };
+      if (selWeather) selWeather.onchange = () => { sandboxCfg.weatherId = selWeather.value; };
+      el.hofBody.querySelectorAll('.hof-sb-toggle').forEach((btn) => {
+        btn.onclick = () => {
+          const f = btn.dataset.flag;
+          sandboxCfg[f] = !sandboxCfg[f];
+          renderHallOfFameModal();
+        };
+      });
+      const launchBtn = document.getElementById('btn-hof-launch-sandbox');
+      if (launchBtn) launchBtn.onclick = () => launchSandboxCombat();
+    } else {
+      const statCards = [
+        ['⚔ Battles Won', r.battlesWon],
+        ['💥 Peak Single Hit', r.peakHit],
+        ['🔥 Max Combo', r.maxCombo],
+        ['🛡 Lifetime Parries', r.totalParries],
+        ['💨 Shadowsteps', r.totalShadowsteps],
+        ['🌪 Air-Juggles', r.totalAirJuggles],
+        ['👑 Bosses Vanquished', r.totalBossesDefeated],
+        ['🧪 Sandbox Drills', r.sandboxSessions],
+      ];
+      el.hofBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px;">
+          ${statCards
+            .map(([lbl, val]) => `<div style="border:1px solid #d5b47a;border-radius:8px;padding:6px 8px;background:rgba(255,247,225,0.92);text-align:center;"><div style="font-size:0.68rem;color:#6c5334;">${lbl}</div><div style="font-size:0.95rem;font-weight:bold;">${val}</div></div>`)
+            .join('')}
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+          ${sum.titles
+            .map(
+              (t) => `<div style="border:1.5px solid ${t.isActive ? '#e0a800' : t.unlocked ? t.color : '#cbb082'};border-radius:9px;padding:8px 10px;background:${t.unlocked ? 'rgba(255,250,236,0.95)' : 'rgba(244,236,220,0.65)'};display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <div>
+                  <div style="font-size:0.82rem;font-weight:bold;">${t.icon} ${t.name} ${t.unlocked ? '✓' : '🔒'}</div>
+                  <div style="font-size:0.69rem;color:#5d452c;">${t.requirement} · <b>${t.desc}</b></div>
+                </div>
+                <button class="btn ${t.isActive ? '' : 'btn-primary'} hof-title-btn" data-title-id="${t.id}" ${!t.unlocked || t.isActive ? 'disabled' : ''} style="padding:4px 8px;font-size:0.71rem;white-space:nowrap;">${t.isActive ? '★ Equipped' : t.unlocked ? 'Equip' : 'Locked'}</button>
+              </div>`
+            )
+            .join('')}
+        </div>`;
+      el.hofBody.querySelectorAll('.hof-title-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.equipHallOfFameTitle(state, btn.dataset.titleId);
+          if (res && res.ok) {
+            if (audio && audio.playTitleUnlock) audio.playTitleUnlock();
+            autoSave(); renderTopStatus(); renderHomeHub();
+            showToast(`🏆 Equipped Mastery Title: ${res.title.icon} ${res.title.name}!`);
+            renderHallOfFameModal();
+          }
+        };
+      });
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openHallOfFameModal(tab) {
+    if (!el.hallOfFameModal || !HallOfFame) return;
+    if (tab) hofActiveTab = tab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderHallOfFameModal();
+    el.hallOfFameModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeHallOfFameModal() {
+    if (!el.hallOfFameModal || el.hallOfFameModal.classList.contains('hidden')) return;
+    el.hallOfFameModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnHallOfFame) el.btnHallOfFame.onclick = () => openHallOfFameModal('sandbox');
+  if (el.btnHofClose) el.btnHofClose.onclick = () => closeHallOfFameModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -9705,6 +9943,10 @@
       }
     }
     if (e.code === 'Escape') {
+      if (el.hallOfFameModal && !el.hallOfFameModal.classList.contains('hidden')) {
+        closeHallOfFameModal();
+        return;
+      }
       if (el.starForgeModal && !el.starForgeModal.classList.contains('hidden')) {
         closeStarForgeModal();
         return;
@@ -10037,6 +10279,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.hallOfFameModal && !el.hallOfFameModal.classList.contains('hidden')) return 'pause';
         if (el.starForgeModal && !el.starForgeModal.classList.contains('hidden')) return 'pause';
         if (el.concertHallModal && !el.concertHallModal.classList.contains('hidden')) return 'pause';
         if (el.villageTheaterModal && !el.villageTheaterModal.classList.contains('hidden')) return 'pause';
@@ -10066,7 +10309,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.starForgeModal && !el.starForgeModal.classList.contains('hidden')) closeStarForgeModal();
+        if (el.hallOfFameModal && !el.hallOfFameModal.classList.contains('hidden')) closeHallOfFameModal();
+        else if (el.starForgeModal && !el.starForgeModal.classList.contains('hidden')) closeStarForgeModal();
         else if (el.concertHallModal && !el.concertHallModal.classList.contains('hidden')) closeConcertHallModal();
         else if (el.villageTheaterModal && !el.villageTheaterModal.classList.contains('hidden')) closeVillageTheaterModal();
         else if (el.alchemySatchelModal && !el.alchemySatchelModal.classList.contains('hidden')) closeAlchemySatchelModal();
