@@ -34,6 +34,7 @@
   const OverworldOracle = window.LOM.OverworldOracle || null;
   const CombatTelemetry = window.LOM.CombatTelemetry || null;
   const SeasonalFestivals = window.LOM.SeasonalFestivals || null;
+  const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
@@ -200,6 +201,12 @@
     festSummary: document.getElementById('fest-summary'),
     festTabs: document.getElementById('fest-tabs'),
     festBody: document.getElementById('fest-body'),
+    btnCommandPalette: document.getElementById('btn-command-palette'),
+    commandPaletteModal: document.getElementById('command-palette-modal'),
+    btnCmdClose: document.getElementById('btn-cmd-close'),
+    cmdSearchInput: document.getElementById('cmd-search-input'),
+    cmdCats: document.getElementById('cmd-cats'),
+    cmdList: document.getElementById('cmd-list'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -10536,6 +10543,189 @@
   if (el.btnSeasonalFestivals) el.btnSeasonalFestivals.onclick = () => openSeasonalFestivalsModal('grounds');
   if (el.btnFestClose) el.btnFestClose.onclick = () => closeSeasonalFestivalsModal();
 
+  // ==================== QUICK-COMMAND PALETTE (CTRL+K / ⌘ JUMP UNIVERSAL LAUNCHER) ====================
+  let cmdActiveCat = 'all';
+  let cmdSelectedIndex = 0;
+  let cmdCurrentResults = [];
+
+  function executeCommandPaletteItem(item) {
+    if (!item || !item.action) return;
+    if (CommandPalette) CommandPalette.recordRecentId(item.id);
+    closeCommandPaletteModal();
+    if (audio && typeof audio.playSwap === 'function') audio.playSwap();
+
+    const act = item.action;
+    if (act === 'action:rest') {
+      switchScreen('home');
+      const btn = document.getElementById('btn-rest');
+      if (btn) btn.click();
+      return;
+    }
+    if (act === 'action:save') {
+      autoSave();
+      showToast('💾 Adventure saved to Storybook Shelf!');
+      return;
+    }
+    if (act === 'action:overworld') { switchScreen('overworld'); return; }
+    if (act === 'action:home') { switchScreen('home'); return; }
+    if (act === 'action:auto_boss') {
+      if (LandMake.applyMasterAutoArchetype) {
+        const res = LandMake.applyMasterAutoArchetype(state, 'boss_slayer');
+        if (res && res.ok) {
+          if (audio && audio.playLoadoutEquip) audio.playLoadoutEquip();
+          showToast(`⚔ Auto-Equipped Boss-Slayer Vanguard (${res.stats.atk} ATK · +${res.stats.bossDmgPct}% Boss)!`);
+          autoSave();
+          renderHomeHub();
+          renderTopStatus();
+        }
+      }
+      return;
+    }
+    if (act === 'action:oracle_best') {
+      switchScreen('overworld');
+      if (OverworldOracle) {
+        const sum = OverworldOracle.summarizeOracle(state, { LandMake, Schemas });
+        if (sum.bestPlacement) {
+          highlightOracleMove(sum.bestPlacement.artifactId, sum.bestPlacement.col, sum.bestPlacement.row);
+          showToast(`🧭 Highlighted #1 Oracle Move: ${sum.bestPlacement.artifact.landName} → (${sum.bestPlacement.col + 1},${sum.bestPlacement.row + 1})`);
+        } else if (sum.bestExpedition) {
+          highlightOracleMove(null, sum.bestExpedition.col, sum.bestExpedition.row);
+          showToast(`🧭 Highlighted #1 Ready Adventure: ${sum.bestExpedition.artifact.landName}`);
+        }
+      }
+      return;
+    }
+    if (act.startsWith('modal:')) {
+      const target = act.slice(6);
+      if (target === 'grand_almanac') { openGrandAlmanacModal(); return; }
+      if (target === 'build_workbench') { switchScreen('home'); openBuildWorkbenchModal('slots'); return; }
+      if (target === 'star_forge') { switchScreen('home'); openStarForgeModal('forge'); return; }
+      if (target === 'hall_of_fame') { switchScreen('home'); openHallOfFameModal('sandbox'); return; }
+      if (target === 'fishing_pier') { switchScreen('home'); openFishingPierModal('cast'); return; }
+      if (target === 'seasonal_festivals') { switchScreen('home'); openSeasonalFestivalsModal('grounds'); return; }
+      if (target === 'guild_hall') { switchScreen('home'); openGuildHallModal('contracts'); return; }
+      if (target === 'pet_colosseum') { switchScreen('home'); openPetColosseumModal('hatchery'); return; }
+      if (target === 'home_estate') { switchScreen('home'); openHomeEstateModal('diorama'); return; }
+      if (target === 'arcana_grimoire') { switchScreen('home'); openArcanaGrimoireModal('deck'); return; }
+      if (target === 'skyship_fleet') { switchScreen('home'); openSkyshipFleetModal('chart'); return; }
+      if (target === 'alchemy_satchel') { switchScreen('home'); openAlchemySatchelModal('elixirs'); return; }
+      if (target === 'village_theater') { switchScreen('home'); openVillageTheaterModal('square'); return; }
+      if (target === 'concert_hall') { switchScreen('home'); openConcertHallModal('sequencer'); return; }
+      if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
+      if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
+      if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
+      if (target === 'weapon_awakening') { switchScreen('home'); openWeaponAwakeningModal(); return; }
+      if (target === 'spirit_sanctuary') { switchScreen('home'); openSpiritSanctuaryModal('harmony'); return; }
+      if (target === 'daily_board') { switchScreen('home'); openDailyBoardModal(); return; }
+      if (target === 'world_events') { switchScreen('overworld'); openWorldEventsModal(); return; }
+      if (target === 'quest_flowchart') { openQuestFlowchartModal(); return; }
+      if (target === 'ring_land') { switchScreen('home'); openRingLandModal(); return; }
+      if (target === 'constellation') { switchScreen('home'); openConstellationModal(); return; }
+      if (target === 'codex') { switchScreen('home'); openCodexModal('rematch'); return; }
+      if (target === 'challenge_seals') { switchScreen('home'); openChallengeSealsModal(); return; }
+      if (target === 'pause_settings') { openPauseSettingsModal(); return; }
+      return;
+    }
+    if (act.startsWith('land:')) {
+      const artId = act.slice(5);
+      const pos = state.placedArtifacts && state.placedArtifacts[artId];
+      if (pos) {
+        switchScreen('overworld');
+        highlightOracleMove(null, pos.col, pos.row);
+        const tile = state.grid && state.grid[pos.row] && state.grid[pos.row][pos.col];
+        if (tile && tile.artifactId) promptEnterDungeon(tile);
+      }
+      return;
+    }
+    if (act.startsWith('quest:')) {
+      const targetArt = item.targetArtifactId;
+      const pos = targetArt && state.placedArtifacts && state.placedArtifacts[targetArt];
+      switchScreen('overworld');
+      if (pos) {
+        highlightOracleMove(null, pos.col, pos.row);
+        const tile = state.grid && state.grid[pos.row] && state.grid[pos.row][pos.col];
+        if (tile && tile.artifactId) promptEnterDungeon(tile);
+      }
+    }
+  }
+
+  function renderCommandPaletteModal() {
+    if (!el.commandPaletteModal || !CommandPalette) return;
+    const query = el.cmdSearchInput ? el.cmdSearchInput.value : '';
+    cmdCurrentResults = CommandPalette.searchPalette(state, query, cmdActiveCat, { LOM: window.LOM, Schemas, HomeWings });
+    if (cmdSelectedIndex >= cmdCurrentResults.length) cmdSelectedIndex = Math.max(0, cmdCurrentResults.length - 1);
+
+    if (el.cmdCats) {
+      el.cmdCats.innerHTML = CommandPalette.CATEGORIES.map((c) =>
+        `<button type="button" class="btn${cmdActiveCat === c.id ? ' btn-primary' : ''}" data-cmd-cat="${c.id}" style="font-size:0.74rem;padding:4px 9px;">${c.icon} ${c.label}</button>`
+      ).join('');
+      el.cmdCats.querySelectorAll('[data-cmd-cat]').forEach((btn) => {
+        btn.onclick = () => {
+          cmdActiveCat = btn.dataset.cmdCat;
+          cmdSelectedIndex = 0;
+          renderCommandPaletteModal();
+        };
+      });
+    }
+
+    if (!el.cmdList) return;
+    if (cmdCurrentResults.length === 0) {
+      el.cmdList.innerHTML = '<div class="muted" style="padding:12px;text-align:center;font-size:0.8rem;">No matching Lands, Facilities, Quests, or Actions found.</div>';
+      return;
+    }
+
+    el.cmdList.innerHTML = cmdCurrentResults.slice(0, 24).map((item, idx) => {
+      const isActive = idx === cmdSelectedIndex;
+      const recentTag = item.isRecent ? '<span style="padding:1px 6px;border-radius:999px;background:#e7f5ff;color:#1971c2;font-size:0.65rem;font-weight:700;margin-left:5px;">RECENT</span>' : '';
+      const alertPip = item.badge ? `<span class="wing-alert-pip" title="${item.badge.reason}">★</span>` : '';
+      return `<button type="button" class="cmd-item${isActive ? ' cmd-active' : ''}" data-cmd-idx="${idx}">
+        <div>
+          <div style="font-size:0.84rem;font-weight:700;">${item.icon} ${item.title}${recentTag}${alertPip}</div>
+          <div class="muted" style="font-size:0.72rem;">${item.subtitle}</div>
+        </div>
+        <span class="muted" style="font-size:0.7rem;white-space:nowrap;">↵ Go</span>
+      </button>`;
+    }).join('');
+
+    el.cmdList.querySelectorAll('[data-cmd-idx]').forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.cmdIdx);
+        if (cmdCurrentResults[idx]) executeCommandPaletteItem(cmdCurrentResults[idx]);
+      };
+    });
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openCommandPaletteModal() {
+    if (!el.commandPaletteModal || !CommandPalette) return;
+    if (screen === 'combat') return;
+    if (el.titleOverlay && !el.titleOverlay.classList.contains('hidden')) return;
+    cmdSelectedIndex = 0;
+    if (el.cmdSearchInput) el.cmdSearchInput.value = '';
+    el.commandPaletteModal.classList.remove('hidden');
+    renderCommandPaletteModal();
+    if (el.cmdSearchInput && !(gamepadUI && gamepadUI.activeGamepadMode)) {
+      setTimeout(() => el.cmdSearchInput && el.cmdSearchInput.focus(), 10);
+    }
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeCommandPaletteModal() {
+    if (!el.commandPaletteModal || el.commandPaletteModal.classList.contains('hidden')) return;
+    el.commandPaletteModal.classList.add('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnCommandPalette) el.btnCommandPalette.onclick = () => openCommandPaletteModal();
+  if (el.btnCmdClose) el.btnCmdClose.onclick = () => closeCommandPaletteModal();
+  if (el.cmdSearchInput) {
+    el.cmdSearchInput.addEventListener('input', () => {
+      cmdSelectedIndex = 0;
+      renderCommandPaletteModal();
+    });
+  }
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -10944,12 +11134,56 @@
         return;
       }
     }
+    const cmdOpen = Boolean(el.commandPaletteModal && !el.commandPaletteModal.classList.contains('hidden'));
+    if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'k') {
+      if (screen !== 'combat' && (!el.titleOverlay || el.titleOverlay.classList.contains('hidden'))) {
+        e.preventDefault();
+        if (cmdOpen) closeCommandPaletteModal();
+        else openCommandPaletteModal();
+        return;
+      }
+    }
+    if (cmdOpen) {
+      if (e.code === 'ArrowDown') {
+        e.preventDefault();
+        if (cmdCurrentResults.length > 0) {
+          cmdSelectedIndex = (cmdSelectedIndex + 1) % Math.min(24, cmdCurrentResults.length);
+          renderCommandPaletteModal();
+        }
+        return;
+      }
+      if (e.code === 'ArrowUp') {
+        e.preventDefault();
+        if (cmdCurrentResults.length > 0) {
+          const cap = Math.min(24, cmdCurrentResults.length);
+          cmdSelectedIndex = (cmdSelectedIndex - 1 + cap) % cap;
+          renderCommandPaletteModal();
+        }
+        return;
+      }
+      if (e.code === 'Enter') {
+        e.preventDefault();
+        if (cmdCurrentResults[cmdSelectedIndex]) executeCommandPaletteItem(cmdCurrentResults[cmdSelectedIndex]);
+        return;
+      }
+    }
+    const activeTag = document.activeElement && document.activeElement.tagName;
+    const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+    if (!cmdOpen && !isTyping && e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && screen !== 'combat' && (!el.titleOverlay || el.titleOverlay.classList.contains('hidden'))) {
+      e.preventDefault();
+      openCommandPaletteModal();
+      return;
+    }
     if (e.code === 'Space' && fishCastingActive && el.fishingPierModal && !el.fishingPierModal.classList.contains('hidden')) {
       e.preventDefault();
       resolveFishingCast(false);
       return;
     }
     if (e.code === 'Escape') {
+      if (el.commandPaletteModal && !el.commandPaletteModal.classList.contains('hidden')) {
+        closeCommandPaletteModal();
+        return;
+      }
       if (el.seasonalFestivalsModal && !el.seasonalFestivalsModal.classList.contains('hidden')) {
         closeSeasonalFestivalsModal();
         return;
@@ -11298,6 +11532,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.commandPaletteModal && !el.commandPaletteModal.classList.contains('hidden')) return 'pause';
         if (el.seasonalFestivalsModal && !el.seasonalFestivalsModal.classList.contains('hidden')) return 'pause';
         if (el.buildWorkbenchModal && !el.buildWorkbenchModal.classList.contains('hidden')) return 'pause';
         if (el.fishingPierModal && !el.fishingPierModal.classList.contains('hidden')) return 'pause';
@@ -11331,7 +11566,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.seasonalFestivalsModal && !el.seasonalFestivalsModal.classList.contains('hidden')) closeSeasonalFestivalsModal();
+        if (el.commandPaletteModal && !el.commandPaletteModal.classList.contains('hidden')) closeCommandPaletteModal();
+        else if (el.seasonalFestivalsModal && !el.seasonalFestivalsModal.classList.contains('hidden')) closeSeasonalFestivalsModal();
         else if (el.buildWorkbenchModal && !el.buildWorkbenchModal.classList.contains('hidden')) closeBuildWorkbenchModal();
         else if (el.fishingPierModal && !el.fishingPierModal.classList.contains('hidden')) closeFishingPierModal();
         else if (el.hallOfFameModal && !el.hallOfFameModal.classList.contains('hidden')) closeHallOfFameModal();

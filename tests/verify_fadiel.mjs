@@ -76,6 +76,7 @@ for (const rel of [
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
   'data/seasonal_festivals.js',
+  'data/command_palette.js',
   'data/home_wings.js',
   'data/save_schema.js',
   'data/land_make.js',
@@ -6069,6 +6070,44 @@ check(
     festCues.includes('playFestivalBell') &&
     festCues.includes('playSeasonStamp'),
   'seasonal_festivals_4_seasons_stalls_lantern_shift_blessing_hud_save_v7_ngplus_and_audio'
+);
+
+// === QUICK-COMMAND PALETTE (CTRL+K / ⌘ JUMP): 5 CATEGORIES, 33+ ENTRIES, DYNAMIC LANDS & QUESTS, SCORED SEARCH & RECENT JUMPS ===
+const CommandPalette = sandbox.LOM.CommandPalette;
+const cmdState = LandMake.createInitialGameState();
+LandMake.placeArtifact(cmdState, 'mailbox', 2, 2);
+if (!cmdState.inventoryArtifacts.includes('mossy_stone')) cmdState.inventoryArtifacts.push('mossy_stone');
+LandMake.placeArtifact(cmdState, 'mossy_stone', 3, 2);
+
+const cmdMockStore = {
+  _map: {},
+  getItem(k) { return Object.prototype.hasOwnProperty.call(this._map, k) ? this._map[k] : null; },
+  setItem(k, v) { this._map[k] = String(v); },
+};
+
+const cmdAll = CommandPalette.searchPalette(cmdState, '', 'all', { LOM: sandbox.LOM }, cmdMockStore);
+const cmdLands = CommandPalette.searchPalette(cmdState, '', 'lands', { LOM: sandbox.LOM }, cmdMockStore);
+const cmdQuests = CommandPalette.searchPalette(cmdState, '', 'quests', { LOM: sandbox.LOM }, cmdMockStore);
+const cmdFishSearch = CommandPalette.searchPalette(cmdState, 'fish', 'all', { LOM: sandbox.LOM }, cmdMockStore);
+const cmdLandSearch = CommandPalette.searchPalette(cmdState, 'whispering', 'all', { LOM: sandbox.LOM }, cmdMockStore);
+
+// Record a recent jump and confirm it sorts to #1 on empty query
+CommandPalette.recordRecentId('fac_fishing', cmdMockStore);
+const cmdAfterRecent = CommandPalette.searchPalette(cmdState, '', 'all', { LOM: sandbox.LOM }, cmdMockStore);
+const cmdRecentList = CommandPalette.loadRecentIds(cmdMockStore);
+
+check(
+  CommandPalette.CATEGORIES.length === 5 &&
+    CommandPalette.STATIC_ENTRIES.length >= 33 &&
+    cmdAll.length >= 35 &&
+    cmdLands.some((x) => x.action === 'land:mossy_stone') &&
+    cmdQuests.length >= 1 &&
+    cmdFishSearch.length >= 1 && cmdFishSearch[0].id === 'fac_fishing' &&
+    cmdLandSearch.some((x) => x.action === 'land:mossy_stone') &&
+    cmdRecentList[0] === 'fac_fishing' &&
+    cmdAfterRecent[0].id === 'fac_fishing' &&
+    cmdAfterRecent[0].isRecent === true,
+  'command_palette_categories_dynamic_lands_quests_scored_search_and_recent_jumps'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

@@ -785,6 +785,29 @@
       border-color: #e0a526;
       background: linear-gradient(180deg, rgba(255, 250, 228, 0.98), rgba(255, 242, 200, 0.9));
     }
+    /* Quick-Command Palette (Ctrl+K / ⌘ Jump) */
+    .cmd-item {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      padding: 8px 11px;
+      margin-bottom: 5px;
+      border-radius: 9px;
+      border: 1.5px solid #d5bd8a;
+      background: #fffdf7;
+      cursor: pointer;
+      color: var(--ink);
+      font-family: inherit;
+    }
+    .cmd-item:hover,
+    .cmd-item.cmd-active {
+      border-color: #d99b38;
+      background: linear-gradient(180deg, #fff9e2, #fae8b8);
+      box-shadow: 0 0 0 2px rgba(217, 155, 56, 0.25);
+    }
     /* Console Single-Room District Mode: clean, zero-scroll, centered room layout for Xbox Controller! */
     #home-view.district-mode {
       grid-template-columns: 1fr;
@@ -1010,6 +1033,7 @@
     <div id="top-status"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;">
       <button id="btn-return-voe" class="btn hidden">← Vale of Embers</button>
+      <button id="btn-command-palette" class="btn btn-primary" title="Quick-Command Palette — Jump anywhere (Ctrl+K or /)">⌘ Jump</button>
       <button id="btn-grand-almanac" class="btn btn-primary" title="Grand Chronicle Unified Almanac &amp; 100% Completion Hub">📚 Almanac 0%</button>
       <button id="btn-pause-settings" class="btn btn-primary" title="Pause, Audio, Controls &amp; Save Data (Esc / Start)">⚙ Pause</button>
       <button id="btn-save" class="btn">💾 Save</button>
@@ -1779,6 +1803,21 @@
     </div>
   </div>
 
+  <!-- QUICK-COMMAND PALETTE (CTRL+K / ⌘ JUMP UNIVERSAL LAUNCHER) -->
+  <div id="command-palette-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Quick-Command Palette">
+    <div class="modal-card" style="max-width:720px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.18rem;">⚡ Quick-Command Palette <small class="muted" style="font-weight:normal;font-size:0.76rem;">(Ctrl+K · / · ↑↓ + Enter)</small></h2>
+        </div>
+        <button id="btn-cmd-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <input id="cmd-search-input" type="search" autocomplete="off" placeholder="Jump to any Land, Facility, Quest, or Quick Action (e.g. fish, forge, almanac, rest)..." style="width:100%;padding:9px 12px;border-radius:9px;border:1.8px solid #cfae70;background:#fffdf7;font-size:0.9rem;color:var(--ink);margin-bottom:8px;box-sizing:border-box;" />
+      <div id="cmd-cats" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;"></div>
+      <div id="cmd-list" style="max-height:52vh;overflow-y:auto;padding-right:4px;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -1825,6 +1864,7 @@
   <script src="src/data/overworld_oracle.js?v=85"></script>
   <script src="src/data/combat_telemetry.js?v=87"></script>
   <script src="src/data/seasonal_festivals.js?v=88"></script>
+  <script src="src/data/command_palette.js?v=89"></script>
   <script src="src/data/home_wings.js?v=88"></script>
   <script src="src/data/save_schema.js?v=88"></script>
   <script src="src/data/land_make.js?v=88"></script>
@@ -1836,7 +1876,7 @@
   <script src="src/engine/combat_25d.js?v=88"></script>
   <script src="src/engine/sprites_lom.js?v=52"></script>
   <script src="src/engine/renderer.js?v=88"></script>
-  <script src="src/engine/gamepad_ui.js?v=88"></script>
-  <script src="src/main.js?v=88"></script>
+  <script src="src/engine/gamepad_ui.js?v=89"></script>
+  <script src="src/main.js?v=89"></script>
 </body>
 </html>

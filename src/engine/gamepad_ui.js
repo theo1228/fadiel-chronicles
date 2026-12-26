@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const cmdModal = document.getElementById('command-palette-modal');
+        if (cmdModal && !cmdModal.classList.contains('hidden')) return cmdModal;
         const festModal = document.getElementById('seasonal-festivals-modal');
         if (festModal && !festModal.classList.contains('hidden')) return festModal;
         const bwModal = document.getElementById('build-workbench-modal');

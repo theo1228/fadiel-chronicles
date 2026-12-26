@@ -104,6 +104,7 @@ const loadOrder = [
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
   'data/seasonal_festivals.js',
+  'data/command_palette.js',
   'data/home_wings.js',
   'engine/difficulty_manager.js',
 ];
@@ -112,7 +113,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, CommandPalette, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -925,6 +926,24 @@ assertCheck(
     rendererSrc.includes('getFestivalHudSnapshot') &&
     gamepadUiSrc.includes('seasonal-festivals-modal'),
   'Fa\'Diel Seasonal Festivals & Mana Calendar parity (4 Seasons, 12 Stalls, 3 Milestones, Blessings, UI, HUD & Gamepad)'
+);
+
+// 40. Quick-Command Palette (Ctrl+K / ⌘ Jump Universal Launcher) Parity Gate (5 Categories, 33+ Static Entries, Dynamic Lands & Quests, Recent Jumps, UI & Gamepad)
+assertCheck(
+  Boolean(CommandPalette) &&
+    Array.isArray(CommandPalette.CATEGORIES) &&
+    CommandPalette.CATEGORIES.length === 5 &&
+    Array.isArray(CommandPalette.STATIC_ENTRIES) &&
+    CommandPalette.STATIC_ENTRIES.length >= 33 &&
+    typeof CommandPalette.searchPalette === 'function' &&
+    typeof CommandPalette.recordRecentId === 'function' &&
+    indexHtml.includes('id="btn-command-palette"') &&
+    indexHtml.includes('id="command-palette-modal"') &&
+    indexHtml.includes('id="cmd-search-input"') &&
+    mainJsSrc.includes('openCommandPaletteModal') &&
+    mainJsSrc.includes('executeCommandPaletteItem') &&
+    gamepadUiSrc.includes('command-palette-modal'),
+  'Quick-Command Palette (Ctrl+K / ⌘ Jump) parity (5 Categories, 33+ Static Entries, Dynamic Lands/Quests, Recent Jumps, UI & Gamepad)'
 );
 
 // Print summary
