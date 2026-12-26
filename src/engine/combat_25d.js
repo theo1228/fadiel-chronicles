@@ -249,6 +249,7 @@
       this.starForgeProfile = (this.heroStats && this.heroStats.starForgeProfile) || null;
       this.hofProfile = (this.heroStats && this.heroStats.hofProfile) || null;
       this.fishingProfile = (this.heroStats && this.heroStats.fishingProfile) || null;
+      this.buildProfile = (this.heroStats && this.heroStats.buildProfile) || null;
       this.sandboxOptions = (this.encounter && this.encounter.isSandbox && this.encounter.sandboxOptions) || null;
       this.starConduitCd = 0;
       this.alchemySatchel = opts.alchemySatchel || null;
@@ -1629,6 +1630,12 @@
         };
       }
       return null;
+    }
+
+    getBuildLoadoutHudSnapshot() {
+      const bp = this.buildProfile;
+      if (!bp || !bp.label) return null;
+      return bp;
     }
 
     _triggerJumiProcs(triggerType, targetEnemy) {

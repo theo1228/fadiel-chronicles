@@ -2402,6 +2402,19 @@
       });
     }
 
+    /** Crisp parchment-seal chime when saving a Master Build Loadout Profile */
+    playLoadoutSave() {
+      this._tone(440.0, 0.16, 'triangle', 0.10, null, 0);
+      this._tone(659.25, 0.24, 'sine', 0.10, null, 0.06);
+    }
+
+    /** Heroic armory equip chord when applying a Master Build Profile or Auto-Build Archetype */
+    playLoadoutEquip() {
+      [392.0, 523.25, 659.25, 783.99].forEach((f, i) => {
+        this._tone(f, 0.26, i % 2 === 0 ? 'triangle' : 'sine', 0.11, null, i * 0.045);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2476,6 +2489,10 @@
 
     static getFishingCueList() {
       return ['playFishingCast', 'playFishingCatch'];
+    }
+
+    static getBuildLoadoutCueList() {
+      return ['playLoadoutSave', 'playLoadoutEquip'];
     }
   }
 

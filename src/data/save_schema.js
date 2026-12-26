@@ -71,6 +71,7 @@
       StarForge,
       HallOfFame,
       FishingPier,
+      BuildLoadouts,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -565,6 +566,18 @@
           totalSold: 0,
           totalFilleted: 0,
           lastTideBonusDay: -1,
+        };
+      }
+
+      // Master Build Loadout Profiles backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (BuildLoadouts && typeof BuildLoadouts.ensureBuildLoadoutsState === 'function') {
+        BuildLoadouts.ensureBuildLoadoutsState(parsed);
+      } else if (!parsed.buildLoadouts || typeof parsed.buildLoadouts !== 'object') {
+        parsed.buildLoadouts = {
+          slots: { slot_1: null, slot_2: null, slot_3: null, slot_4: null },
+          activeProfileId: null,
+          lastArchetypeId: null,
+          totalApplies: 0,
         };
       }
 

@@ -3544,6 +3544,53 @@
         ctx.restore();
       }
 
+      // Master Build Loadout Active Profile HUD Pill (stacked cleanly below all upper plaques!)
+      const buildHud = combat.getBuildLoadoutHudSnapshot ? combat.getBuildLoadoutHudSnapshot() : null;
+      if (buildHud) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const buildY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0) +
+          (rmPace ? 24 : 0) +
+          (spireHud ? 24 : 0) +
+          (weHud ? 24 : 0) +
+          (jumiHud ? 24 : 0) +
+          (feastHud ? 24 : 0) +
+          (labHud ? 24 : 0) +
+          (awHud ? 24 : 0) +
+          (patHud ? 24 : 0) +
+          (guildHud ? 24 : 0) +
+          (petColHud ? 24 : 0) +
+          (estateHud ? 24 : 0) +
+          (arcanaHud ? 24 : 0) +
+          (skyshipHud ? 24 : 0) +
+          (alchemyHud ? 24 : 0) +
+          (villageHud ? 24 : 0) +
+          (concertHud ? 24 : 0) +
+          (starForgeHud ? 24 : 0) +
+          (hofHud ? 24 : 0) +
+          (fishingHud ? 24 : 0);
+        const bLabel = buildHud.label;
+        const pillW = Math.max(175, Math.min(312, bLabel.length * 6.3 + 22));
+        const pillX = this.w - pillW - 14;
+        ctx.fillStyle = 'rgba(42, 30, 18, 0.92)';
+        ctx.strokeStyle = buildHud.color || '#ffd43b';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(pillX, buildY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff9db';
+        ctx.font = 'bold 9.6px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(bLabel, pillX + pillW / 2, buildY + 13.5);
+        ctx.restore();
+      }
+
       // Step 10: Active Elemental Mana Weather Pill under Top-Right Plaque
       if (combat.weather) {
         ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';

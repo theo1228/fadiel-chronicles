@@ -72,6 +72,7 @@ for (const rel of [
   'data/star_forge.js',
   'data/hall_of_fame.js',
   'data/fishing_pier.js',
+  'data/build_loadouts.js',
   'data/home_wings.js',
   'data/save_schema.js',
   'data/land_make.js',
@@ -4948,26 +4949,34 @@ const sealsBeforeBuy = ghState.guildHall.seals;
 const lifetimeBeforeBuy = ghState.guildHall.lifetimeSeals;
 const qmBuy = LandMake.buyGuildQuartermasterItem(ghState, 'qm_jumi_shard');
 
-// Verify Hunter Rank Boss DMG % applies to Bosses in combat (deterministic critChance: 0 comparison)
-const ghNoRankFight = new Combat25D({
-  customEncounter: ghBaseEnc,
-  heroStats: Object.assign({}, ghStatsAfter, { guildBossDmgPct: 0, critChance: 0 }),
-  hero: ghState.hero,
-  corral: ghState.corral,
-});
-const ghBonusFight = new Combat25D({
-  customEncounter: ghBaseEnc,
-  heroStats: Object.assign({}, ghStatsAfter, { critChance: 0 }),
-  hero: ghState.hero,
-  corral: ghState.corral,
-});
-const bossHpBeforeNoRank = ghNoRankFight.enemies[0].hp;
-ghNoRankFight._damageEnemy(ghNoRankFight.enemies[0], 40, 1, false, false);
-const bossDmgNoRank = bossHpBeforeNoRank - ghNoRankFight.enemies[0].hp;
+// Verify Hunter Rank Boss DMG % applies to Bosses in combat (100% deterministic: critChance 0 & fixed Math.random)
+const _ghOrigRandom = sandbox.Math.random;
+let bossDmgNoRank = 0;
+let bossDmgWithRank = 0;
+try {
+  sandbox.Math.random = () => 0.5;
+  const ghNoRankFight = new Combat25D({
+    customEncounter: ghBaseEnc,
+    heroStats: Object.assign({}, ghStatsAfter, { guildBossDmgPct: 0, critChance: 0 }),
+    hero: ghState.hero,
+    corral: ghState.corral,
+  });
+  const ghBonusFight = new Combat25D({
+    customEncounter: ghBaseEnc,
+    heroStats: Object.assign({}, ghStatsAfter, { critChance: 0 }),
+    hero: ghState.hero,
+    corral: ghState.corral,
+  });
+  const bossHpBeforeNoRank = ghNoRankFight.enemies[0].hp;
+  ghNoRankFight._damageEnemy(ghNoRankFight.enemies[0], 40, 1, false, false);
+  bossDmgNoRank = bossHpBeforeNoRank - ghNoRankFight.enemies[0].hp;
 
-const bossHpBeforeRankHit = ghBonusFight.enemies[0].hp;
-ghBonusFight._damageEnemy(ghBonusFight.enemies[0], 40, 1, false, false);
-const bossDmgWithRank = bossHpBeforeRankHit - ghBonusFight.enemies[0].hp;
+  const bossHpBeforeRankHit = ghBonusFight.enemies[0].hp;
+  ghBonusFight._damageEnemy(ghBonusFight.enemies[0], 40, 1, false, false);
+  bossDmgWithRank = bossHpBeforeRankHit - ghBonusFight.enemies[0].hp;
+} finally {
+  sandbox.Math.random = _ghOrigRandom;
+}
 
 const ghSaved = LandMake.serializeGameState(ghState);
 const ghLegacy = JSON.parse(ghSaved);
@@ -5669,6 +5678,7 @@ check(
     hwSnapshotBefore === hwSnapshotAfter &&
     Boolean(hwBadges.byButton['btn-festival-gift']) &&
     Boolean(hwBadges.byButton['btn-star-forge']) &&
+    Boolean(hwBadges.byButton['btn-build-workbench']) &&
     Boolean(hwBadges.byButton['btn-home-estate']) &&
     Boolean(hwBadges.byButton['btn-skyship-fleet']) &&
     Boolean(hwBadges.byButton['btn-fishing-pier']) &&
@@ -5775,6 +5785,115 @@ check(
     fpCues.includes('playFishingCast') &&
     fpCues.includes('playFishingCatch'),
   'fishing_pier_timing_baits_12_species_fillet_sell_aquarium_hud_save_v7_ngplus_and_audio'
+);
+
+// === MASTER BUILD LOADOUT PROFILES & BUILD WORKBENCH: 4 SLOTS, 12-SYSTEM SNAPSHOT/RESTORE, STAT DIFF, 3 AUTO-ARCHETYPES, HUD, SAVE v7, NG+ & AUDIO ===
+const BuildLoadouts = sandbox.LOM.BuildLoadouts;
+const bwState = LandMake.createInitialGameState();
+// Populate rich multi-system unlockables
+bwState.unlockedRelics.push('dragon_pendant');
+bwState.hero.relicId = 'dragon_pendant';
+LandMake.switchWeaponClass(bwState, 'hammer');
+LandMake.selectInstrument(bwState, 'drum');
+bwState.spiritSanctuary.activePatronId = 'sala';
+bwState.alchemySatchel.equippedElixirId = 'titan_brew';
+bwState.arcanaGrimoire.cardRanks.sun_god = 2;
+bwState.arcanaGrimoire.activeDeck = ['sun_god', null];
+bwState.corral.companionStance = 'assault';
+bwState.golem.logic = 'striker';
+bwState.hallOfFame.unlockedTitles = ['boss_slayer'];
+bwState.hallOfFame.activeTitleId = 'boss_slayer';
+bwState.fishingPier.discovered.abyssal_leviathan_eel = { count: 1, bestCm: 400, crown: true };
+bwState.fishingPier.featuredFishId = 'abyssal_leviathan_eel';
+LandMake.evaluateResonances(bwState);
+
+// Save Slot 1 & rename + icon
+const bwSave1 = LandMake.saveMasterBuildProfile(bwState, 'slot_1', { name: 'Titan Crusher', icon: '🔥' });
+const bwRename1 = LandMake.renameMasterBuildProfile(bwState, 'slot_1', 'Dragon Buster', '👑');
+
+// Switch hero to a totally different minimalist setup
+LandMake.switchWeaponClass(bwState, 'staff');
+LandMake.selectInstrument(bwState, 'harp');
+bwState.hero.relicId = null;
+bwState.spiritSanctuary.activePatronId = 'wisp';
+bwState.arcanaGrimoire.activeDeck = [null, null];
+bwState.hallOfFame.activeTitleId = null;
+bwState.fishingPier.featuredFishId = null;
+bwState.corral.companionStance = 'looter';
+LandMake.evaluateResonances(bwState);
+
+// Preview non-mutating Stat Diff of Slot 1 vs current Staff build
+const bwSnapBeforeDiff = JSON.stringify(bwState);
+const bwSummary = LandMake.summarizeBuildLoadouts(bwState);
+const bwSnapAfterDiff = JSON.stringify(bwState);
+const bwSlot1Info = bwSummary.slots.find((s) => s.id === 'slot_1');
+
+// Apply Slot 1 -> restores all 12 systems cleanly
+const bwApply1 = LandMake.applyMasterBuildProfile(bwState, 'slot_1');
+const bwRestored = {
+  weapon: bwState.hero.weapon.classId,
+  instrument: bwState.hero.activeInstrument,
+  relic: bwState.hero.relicId,
+  patron: bwState.spiritSanctuary.activePatronId,
+  arcana0: bwState.arcanaGrimoire.activeDeck[0],
+  title: bwState.hallOfFame.activeTitleId,
+  fish: bwState.fishingPier.featuredFishId,
+  stance: bwState.corral.companionStance,
+};
+const bwStatsAfterApply = LandMake.getEffectiveHeroStats(bwState);
+const bwFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  heroStats: bwStatsAfterApply,
+  hero: bwState.hero,
+  corral: bwState.corral,
+  noEncounters: true,
+});
+const bwHud = bwFight.getBuildLoadoutHudSnapshot();
+
+// Test Smart Auto-Build Archetypes (Arcane ST Virtuoso -> switches to Staff & Wisp; Boss-Slayer -> switches to Hammer & Assault)
+const bwArchArcane = LandMake.applyMasterAutoArchetype(bwState, 'arcane_virtuoso');
+const bwWeaponAfterArcane = bwState.hero.weapon.classId;
+const bwArchBoss = LandMake.applyMasterAutoArchetype(bwState, 'boss_slayer');
+const bwWeaponAfterBoss = bwState.hero.weapon.classId;
+const bwArchAegis = LandMake.applyMasterAutoArchetype(bwState, 'aegis_treasure');
+const bwStanceAfterAegis = bwState.corral.companionStance;
+
+// Save Schema v7 backfill, NG+ carryover & Audio cues
+const bwSaved = LandMake.serializeGameState(bwState);
+const bwLegacy = JSON.parse(bwSaved);
+delete bwLegacy.buildLoadouts;
+const bwBackfilled = LandMake.deserializeGameState(JSON.stringify(bwLegacy), { silent: true });
+LandMake.startNewGamePlus(bwState);
+const bwAudio = new sandbox.LOM.StorybookAudio();
+bwAudio.playLoadoutSave();
+bwAudio.playLoadoutEquip();
+const bwCues = sandbox.LOM.StorybookAudio.getBuildLoadoutCueList();
+
+check(
+  bwSave1.ok &&
+    bwRename1.ok && bwRename1.profile.name === 'Dragon Buster' && bwRename1.profile.icon === '👑' &&
+    bwSnapBeforeDiff === bwSnapAfterDiff &&
+    bwSlot1Info && bwSlot1Info.diff && bwSlot1Info.diff.delta.atk > 0 && bwSlot1Info.diff.delta.bossDmgPct >= 22 &&
+    bwApply1.ok &&
+    bwRestored.weapon === 'hammer' &&
+    bwRestored.instrument === 'drum' &&
+    bwRestored.relic === 'dragon_pendant' &&
+    bwRestored.patron === 'sala' &&
+    bwRestored.arcana0 === 'sun_god' &&
+    bwRestored.title === 'boss_slayer' &&
+    bwRestored.fish === 'abyssal_leviathan_eel' &&
+    bwRestored.stance === 'assault' &&
+    bwHud && bwHud.label.includes('DRAGON BUSTER') &&
+    bwArchArcane.ok && bwWeaponAfterArcane === 'staff' &&
+    bwArchBoss.ok && bwWeaponAfterBoss === 'hammer' &&
+    bwArchAegis.ok && bwStanceAfterAegis === 'looter' &&
+    bwBackfilled.ok &&
+    bwBackfilled.state.schemaVersion === 7 &&
+    Boolean(bwBackfilled.state.buildLoadouts) &&
+    Boolean(bwState.buildLoadouts.slots.slot_1) &&
+    bwCues.includes('playLoadoutSave') &&
+    bwCues.includes('playLoadoutEquip'),
+  'build_loadouts_4_slots_12_systems_diff_auto_archetypes_hud_save_v7_ngplus_and_audio'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

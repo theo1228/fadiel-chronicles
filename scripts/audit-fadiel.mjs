@@ -100,6 +100,7 @@ const loadOrder = [
   'data/star_forge.js',
   'data/hall_of_fame.js',
   'data/fishing_pier.js',
+  'data/build_loadouts.js',
   'data/home_wings.js',
   'engine/difficulty_manager.js',
 ];
@@ -108,7 +109,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, CodexData, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, BuildLoadouts, CodexData, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -851,6 +852,24 @@ assertCheck(
     rendererSrc.includes('getFishingHudSnapshot') &&
     gamepadUiSrc.includes('fishing-pier-modal'),
   'Fa\'Diel Fishing Pier & River Catch Almanac parity (4 Spots, 4 Baits, 12 Fish incl. 2 Legendaries, 3 Milestones, UI, HUD & Gamepad)'
+);
+
+// 36. Master Build Loadout Profiles & Build Workbench Parity Gate (4 Slots, 6 Icons, 3 Auto-Archetypes, 12-System Snapshot/Restore, UI, HUD & Gamepad)
+assertCheck(
+  Boolean(BuildLoadouts) &&
+    Array.isArray(BuildLoadouts.SLOT_IDS) &&
+    BuildLoadouts.SLOT_IDS.length === 4 &&
+    Array.isArray(BuildLoadouts.PROFILE_ICONS) &&
+    BuildLoadouts.PROFILE_ICONS.length === 6 &&
+    Array.isArray(BuildLoadouts.AUTO_ARCHETYPES) &&
+    BuildLoadouts.AUTO_ARCHETYPES.length === 3 &&
+    indexHtml.includes('id="btn-build-workbench"') &&
+    indexHtml.includes('id="build-workbench-modal"') &&
+    mainJsSrc.includes('openBuildWorkbenchModal') &&
+    mainJsSrc.includes('renderBuildWorkbenchModal') &&
+    rendererSrc.includes('getBuildLoadoutHudSnapshot') &&
+    gamepadUiSrc.includes('build-workbench-modal'),
+  'Master Build Loadout Profiles & Build Workbench parity (4 Slots, 3 Auto-Build Archetypes, Stat Diff, UI, HUD & Gamepad)'
 );
 
 // Print summary

@@ -165,6 +165,11 @@
       ? require('./fishing_pier.js')
       : (root.LOM && root.LOM.FishingPier) || null;
 
+  const BuildLoadouts =
+    typeof module !== 'undefined' && module.exports
+      ? require('./build_loadouts.js')
+      : (root.LOM && root.LOM.BuildLoadouts) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -421,6 +426,12 @@
         totalSold: 0,
         totalFilleted: 0,
         lastTideBonusDay: -1,
+      },
+      buildLoadouts: BuildLoadouts ? BuildLoadouts.createDefaultBuildLoadoutsState() : {
+        slots: { slot_1: null, slot_2: null, slot_3: null, slot_4: null },
+        activeProfileId: null,
+        lastArchetypeId: null,
+        totalApplies: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -1785,6 +1796,57 @@
     return res;
   }
 
+  // ==================== MASTER BUILD LOADOUT PROFILES & BUILD WORKBENCH WRAPPERS ====================
+  function _getBuildLoadoutDeps() {
+    return {
+      Schemas,
+      JumiWorkshop,
+      WeaponAwakening,
+      SpiritSanctuary,
+      AlchemySatchel,
+      ArcanaGrimoire,
+      VillageTheater,
+      ConcertHall,
+      StarForge,
+      HallOfFame,
+      FishingPier,
+      getEffectiveHeroStats,
+      evaluateResonances,
+      switchWeaponClass,
+      selectInstrument,
+    };
+  }
+
+  function summarizeBuildLoadouts(state) {
+    if (!BuildLoadouts) return null;
+    return BuildLoadouts.summarizeBuildLoadouts(state, _getBuildLoadoutDeps());
+  }
+
+  function saveMasterBuildProfile(state, slotId, meta) {
+    if (!BuildLoadouts) return { ok: false, reason: 'Build Workbench unavailable.' };
+    return BuildLoadouts.saveBuildProfile(state, slotId, meta, _getBuildLoadoutDeps());
+  }
+
+  function applyMasterBuildProfile(state, slotId) {
+    if (!BuildLoadouts) return { ok: false, reason: 'Build Workbench unavailable.' };
+    return BuildLoadouts.applyBuildProfile(state, slotId, _getBuildLoadoutDeps());
+  }
+
+  function renameMasterBuildProfile(state, slotId, name, icon) {
+    if (!BuildLoadouts) return { ok: false, reason: 'Build Workbench unavailable.' };
+    return BuildLoadouts.renameBuildProfile(state, slotId, name, icon);
+  }
+
+  function clearMasterBuildProfile(state, slotId) {
+    if (!BuildLoadouts) return { ok: false, reason: 'Build Workbench unavailable.' };
+    return BuildLoadouts.clearBuildProfile(state, slotId);
+  }
+
+  function applyMasterAutoArchetype(state, archetypeId) {
+    if (!BuildLoadouts) return { ok: false, reason: 'Build Workbench unavailable.' };
+    return BuildLoadouts.applyAutoArchetype(state, archetypeId, _getBuildLoadoutDeps());
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -2348,6 +2410,9 @@
       fishingBonusHp: fishingBonuses.hpBonus || 0,
       fishingBossDmgPct: fishingBonuses.bossDmgPct || 0,
       fishingProfile: fishingBonuses,
+      buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
+        ? BuildLoadouts.getActiveBuildHudSnapshot(state)
+        : null,
       orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0) + (villageBonuses.orchardHealPct || 0),
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
@@ -3245,6 +3310,7 @@
         StarForge,
         HallOfFame,
         FishingPier,
+        BuildLoadouts,
       },
       options
     );
@@ -3819,6 +3885,12 @@
     sellCaughtFish,
     filletCaughtFish,
     setFeaturedAquariumFish,
+    summarizeBuildLoadouts,
+    saveMasterBuildProfile,
+    applyMasterBuildProfile,
+    renameMasterBuildProfile,
+    clearMasterBuildProfile,
+    applyMasterAutoArchetype,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

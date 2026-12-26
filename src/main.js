@@ -30,6 +30,7 @@
   const StarForge = window.LOM.StarForge || null;
   const HallOfFame = window.LOM.HallOfFame || null;
   const FishingPier = window.LOM.FishingPier || null;
+  const BuildLoadouts = window.LOM.BuildLoadouts || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
@@ -184,6 +185,12 @@
     fishSummary: document.getElementById('fish-summary'),
     fishTabs: document.getElementById('fish-tabs'),
     fishBody: document.getElementById('fish-body'),
+    btnBuildWorkbench: document.getElementById('btn-build-workbench'),
+    buildWorkbenchModal: document.getElementById('build-workbench-modal'),
+    btnBwClose: document.getElementById('btn-bw-close'),
+    bwSummary: document.getElementById('bw-summary'),
+    bwTabs: document.getElementById('bw-tabs'),
+    bwBody: document.getElementById('bw-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -9961,6 +9968,233 @@
   if (el.btnFishingPier) el.btnFishingPier.onclick = () => openFishingPierModal('cast');
   if (el.btnFishClose) el.btnFishClose.onclick = () => closeFishingPierModal();
 
+  // ==================== MASTER BUILD LOADOUT PROFILES & BUILD WORKBENCH MODAL ====================
+  let bwActiveTab = 'slots';
+
+  function _formatDeltaChip(label, val, suffix = '') {
+    if (!val) return '';
+    const color = val > 0 ? '#2b8a3e' : '#c92a2a';
+    const sign = val > 0 ? '+' : '';
+    return `<span style="display:inline-block;padding:1px 6px;border-radius:999px;font-size:0.7rem;font-weight:700;background:${val > 0 ? '#ebfbee' : '#fff5f5'};color:${color};border:1px solid ${color};">${sign}${val}${suffix} ${label}</span>`;
+  }
+
+  function renderBuildWorkbenchModal() {
+    if (!el.buildWorkbenchModal || !BuildLoadouts || !LandMake.summarizeBuildLoadouts) return;
+    const sum = LandMake.summarizeBuildLoadouts(state);
+    if (!sum) return;
+    const cs = sum.currentStats;
+
+    if (el.bwSummary) {
+      el.bwSummary.innerHTML =
+        `Current Build: <b>${cs.atk} ATK</b> · <b>${cs.maxHp} HP</b> · <b>${cs.def} DEF</b> · <b>${cs.critPct}% Crit</b> · <b>${cs.stPct}% ST</b> · <b>+${cs.bossDmgPct}% Boss</b> · <b>+${cs.lootPct}% Loot</b> · Saved Slots: <b>${sum.filledCount}/${sum.totalSlots}</b>`;
+    }
+
+    if (el.bwTabs) {
+      const tabs = [
+        { id: 'slots', label: `📋 4 Master Build Slots (${sum.filledCount}/4)` },
+        { id: 'archetypes', label: '✨ 3 Smart Auto-Build Archetypes' },
+      ];
+      el.bwTabs.innerHTML = tabs.map((t) =>
+        `<button class="btn${bwActiveTab === t.id ? ' btn-primary' : ''}" data-bw-tab="${t.id}" style="font-size:0.78rem;padding:5px 10px;">${t.label}</button>`
+      ).join('');
+      el.bwTabs.querySelectorAll('[data-bw-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          bwActiveTab = btn.dataset.bwTab;
+          renderBuildWorkbenchModal();
+        };
+      });
+    }
+
+    if (!el.bwBody) return;
+
+    if (bwActiveTab === 'slots') {
+      const cardsHtml = sum.slots.map((sl) => {
+        if (!sl.filled) {
+          return `<div style="padding:10px 12px;border-radius:10px;border:1.5px dashed #cfae70;background:#fffdf7;font-size:0.78rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div><b>${sl.icon} ${sl.name}</b> <span class="muted">(Empty Slot)</span></div>
+              <button class="btn btn-primary" data-bw-save="${sl.id}" style="font-size:0.74rem;padding:5px 10px;">💾 Save Current Build Here</button>
+            </div>
+            <div class="muted" style="font-size:0.72rem;margin-top:4px;">Captures all 12 RPG systems: Weapon, Star-Forge, Awakening, Instrument, Relic, Jumi Cores, Patron, Elixir, Arcana Deck, Pet/Stance, Golem, Village Blessing, Encore, Title &amp; Aquarium Trophy!</div>
+          </div>`;
+        }
+        const sn = sl.snapshot;
+        const d = sl.diff ? sl.diff.delta : {};
+        const proj = sl.diff ? sl.diff.projected : cs;
+        const diffChips = [
+          _formatDeltaChip('ATK', d.atk),
+          _formatDeltaChip('HP', d.maxHp),
+          _formatDeltaChip('DEF', d.def),
+          _formatDeltaChip('Crit', d.critPct, '%'),
+          _formatDeltaChip('ST', d.stPct, '%'),
+          _formatDeltaChip('Boss', d.bossDmgPct, '%'),
+          _formatDeltaChip('Loot', d.lootPct, '%'),
+        ].filter(Boolean).join(' ');
+
+        const gearChips = [
+          `⚔ ${sn.weaponClassId}`,
+          `🎵 ${sn.instrumentId}`,
+          sn.relicId ? `💍 ${sn.relicId}` : null,
+          `✨ ${sn.patronSpiritId}`,
+          `🐾 ${sn.petSpecies} (${sn.companionStance})`,
+          sn.equippedElixirId ? `🧪 ${sn.equippedElixirId}` : null,
+          Array.isArray(sn.arcanaDeck) && sn.arcanaDeck.filter(Boolean).length ? `🃏 ${sn.arcanaDeck.filter(Boolean).length} Arcana` : null,
+          sn.villageBlessingId ? `🎭 ${sn.villageBlessingId}` : null,
+          sn.concertEncoreId ? `🎼 ${sn.concertEncoreId}` : null,
+          sn.hofTitleId ? `🏆 ${sn.hofTitleId}` : null,
+          sn.aquariumFishId ? `🎣 ${sn.aquariumFishId}` : null,
+        ].filter(Boolean).map((x) => `<span style="padding:1px 6px;border-radius:6px;background:rgba(213,189,138,0.28);font-size:0.69rem;">${x}</span>`).join(' ');
+
+        return `<div style="padding:10px 12px;border-radius:10px;border:2px solid ${sl.active ? '#d99b38' : '#d5bd8a'};background:${sl.active ? '#fff9e6' : '#fffdf7'};font-size:0.78rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px;">
+            <div>
+              <b>${sl.icon} ${sl.name}</b>
+              ${sl.active ? '<span style="margin-left:6px;padding:1px 7px;border-radius:999px;background:#e0a526;color:#241408;font-size:0.68rem;font-weight:800;">★ ACTIVE</span>' : ''}
+            </div>
+            <div style="font-size:0.72rem;color:#5b432c;">
+              <b>${proj.atk} ATK</b> · <b>${proj.maxHp} HP</b> · <b>${proj.def} DEF</b> · <b>${proj.critPct}% Crit</b> · <b>+${proj.bossDmgPct}% Boss</b>
+            </div>
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;">${gearChips}</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:7px;">
+            <span class="muted" style="font-size:0.7rem;">Diff vs Current:</span>
+            ${diffChips || '<span class="muted" style="font-size:0.7rem;">Identical stats</span>'}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-primary" data-bw-apply="${sl.id}" style="font-size:0.73rem;padding:4px 10px;">⚡ Equip Loadout</button>
+            <button class="btn" data-bw-save="${sl.id}" style="font-size:0.73rem;padding:4px 9px;">💾 Overwrite</button>
+            <button class="btn" data-bw-rename="${sl.id}" style="font-size:0.73rem;padding:4px 9px;">✏ Rename</button>
+            <button class="btn" data-bw-icon="${sl.id}" style="font-size:0.73rem;padding:4px 9px;">🎨 Icon</button>
+            <button class="btn" data-bw-clear="${sl.id}" style="font-size:0.73rem;padding:4px 9px;">🗑 Clear</button>
+          </div>
+        </div>`;
+      }).join('');
+
+      el.bwBody.innerHTML = `<div style="display:flex;flex-direction:column;gap:9px;">${cardsHtml}</div>`;
+
+      el.bwBody.querySelectorAll('[data-bw-save]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.saveMasterBuildProfile(state, btn.dataset.bwSave);
+          if (res.ok) {
+            if (audio && typeof audio.playLoadoutSave === 'function') audio.playLoadoutSave();
+            showToast(`💾 Saved Master Build "${res.profile.icon} ${res.profile.name}"!`);
+            autoSave();
+            renderHomeHub();
+            renderBuildWorkbenchModal();
+          } else showToast(res.reason);
+        };
+      });
+      el.bwBody.querySelectorAll('[data-bw-apply]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.applyMasterBuildProfile(state, btn.dataset.bwApply);
+          if (res.ok) {
+            if (audio && typeof audio.playLoadoutEquip === 'function') audio.playLoadoutEquip();
+            showToast(`⚡ Equipped "${res.profile.icon} ${res.profile.name}" across ${res.restoredSystems} RPG systems!`);
+            autoSave();
+            renderHomeHub();
+            renderOverworld();
+            renderBuildWorkbenchModal();
+          } else showToast(res.reason);
+        };
+      });
+      el.bwBody.querySelectorAll('[data-bw-rename]').forEach((btn) => {
+        btn.onclick = () => {
+          const sid = btn.dataset.bwRename;
+          const existing = state.buildLoadouts && state.buildLoadouts.slots && state.buildLoadouts.slots[sid];
+          const nextName = window.prompt('Rename Master Build Profile:', existing ? existing.name : '');
+          if (nextName && nextName.trim()) {
+            const res = LandMake.renameMasterBuildProfile(state, sid, nextName.trim());
+            if (res.ok) {
+              audio.playSwap();
+              autoSave();
+              renderBuildWorkbenchModal();
+            }
+          }
+        };
+      });
+      el.bwBody.querySelectorAll('[data-bw-icon]').forEach((btn) => {
+        btn.onclick = () => {
+          const sid = btn.dataset.bwIcon;
+          const existing = state.buildLoadouts && state.buildLoadouts.slots && state.buildLoadouts.slots[sid];
+          const icons = BuildLoadouts.PROFILE_ICONS;
+          const curIdx = existing ? icons.indexOf(existing.icon) : 0;
+          const nextIcon = icons[(curIdx + 1) % icons.length];
+          const res = LandMake.renameMasterBuildProfile(state, sid, null, nextIcon);
+          if (res.ok) {
+            audio.playSwap();
+            autoSave();
+            renderBuildWorkbenchModal();
+          }
+        };
+      });
+      el.bwBody.querySelectorAll('[data-bw-clear]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.clearMasterBuildProfile(state, btn.dataset.bwClear);
+          if (res.ok) {
+            audio.playSwap();
+            showToast('🗑 Cleared Master Build Slot.');
+            autoSave();
+            renderHomeHub();
+            renderBuildWorkbenchModal();
+          }
+        };
+      });
+    } else {
+      const archHtml = sum.archetypes.map((a) => {
+        const isLast = sum.lastArchetypeId === a.id;
+        return `<div style="padding:11px 13px;border-radius:10px;border:1.5px solid ${isLast ? a.color : '#d5bd8a'};background:#fffdf7;font-size:0.79rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+            <b>${a.icon} ${a.name}</b>
+            <button class="btn btn-primary" data-bw-arch="${a.id}" style="font-size:0.74rem;padding:5px 11px;">⚡ Auto-Equip Best Owned Gear</button>
+          </div>
+          <div class="muted" style="font-size:0.73rem;">${a.desc}</div>
+        </div>`;
+      }).join('');
+      el.bwBody.innerHTML = `
+        <div class="muted" style="font-size:0.75rem;margin-bottom:8px;">Smart Auto-Build scans ONLY your unlocked Weapons, Star-Forge Arms, Relics, Patrons, Arcana Cards, Village Blessings, Concert Encores, Mastery Titles &amp; Aquarium Trophies to assemble the strongest owned loadout for each playstyle!</div>
+        <div style="display:flex;flex-direction:column;gap:9px;">${archHtml}</div>
+      `;
+      el.bwBody.querySelectorAll('[data-bw-arch]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.applyMasterAutoArchetype(state, btn.dataset.bwArch);
+          if (res.ok) {
+            if (audio && typeof audio.playLoadoutEquip === 'function') audio.playLoadoutEquip();
+            showToast(`✨ Auto-Equipped ${res.archetype.icon} ${res.archetype.name} (${res.stats.atk} ATK · ${res.stats.maxHp} HP · +${res.stats.bossDmgPct}% Boss)!`);
+            autoSave();
+            renderHomeHub();
+            renderOverworld();
+            renderBuildWorkbenchModal();
+          } else showToast(res.reason);
+        };
+      });
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openBuildWorkbenchModal(tab) {
+    if (!el.buildWorkbenchModal || !BuildLoadouts) return;
+    if (tab) bwActiveTab = tab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderBuildWorkbenchModal();
+    el.buildWorkbenchModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeBuildWorkbenchModal() {
+    if (!el.buildWorkbenchModal || el.buildWorkbenchModal.classList.contains('hidden')) return;
+    el.buildWorkbenchModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeWingBar();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnBuildWorkbench) el.btnBuildWorkbench.onclick = () => openBuildWorkbenchModal('slots');
+  if (el.btnBwClose) el.btnBwClose.onclick = () => closeBuildWorkbenchModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -10375,6 +10609,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.buildWorkbenchModal && !el.buildWorkbenchModal.classList.contains('hidden')) {
+        closeBuildWorkbenchModal();
+        return;
+      }
       if (el.fishingPierModal && !el.fishingPierModal.classList.contains('hidden')) {
         closeFishingPierModal();
         return;
@@ -10715,6 +10953,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.buildWorkbenchModal && !el.buildWorkbenchModal.classList.contains('hidden')) return 'pause';
         if (el.fishingPierModal && !el.fishingPierModal.classList.contains('hidden')) return 'pause';
         if (el.hallOfFameModal && !el.hallOfFameModal.classList.contains('hidden')) return 'pause';
         if (el.starForgeModal && !el.starForgeModal.classList.contains('hidden')) return 'pause';
@@ -10746,7 +10985,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.fishingPierModal && !el.fishingPierModal.classList.contains('hidden')) closeFishingPierModal();
+        if (el.buildWorkbenchModal && !el.buildWorkbenchModal.classList.contains('hidden')) closeBuildWorkbenchModal();
+        else if (el.fishingPierModal && !el.fishingPierModal.classList.contains('hidden')) closeFishingPierModal();
         else if (el.hallOfFameModal && !el.hallOfFameModal.classList.contains('hidden')) closeHallOfFameModal();
         else if (el.starForgeModal && !el.starForgeModal.classList.contains('hidden')) closeStarForgeModal();
         else if (el.concertHallModal && !el.concertHallModal.classList.contains('hidden')) closeConcertHallModal();

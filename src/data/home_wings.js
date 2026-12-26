@@ -63,7 +63,8 @@
     { id: 'btn-hall-of-fame', wing: 'arenas', label: 'Hall & Sandbox' },
     { id: 'btn-sparring-dojo', wing: 'arenas', label: 'Sparring Dojo' },
 
-    // Forge & Arcana (4)
+    // Forge & Arcana (5)
+    { id: 'btn-build-workbench', wing: 'forge', label: 'Build Workbench' },
     { id: 'btn-star-forge', wing: 'forge', label: 'Star-Forge' },
     { id: 'btn-arcana-grimoire', wing: 'forge', label: 'Arcana Grimoire' },
     { id: 'btn-alchemy-satchel', wing: 'forge', label: 'Alchemy Satchel' },
@@ -223,6 +224,14 @@
       }
       if (forgeable > 0) {
         addBadge('btn-star-forge', forgeable, `${forgeable} Legendary Weapon${forgeable > 1 ? 's' : ''} ready to forge!`);
+      }
+    }
+
+    // 3b. Forge: Build Workbench empty master profile slots nudge (when 0 saved profiles yet)
+    if (state.buildLoadouts && state.buildLoadouts.slots && typeof state.buildLoadouts.slots === 'object') {
+      const filled = Object.values(state.buildLoadouts.slots).filter(Boolean).length;
+      if (filled === 0) {
+        addBadge('btn-build-workbench', 1, 'Save your first 1-click Master Build Profile!');
       }
     }
 
