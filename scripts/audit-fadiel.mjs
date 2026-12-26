@@ -92,6 +92,7 @@ const loadOrder = [
   'data/guild_contracts.js',
   'data/pet_colosseum.js',
   'data/home_estate.js',
+  'data/arcana_grimoire.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -99,7 +100,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, ArcanaGrimoire, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -642,6 +643,29 @@ assertCheck(
     rendererSrc.includes('getEstateHudSnapshot') &&
     gamepadUiSrc.includes('home-estate-modal'),
   'Home Estate & Enchanted Furniture Diorama parity (6 Slots, 4 Styles x 3 = 12 Furnishings, SVG Floorplan, Trophy Wall, Milestones, UI, HUD & Gamepad)'
+);
+
+// 27. Mystic Arcana Card Grimoire & Tarot Foundry Parity Gate (12 Minor + 6 Fusable Major = 18 Cards, Rank I-III, 4 Milestones, Procs, UI, HUD & Gamepad)
+const arcanaValid = Boolean(ArcanaGrimoire) &&
+  Array.isArray(ArcanaGrimoire.CLASSIC_ARCANA) &&
+  ArcanaGrimoire.CLASSIC_ARCANA.length === 12 &&
+  ArcanaGrimoire.CLASSIC_ARCANA.every((c) => Boolean(Schemas.MYSTIC_CARDS && Schemas.MYSTIC_CARDS[c.id])) &&
+  Array.isArray(ArcanaGrimoire.MAJOR_ARCANA) &&
+  ArcanaGrimoire.MAJOR_ARCANA.length === 6 &&
+  ArcanaGrimoire.MAJOR_ARCANA.every(
+    (c) => Array.isArray(c.requires) && c.requires.length === 2 && c.requires.every((r) => Boolean(ArcanaGrimoire.ARCANA_BY_ID[r])) && Boolean(c.procId)
+  );
+assertCheck(
+  arcanaValid &&
+    Array.isArray(ArcanaGrimoire.ALBUM_MILESTONES) &&
+    ArcanaGrimoire.ALBUM_MILESTONES.length === 4 &&
+    indexHtml.includes('id="btn-arcana-grimoire"') &&
+    indexHtml.includes('id="arcana-grimoire-modal"') &&
+    mainJsSrc.includes('openArcanaGrimoireModal') &&
+    mainJsSrc.includes('renderArcanaGrimoireModal') &&
+    rendererSrc.includes('getArcanaHudSnapshot') &&
+    gamepadUiSrc.includes('arcana-grimoire-modal'),
+  'Mystic Arcana Card Grimoire & Tarot Foundry parity (12 Minor + 6 Major = 18 Cards, Rank I-III, 4 Milestones, Procs, UI, HUD & Gamepad)'
 );
 
 // Print summary

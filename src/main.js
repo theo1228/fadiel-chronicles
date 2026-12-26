@@ -22,6 +22,7 @@
   const GuildContracts = window.LOM.GuildContracts || null;
   const PetColosseum = window.LOM.PetColosseum || null;
   const HomeEstate = window.LOM.HomeEstate || null;
+  const ArcanaGrimoire = window.LOM.ArcanaGrimoire || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -127,6 +128,12 @@
     estateSummary: document.getElementById('estate-summary'),
     estateTabs: document.getElementById('estate-tabs'),
     estateBody: document.getElementById('estate-body'),
+    btnArcanaGrimoire: document.getElementById('btn-arcana-grimoire'),
+    arcanaGrimoireModal: document.getElementById('arcana-grimoire-modal'),
+    btnArcanaClose: document.getElementById('btn-arcana-close'),
+    arcanaSummary: document.getElementById('arcana-summary'),
+    arcanaTabs: document.getElementById('arcana-tabs'),
+    arcanaBody: document.getElementById('arcana-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -8051,6 +8058,235 @@
   if (el.btnHomeEstate) el.btnHomeEstate.onclick = () => openHomeEstateModal('diorama');
   if (el.btnEstateClose) el.btnEstateClose.onclick = () => closeHomeEstateModal();
 
+  // ==================== MYSTIC ARCANA CARD GRIMOIRE & TAROT FOUNDRY MODAL ====================
+  let arcanaActiveTab = 'deck';
+
+  function renderArcanaGrimoireModal() {
+    if (!el.arcanaGrimoireModal || !ArcanaGrimoire || !LandMake.summarizeArcanaGrimoire) return;
+    const sum = LandMake.summarizeArcanaGrimoire(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+    const roman = (r) => (r === 3 ? 'III' : r === 2 ? 'II' : r === 1 ? 'I' : '—');
+
+    if (el.arcanaSummary) {
+      el.arcanaSummary.innerHTML =
+        `🃏 Awakened: <b>${b.awakenedCount}/${b.totalCards}</b> · ✨ Major Arcana: <b>${b.majorCount}/${b.totalMajor}</b> · ` +
+        `Title: <b>${b.title}</b> · Total Aura: <b>+${b.atkBonus} ATK, +${b.hpBonus} HP, +${Math.round(b.critBonus * 100)}% Crit, +${b.bossDmgPct}% Boss DMG</b>`;
+    }
+
+    if (el.arcanaTabs) {
+      const tabs = [
+        { id: 'deck', label: `🃏 Blessing Deck (${b.activeCards.length}/2)` },
+        { id: 'minor', label: `📜 Minor Arcana (12)` },
+        { id: 'major', label: `✨ Major Foundry (${b.majorCount}/6)` },
+        { id: 'album', label: `👑 Album Milestones` },
+      ];
+      el.arcanaTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${arcanaActiveTab === t.id ? 'btn-primary' : ''}" data-arcana-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.arcanaTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          arcanaActiveTab = btn.dataset.arcanaTab || 'deck';
+          renderArcanaGrimoireModal();
+        };
+      });
+    }
+
+    if (!el.arcanaBody) return;
+
+    if (arcanaActiveTab === 'deck') {
+      const unlocked = sum.minorCards.concat(sum.majorCards).filter((c) => c.unlocked);
+      const slotsHtml = [0, 1]
+        .map((idx) => {
+          const eqId = sum.activeDeck[idx];
+          const card = eqId ? unlocked.find((c) => c.id === eqId) : null;
+          return `<div style="border:2px solid ${card ? card.color : '#cbb082'};border-radius:11px;padding:10px 12px;background:${card ? 'rgba(255,248,230,0.95)' : 'rgba(244,236,220,0.68)'};">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+              <b style="font-size:0.86rem;">Tarot Slot ${idx + 1}: ${card ? `${card.icon} ${card.name} (Rank ${roman(card.rank)})` : 'Empty'}</b>
+              ${card ? `<button class="btn arcana-equip-btn" data-slot="${idx}" data-card="" style="padding:2px 7px;font-size:0.7rem;">✕ Clear</button>` : ''}
+            </div>
+            <div style="font-size:0.73rem;color:#5d452c;">${card ? (card.procDesc || card.desc) : 'Equip any awakened Minor or Major Arcana card below to activate its Tarot Blessing & Combat Proc!'}</div>
+          </div>`;
+        })
+        .join('');
+
+      const pickerHtml = unlocked.length
+        ? `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:9px;">
+            ${unlocked
+              .map(
+                (c) => `<div style="border:1.5px solid ${c.equippedSlot >= 0 ? '#e0a800' : c.color};border-radius:9px;padding:7px 9px;background:rgba(255,250,236,0.94);">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <b style="font-size:0.78rem;">${c.icon} ${c.name}</b>
+                    <span style="font-size:0.66rem;padding:1px 5px;border-radius:999px;background:#2d241c;color:${c.color};">Rk.${roman(c.rank)}</span>
+                  </div>
+                  <div style="font-size:0.68rem;color:#5d452c;margin:3px 0;">${c.desc}</div>
+                  <div style="display:flex;gap:4px;">
+                    <button class="btn ${c.equippedSlot === 0 ? '' : 'btn-primary'} arcana-equip-btn" data-slot="0" data-card="${c.id}" ${c.equippedSlot === 0 ? 'disabled' : ''} style="flex:1;padding:2px 5px;font-size:0.68rem;">${c.equippedSlot === 0 ? '★ Slot 1' : 'Slot 1'}</button>
+                    <button class="btn ${c.equippedSlot === 1 ? '' : 'btn-primary'} arcana-equip-btn" data-slot="1" data-card="${c.id}" ${c.equippedSlot === 1 ? 'disabled' : ''} style="flex:1;padding:2px 5px;font-size:0.68rem;">${c.equippedSlot === 1 ? '★ Slot 2' : 'Slot 2'}</button>
+                  </div>
+                </div>`
+              )
+              .join('')}
+          </div>`
+        : `<div class="muted" style="margin-top:10px;text-align:center;padding:14px;">No Arcana Cards awakened yet — visit <b>📜 Minor Arcana</b> to awaken your first Tarot cards!</div>`;
+
+      el.arcanaBody.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;">${slotsHtml}</div>${pickerHtml}`;
+      el.arcanaBody.querySelectorAll('.arcana-equip-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.equipArcanaBlessing(state, Number(btn.dataset.slot), btn.dataset.card || null);
+          if (res && res.ok) {
+            if (audio && audio.playArcanaAwaken) audio.playArcanaAwaken();
+            autoSave();
+            renderTopStatus();
+            renderHomeHub();
+            renderArcanaGrimoireModal();
+          }
+        };
+      });
+    } else if (arcanaActiveTab === 'minor') {
+      el.arcanaBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+          ${sum.minorCards
+            .map((c) => {
+              const essHave = sum.essences[c.element] || 0;
+              const canAwaken = !c.unlocked && sum.gold >= c.awakenGold && essHave >= 1;
+              const canUp = c.unlocked && c.nextRank && sum.gold >= c.upGold && essHave >= c.upEss;
+              return `<div style="border:1.5px solid ${c.unlocked ? c.color : '#cbb082'};border-radius:10px;padding:8px 10px;background:${c.unlocked ? 'rgba(255,250,236,0.95)' : 'rgba(244,236,220,0.68)'};display:flex;flex-direction:column;justify-content:space-between;gap:5px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <b style="font-size:0.81rem;">${c.icon} ${c.name}</b>
+                    <span style="font-size:0.66rem;padding:1px 6px;border-radius:999px;background:#2d241c;color:${c.color};">${c.unlocked ? `Rank ${roman(c.rank)}` : 'LOCKED'}</span>
+                  </div>
+                  <div style="font-size:0.7rem;color:#5d452c;margin-top:2px;">${c.desc}</div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px;border-top:1px dashed #d7c097;">
+                  ${
+                    !c.unlocked
+                      ? `<span style="font-size:0.68rem;color:#6c5334;">${c.awakenGold}g + 1 ${c.element.toUpperCase()}</span>
+                         <button class="btn ${canAwaken ? 'btn-primary' : ''} arcana-awaken-btn" data-card-id="${c.id}" ${canAwaken ? '' : 'disabled'} style="padding:3px 7px;font-size:0.7rem;">Awaken</button>`
+                      : c.nextRank
+                        ? `<span style="font-size:0.68rem;color:#6c5334;">${c.upGold}g + ${c.upEss} ${c.element.toUpperCase()}</span>
+                           <button class="btn ${canUp ? 'btn-primary' : ''} arcana-upgrade-btn" data-card-id="${c.id}" ${canUp ? '' : 'disabled'} style="padding:3px 7px;font-size:0.7rem;">★ Rk.${roman(c.nextRank)}</button>`
+                        : `<span style="font-size:0.7rem;font-weight:bold;color:#b8860b;">🌟 MAX RANK III</span>`
+                  }
+                </div>
+              </div>`;
+            })
+            .join('')}
+        </div>`;
+      el.arcanaBody.querySelectorAll('.arcana-awaken-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.awakenArcanaCard(state, btn.dataset.cardId);
+          if (!res || !res.ok) { showToast((res && res.reason) || 'Unable to awaken card.'); return; }
+          if (audio && audio.playArcanaAwaken) audio.playArcanaAwaken();
+          autoSave(); renderTopStatus(); renderHomeHub();
+          showToast(`🃏 Awakened ${res.card.icon} ${res.card.name} (Rank I)!`);
+          renderArcanaGrimoireModal();
+        };
+      });
+      el.arcanaBody.querySelectorAll('.arcana-upgrade-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.upgradeArcanaCard(state, btn.dataset.cardId);
+          if (!res || !res.ok) { showToast((res && res.reason) || 'Unable to evolve card.'); return; }
+          if (audio && audio.playArcanaAwaken) audio.playArcanaAwaken();
+          autoSave(); renderTopStatus(); renderHomeHub();
+          showToast(`✨ Evolved ${res.card.icon} ${res.card.name} to Rank ${roman(res.newRank)}!`);
+          renderArcanaGrimoireModal();
+        };
+      });
+    } else if (arcanaActiveTab === 'major') {
+      el.arcanaBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:9px;">
+          ${sum.majorCards
+            .map((c) => {
+              const essOk = Object.entries(c.fuseEssences || {}).every(([k, q]) => (sum.essences[k] || 0) >= q);
+              const canFuse = !c.unlocked && c.reqsMet && sum.gold >= c.fuseGold && essOk;
+              const essHave = sum.essences[c.element] || 0;
+              const canUp = c.unlocked && c.nextRank && sum.gold >= c.upGold && essHave >= c.upEss;
+              const reqNames = (c.requires || []).map((rid) => (ArcanaGrimoire.ARCANA_BY_ID[rid] ? ArcanaGrimoire.ARCANA_BY_ID[rid].name : rid)).join(' + ');
+              return `<div style="border:1.5px solid ${c.unlocked ? c.color : '#cbb082'};border-radius:10px;padding:9px 11px;background:${c.unlocked ? 'rgba(255,248,228,0.96)' : 'rgba(244,236,220,0.72)'};display:flex;flex-direction:column;justify-content:space-between;gap:5px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <b style="font-size:0.86rem;">${c.icon} ${c.name}</b>
+                    <span style="font-size:0.68rem;padding:1px 7px;border-radius:999px;background:#3a1d4f;color:${c.color};">${c.unlocked ? `MAJOR Rk.${roman(c.rank)}` : 'FUSABLE'}</span>
+                  </div>
+                  <div style="font-size:0.71rem;color:#5d452c;margin-top:2px;"><b>Requires:</b> ${reqNames} (${c.reqsMet ? '✓ Ready' : '🔒 Awaken Both'})</div>
+                  <div style="font-size:0.71rem;color:#3d2814;margin-top:2px;">${c.procDesc}</div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;padding-top:5px;border-top:1px dashed #d7c097;">
+                  ${
+                    !c.unlocked
+                      ? `<span style="font-size:0.7rem;color:#6c5334;">${c.fuseGold}g + ${Object.keys(c.fuseEssences).map((k) => `1 ${k.toUpperCase()}`).join(' & ')}</span>
+                         <button class="btn ${canFuse ? 'btn-primary' : ''} arcana-fuse-btn" data-card-id="${c.id}" ${canFuse ? '' : 'disabled'} style="padding:4px 9px;font-size:0.73rem;">✨ Fuse Major</button>`
+                      : c.nextRank
+                        ? `<span style="font-size:0.7rem;color:#6c5334;">${c.upGold}g + ${c.upEss} ${c.element.toUpperCase()}</span>
+                           <button class="btn ${canUp ? 'btn-primary' : ''} arcana-upgrade-btn" data-card-id="${c.id}" ${canUp ? '' : 'disabled'} style="padding:4px 9px;font-size:0.73rem;">★ Evolve Rk.${roman(c.nextRank)}</button>`
+                        : `<span style="font-size:0.72rem;font-weight:bold;color:#b8860b;">🌟 MYTHIC FOIL RANK III</span>`
+                  }
+                </div>
+              </div>`;
+            })
+            .join('')}
+        </div>`;
+      el.arcanaBody.querySelectorAll('.arcana-fuse-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.fuseMajorArcanaCard(state, btn.dataset.cardId);
+          if (!res || !res.ok) { showToast((res && res.reason) || 'Unable to fuse Major Arcana.'); return; }
+          if (audio && audio.playArcanaFuse) audio.playArcanaFuse();
+          autoSave(); renderTopStatus(); renderHomeHub();
+          showToast(`✨ Fused Major Arcana: ${res.card.icon} ${res.card.name}!`);
+          renderArcanaGrimoireModal();
+        };
+      });
+      el.arcanaBody.querySelectorAll('.arcana-upgrade-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.upgradeArcanaCard(state, btn.dataset.cardId);
+          if (!res || !res.ok) { showToast((res && res.reason) || 'Unable to evolve card.'); return; }
+          if (audio && audio.playArcanaAwaken) audio.playArcanaAwaken();
+          autoSave(); renderTopStatus(); renderHomeHub();
+          showToast(`✨ Evolved ${res.card.icon} ${res.card.name} to Rank ${roman(res.newRank)}!`);
+          renderArcanaGrimoireModal();
+        };
+      });
+    } else {
+      el.arcanaBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:9px;">
+          ${sum.milestones
+            .map(
+              (ms) => `<div style="border:1.5px solid ${ms.unlocked ? '#e0a800' : '#cbb082'};border-radius:10px;padding:10px 12px;background:${ms.unlocked ? 'rgba(255,244,196,0.95)' : 'rgba(246,238,220,0.68)'};">
+                <div style="font-size:1.2rem;">${ms.icon} <b style="font-size:0.86rem;">${ms.title}</b> ${ms.unlocked ? '✓' : '🔒'}</div>
+                <div style="font-size:0.74rem;color:#5d452c;margin-top:4px;">${ms.desc}</div>
+              </div>`
+            )
+            .join('')}
+        </div>`;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openArcanaGrimoireModal(tab) {
+    if (!el.arcanaGrimoireModal || !ArcanaGrimoire) return;
+    if (tab) arcanaActiveTab = tab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderArcanaGrimoireModal();
+    el.arcanaGrimoireModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeArcanaGrimoireModal() {
+    if (!el.arcanaGrimoireModal || el.arcanaGrimoireModal.classList.contains('hidden')) return;
+    el.arcanaGrimoireModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnArcanaGrimoire) el.btnArcanaGrimoire.onclick = () => openArcanaGrimoireModal('deck');
+  if (el.btnArcanaClose) el.btnArcanaClose.onclick = () => closeArcanaGrimoireModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -8460,6 +8696,10 @@
       }
     }
     if (e.code === 'Escape') {
+      if (el.arcanaGrimoireModal && !el.arcanaGrimoireModal.classList.contains('hidden')) {
+        closeArcanaGrimoireModal();
+        return;
+      }
       if (el.homeEstateModal && !el.homeEstateModal.classList.contains('hidden')) {
         closeHomeEstateModal();
         return;
@@ -8764,6 +9004,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.arcanaGrimoireModal && !el.arcanaGrimoireModal.classList.contains('hidden')) return 'pause';
         if (el.homeEstateModal && !el.homeEstateModal.classList.contains('hidden')) return 'pause';
         if (el.petColosseumModal && !el.petColosseumModal.classList.contains('hidden')) return 'pause';
         if (el.guildHallModal && !el.guildHallModal.classList.contains('hidden')) return 'pause';
@@ -8787,7 +9028,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.homeEstateModal && !el.homeEstateModal.classList.contains('hidden')) closeHomeEstateModal();
+        if (el.arcanaGrimoireModal && !el.arcanaGrimoireModal.classList.contains('hidden')) closeArcanaGrimoireModal();
+        else if (el.homeEstateModal && !el.homeEstateModal.classList.contains('hidden')) closeHomeEstateModal();
         else if (el.petColosseumModal && !el.petColosseumModal.classList.contains('hidden')) closePetColosseumModal();
         else if (el.guildHallModal && !el.guildHallModal.classList.contains('hidden')) closeGuildHallModal();
         else if (el.grandAlmanacModal && !el.grandAlmanacModal.classList.contains('hidden')) closeGrandAlmanacModal();

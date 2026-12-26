@@ -63,6 +63,7 @@
       GuildContracts,
       PetColosseum,
       HomeEstate,
+      ArcanaGrimoire,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -448,6 +449,18 @@
           slots: { hearth: null, study_alcove: null, trophy_wall: null, window_nook: null, centerpiece: null, garden_balcony: null },
           lastHospitalityDay: -1,
           totalHospitalities: 0,
+        };
+      }
+
+      // Mystic Arcana Card Grimoire & Tarot Foundry backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (ArcanaGrimoire && typeof ArcanaGrimoire.ensureArcanaState === 'function') {
+        ArcanaGrimoire.ensureArcanaState(parsed);
+      } else if (!parsed.arcanaGrimoire || typeof parsed.arcanaGrimoire !== 'object') {
+        parsed.arcanaGrimoire = {
+          cardRanks: {},
+          activeDeck: [null, null],
+          totalFusions: 0,
+          totalUpgrades: 0,
         };
       }
 

@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const ag = document.getElementById('arcana-grimoire-modal');
+        if (ag && !ag.classList.contains('hidden')) return ag;
         const he = document.getElementById('home-estate-modal');
         if (he && !he.classList.contains('hidden')) return he;
         const pc = document.getElementById('pet-colosseum-modal');

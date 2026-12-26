@@ -241,6 +241,9 @@
       this.sanctuaryProfile = (this.heroStats && this.heroStats.sanctuaryProfile) || null;
       this.petColProfile = (this.heroStats && this.heroStats.petColProfile) || null;
       this.estateProfile = (this.heroStats && this.heroStats.estateProfile) || null;
+      this.arcanaProfile = (this.heroStats && this.heroStats.arcanaProfile) || null;
+      this.phoenixRebirthUsed = false;
+      this.arcanaGraceCd = 0;
       this.guildAffixes = (this.encounter && this.encounter.isGuildContract && this.encounter.guildAffixes) || null;
 
       // Branching Mana Tree Labyrinth Boons & Cursed Relics
@@ -1480,6 +1483,17 @@
         color: ps.color || '#ffd43b',
         comfort: ep.comfort || 0,
         label: `🏡 ESTATE: ${ps.icon} ${ps.name.toUpperCase()} (${ps.tier}PC)`,
+      };
+    }
+
+    getArcanaHudSnapshot() {
+      const ap = this.arcanaProfile;
+      if (!ap || !Array.isArray(ap.activeCards) || ap.activeCards.length === 0) return null;
+      const parts = ap.activeCards.map((c) => `${c.icon} ${c.name.split(' ')[0].toUpperCase()}`);
+      return {
+        count: ap.activeCards.length,
+        color: ap.activeCards[0].color || '#b197fc',
+        label: `🃏 ARCANA: ${parts.join(' · ')}`,
       };
     }
 
@@ -4252,10 +4266,28 @@
       if (isHeavy && this.awakeningProfile && this.awakeningProfile.heavyDmgBonus > 0) {
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
-      // Guild Hunter Rank + Home Estate Trophy Hall Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0);
+      // Guild Hunter Rank + Home Estate Trophy Hall + Arcana Boss DMG bonus
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
+      }
+      // Major Arcana Live Procs: Arcane Echo (+10/16/24% Special/Weakness) & Dragonic Surge (+10/16/24% Heavy/Boss)
+      const aProcs = this.arcanaProfile && this.arcanaProfile.procs;
+      if (aProcs) {
+        if (aProcs.arcane_echo && (isSpecial || isWeakness)) {
+          const echoPct = aProcs.arcane_echo >= 3 ? 0.24 : aProcs.arcane_echo === 2 ? 0.16 : 0.10;
+          totalDmg = Math.round(totalDmg * (1 + echoPct));
+        }
+        if (aProcs.dragonic_surge && (isHeavy || e.isBoss)) {
+          const dragPct = aProcs.dragonic_surge >= 3 ? 0.24 : aProcs.dragonic_surge === 2 ? 0.16 : 0.10;
+          totalDmg = Math.round(totalDmg * (1 + dragPct));
+        }
+        if (aProcs.radiant_grace && isSpecial && this.time >= (this.arcanaGraceCd || 0)) {
+          this.arcanaGraceCd = (this.time || 0) + 3.0;
+          const graceHeal = aProcs.radiant_grace >= 3 ? 26 : aProcs.radiant_grace === 2 ? 18 : 12;
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + graceHeal);
+          this._spawnFloatingText(this.player.x, this.player.z - 54, `💖 +${graceHeal} HP GRACE!`, '#63e6be', false);
+        }
       }
       // Forge Material Traits: Dragonbone / Adamantite Boss & Elite Slayer + Mythril / Adamantite ST surge + Lorimar Chill + Obsidian Burn
       const hitTraits = this.heroStats && this.heroStats.forgeTraits;
@@ -4289,6 +4321,10 @@
           : 1.0;
         totalDmg = Math.round(totalDmg * (1.5 + jumiCritBonus + awCritBonus) * shadowBonus);
         this.stats.critsLanded += 1;
+        if (aProcs && aProcs.jester_crit_st) {
+          const stBonus = aProcs.jester_crit_st >= 3 ? 12 : aProcs.jester_crit_st === 2 ? 8 : 5;
+          this.player.st = Math.min(100, this.player.st + stBonus);
+        }
       }
 
       // Step 18: Boss Guard-Break Bonus (+50% DMG while Broken!) & Enemy Armor Toughness DR
@@ -5661,7 +5697,9 @@
             const counterDmg = Math.round((this.heroStats.totalAtk || 14) * 1.4);
             this._damageEnemy(attackerEnemy, counterDmg, p.facing, true, true, { breaksGuard: true });
             if (attackerEnemy.isBoss && attackerEnemy.maxStagger > 0 && attackerEnemy.breakTimer <= 0 && attackerEnemy.hp > 0) {
-              attackerEnemy.stagger = Math.min(attackerEnemy.maxStagger, (attackerEnemy.stagger || 0) + 38);
+              const bastionRank = (this.arcanaProfile && this.arcanaProfile.procs && this.arcanaProfile.procs.bastion_shockwave) || 0;
+              const bastionExtra = bastionRank >= 3 ? 36 : bastionRank === 2 ? 26 : bastionRank === 1 ? 18 : 0;
+              attackerEnemy.stagger = Math.min(attackerEnemy.maxStagger, (attackerEnemy.stagger || 0) + 38 + bastionExtra);
               if (attackerEnemy.stagger >= attackerEnemy.maxStagger) {
                 this._triggerBossBreak(attackerEnemy);
               }
@@ -5698,6 +5736,21 @@
       const finalDmg = Math.max(1, Math.round(afterDef * (1 - Math.min(60, resistPct) / 100) * traitTakenMult));
 
       p.hp = Math.max(0, p.hp - finalDmg);
+      // Major Arcana Proc: Phoenix of Mana Rebirth (1x/battle fatal hit survival!)
+      const phoenixRank = (this.arcanaProfile && this.arcanaProfile.procs && this.arcanaProfile.procs.phoenix_rebirth) || 0;
+      if (p.hp <= 0 && phoenixRank > 0 && !this.phoenixRebirthUsed) {
+        this.phoenixRebirthUsed = true;
+        const revPct = phoenixRank >= 3 ? 0.55 : phoenixRank === 2 ? 0.42 : 0.30;
+        p.hp = Math.max(24, Math.round(p.maxHp * revPct));
+        p.invuln = 1.0;
+        p.state = 'idle';
+        this.hitstop = 0.095;
+        this._spawnGroundSigil(p.x, p.z, '#ff6b4a');
+        this._spawnBurst(p.x, p.z, 24, '#ff6b4a', 26);
+        if (this.audio && this.audio.playArcanaProc) this.audio.playArcanaProc();
+        this._spawnFloatingText(p.x, p.z - 64, '🔥 PHOENIX REBIRTH! +HP!', '#ff8a4c', true);
+        return;
+      }
       // Step 30: Miracle Second Wind — survive 1 fatal blow per battle if ST >= 50!
       if (p.hp <= 0 && !this.secondWindUsed && p.st >= 50) {
         this.secondWindUsed = true;

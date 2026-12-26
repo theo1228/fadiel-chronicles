@@ -2261,6 +2261,27 @@
       });
     }
 
+    /** Mystical crystalline tarot flip chime when awakening or evolving an Arcana card */
+    playArcanaAwaken() {
+      [440.0, 587.33, 880.0, 1174.66].forEach((f, i) => {
+        this._tone(f, 0.28, 'sine', 0.10, null, i * 0.05);
+      });
+    }
+
+    /** Grand celestial chord when fusing a Secret Legend of Mana Major Arcana */
+    playArcanaFuse() {
+      [392.0, 523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => {
+        this._tone(f, 0.38, i % 2 === 0 ? 'triangle' : 'sine', 0.11, null, i * 0.05);
+      });
+    }
+
+    /** Shimmering flame-bell burst when a Major Arcana combat proc triggers */
+    playArcanaProc() {
+      [587.33, 880.0, 1174.66, 1760.0].forEach((f, i) => {
+        this._tone(f, 0.26, 'triangle', 0.10, null, i * 0.04);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2303,6 +2324,10 @@
 
     static getEstateCueList() {
       return ['playFurnitureCraft', 'playEstateChime'];
+    }
+
+    static getArcanaCueList() {
+      return ['playArcanaAwaken', 'playArcanaFuse', 'playArcanaProc'];
     }
   }
 

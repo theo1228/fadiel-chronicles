@@ -64,6 +64,7 @@ for (const rel of [
   'data/guild_contracts.js',
   'data/pet_colosseum.js',
   'data/home_estate.js',
+  'data/arcana_grimoire.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -91,6 +92,7 @@ const GrandAlmanac = sandbox.LOM.GrandAlmanac;
 const GuildContracts = sandbox.LOM.GuildContracts;
 const PetColosseum = sandbox.LOM.PetColosseum;
 const HomeEstate = sandbox.LOM.HomeEstate;
+const ArcanaGrimoire = sandbox.LOM.ArcanaGrimoire;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -5130,6 +5132,81 @@ check(
     heCues.includes('playFurnitureCraft') &&
     heCues.includes('playEstateChime'),
   'home_estate_diorama_sets_trophy_wall_hospitality_hud_save_v7_ngplus_and_audio'
+);
+
+// === MYSTIC ARCANA CARD GRIMOIRE & TAROT FOUNDRY: 18 CARDS, FUSION, RANK I-III, 2-CARD DECK, LIVE COMBAT PROCS, HUD, SAVE v7, NG+ & AUDIO ===
+const agState = LandMake.createInitialGameState();
+agState.gold = 1200;
+agState.essences = { earth: 10, fire: 10, water: 10, wind: 10, light: 10, dark: 10 };
+
+// Cannot fuse Major Arcana before awakening its 2 prerequisites
+const earlyFuse = LandMake.fuseMajorArcanaCard(agState, 'phoenix_rebirth');
+const aw1 = LandMake.awakenArcanaCard(agState, 'volcano');
+const aw2 = LandMake.awakenArcanaCard(agState, 'sun_god');
+const aw3 = LandMake.awakenArcanaCard(agState, 'pixie');
+const aw4 = LandMake.awakenArcanaCard(agState, 'moon_goddess');
+const fusePhx = LandMake.fuseMajorArcanaCard(agState, 'phoenix_rebirth');
+const fuseJst = LandMake.fuseMajorArcanaCard(agState, 'clown_of_fate'); // 6th awakened card -> Milestone #1!
+const upPhx2 = LandMake.upgradeArcanaCard(agState, 'phoenix_rebirth');
+const upPhx3 = LandMake.upgradeArcanaCard(agState, 'phoenix_rebirth');
+const hpBeforeDeck = agState.hero.maxHp;
+const eq0 = LandMake.equipArcanaBlessing(agState, 0, 'phoenix_rebirth');
+const eq1 = LandMake.equipArcanaBlessing(agState, 1, 'clown_of_fate');
+const agStats = LandMake.getEffectiveHeroStats(agState);
+
+// Verify Live Combat Procs (Phoenix Rebirth fatal hit survival + Jester Crit ST Surge) & HUD Pill
+const agFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  heroStats: agStats,
+  hero: agState.hero,
+  corral: agState.corral,
+});
+const agHud = agFight.getArcanaHudSnapshot();
+agFight.player.st = 10;
+agFight.player.shadowstepCritTimer = 1.0;
+agFight._damageEnemy(agFight.enemies[0], 20, 1, false, false);
+const stAfterJesterCrit = agFight.player.st;
+
+// Fatal blow with 0 ST (no Second Wind) -> Phoenix Rebirth saves Hero!
+agFight.player.st = 0;
+agFight.player.invuln = 0;
+agFight.player.hp = 10;
+agFight._hitPlayer(999, agFight.enemies[0], 'fire');
+const revivedHp = agFight.player.hp;
+
+// Save Schema v7 backfill, NG+ carryover & Audio cues
+const agSaved = LandMake.serializeGameState(agState);
+const agLegacy = JSON.parse(agSaved);
+delete agLegacy.arcanaGrimoire;
+const agBackfilled = LandMake.deserializeGameState(JSON.stringify(agLegacy), { silent: true });
+LandMake.startNewGamePlus(agState);
+const agAudio = new sandbox.LOM.StorybookAudio();
+agAudio.playArcanaAwaken();
+agAudio.playArcanaFuse();
+agAudio.playArcanaProc();
+const agCues = sandbox.LOM.StorybookAudio.getArcanaCueList();
+
+check(
+  earlyFuse.ok === false &&
+    aw1.ok && aw2.ok && aw3.ok && aw4.ok &&
+    fusePhx.ok && fuseJst.ok &&
+    upPhx2.ok && upPhx3.ok && upPhx3.newRank === 3 &&
+    eq0.ok && eq1.ok &&
+    agState.hero.maxHp > hpBeforeDeck + 30 &&
+    agStats.arcanaBonusAtk >= 6 &&
+    agHud && agHud.count === 2 && agHud.label.includes('PHOENIX') &&
+    stAfterJesterCrit >= 15 &&
+    agFight.phoenixRebirthUsed === true &&
+    revivedHp >= Math.round(agFight.player.maxHp * 0.5) &&
+    agFight.status === 'fighting' &&
+    agBackfilled.ok &&
+    agBackfilled.state.schemaVersion === 7 &&
+    Boolean(agBackfilled.state.arcanaGrimoire) &&
+    agState.arcanaGrimoire.cardRanks.phoenix_rebirth === 3 &&
+    agCues.includes('playArcanaAwaken') &&
+    agCues.includes('playArcanaFuse') &&
+    agCues.includes('playArcanaProc'),
+  'arcana_grimoire_fusion_ranks_deck_live_procs_hud_save_v7_ngplus_and_audio'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);
