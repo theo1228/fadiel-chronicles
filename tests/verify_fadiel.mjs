@@ -77,6 +77,7 @@ for (const rel of [
   'data/combat_telemetry.js',
   'data/seasonal_festivals.js',
   'data/run_chronicles.js',
+  'data/audio_studio.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'data/save_schema.js',
@@ -6158,6 +6159,59 @@ check(
     rcBackfilled.state.schemaVersion === 7 &&
     Boolean(rcBackfilled.state.runChronicles),
   'run_chronicles_4_modes_24_cap_personal_bests_card_clear_save_v7_and_ngplus'
+);
+
+// === CHAMBER AUDIO MIXER STUDIO & SANCTUARY SOUNDSCAPES: 15 BGM x 10 AMBIENCES, 4 PRESETS, 3 CUSTOM SLOTS & MEASURE-PRESERVING OST SWITCH ===
+const AudioStudio = sandbox.LOM.AudioStudio;
+const asMockStore = {
+  _map: {},
+  getItem(k) { return Object.prototype.hasOwnProperty.call(this._map, k) ? this._map[k] : null; },
+  setItem(k, v) { this._map[k] = String(v); },
+};
+
+const asSave1 = AudioStudio.saveCustomSoundscape(
+  'soundscape_1',
+  { trackId: 'biome_observatory', ambienceId: 'astral_hum', ostMode: 'original' },
+  'Midnight Observatory',
+  asMockStore
+);
+const asLoaded = AudioStudio.loadCustomSoundscapes(asMockStore);
+
+// Verify applySoundscapeToAudio preserves exact bgmStep when toggling Rearranged <-> Original on the SAME track!
+const asAudio = new sandbox.LOM.StorybookAudio();
+asAudio.bgmMode = 'biome_observatory';
+asAudio.bgmStep = 14;
+asAudio.soundtrackMode = 'rearranged';
+AudioStudio.applySoundscapeToAudio(asAudio, {
+  trackId: 'biome_observatory',
+  ambienceId: 'astral_hum',
+  ostMode: 'original',
+});
+const asStepPreserved = asAudio.bgmStep;
+const asOstSwitched = asAudio.getSoundtrackMode();
+const asAmbActive = asAudio.ambienceId;
+
+// Clear custom slot
+const asClear1 = AudioStudio.clearCustomSoundscape('soundscape_1', asMockStore);
+const asAfterClear = AudioStudio.loadCustomSoundscapes(asMockStore);
+
+check(
+  AudioStudio.BGM_TRACKS.length === 15 &&
+    AudioStudio.AMBIENCE_BEDS.length === 11 &&
+    AudioStudio.CURATED_PRESETS.length === 4 &&
+    AudioStudio.SLOT_IDS.length === 3 &&
+    asSave1.ok &&
+    asLoaded.soundscape_1 &&
+    asLoaded.soundscape_1.name === 'Midnight Observatory' &&
+    asLoaded.soundscape_1.trackId === 'biome_observatory' &&
+    asLoaded.soundscape_1.ambienceId === 'astral_hum' &&
+    asLoaded.soundscape_1.ostMode === 'original' &&
+    asStepPreserved === 14 &&
+    asOstSwitched === 'original' &&
+    asAmbActive === 'astral_hum' &&
+    asClear1.ok &&
+    asAfterClear.soundscape_1 === null,
+  'audio_studio_15_tracks_10_ambiences_4_presets_3_custom_slots_and_measure_preserving_ost'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

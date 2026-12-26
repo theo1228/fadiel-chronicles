@@ -35,6 +35,7 @@
   const CombatTelemetry = window.LOM.CombatTelemetry || null;
   const SeasonalFestivals = window.LOM.SeasonalFestivals || null;
   const RunChronicles = window.LOM.RunChronicles || null;
+  const AudioStudio = window.LOM.AudioStudio || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -208,6 +209,11 @@
     cmdSearchInput: document.getElementById('cmd-search-input'),
     cmdCats: document.getElementById('cmd-cats'),
     cmdList: document.getElementById('cmd-list'),
+    audioStudioModal: document.getElementById('audio-studio-modal'),
+    btnAsClose: document.getElementById('btn-as-close'),
+    asSummary: document.getElementById('as-summary'),
+    asTabs: document.getElementById('as-tabs'),
+    asBody: document.getElementById('as-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -3842,70 +3848,215 @@
   if (el.btnHeroPortrait) el.btnHeroPortrait.onclick = openHeroConceptSheet;
   else el.homeHeroPortrait.onclick = openHeroConceptSheet;
 
-  el.btnJukebox.onclick = () => {
-    const tracks = [
-      ['town', '🪗 Hillside Village 3/4 Waltz (Chamber Folk)'],
-      ['overworld', '🗺 Overworld Orchestra (Oboe, Horn & Harp)'],
-      ['combat', '🗡 Classic Dungeon Theme (Marimba, Clarinet & Bassoon)'],
-      ['biome_forest', '🌿 Whispering Forest (Harp, Flute & Clarinet Pastoral)'],
-      ['biome_desert', '🏜 Desert Mirage (Oud, Flute & Frame Drum)'],
-      ['biome_snow', '❄ Fieg Snowfields (Celesta, Flute & Harp)'],
-      ['biome_beach', '🐚 Madora Beach (Guitar, Marimba & Tide Flute)'],
-      ['biome_mines', '💎 Crystal Mines (Marimba, Clarinet & Bassoon)'],
-      ['biome_clockwork', '⚙ Clockwork Junkyard (Marimba, Pizzicato & Music Box)'],
-      ['biome_underworld', '🕯 Underworld & Crater (Choir, Violin & Bassoon)'],
-      ['biome_observatory', '🌙 Starlight Observatory (Choir, Violin & Music Box)'],
-      ['boss', '👑 Baroque-Folk Boss (155 BPM Violin & Harpsichord)'],
-      ['finale', '🌳 Sanctuary of Mana Finale'],
-      ['superboss', '🌟 Jumi Starlight Superboss'],
-      ['ending', '🎹 Storybook Ending Ballad (Music Box, Piano & Violin)'],
-    ];
-    const btns = tracks
-      .map(([id, lbl]) => `<button class="btn" data-bgm="${id}" style="margin:3px;">${lbl}</button>`)
-      .join('');
-    showStoryModal({
-      icon: '🎵',
-      portraitSrc: 'assets/characters/teacup_spirit.jpg',
-      title: "Sir Kettleton's Musical Jukebox",
-      speaker: 'Procedural WebAudio Chamber Folk Synthesizer',
-      body: 'Click any melody below to listen at full volume while relaxing in your Home Treehouse!',
-      rewardsHtml:
-        `<div id="jukebox-controls" style="display:flex;flex-wrap:wrap;justify-content:center;gap:4px;">${btns}</div>` +
-        `<div style="margin-top:8px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">` +
-        `<button id="btn-jukebox-ost-mode" class="btn btn-primary" style="font-size:0.8rem;padding:4px 12px;">${audio.getSoundtrackMode && audio.getSoundtrackMode() === 'original' ? '🕹 OST: Original (1999 Synth)' : '🎼 OST: Rearranged (Orchestra)'}</button>` +
-        `</div>` +
-        `<div style="margin-top:10px;display:flex;justify-content:center;gap:14px;font-size:0.82rem;flex-wrap:wrap;">` +
-        `<label>🎵 Music <input id="vol-music" type="range" min="0" max="1" step="0.05" value="${audio.musicVolume}" /></label>` +
-        `<label>⚔ SFX <input id="vol-sfx" type="range" min="0" max="1" step="0.05" value="${audio.sfxVolume}" /></label>` +
-        `</div>`,
-      btnLabel: 'Close Jukebox',
-      noDuck: true,
-    });
-    const box = el.modalRewards.querySelector('#jukebox-controls');
-    if (box) {
-      box.querySelectorAll('button').forEach((b) => {
-        b.onclick = () => {
-          audio.setMuted(false);
-          el.muteBtn.textContent = '🔊 Audio: ON';
-          audio.startBgm(b.dataset.bgm);
-          showToast(`🎵 Now Playing: ${b.textContent}`);
+  // ==================== CHAMBER AUDIO MIXER STUDIO & SANCTUARY SOUNDSCAPES MODAL ====================
+  let asActiveTab = 'mixer';
+  let asSelectedTrackId = 'town';
+  let asSelectedAmbienceId = 'town_hearth';
+
+  function renderAudioStudioModal() {
+    if (!el.audioStudioModal || !AudioStudio) return;
+    const ostMode = (audio.getSoundtrackMode && audio.getSoundtrackMode()) || 'rearranged';
+    const trackMeta = AudioStudio.TRACK_BY_ID[asSelectedTrackId] || AudioStudio.BGM_TRACKS[0];
+    const ambMeta = AudioStudio.AMBIENCE_BY_ID[asSelectedAmbienceId] || AudioStudio.AMBIENCE_BEDS[0];
+    const customSlots = AudioStudio.loadCustomSoundscapes();
+    const savedCount = Object.values(customSlots).filter(Boolean).length;
+
+    if (el.asSummary) {
+      el.asSummary.innerHTML =
+        `Now Mixing: <b>${trackMeta.icon} ${trackMeta.name}</b> + <b>${ambMeta.icon} ${ambMeta.name}</b> · ` +
+        `Synth: <b>${ostMode === 'original' ? '🕹 1999 PS1 Original' : '🎼 Rearranged Orchestra'}</b>`;
+    }
+
+    if (el.asTabs) {
+      const tabs = [
+        { id: 'mixer', label: '🎼 Mixer Deck (15×10)' },
+        { id: 'presets', label: '🌟 4 Curated Presets' },
+        { id: 'saved', label: `💾 3 Saved Soundscapes (${savedCount}/3)` },
+      ];
+      el.asTabs.innerHTML = tabs.map((t) =>
+        `<button class="btn${asActiveTab === t.id ? ' btn-primary' : ''}" data-as-tab="${t.id}" style="font-size:0.78rem;padding:5px 10px;">${t.label}</button>`
+      ).join('');
+      el.asTabs.querySelectorAll('[data-as-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          asActiveTab = btn.dataset.asTab;
+          renderAudioStudioModal();
         };
       });
     }
-    const ostBtn = el.modalRewards.querySelector('#btn-jukebox-ost-mode');
-    if (ostBtn) {
-      ostBtn.onclick = () => {
-        const mode = audio.toggleSoundtrackMode();
-        ostBtn.textContent = mode === 'original' ? '🕹 OST: Original (1999 Synth)' : '🎼 OST: Rearranged (Orchestra)';
-        syncAudioButtonsAndSliders();
-        showToast(mode === 'original' ? '🕹 Soundtrack: Original 1999 Retro Synth (same measure!)' : '🎼 Soundtrack: Rearranged Chamber Orchestra');
-      };
+
+    if (!el.asBody) return;
+
+    if (asActiveTab === 'mixer') {
+      const trackBtns = AudioStudio.BGM_TRACKS.map((tr) =>
+        `<button class="btn${tr.id === asSelectedTrackId ? ' btn-primary' : ''}" data-as-track="${tr.id}" style="font-size:0.73rem;padding:4px 8px;">${tr.icon} ${tr.name}</button>`
+      ).join('');
+      const ambBtns = AudioStudio.AMBIENCE_BEDS.map((ab) =>
+        `<button class="btn${ab.id === asSelectedAmbienceId ? ' btn-primary' : ''}" data-as-amb="${ab.id}" style="font-size:0.73rem;padding:4px 8px;">${ab.icon} ${ab.name}</button>`
+      ).join('');
+
+      el.asBody.innerHTML = `
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 10px;border-radius:9px;border:1.5px solid #cfae70;background:#fff9e8;margin-bottom:10px;font-size:0.78rem;">
+          <button id="btn-as-ost-toggle" class="btn btn-primary" style="font-size:0.77rem;padding:4px 11px;">${ostMode === 'original' ? '🕹 OST: Original (1999 Synth)' : '🎼 OST: Rearranged (Orchestra)'}</button>
+          <label>🎵 Music <input id="as-vol-music" type="range" min="0" max="1" step="0.05" value="${audio.musicVolume}" /></label>
+          <label>⚔ SFX <input id="as-vol-sfx" type="range" min="0" max="1" step="0.05" value="${audio.sfxVolume}" /></label>
+        </div>
+        <div class="muted" style="font-size:0.74rem;margin-bottom:4px;"><b>1. Chamber Orchestra BGM Track (15 Tracks):</b></div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;">${trackBtns}</div>
+        <div class="muted" style="font-size:0.74rem;margin-bottom:4px;"><b>2. Layered Biome Ambience Bed (10 Procedural Beds + Pure Music):</b></div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;">${ambBtns}</div>
+      `;
+
+      const ostBtn = document.getElementById('btn-as-ost-toggle');
+      if (ostBtn) {
+        ostBtn.onclick = () => {
+          const mode = audio.toggleSoundtrackMode();
+          syncAudioButtonsAndSliders();
+          showToast(mode === 'original' ? '🕹 OST: 1999 Original Synth (same measure!)' : '🎼 OST: Rearranged Chamber Orchestra (same measure!)');
+          renderAudioStudioModal();
+        };
+      }
+      const vm = document.getElementById('as-vol-music');
+      if (vm) vm.oninput = () => { audio.setMusicVolume(vm.value); syncAudioButtonsAndSliders(); };
+      const vs = document.getElementById('as-vol-sfx');
+      if (vs) vs.oninput = () => { audio.setSfxVolume(vs.value); syncAudioButtonsAndSliders(); };
+
+      el.asBody.querySelectorAll('[data-as-track]').forEach((btn) => {
+        btn.onclick = () => {
+          asSelectedTrackId = btn.dataset.asTrack;
+          AudioStudio.applySoundscapeToAudio(audio, {
+            trackId: asSelectedTrackId,
+            ambienceId: asSelectedAmbienceId,
+            ostMode: (audio.getSoundtrackMode && audio.getSoundtrackMode()) || 'rearranged',
+          });
+          if (el.muteBtn) el.muteBtn.textContent = '🔊 Audio: ON';
+          syncAudioButtonsAndSliders();
+          renderAudioStudioModal();
+        };
+      });
+      el.asBody.querySelectorAll('[data-as-amb]').forEach((btn) => {
+        btn.onclick = () => {
+          asSelectedAmbienceId = btn.dataset.asAmb;
+          AudioStudio.applySoundscapeToAudio(audio, {
+            trackId: asSelectedTrackId,
+            ambienceId: asSelectedAmbienceId,
+            ostMode: (audio.getSoundtrackMode && audio.getSoundtrackMode()) || 'rearranged',
+          });
+          syncAudioButtonsAndSliders();
+          renderAudioStudioModal();
+        };
+      });
+    } else if (asActiveTab === 'presets') {
+      el.asBody.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;">` +
+        AudioStudio.CURATED_PRESETS.map((p) => {
+          const tr = AudioStudio.TRACK_BY_ID[p.trackId];
+          const ab = AudioStudio.AMBIENCE_BY_ID[p.ambienceId];
+          return `<div style="padding:10px 12px;border-radius:10px;border:1.5px solid #d5bd8a;background:#fffdf7;font-size:0.78rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+              <b>${p.icon} ${p.name}</b>
+              <button class="btn btn-primary" data-as-preset="${p.id}" style="font-size:0.72rem;padding:4px 9px;">▶ Play Mix</button>
+            </div>
+            <div class="muted" style="font-size:0.72rem;margin-bottom:4px;">${p.desc}</div>
+            <div style="font-size:0.7rem;color:#5b432c;">${tr ? `${tr.icon} ${tr.name}` : p.trackId} + ${ab ? `${ab.icon} ${ab.name}` : p.ambienceId} · ${p.ostMode === 'original' ? '🕹 1999' : '🎼 Orch'}</div>
+          </div>`;
+        }).join('') + `</div>`;
+
+      el.asBody.querySelectorAll('[data-as-preset]').forEach((btn) => {
+        btn.onclick = () => {
+          const p = AudioStudio.PRESET_BY_ID[btn.dataset.asPreset];
+          if (!p) return;
+          asSelectedTrackId = p.trackId;
+          asSelectedAmbienceId = p.ambienceId;
+          AudioStudio.applySoundscapeToAudio(audio, p);
+          if (el.muteBtn) el.muteBtn.textContent = '🔊 Audio: ON';
+          syncAudioButtonsAndSliders();
+          showToast(`🎵 Playing Soundscape: ${p.icon} ${p.name}!`);
+          renderAudioStudioModal();
+        };
+      });
+    } else {
+      el.asBody.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px;">` +
+        AudioStudio.SLOT_IDS.map((sid, idx) => {
+          const entry = customSlots[sid];
+          if (!entry) {
+            return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 11px;border-radius:9px;border:1.5px dashed #cfae70;background:#fffdf7;font-size:0.78rem;flex-wrap:wrap;">
+              <div><b>💾 Custom Soundscape #${idx + 1}</b> <span class="muted">(Empty)</span></div>
+              <button class="btn btn-primary" data-as-save="${sid}" style="font-size:0.73rem;padding:4px 10px;">💾 Save Current Mix Here</button>
+            </div>`;
+          }
+          const tr = AudioStudio.TRACK_BY_ID[entry.trackId];
+          const ab = AudioStudio.AMBIENCE_BY_ID[entry.ambienceId];
+          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 11px;border-radius:9px;border:1.5px solid #d99b38;background:#fff9e6;font-size:0.78rem;flex-wrap:wrap;">
+            <div>
+              <b>${entry.name}</b>
+              <div class="muted" style="font-size:0.71rem;">${tr ? `${tr.icon} ${tr.name}` : entry.trackId} + ${ab ? `${ab.icon} ${ab.name}` : entry.ambienceId} · ${entry.ostMode === 'original' ? '🕹 1999 Original' : '🎼 Rearranged'}</div>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <button class="btn btn-primary" data-as-load="${sid}" style="font-size:0.72rem;padding:4px 9px;">▶ Play</button>
+              <button class="btn" data-as-save="${sid}" style="font-size:0.72rem;padding:4px 8px;">💾 Overwrite</button>
+              <button class="btn" data-as-clear="${sid}" style="font-size:0.72rem;padding:4px 8px;">🗑 Clear</button>
+            </div>
+          </div>`;
+        }).join('') + `</div>`;
+
+      el.asBody.querySelectorAll('[data-as-save]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = AudioStudio.saveCustomSoundscape(btn.dataset.asSave, {
+            trackId: asSelectedTrackId,
+            ambienceId: asSelectedAmbienceId,
+            ostMode: (audio.getSoundtrackMode && audio.getSoundtrackMode()) || 'rearranged',
+          });
+          if (res.ok) {
+            showToast(`💾 Saved Custom Soundscape "${res.soundscape.name}"!`);
+            renderAudioStudioModal();
+          }
+        };
+      });
+      el.asBody.querySelectorAll('[data-as-load]').forEach((btn) => {
+        btn.onclick = () => {
+          const entry = customSlots[btn.dataset.asLoad];
+          if (!entry) return;
+          asSelectedTrackId = entry.trackId;
+          asSelectedAmbienceId = entry.ambienceId;
+          AudioStudio.applySoundscapeToAudio(audio, entry);
+          if (el.muteBtn) el.muteBtn.textContent = '🔊 Audio: ON';
+          syncAudioButtonsAndSliders();
+          showToast(`🎵 Loaded Soundscape: ${entry.name}!`);
+          renderAudioStudioModal();
+        };
+      });
+      el.asBody.querySelectorAll('[data-as-clear]').forEach((btn) => {
+        btn.onclick = () => {
+          AudioStudio.clearCustomSoundscape(btn.dataset.asClear);
+          showToast('🗑 Cleared Custom Soundscape slot.');
+          renderAudioStudioModal();
+        };
+      });
     }
-    const vm = el.modalRewards.querySelector('#vol-music');
-    if (vm) vm.oninput = () => audio.setMusicVolume(vm.value);
-    const vs = el.modalRewards.querySelector('#vol-sfx');
-    if (vs) vs.oninput = () => audio.setSfxVolume(vs.value);
-  };
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openAudioStudioModal(tab) {
+    if (!el.audioStudioModal || !AudioStudio) return;
+    if (tab) asActiveTab = tab;
+    if (audio.bgmMode && AudioStudio.TRACK_BY_ID[audio.bgmMode]) asSelectedTrackId = audio.bgmMode;
+    if (audio.ambienceId && AudioStudio.AMBIENCE_BY_ID[audio.ambienceId]) asSelectedAmbienceId = audio.ambienceId;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderAudioStudioModal();
+    el.audioStudioModal.classList.remove('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeAudioStudioModal() {
+    if (!el.audioStudioModal || el.audioStudioModal.classList.contains('hidden')) return;
+    el.audioStudioModal.classList.add('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnAsClose) el.btnAsClose.onclick = () => closeAudioStudioModal();
+  if (el.btnJukebox) el.btnJukebox.onclick = () => openAudioStudioModal('mixer');
 
   function openNewGamePlusModal() {
     const ngp = window.LOM && window.LOM.NewGamePlus;
@@ -10755,6 +10906,7 @@
       if (target === 'alchemy_satchel') { switchScreen('home'); openAlchemySatchelModal('elixirs'); return; }
       if (target === 'village_theater') { switchScreen('home'); openVillageTheaterModal('square'); return; }
       if (target === 'concert_hall') { switchScreen('home'); openConcertHallModal('sequencer'); return; }
+      if (target === 'audio_studio') { openAudioStudioModal('mixer'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -11324,6 +11476,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.audioStudioModal && !el.audioStudioModal.classList.contains('hidden')) {
+        closeAudioStudioModal();
+        return;
+      }
       if (el.commandPaletteModal && !el.commandPaletteModal.classList.contains('hidden')) {
         closeCommandPaletteModal();
         return;
@@ -11676,6 +11832,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.audioStudioModal && !el.audioStudioModal.classList.contains('hidden')) return 'pause';
         if (el.commandPaletteModal && !el.commandPaletteModal.classList.contains('hidden')) return 'pause';
         if (el.seasonalFestivalsModal && !el.seasonalFestivalsModal.classList.contains('hidden')) return 'pause';
         if (el.buildWorkbenchModal && !el.buildWorkbenchModal.classList.contains('hidden')) return 'pause';
@@ -11710,7 +11867,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.commandPaletteModal && !el.commandPaletteModal.classList.contains('hidden')) closeCommandPaletteModal();
+        if (el.audioStudioModal && !el.audioStudioModal.classList.contains('hidden')) closeAudioStudioModal();
+        else if (el.commandPaletteModal && !el.commandPaletteModal.classList.contains('hidden')) closeCommandPaletteModal();
         else if (el.seasonalFestivalsModal && !el.seasonalFestivalsModal.classList.contains('hidden')) closeSeasonalFestivalsModal();
         else if (el.buildWorkbenchModal && !el.buildWorkbenchModal.classList.contains('hidden')) closeBuildWorkbenchModal();
         else if (el.fishingPierModal && !el.fishingPierModal.classList.contains('hidden')) closeFishingPierModal();

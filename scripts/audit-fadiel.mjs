@@ -105,6 +105,7 @@ const loadOrder = [
   'data/combat_telemetry.js',
   'data/seasonal_festivals.js',
   'data/run_chronicles.js',
+  'data/audio_studio.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'engine/difficulty_manager.js',
@@ -114,7 +115,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, CommandPalette, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, CommandPalette, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -252,7 +253,7 @@ const missingBiomeAtmos = biomeTrackIds.filter((id) => {
   const b = BiomeAudio.BIOME_TRACKS[id] && BiomeAudio.BIOME_TRACKS[id].biome;
   return !(b && BiomeAudio.BIOME_ATMOSPHERE[b]);
 });
-const missingJukeboxTracks = biomeTrackIds.filter((id) => !mainJsSrc.includes(`'${id}'`));
+const missingJukeboxTracks = biomeTrackIds.filter((id) => !(AudioStudio && AudioStudio.TRACK_BY_ID && AudioStudio.TRACK_BY_ID[id]));
 const badAmbienceLands = Object.entries(BiomeAudio.LAND_BIOME_MAP || {})
   .filter(([, cfg]) => !cfg || !BiomeAudio.BIOME_AMBIENCE[cfg.ambience])
   .map(([k]) => k);
@@ -960,6 +961,27 @@ assertCheck(
     mainJsSrc.includes('recordRunChronicle') &&
     mainJsSrc.includes("target === 'run_chronicles'"),
   'Endgame Run Chronicles Archive parity (4 Endgame Modes, 24-Run Ledger, Personal Bests, Copy Run Card & Hall of Fame Tab)'
+);
+
+// 42. Chamber Audio Mixer Studio & Sanctuary Soundscapes Parity Gate (15 BGM Tracks, 10 Biome Ambiences + None, 4 Presets, 3 Custom Slots, Measure-Preserving OST, UI & Gamepad)
+const studioAmbValid = Boolean(AudioStudio) &&
+  Array.isArray(AudioStudio.BGM_TRACKS) &&
+  AudioStudio.BGM_TRACKS.length === 15 &&
+  Array.isArray(AudioStudio.AMBIENCE_BEDS) &&
+  AudioStudio.AMBIENCE_BEDS.length === 11 &&
+  Object.keys(BiomeAudio.BIOME_AMBIENCE || {}).every((aid) => Boolean(AudioStudio.AMBIENCE_BY_ID[aid])) &&
+  Array.isArray(AudioStudio.CURATED_PRESETS) &&
+  AudioStudio.CURATED_PRESETS.length === 4 &&
+  Array.isArray(AudioStudio.SLOT_IDS) &&
+  AudioStudio.SLOT_IDS.length === 3;
+assertCheck(
+  studioAmbValid &&
+    indexHtml.includes('id="audio-studio-modal"') &&
+    mainJsSrc.includes('openAudioStudioModal') &&
+    mainJsSrc.includes('renderAudioStudioModal') &&
+    mainJsSrc.includes("target === 'audio_studio'") &&
+    gamepadUiSrc.includes('audio-studio-modal'),
+  'Chamber Audio Mixer Studio & Sanctuary Soundscapes parity (15 BGM × 10 Ambiences, 4 Presets, 3 Custom Slots, Measure-Preserving OST, UI & Gamepad)'
 );
 
 // Print summary

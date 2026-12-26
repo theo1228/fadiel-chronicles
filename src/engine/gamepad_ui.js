@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const asModal = document.getElementById('audio-studio-modal');
+        if (asModal && !asModal.classList.contains('hidden')) return asModal;
         const cmdModal = document.getElementById('command-palette-modal');
         if (cmdModal && !cmdModal.classList.contains('hidden')) return cmdModal;
         const festModal = document.getElementById('seasonal-festivals-modal');
