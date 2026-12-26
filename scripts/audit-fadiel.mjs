@@ -108,6 +108,7 @@ const loadOrder = [
   'data/audio_studio.js',
   'data/map_blueprints.js',
   'data/combo_trials.js',
+  'data/companion_tactics.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'engine/difficulty_manager.js',
@@ -117,7 +118,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1047,6 +1048,30 @@ assertCheck(
     mainJsSrc.includes("target === 'combo_trials'") &&
     gamepadUiSrc.includes('combo-trials-modal'),
   '2.5D Combat Mastery & Combo Trials parity (12 Trials / 2 Tracks, 6 Weapons, 3 Sensei Milestones, Live Dojo HUD, Save v7, UI & Gamepad)'
+);
+
+// 45. Secret of Mana Action-Grid & Companion AI Tactics Parity Gate (5x5 Grid, 6 Gambits / 3 Slots, 4 Presets, SVG Grid, Live Combat AI & HUD, Save v7, UI & Gamepad)
+assertCheck(
+  Boolean(CompanionTactics) &&
+    CompanionTactics.GRID_MIN === -2 &&
+    CompanionTactics.GRID_MAX === 2 &&
+    CompanionTactics.MAX_ACTIVE_GAMBITS === 3 &&
+    Array.isArray(CompanionTactics.GAMBITS) &&
+    CompanionTactics.GAMBITS.length === 6 &&
+    Array.isArray(CompanionTactics.PRESETS) &&
+    CompanionTactics.PRESETS.length === 4 &&
+    typeof CompanionTactics.compileTacticsProfile === 'function' &&
+    typeof CompanionTactics.buildActionGridSvg === 'function' &&
+    saveSchemaSrc.includes('companionTactics') &&
+    combatJsSrc.includes('getCompanionTacticsHudSnapshot') &&
+    combatJsSrc.includes('_pickTacticalTarget') &&
+    rendererJsSrc.includes('getCompanionTacticsHudSnapshot') &&
+    indexHtml.includes('id="companion-tactics-modal"') &&
+    indexHtml.includes('id="btn-companion-tactics"') &&
+    mainJsSrc.includes('openCompanionTacticsModal') &&
+    mainJsSrc.includes("target === 'companion_tactics'") &&
+    gamepadUiSrc.includes('companion-tactics-modal'),
+  'Secret of Mana Action-Grid & Companion AI Tactics parity (5×5 Grid, 6 Gambits/3 Slots, 4 Presets, Live AI & HUD, Save v7, UI & Gamepad)'
 );
 
 // Print summary

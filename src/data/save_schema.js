@@ -75,6 +75,7 @@
       SeasonalFestivals,
       RunChronicles,
       ComboTrials,
+      CompanionTactics,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -618,6 +619,18 @@
           bestTimes: {},
           totalClears: 0,
           lastTrialId: null,
+        };
+      }
+
+      // Secret of Mana Action-Grid & Companion AI Tactics backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (CompanionTactics && typeof CompanionTactics.ensureTacticsState === 'function') {
+        CompanionTactics.ensureTacticsState(parsed);
+      } else if (!parsed.companionTactics || typeof parsed.companionTactics !== 'object') {
+        parsed.companionTactics = {
+          aggression: 0,
+          approach: 0,
+          activeGambits: [],
+          activePresetId: 'balanced_classic',
         };
       }
 

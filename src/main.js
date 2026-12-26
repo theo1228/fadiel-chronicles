@@ -38,6 +38,7 @@
   const AudioStudio = window.LOM.AudioStudio || null;
   const MapBlueprints = window.LOM.MapBlueprints || null;
   const ComboTrials = window.LOM.ComboTrials || null;
+  const CompanionTactics = window.LOM.CompanionTactics || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -230,6 +231,12 @@
     ctMilestones: document.getElementById('ct-milestones'),
     ctTabs: document.getElementById('ct-tabs'),
     ctBody: document.getElementById('ct-body'),
+    btnCompanionTactics: document.getElementById('btn-companion-tactics'),
+    companionTacticsModal: document.getElementById('companion-tactics-modal'),
+    btnTacClose: document.getElementById('btn-tac-close'),
+    tacSummary: document.getElementById('tac-summary'),
+    tacPresets: document.getElementById('tac-presets'),
+    tacBody: document.getElementById('tac-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -4441,6 +4448,187 @@
 
   if (el.btnComboTrials) el.btnComboTrials.onclick = () => openComboTrialsModal('all');
   if (el.btnCtClose) el.btnCtClose.onclick = () => closeComboTrialsModal();
+
+  // ---- Secret of Mana Action-Grid & Companion AI Tactics Modal ----
+  function renderCompanionTacticsModal() {
+    if (!el.companionTacticsModal || !CompanionTactics) return;
+    const sum = LandMake.summarizeCompanionTactics(state);
+    const t = sum.tactics;
+    const p = sum.profile;
+    const fmtSign = (n) => (n > 0 ? `+${n}` : `${n}`);
+
+    if (el.tacSummary) {
+      el.tacSummary.textContent =
+        `${p.quadrant.icon} ${p.quadrant.label} · Grid (${fmtSign(t.aggression)}, ${fmtSign(t.approach)}) · ` +
+        `Ally DMG ${Math.round(p.dmgMult * 100)}% · Attack CD ${Math.round(p.attackCdMult * 100)}% · ` +
+        `Speed ${Math.round(p.moveSpeedMult * 100)}% · Magnet +${p.magnetBonus}px · ` +
+        `${t.activeGambits.length}/${sum.maxGambits} Gambits Armed`;
+    }
+
+    if (el.tacPresets) {
+      el.tacPresets.innerHTML = CompanionTactics.PRESETS.map((pr) => {
+        const isSel = t.activePresetId === pr.id;
+        return `<button class="btn ${isSel ? 'btn-primary' : ''}" data-tac-preset="${pr.id}" title="${pr.desc}" style="padding:5px 11px;font-size:0.78rem;">${pr.icon} ${pr.name}</button>`;
+      }).join('');
+      el.tacPresets.querySelectorAll('[data-tac-preset]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.applyCompanionTacticalPreset(state, btn.getAttribute('data-tac-preset'));
+          if (res.ok) {
+            audio.playCard();
+            autoSave();
+            showToast(`🧭 Tactical Preset Applied: ${res.preset.icon} ${res.preset.name}`);
+            renderCompanionTacticsModal();
+          }
+        };
+      });
+    }
+
+    if (el.tacBody) {
+      const svgHtml = CompanionTactics.buildActionGridSvg(t.aggression, t.approach);
+      const armedRows = t.activeGambits.length > 0
+        ? t.activeGambits.map((gid, idx) => {
+            const g = CompanionTactics.GAMBIT_BY_ID[gid];
+            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 9px;border-radius:8px;border:1.5px solid ${g.color};background:#fffdf6;">` +
+              `<div style="font-size:0.78rem;"><b>#${idx + 1} ${g.icon} ${g.name}</b> <span class="muted">(${g.trigger})</span></div>` +
+              `<div style="display:flex;gap:4px;">` +
+                `<button class="btn" data-gambit-up="${gid}" ${idx === 0 ? 'disabled' : ''} style="padding:2px 7px;font-size:0.7rem;">▲</button>` +
+                `<button class="btn" data-gambit-down="${gid}" ${idx === t.activeGambits.length - 1 ? 'disabled' : ''} style="padding:2px 7px;font-size:0.7rem;">▼</button>` +
+                `<button class="btn" data-gambit-toggle="${gid}" style="padding:2px 7px;font-size:0.7rem;">✕</button>` +
+              `</div>` +
+            `</div>`;
+          }).join('')
+        : `<div class="muted" style="font-size:0.76rem;padding:8px;border-radius:8px;border:1.5px dashed #cbb289;">No Gambits armed yet — select up to ${sum.maxGambits} priority rules below or pick a Mana Preset above!</div>`;
+
+      const catalogCards = CompanionTactics.GAMBITS.map((g) => {
+        const armedIdx = t.activeGambits.indexOf(g.id);
+        const isArmed = armedIdx >= 0;
+        const full = !isArmed && t.activeGambits.length >= sum.maxGambits;
+        return `<div style="padding:8px 10px;border-radius:9px;border:2px solid ${isArmed ? g.color : '#cbb289'};background:${isArmed ? '#f4fbf5' : '#fffdf7'};display:flex;flex-direction:column;gap:4px;">` +
+          `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">` +
+            `<b style="font-size:0.82rem;">${g.icon} ${g.name}</b>` +
+            `<span style="font-size:0.68rem;padding:1px 6px;border-radius:6px;background:rgba(130,96,52,0.12);font-weight:bold;">${isArmed ? `PRIORITY #${armedIdx + 1}` : g.trigger}</span>` +
+          `</div>` +
+          `<div class="muted" style="font-size:0.73rem;">${g.effect}</div>` +
+          `<div style="margin-top:auto;display:flex;justify-content:flex-end;">` +
+            `<button class="btn ${isArmed ? '' : 'btn-primary'}" data-gambit-toggle="${g.id}" ${full ? 'disabled' : ''} style="padding:4px 10px;font-size:0.74rem;">${isArmed ? '✕ Disarm' : full ? 'Slots Full (3/3)' : '+ Arm Gambit'}</button>` +
+          `</div>` +
+        `</div>`;
+      }).join('');
+
+      el.tacBody.innerHTML =
+        `<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-bottom:12px;">` +
+          `<div style="display:flex;flex-direction:column;align-items:center;gap:7px;">` +
+            `<div id="tac-grid-svg-wrap">${svgHtml}</div>` +
+            `<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;">` +
+              `<button class="btn" id="btn-tac-up" style="padding:3px 9px;font-size:0.72rem;">▲ Close</button>` +
+              `<button class="btn" id="btn-tac-down" style="padding:3px 9px;font-size:0.72rem;">▼ Support</button>` +
+              `<button class="btn" id="btn-tac-left" style="padding:3px 9px;font-size:0.72rem;">◀ Guard</button>` +
+              `<button class="btn" id="btn-tac-right" style="padding:3px 9px;font-size:0.72rem;">▶ Assault</button>` +
+              `<button class="btn" id="btn-tac-reset" style="padding:3px 9px;font-size:0.72rem;">⚖ (0,0)</button>` +
+            `</div>` +
+          `</div>` +
+          `<div style="flex:1;min-width:290px;display:flex;flex-direction:column;gap:8px;">` +
+            `<div style="padding:9px 11px;border-radius:10px;border:1.5px solid #c6a66e;background:#fff9ea;font-size:0.77rem;">` +
+              `<div style="font-weight:bold;margin-bottom:4px;">${p.quadrant.icon} ${p.quadrant.label} · Applies Live to Pet, Golem &amp; Story Guest</div>` +
+              `<div style="display:grid;grid-template-columns:repeat(2,minmax(120px,1fr));gap:4px 12px;">` +
+                `<span>⚔ Ally DMG: <b>${Math.round(p.dmgMult * 100)}%</b></span>` +
+                `<span>⚡ Attack CD: <b>${Math.round(p.attackCdMult * 100)}%</b></span>` +
+                `<span>💨 Move Speed: <b>${Math.round(p.moveSpeedMult * 100)}%</b></span>` +
+                `<span>✨ Crystal Magnet: <b>+${p.magnetBonus}px</b></span>` +
+              `</div>` +
+            `</div>` +
+            `<div>` +
+              `<div style="font-weight:bold;font-size:0.8rem;margin-bottom:5px;">📜 Active Gambit Priority Slots (${t.activeGambits.length}/${sum.maxGambits})</div>` +
+              `<div style="display:flex;flex-direction:column;gap:5px;">${armedRows}</div>` +
+            `</div>` +
+          `</div>` +
+        `</div>` +
+        `<div style="font-weight:bold;font-size:0.82rem;margin-bottom:6px;">⚙ Programmable Companion Gambit Rules (${sum.totalGambits} Available)</div>` +
+        `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;">${catalogCards}</div>`;
+
+      el.tacBody.querySelectorAll('[data-grid-agg][data-grid-app]').forEach((rect) => {
+        rect.onclick = () => {
+          const agg = Number(rect.getAttribute('data-grid-agg'));
+          const app = Number(rect.getAttribute('data-grid-app'));
+          const res = LandMake.setCompanionActionGrid(state, agg, app);
+          if (res.ok) {
+            audio.playSwap();
+            autoSave();
+            renderCompanionTacticsModal();
+          }
+        };
+      });
+      const nudge = (dAgg, dApp) => {
+        const res = LandMake.setCompanionActionGrid(state, t.aggression + dAgg, t.approach + dApp);
+        if (res.ok) {
+          audio.playSwap();
+          autoSave();
+          renderCompanionTacticsModal();
+        }
+      };
+      const btnUp = document.getElementById('btn-tac-up');
+      const btnDown = document.getElementById('btn-tac-down');
+      const btnLeft = document.getElementById('btn-tac-left');
+      const btnRight = document.getElementById('btn-tac-right');
+      const btnReset = document.getElementById('btn-tac-reset');
+      if (btnUp) btnUp.onclick = () => nudge(0, 1);
+      if (btnDown) btnDown.onclick = () => nudge(0, -1);
+      if (btnLeft) btnLeft.onclick = () => nudge(-1, 0);
+      if (btnRight) btnRight.onclick = () => nudge(1, 0);
+      if (btnReset) btnReset.onclick = () => {
+        LandMake.setCompanionActionGrid(state, 0, 0);
+        audio.playSwap();
+        autoSave();
+        renderCompanionTacticsModal();
+      };
+      el.tacBody.querySelectorAll('[data-gambit-toggle]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.toggleCompanionGambit(state, btn.getAttribute('data-gambit-toggle'));
+          if (res.ok) {
+            audio.playCard();
+            autoSave();
+            renderCompanionTacticsModal();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+      el.tacBody.querySelectorAll('[data-gambit-up]').forEach((btn) => {
+        btn.onclick = () => {
+          LandMake.reorderCompanionGambit(state, btn.getAttribute('data-gambit-up'), -1);
+          audio.playSwap();
+          autoSave();
+          renderCompanionTacticsModal();
+        };
+      });
+      el.tacBody.querySelectorAll('[data-gambit-down]').forEach((btn) => {
+        btn.onclick = () => {
+          LandMake.reorderCompanionGambit(state, btn.getAttribute('data-gambit-down'), 1);
+          audio.playSwap();
+          autoSave();
+          renderCompanionTacticsModal();
+        };
+      });
+    }
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openCompanionTacticsModal() {
+    if (!el.companionTacticsModal || !CompanionTactics) return;
+    audio.playSwap();
+    renderCompanionTacticsModal();
+    el.companionTacticsModal.classList.remove('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeCompanionTacticsModal() {
+    if (!el.companionTacticsModal || el.companionTacticsModal.classList.contains('hidden')) return;
+    el.companionTacticsModal.classList.add('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnCompanionTactics) el.btnCompanionTactics.onclick = () => openCompanionTacticsModal();
+  if (el.btnTacClose) el.btnTacClose.onclick = () => closeCompanionTacticsModal();
 
   function openNewGamePlusModal() {
     const ngp = window.LOM && window.LOM.NewGamePlus;
@@ -11325,6 +11513,7 @@
       if (target === 'seasonal_festivals') { switchScreen('home'); openSeasonalFestivalsModal('grounds'); return; }
       if (target === 'guild_hall') { switchScreen('home'); openGuildHallModal('contracts'); return; }
       if (target === 'pet_colosseum') { switchScreen('home'); openPetColosseumModal('hatchery'); return; }
+      if (target === 'companion_tactics') { switchScreen('home'); openCompanionTacticsModal(); return; }
       if (target === 'home_estate') { switchScreen('home'); openHomeEstateModal('diorama'); return; }
       if (target === 'arcana_grimoire') { switchScreen('home'); openArcanaGrimoireModal('deck'); return; }
       if (target === 'skyship_fleet') { switchScreen('home'); openSkyshipFleetModal('chart'); return; }
@@ -11902,6 +12091,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.companionTacticsModal && !el.companionTacticsModal.classList.contains('hidden')) {
+        closeCompanionTacticsModal();
+        return;
+      }
       if (el.comboTrialsModal && !el.comboTrialsModal.classList.contains('hidden')) {
         closeComboTrialsModal();
         return;
@@ -12266,6 +12459,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.companionTacticsModal && !el.companionTacticsModal.classList.contains('hidden')) return 'pause';
         if (el.comboTrialsModal && !el.comboTrialsModal.classList.contains('hidden')) return 'pause';
         if (el.mapBlueprintsModal && !el.mapBlueprintsModal.classList.contains('hidden')) return 'pause';
         if (el.audioStudioModal && !el.audioStudioModal.classList.contains('hidden')) return 'pause';
@@ -12303,7 +12497,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.comboTrialsModal && !el.comboTrialsModal.classList.contains('hidden')) closeComboTrialsModal();
+        if (el.companionTacticsModal && !el.companionTacticsModal.classList.contains('hidden')) closeCompanionTacticsModal();
+        else if (el.comboTrialsModal && !el.comboTrialsModal.classList.contains('hidden')) closeComboTrialsModal();
         else if (el.mapBlueprintsModal && !el.mapBlueprintsModal.classList.contains('hidden')) closeMapBlueprintsModal();
         else if (el.audioStudioModal && !el.audioStudioModal.classList.contains('hidden')) closeAudioStudioModal();
         else if (el.commandPaletteModal && !el.commandPaletteModal.classList.contains('hidden')) closeCommandPaletteModal();

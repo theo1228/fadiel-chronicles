@@ -79,6 +79,11 @@
       ? require('../data/combo_trials.js')
       : (root.LOM && root.LOM.ComboTrials) || null;
 
+  const CompanionTactics =
+    typeof module !== 'undefined' && module.exports
+      ? require('../data/companion_tactics.js')
+      : (root.LOM && root.LOM.CompanionTactics) || null;
+
   const TUNING = CombatTuning.COMBAT_TUNING;
   const ARENA = { minX: 56, maxX: 904, minZ: 278, maxZ: 442, depthHitTol: TUNING.zLaneTolerance };
 
@@ -99,6 +104,12 @@
         ? ComboTrials.createTrialRuntime(opts.comboTrialId)
         : null;
       this.onComboTrialComplete = typeof opts.onComboTrialComplete === 'function' ? opts.onComboTrialComplete : null;
+      this.tacticsProfile = (opts.heroStats && opts.heroStats.companionTacticsProfile)
+        || (opts.companionTactics && CompanionTactics ? CompanionTactics.compileTacticsProfile(opts.companionTactics) : null)
+        || (CompanionTactics ? CompanionTactics.compileTacticsProfile(null) : null);
+      this.tacticsEmergencyMendCd = 0;
+      this.tacticsInterceptCd = 0;
+      this.tacticsProcsTriggered = 0;
       this.trialTempElement = null;
       if (this.comboTrial && this.comboTrial.sparringMode === 'reaction') {
         const curEl = opts.hero && opts.hero.weapon && opts.hero.weapon.infusedElement;
@@ -776,9 +787,13 @@
 
       const baseDmg = 10 + (c.level || 1) * 2 + (c.evolved ? 6 : 0);
       const petTraits = HomeWorkshops ? HomeWorkshops.summarizePetPersonalityBonuses(this.corral) : null;
-      const syncDmg = CompanionSync.computeSyncFollowUpDamage(baseDmg, triggerKind, this.allyStance, petTraits);
+      const tp = this.tacticsProfile;
+      const rawSyncDmg = CompanionSync.computeSyncFollowUpDamage(baseDmg, triggerKind, this.allyStance, petTraits);
+      const syncMult = (tp && tp.hasSyncComboChain ? 1.15 : 1.0);
+      const syncDmg = this._applyTacticsAllyDamage(Math.round(rawSyncDmg * syncMult), target);
       const bark = CompanionSync.getSyncFollowUpBark(c.species, triggerKind, this.allyStance);
-      c.syncCd = 2.4;
+      c.syncCd = Number((2.4 * (tp && tp.hasSyncComboChain ? 0.65 : 1.0)).toFixed(2));
+      if (tp && tp.hasSyncComboChain) this.tacticsProcsTriggered += 1;
       c.lungeTimer = 0.28;
       c.facing = target.x >= c.x ? 1 : -1;
       this.lastCompanionBark = bark.text;
@@ -827,13 +842,14 @@
         : this.enemies.find((e) => e.hp > 0 && Math.hypot(e.x - this.player.x, e.z - this.player.z) <= 300);
       if (!target) return false;
 
-      g.syncCd = 3.2;
+      const tp = this.tacticsProfile;
+      g.syncCd = Number((3.2 * (tp && tp.hasSyncComboChain ? 0.65 : 1.0)).toFixed(2));
       g.lungeTimer = 0.28;
       g.scaleX = 1.24;
       g.scaleY = 0.80;
       g.facing = target.x >= g.x ? 1 : -1;
-      const mult = triggerKind === 'special_tech' ? 1.45 : 1.25;
-      const syncDmg = Math.max(1, Math.round((g.atk || 11) * mult));
+      const mult = (triggerKind === 'special_tech' ? 1.45 : 1.25) * (tp && tp.hasSyncComboChain ? 1.15 : 1.0);
+      const syncDmg = this._applyTacticsAllyDamage(Math.max(1, Math.round((g.atk || 11) * mult)), target);
       const barkTxt = g.syncBark || `${g.icon} SYNC!`;
       g.lastBark = barkTxt;
       this.stats.companionSyncFollowUps = (this.stats.companionSyncFollowUps || 0) + 1;
@@ -1308,6 +1324,60 @@
           target: s.target,
           done: s.done,
         })),
+      };
+    }
+
+    _pickTacticalTarget(originX, originZ, maxRange) {
+      const tp = this.tacticsProfile;
+      let brokenBoss = null;
+      let lowHpFoe = null;
+      let lowHpRatio = 0.35;
+      let nearest = null;
+      let bestDist = maxRange || 360;
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        const d = Math.min(Math.hypot(e.x - this.player.x, e.z - this.player.z), Math.hypot(e.x - originX, e.z - originZ));
+        if (d > (maxRange || 360)) continue;
+        if (tp && tp.hasBossBreakPunish && e.isBoss && e.breakTimer > 0) {
+          brokenBoss = e;
+        }
+        if (tp && tp.hasLowHpFinisher && e.maxHp > 0 && (e.hp / e.maxHp) < lowHpRatio) {
+          lowHpRatio = e.hp / e.maxHp;
+          lowHpFoe = e;
+        }
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = e;
+        }
+      }
+      return brokenBoss || lowHpFoe || nearest;
+    }
+
+    _applyTacticsAllyDamage(baseDmg, target) {
+      const tp = this.tacticsProfile;
+      if (!tp) return Math.max(1, Math.round(baseDmg || 1));
+      let mult = tp.dmgMult || 1.0;
+      if (tp.hasBossBreakPunish && target && target.isBoss && target.breakTimer > 0) {
+        mult *= 1.30;
+      }
+      if (tp.hasLowHpFinisher && target && target.maxHp > 0 && (target.hp / target.maxHp) < 0.35) {
+        mult *= 1.20;
+      }
+      return Math.max(1, Math.round((baseDmg || 1) * mult));
+    }
+
+    getCompanionTacticsHudSnapshot() {
+      const tp = this.tacticsProfile;
+      if (!tp || !tp.isActive) return null;
+      const gCount = tp.activeGambits ? tp.activeGambits.length : 0;
+      const gTag = gCount > 0 ? ` · ${gCount} GAMBIT${gCount === 1 ? '' : 'S'}` : '';
+      const coordTag = `(${tp.aggression >= 0 ? '+' : ''}${tp.aggression},${tp.approach >= 0 ? '+' : ''}${tp.approach})`;
+      return {
+        label: `🧭 ${tp.quadrant.icon} ${tp.quadrant.label.toUpperCase()} ${coordTag}${gTag}`,
+        color: tp.quadrant.color || '#74c0fc',
+        aggression: tp.aggression,
+        approach: tp.approach,
+        gambitCount: gCount,
       };
     }
 
@@ -5193,12 +5263,42 @@
 
       c.hopPhase += dt * (c.species === 'land_dragon' ? 10.5 : 8.5);
 
-      let target = null;
-      let bestDist = 340;
-      for (const e of this.enemies) {
-        if (e.hp <= 0) continue;
-        const d = Math.min(Math.hypot(e.x - p.x, e.z - p.z), Math.hypot(e.x - c.x, e.z - c.z));
-        if (d < bestDist) { bestDist = d; target = e; }
+      const tp = this.tacticsProfile;
+      this.tacticsEmergencyMendCd = Math.max(0, (this.tacticsEmergencyMendCd || 0) - dt);
+      this.tacticsInterceptCd = Math.max(0, (this.tacticsInterceptCd || 0) - dt);
+      const target = this._pickTacticalTarget(c.x, c.z, 340);
+
+      // Gambit: Emergency Mend (Hero HP < 50% -> +12 HP recovery pulse on 10s CD!)
+      if (tp && tp.hasEmergencyMend && this.tacticsEmergencyMendCd <= 0 && p.hp > 0 && p.hp < p.maxHp * 0.5) {
+        this.tacticsEmergencyMendCd = 10.0;
+        this.tacticsProcsTriggered += 1;
+        p.hp = Math.min(p.maxHp, p.hp + 12);
+        this._spawnBurst(p.x, p.z, 20, '#51cf66', 12);
+        this._spawnFloatingText(c.x, c.z - 46, '💚 GAMBIT: EMERGENCY MEND +12 HP!', '#51cf66', true);
+        if (this.audio && this.audio.playHeal) this.audio.playHeal();
+      }
+
+      // Gambit: Telegraph Interceptor (Foe winding up / lunging near Hero -> stun tackle on 6s CD!)
+      if (tp && tp.hasTelegraphIntercept && this.tacticsInterceptCd <= 0) {
+        const threat = this.enemies.find(
+          (e) => e.hp > 0 && (e.state === 'windup' || e.state === 'lunge') && Math.hypot(e.x - p.x, e.z - p.z) <= 165
+        );
+        if (threat) {
+          this.tacticsInterceptCd = 6.0;
+          this.tacticsProcsTriggered += 1;
+          c.lungeTimer = 0.28;
+          c.facing = threat.x >= c.x ? 1 : -1;
+          const intDmg = this._applyTacticsAllyDamage(Math.max(6, Math.round(this.heroStats.totalAtk * 0.45)), threat);
+          this._damageEnemy(threat, intDmg, c.facing, false, false, { attackerX: c.x });
+          if (!threat.isBoss) {
+            threat.state = 'stun';
+            threat.stateTimer = Math.max(threat.stateTimer, 0.9);
+          } else if (threat.maxStagger > 0 && threat.breakTimer <= 0) {
+            threat.stagger = Math.min(threat.maxStagger, (threat.stagger || 0) + 14);
+          }
+          this._spawnBurst(threat.x, threat.z, 16, '#74c0fc', 12);
+          this._spawnFloatingText(c.x, c.z - 46, '🛡 GAMBIT: TELEGRAPH INTERCEPT!', '#74c0fc', true);
+        }
       }
 
       const evoMult = c.evolved ? 1.35 : 1.0;
@@ -5206,10 +5306,13 @@
       const tamerMult = (this.heroStats && this.heroStats.allyAtkMult) || 1.0;
       const petTraits = HomeWorkshops ? HomeWorkshops.summarizePetPersonalityBonuses(this.corral) : null;
       const petAtkBonus = petTraits ? petTraits.atkBonus : 0;
-      const petDmg = Math.max(5, Math.round(this.heroStats.totalAtk * (0.40 + c.level * 0.05) * evoMult * stanceAtk * tamerMult) + petAtkBonus);
-      let tx = p.x - p.facing * (this.allyStance === 'guard' ? 36 : 54);
+      const basePetDmg = Math.max(5, Math.round(this.heroStats.totalAtk * (0.40 + c.level * 0.05) * evoMult * stanceAtk * tamerMult) + petAtkBonus);
+      const petDmg = this._applyTacticsAllyDamage(basePetDmg, target);
+      const spacingAdj = tp ? (tp.preferredSpacingDelta || 0) : 0;
+      let tx = p.x - p.facing * Math.max(24, (this.allyStance === 'guard' ? 36 : 54) + spacingAdj);
       let tz = clamp(p.z + (this.allyStance === 'guard' ? 12 : 18), ARENA.minZ, ARENA.maxZ);
-      let moveSpd = 158;
+      let moveSpd = 158 * (tp ? (tp.moveSpeedMult || 1.0) : 1.0);
+      const cdScale = (tp ? (tp.attackCdMult || 1.0) : 1.0) * (tp && tp.hasBossBreakPunish && target && target.isBoss && target.breakTimer > 0 ? 0.75 : 1.0);
 
       // Support Stance: periodically heals Hero (+10 HP & +8 ST) and sweeps for ground XP/Lucre!
       if (this.allyStance === 'looter') {
@@ -5265,7 +5368,7 @@
           const dxE = Math.abs(target.x - c.x);
           const dzE = Math.abs(target.z - c.z);
           if (dxE <= 210 && dzE <= 44 && c.attackCd <= 0) {
-            c.attackCd = 1.75;
+            c.attackCd = 1.75 * cdScale;
             c.lungeTimer = 0.25;
             c.facing = target.x >= c.x ? 1 : -1;
             const angles = c.evolved ? [-0.22, 0, 0.22] : [0];
@@ -5291,7 +5394,7 @@
           tz = target.z;
           const dToE = Math.hypot(target.x - c.x, target.z - c.z);
           if (dToE <= 58 && c.attackCd <= 0) {
-            c.attackCd = isKnockbackCombo ? 1.15 : 1.55;
+            c.attackCd = (isKnockbackCombo ? 1.15 : 1.55) * cdScale;
             c.lungeTimer = 0.24;
             c.facing = target.x >= c.x ? 1 : -1;
             const finalDmg = isKnockbackCombo ? Math.round(petDmg * 1.35) : petDmg;
@@ -5385,16 +5488,7 @@
         g.hp = Math.min(g.maxHp, g.hp + dt * 1.1);
       }
 
-      let nearest = null;
-      let nearestDist = 420;
-      for (const e of this.enemies) {
-        if (e.hp <= 0) continue;
-        const d = Math.hypot(e.x - g.x, e.z - g.z);
-        if (d < nearestDist) {
-          nearestDist = d;
-          nearest = e;
-        }
-      }
+      const nearest = this._pickTacticalTarget(g.x, g.z, 420);
 
       // Role-specific positioning target
       let tx = p.x - p.facing * 88;
@@ -5504,13 +5598,9 @@
         }
       }
 
-      let target = null;
-      let bestDist = 380;
-      for (const e of this.enemies) {
-        if (e.hp <= 0) continue;
-        const d = Math.hypot(e.x - g.x, e.z - g.z);
-        if (d < bestDist) { bestDist = d; target = e; }
-      }
+      const target = this._pickTacticalTarget(g.x, g.z, 380);
+      const tpG = this.tacticsProfile;
+      const gCdScale = (tpG ? (tpG.attackCdMult || 1.0) : 1.0) * (tpG && tpG.hasBossBreakPunish && target && target.isBoss && target.breakTimer > 0 ? 0.75 : 1.0);
 
       let tx = p.x - p.facing * 72;
       let tz = clamp(p.z - 22, ARENA.minZ, ARENA.maxZ);
@@ -5531,11 +5621,11 @@
           const dxE = Math.abs(target.x - g.x);
           const dzE = Math.abs(target.z - g.z);
           if (dxE <= 265 && dzE <= 42 && g.attackCd <= 0) {
-            g.attackCd = 1.9 * odMult;
+            g.attackCd = 1.9 * odMult * gCdScale;
             g.punchAnim = 0.30;
             g.facing = target.x >= g.x ? 1 : -1;
             const tamerMult = (this.heroStats && this.heroStats.allyAtkMult) || 1.0;
-            const dmg = Math.round((12 + g.tier * 4 + gridAtkBonus) * tamerMult);
+            const dmg = this._applyTacticsAllyDamage(Math.round((12 + g.tier * 4 + gridAtkBonus) * tamerMult), target);
             this.projectiles.push({
               fromPlayer: true,
               piercing: true,
@@ -5560,11 +5650,11 @@
           tz = target.z;
           const dToE = Math.hypot(target.x - g.x, target.z - g.z);
           if (dToE <= 108 && g.attackCd <= 0) {
-            g.attackCd = 2.15 * odMult;
+            g.attackCd = 2.15 * odMult * gCdScale;
             g.punchAnim = 0.34;
             g.facing = target.x >= g.x ? 1 : -1;
             const tamerMult = (this.heroStats && this.heroStats.allyAtkMult) || 1.0;
-            const dmg = Math.round((10 + g.tier * 4 + gridAtkBonus) * tamerMult);
+            const dmg = this._applyTacticsAllyDamage(Math.round((10 + g.tier * 4 + gridAtkBonus) * tamerMult), target);
             this.shake = Math.max(this.shake, 5.5);
             if (this.audio && this.audio.playGolemPunch) this.audio.playGolemPunch();
             this._spawnBurst(g.x, g.z, 10, '#72efdd', 14);
@@ -6327,7 +6417,8 @@
         const dC = Math.hypot(c.x - cr.x, c.z - cr.z);
         const baseMag = cr.kind === 'xp_crystal' ? dropTune.xpCrystalMagnetRadius : dropTune.coinMagnetRadius;
         const playerMag = this.allyStance === 'looter' ? baseMag + 55 : baseMag;
-        const petMag = this.allyStance === 'looter' ? 250 : c.species === 'rabite' ? 96 + (c.level || 1) * 6 : 80;
+        const tacticsMagBonus = (this.tacticsProfile && this.tacticsProfile.magnetBonus) || 0;
+        const petMag = (this.allyStance === 'looter' ? 250 : c.species === 'rabite' ? 96 + (c.level || 1) * 6 : 80) + tacticsMagBonus;
         if (dP < playerMag || dC < petMag) {
           const pullToPlayer = dP <= dC;
           const tx = pullToPlayer ? p.x : c.x;
@@ -6371,6 +6462,10 @@
       if (cr.kind === 'xp_crystal') {
         this.collectedLoot.xp = (this.collectedLoot.xp || 0) + (cr.value || 6);
         this.stats.xpCrystalsCollected = (this.stats.xpCrystalsCollected || 0) + 1;
+        if (this.tacticsProfile && this.tacticsProfile.hasCrystalVacuum) {
+          this.player.st = Math.min(100, (this.player.st || 0) + 4);
+          this.tacticsProcsTriggered += 1;
+        }
       } else if (cr.kind === 'gold' || cr.kind === 'lucre') {
         this.collectedLoot.gold += cr.value;
       } else if (cr.kind === 'material') {

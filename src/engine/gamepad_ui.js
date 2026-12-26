@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const tacModal = document.getElementById('companion-tactics-modal');
+        if (tacModal && !tacModal.classList.contains('hidden')) return tacModal;
         const ctModal = document.getElementById('combo-trials-modal');
         if (ctModal && !ctModal.classList.contains('hidden')) return ctModal;
         const bpModal = document.getElementById('map-blueprints-modal');

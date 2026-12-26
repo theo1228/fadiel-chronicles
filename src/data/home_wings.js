@@ -60,6 +60,7 @@
     { id: 'btn-mana-labyrinth', wing: 'arenas', label: 'Mana Labyrinth' },
     { id: 'btn-guild-hall', wing: 'arenas', label: 'Guild Contracts' },
     { id: 'btn-pet-colosseum', wing: 'arenas', label: 'Pet Colosseum' },
+    { id: 'btn-companion-tactics', wing: 'arenas', label: 'Party Tactics' },
     { id: 'btn-hall-of-fame', wing: 'arenas', label: 'Hall & Sandbox' },
     { id: 'btn-combo-trials', wing: 'arenas', label: 'Combo Trials' },
     { id: 'btn-sparring-dojo', wing: 'arenas', label: 'Sparring Dojo' },

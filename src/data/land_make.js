@@ -190,6 +190,11 @@
       ? require('./combo_trials.js')
       : (root.LOM && root.LOM.ComboTrials) || null;
 
+  const CompanionTactics =
+    typeof module !== 'undefined' && module.exports
+      ? require('./companion_tactics.js')
+      : (root.LOM && root.LOM.CompanionTactics) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -471,6 +476,12 @@
         bestTimes: {},
         totalClears: 0,
         lastTrialId: null,
+      },
+      companionTactics: CompanionTactics ? CompanionTactics.createDefaultTacticsState() : {
+        aggression: 0,
+        approach: 0,
+        activeGambits: [],
+        activePresetId: 'balanced_classic',
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -2536,6 +2547,9 @@
       festivalProfile: festivalBonuses,
       comboTrialBonusAtk: comboTrialBonuses.atkBonus || 0,
       comboTrialProfile: comboTrialBonuses,
+      companionTacticsProfile: CompanionTactics && typeof CompanionTactics.compileTacticsProfile === 'function'
+        ? CompanionTactics.compileTacticsProfile(state)
+        : null,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
@@ -3442,6 +3456,7 @@
         SeasonalFestivals,
         RunChronicles,
         ComboTrials,
+        CompanionTactics,
       },
       options
     );
@@ -3459,6 +3474,41 @@
       return { cleared: 0, total: 12, pct: 0, totalClears: 0, bonuses: { atkBonus: 0, stMultBonus: 0 } };
     }
     return ComboTrials.summarizeComboTrials(state);
+  }
+
+  function setCompanionActionGrid(state, aggression, approach) {
+    if (!CompanionTactics || typeof CompanionTactics.setActionGridCoord !== 'function') {
+      return { ok: false, reason: 'Companion Tactics module unavailable.' };
+    }
+    return CompanionTactics.setActionGridCoord(state, aggression, approach);
+  }
+
+  function toggleCompanionGambit(state, gambitId) {
+    if (!CompanionTactics || typeof CompanionTactics.toggleGambit !== 'function') {
+      return { ok: false, reason: 'Companion Tactics module unavailable.' };
+    }
+    return CompanionTactics.toggleGambit(state, gambitId);
+  }
+
+  function reorderCompanionGambit(state, gambitId, delta) {
+    if (!CompanionTactics || typeof CompanionTactics.reorderGambit !== 'function') {
+      return { ok: false, reason: 'Companion Tactics module unavailable.' };
+    }
+    return CompanionTactics.reorderGambit(state, gambitId, delta);
+  }
+
+  function applyCompanionTacticalPreset(state, presetId) {
+    if (!CompanionTactics || typeof CompanionTactics.applyTacticalPreset !== 'function') {
+      return { ok: false, reason: 'Companion Tactics module unavailable.' };
+    }
+    return CompanionTactics.applyTacticalPreset(state, presetId);
+  }
+
+  function summarizeCompanionTactics(state) {
+    if (!CompanionTactics || typeof CompanionTactics.summarizeCompanionTactics !== 'function') {
+      return { tactics: { aggression: 0, approach: 0, activeGambits: [] }, profile: null, preset: null };
+    }
+    return CompanionTactics.summarizeCompanionTactics(state);
   }
 
   function serializeState(state) {
@@ -4065,6 +4115,11 @@
     completeBossRematch,
     completeComboTrial,
     summarizeComboTrials,
+    setCompanionActionGrid,
+    toggleCompanionGambit,
+    reorderCompanionGambit,
+    applyCompanionTacticalPreset,
+    summarizeCompanionTactics,
     getWorldCompletion,
     getEffectiveHeroStats,
     switchWeaponClass,

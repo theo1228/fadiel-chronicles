@@ -80,6 +80,7 @@ for (const rel of [
   'data/audio_studio.js',
   'data/map_blueprints.js',
   'data/combo_trials.js',
+  'data/companion_tactics.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'data/save_schema.js',
@@ -6440,6 +6441,123 @@ check(
     HomeWings.BUTTON_TO_WING['btn-combo-trials'] === 'arenas' &&
     CommandPalette.STATIC_ENTRIES.some((e) => e.id === 'fac_combo_trials'),
   'combo_trials_12_trials_live_dojo_mechanics_striker_zero_ko_milestones_and_save_v7'
+);
+
+// === SECRET OF MANA ACTION-GRID & COMPANION AI TACTICS: 5x5 GRID, 6 GAMBITS/3 SLOTS, 4 PRESETS, LIVE AI PROCS, HUD & SAVE v7 ===
+const CompanionTactics = sandbox.LOM.CompanionTactics;
+const tacState = LandMake.createInitialGameState();
+const tacFreshSum = LandMake.summarizeCompanionTactics(tacState);
+
+// Neutral fresh-save fight has no HUD pill & neutral 1.00x multipliers
+const tacFreshFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, totalMana: 2, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(tacState),
+  hero: tacState.hero,
+  corral: tacState.corral,
+  golem: tacState.golem,
+});
+const tacFreshHud = tacFreshFight.getCompanionTacticsHudSnapshot();
+
+// Test clamping, SVG generation, 4 Presets, 3-slot Gambit cap & Priority Reorder
+const tacClamp = LandMake.setCompanionActionGrid(tacState, 99, -99);
+const tacClampedAgg = tacClamp.tactics.aggression;
+const tacClampedApp = tacClamp.tactics.approach;
+const tacSvg = CompanionTactics.buildActionGridSvg(tacState.companionTactics.aggression, tacState.companionTactics.approach);
+const tacSvgCells = (tacSvg.match(/data-grid-agg="/g) || []).length;
+const tacPresetVB = LandMake.applyCompanionTacticalPreset(tacState, 'vanguard_blitz');
+const tacCapOverflow = LandMake.toggleCompanionGambit(tacState, 'emergency_mend'); // 4th gambit rejected!
+const tacReorder = LandMake.reorderCompanionGambit(tacState, 'low_hp_finisher', -1); // moves index 2 -> 1
+
+// Apply Iron Bastion (-2, -1) + live Combat25D tests for Emergency Mend & Telegraph Intercept
+LandMake.applyCompanionTacticalPreset(tacState, 'iron_bastion');
+const tacFightBastion = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, totalMana: 2, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(tacState),
+  hero: tacState.hero,
+  corral: tacState.corral,
+  golem: tacState.golem,
+});
+const tacHudBastion = tacFightBastion.getCompanionTacticsHudSnapshot();
+// Trigger Emergency Mend (Hero HP < 50%)
+tacFightBastion.player.hp = 30;
+const tacHpBeforeMend = tacFightBastion.player.hp;
+// Trigger Telegraph Intercept (Enemy in windup near Hero)
+const tacEnemy0 = tacFightBastion.enemies[0];
+tacEnemy0.x = tacFightBastion.player.x + 80;
+tacEnemy0.z = tacFightBastion.player.z;
+tacEnemy0.state = 'windup';
+tacEnemy0.stateTimer = 0.6;
+tacFightBastion._updateCompanion(0.05);
+const tacHpAfterMend = tacFightBastion.player.hp;
+const tacEnemyStunned = tacEnemy0.state === 'stun';
+
+// Apply Vanguard Blitz (+2, +2) -> Boss Break Punisher, Sync-Combo Chain & Low-HP Finisher
+LandMake.applyCompanionTacticalPreset(tacState, 'vanguard_blitz');
+const tacFightBlitz = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, totalMana: 2, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(tacState),
+  hero: tacState.hero,
+  corral: tacState.corral,
+  golem: tacState.golem,
+});
+const tacLowFoe = tacFightBlitz.enemies[0];
+tacLowFoe.hp = Math.max(1, Math.floor(tacLowFoe.maxHp * 0.25));
+const tacDmgNormal = tacFightBlitz._applyTacticsAllyDamage(20, { isBoss: false, hp: 100, maxHp: 100 });
+const tacDmgLowHp = tacFightBlitz._applyTacticsAllyDamage(20, tacLowFoe);
+const tacDmgBrokenBoss = tacFightBlitz._applyTacticsAllyDamage(20, { isBoss: true, breakTimer: 2.0, hp: 200, maxHp: 200 });
+tacFightBlitz._triggerCompanionSyncFollowUp('special_tech', tacLowFoe);
+const tacSyncCdReduced = tacFightBlitz.companion.syncCd;
+
+// Apply Astral Support (-1, -2) -> Crystal Vacuum (+70px magnet & +4 ST on crystal sweep!)
+LandMake.applyCompanionTacticalPreset(tacState, 'astral_support');
+const tacFightSupport = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, totalMana: 2, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(tacState),
+  hero: tacState.hero,
+  corral: tacState.corral,
+  golem: tacState.golem,
+});
+tacFightSupport.player.st = 20;
+tacFightSupport._collectCrystal({ kind: 'xp_crystal', value: 10 });
+const tacStAfterCrystal = tacFightSupport.player.st;
+
+// Save Schema v7 round-trip & legacy backfill
+const tacSerialized = LandMake.serializeGameState(tacState);
+const tacDeser = LandMake.deserializeGameState(tacSerialized, { silent: true });
+const tacLegacy = JSON.parse(tacSerialized);
+delete tacLegacy.companionTactics;
+const tacBackfilled = LandMake.deserializeGameState(JSON.stringify(tacLegacy), { silent: true });
+
+check(
+  CompanionTactics.GAMBITS.length === 6 &&
+    CompanionTactics.PRESETS.length === 4 &&
+    tacFreshSum.profile.isActive === false &&
+    tacFreshSum.profile.dmgMult === 1 &&
+    tacFreshSum.profile.magnetBonus === 0 &&
+    tacFreshHud === null &&
+    tacClamp.ok && tacClampedAgg === 2 && tacClampedApp === -2 &&
+    tacSvg.startsWith('<svg') && tacSvgCells === 25 &&
+    tacPresetVB.ok && tacPresetVB.profile.dmgMult === 1.2 &&
+    tacCapOverflow.ok === false &&
+    tacReorder.ok && tacReorder.moved === true &&
+    Boolean(tacHudBastion && tacHudBastion.gambitCount === 3) &&
+    tacHpAfterMend === tacHpBeforeMend + 12 &&
+    tacEnemyStunned === true &&
+    tacDmgNormal === 24 && // 20 * 1.20
+    tacDmgLowHp === 29 && // 20 * 1.20 * 1.20 = 28.8 -> 29
+    tacDmgBrokenBoss === 31 && // 20 * 1.20 * 1.30 = 31.2 -> 31
+    tacSyncCdReduced < 2.0 && // 2.4 * 0.65 = 1.56s
+    tacFightSupport.tacticsProfile.magnetBonus >= 118 && // 48 (approach -2) + 70 (crystal_vacuum)
+    tacStAfterCrystal >= 24 &&
+    tacDeser.ok && tacDeser.state.schemaVersion === 7 && tacDeser.state.companionTactics.activePresetId === 'astral_support' &&
+    tacBackfilled.ok && tacBackfilled.state.schemaVersion === 7 && tacBackfilled.state.companionTactics.aggression === 0 &&
+    HomeWings.BUTTON_TO_WING['btn-companion-tactics'] === 'arenas' &&
+    CommandPalette.STATIC_ENTRIES.some((e) => e.id === 'fac_companion_tactics'),
+  'companion_tactics_5x5_action_grid_6_gambits_4_presets_live_ai_procs_hud_and_save_v7'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);
