@@ -71,6 +71,7 @@ for (const rel of [
   'data/concert_hall.js',
   'data/star_forge.js',
   'data/hall_of_fame.js',
+  'data/home_wings.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -5607,6 +5608,80 @@ check(
     hofCues.includes('playTitleUnlock') &&
     hofCues.includes('playSandboxBell'),
   'hall_of_fame_telemetry_titles_sandbox_practice_hud_save_v7_ngplus_and_audio'
+);
+
+// === HOME HUB MASTER WING BAR & QUICK-LAUNCH: 5 WINGS, 39-BUTTON COVERAGE, PERSISTENCE & LIVE ACTIONABLE ★ BADGES ===
+const HomeWings = sandbox.LOM.HomeWings;
+const hwCounts = HomeWings.getWingCounts();
+const hwUniqueIds = new Set(HomeWings.ALL_HEARTH_BUTTON_IDS);
+const hwSpecificSum = hwCounts.arenas + hwCounts.forge + hwCounts.estate + hwCounts.modes;
+const hwMockStore = {
+  _map: {},
+  getItem(k) { return Object.prototype.hasOwnProperty.call(this._map, k) ? this._map[k] : null; },
+  setItem(k, v) { this._map[k] = String(v); },
+};
+HomeWings.saveSelectedWing('forge', hwMockStore);
+const hwLoadedValid = HomeWings.loadSavedWing(hwMockStore);
+HomeWings.saveSelectedWing('nonexistent_wing', hwMockStore);
+const hwLoadedFallback = HomeWings.loadSavedWing(hwMockStore);
+
+const hwState = LandMake.createInitialGameState();
+// Set up multi-wing actionable state without mutating via computeWingBadges
+hwState.daysPassed = 6; // Mana Holy Day (6 % 7 === 6)
+hwState.lastFestivalDay = -1;
+hwState.gold = 999;
+hwState.spiritCoins = 3;
+hwState.materials.astral_gem = 2; // Makes Star-Forge Caduceus craftable
+hwState.essences.dark = 4;
+hwState.essences.light = 4;
+hwState.guildHall.seals = 8; // Guild Quartermaster stock ready
+hwState.hallOfFame.unlockedTitles = ['boss_slayer'];
+hwState.hallOfFame.activeTitleId = null;
+hwState.skyshipFleet.activeVoyage = { routeId: 'coral_atoll', vesselId: 'skiff', stageIdx: 0, cargoMult: 1, status: 'sailing', log: [], rewards: null };
+hwState.dailyChallenges.contracts[0].progress = hwState.dailyChallenges.contracts[0].target;
+hwState.dailyChallenges.contracts[0].claimed = false;
+const hwSnapshotBefore = JSON.stringify(hwState);
+const hwBadges = HomeWings.computeWingBadges(hwState, { LOM: sandbox.LOM });
+const hwSnapshotAfter = JSON.stringify(hwState);
+
+// Resolve hospitality & festival & verify those specific badges clear
+hwState.homeEstate.lastHospitalityDay = 6;
+hwState.lastFestivalDay = 6;
+hwState.skyshipFleet.activeVoyage.status = 'docked';
+const hwBadgesAfter = HomeWings.computeWingBadges(hwState, { LOM: sandbox.LOM });
+
+check(
+  HomeWings.WINGS.length === 5 &&
+    hwCounts.core === 4 &&
+    hwCounts.all === 35 &&
+    hwCounts.total === 39 &&
+    hwUniqueIds.size === 39 &&
+    hwSpecificSum === 35 &&
+    HomeWings.getButtonsForWing('all').length === 35 &&
+    HomeWings.getButtonsForWing('arenas').length === hwCounts.arenas &&
+    HomeWings.isButtonVisibleInWing('btn-rest', 'forge') === true &&
+    HomeWings.isButtonVisibleInWing('btn-star-forge', 'forge') === true &&
+    HomeWings.isButtonVisibleInWing('btn-boss-rush', 'forge') === false &&
+    HomeWings.isButtonVisibleInWing('btn-boss-rush', 'all') === true &&
+    hwLoadedValid === 'forge' &&
+    hwLoadedFallback === 'all' &&
+    hwSnapshotBefore === hwSnapshotAfter &&
+    Boolean(hwBadges.byButton['btn-festival-gift']) &&
+    Boolean(hwBadges.byButton['btn-star-forge']) &&
+    Boolean(hwBadges.byButton['btn-home-estate']) &&
+    Boolean(hwBadges.byButton['btn-skyship-fleet']) &&
+    Boolean(hwBadges.byButton['btn-village-theater']) &&
+    Boolean(hwBadges.byButton['btn-daily-board']) &&
+    Boolean(hwBadges.byButton['btn-guild-hall']) &&
+    Boolean(hwBadges.byButton['btn-hall-of-fame']) &&
+    hwBadges.byWing.arenas >= 2 &&
+    hwBadges.byWing.forge >= 1 &&
+    hwBadges.byWing.estate >= 4 &&
+    hwBadges.byWing.core === 1 &&
+    !hwBadgesAfter.byButton['btn-home-estate'] &&
+    !hwBadgesAfter.byButton['btn-festival-gift'] &&
+    !hwBadgesAfter.byButton['btn-skyship-fleet'],
+  'home_wings_5_tabs_39_buttons_filtering_storage_and_readonly_actionable_badges'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

@@ -99,6 +99,7 @@ const loadOrder = [
   'data/concert_hall.js',
   'data/star_forge.js',
   'data/hall_of_fame.js',
+  'data/home_wings.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -106,7 +107,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, CodexData, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, CodexData, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -800,6 +801,32 @@ assertCheck(
     rendererSrc.includes('getHallOfFameHudSnapshot') &&
     gamepadUiSrc.includes('hall-of-fame-modal'),
   'Combat Hall of Fame & Custom Boss Arena Sandbox parity (8 Mastery Titles, 6 Valid Stages, 6 Weathers, Sandbox Mods, UI, HUD & Gamepad)'
+);
+
+// 34. Home Hub Master Wing Bar & Quick-Launch Parity Gate (5 Wings, 4 Pinned Core + 35 Wing Buttons = 100% Bidirectional DOM Coverage, Actionable ★ Badges & Gamepad Sync)
+const coreBlockMatch = indexHtml.match(/<div id="home-core-actions"[\s\S]*?<\/div>/);
+const hearthBlockMatch = indexHtml.match(/<div id="home-hearth-actions"[\s\S]*?<\/div>/);
+const extractBtnIds = (html) => Array.from((html || '').matchAll(/<button\s+id="([^"]+)"/g)).map((m) => m[1]);
+const domCoreIds = extractBtnIds(coreBlockMatch ? coreBlockMatch[0] : '');
+const domHearthIds = extractBtnIds(hearthBlockMatch ? hearthBlockMatch[0] : '');
+const domAllHearthIds = domCoreIds.concat(domHearthIds);
+const missingInWings = HomeWings ? domAllHearthIds.filter((id) => !HomeWings.BUTTON_TO_WING[id]) : ['HomeWings missing'];
+const extraInWings = HomeWings ? HomeWings.ALL_HEARTH_BUTTON_IDS.filter((id) => !domAllHearthIds.includes(id)) : [];
+assertCheck(
+  Boolean(HomeWings) &&
+    Array.isArray(HomeWings.WINGS) &&
+    HomeWings.WINGS.length === 5 &&
+    domCoreIds.length === 4 &&
+    domHearthIds.length === 35 &&
+    missingInWings.length === 0 &&
+    extraInWings.length === 0 &&
+    indexHtml.includes('id="home-core-actions"') &&
+    indexHtml.includes('id="home-wing-bar"') &&
+    indexHtml.includes('id="home-hearth-actions"') &&
+    mainJsSrc.includes('renderHomeWingBar') &&
+    mainJsSrc.includes('selectHomeWing'),
+  'Home Hub Master Wing Bar & Quick-Launch parity (5 Wings, 4 Core + 35 Wing Buttons = 39/39 100% DOM Coverage, Live ★ Badges & Gamepad Sync)',
+  missingInWings.length ? `unmapped DOM buttons: ${missingInWings.join(', ')}` : (extraInWings.length ? `missing in DOM: ${extraInWings.join(', ')}` : '')
 );
 
 // Print summary

@@ -689,6 +689,80 @@
       color: #26180c;
       box-shadow: 0 0 0 2px rgba(200, 85, 61, 0.25);
     }
+    /* Home Hub Master Wing Bar & Pinned Core Quick-Actions */
+    #home-core-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      border-radius: 10px;
+      border: 1.5px solid #d5b878;
+      background: linear-gradient(180deg, rgba(255, 250, 236, 0.94), rgba(246, 234, 204, 0.86));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    }
+    #home-wing-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+      padding: 6px 8px;
+      margin-bottom: 8px;
+      border-radius: 10px;
+      border: 1.5px solid #cfae70;
+      background: rgba(255, 248, 224, 0.88);
+    }
+    .home-wing-btn {
+      font-size: 0.78rem;
+      padding: 5px 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .home-wing-btn.active-wing {
+      background: linear-gradient(180deg, #f8d97c, #d99b38);
+      border-color: var(--ember);
+      color: #26180c;
+      box-shadow: 0 0 0 2px rgba(200, 85, 61, 0.24);
+    }
+    .wing-count-badge {
+      display: inline-block;
+      padding: 0 6px;
+      border-radius: 999px;
+      font-size: 0.69rem;
+      font-weight: 700;
+      background: rgba(58, 38, 16, 0.14);
+      color: #3d2814;
+      line-height: 1.45;
+    }
+    .home-wing-btn.active-wing .wing-count-badge {
+      background: rgba(42, 24, 10, 0.2);
+      color: #241408;
+    }
+    .wing-alert-pip,
+    .btn-alert-pip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 17px;
+      height: 17px;
+      padding: 0 4px;
+      margin-left: 3px;
+      border-radius: 999px;
+      font-size: 0.66rem;
+      font-weight: 800;
+      background: linear-gradient(180deg, #ff7b54, #c83e2b);
+      color: #fffaf0;
+      box-shadow: 0 1px 4px rgba(140, 32, 18, 0.35);
+      vertical-align: middle;
+    }
+    .wing-has-alert {
+      border-color: #d47b2a !important;
+      box-shadow: 0 0 0 1.5px rgba(220, 120, 40, 0.34);
+    }
+    .wing-hidden {
+      display: none !important;
+    }
     /* Console Single-Room District Mode: clean, zero-scroll, centered room layout for Xbox Controller! */
     #home-view.district-mode {
       grid-template-columns: 1fr;
@@ -996,46 +1070,50 @@
         </button>
         <div id="home-hero-stats" style="line-height:1.58;font-size:0.9rem;"></div>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+      <div id="home-core-actions" aria-label="Core Hearth Quick Actions">
         <button id="btn-rest" class="btn btn-primary">☕ Rest by Hearth (Full HP)</button>
         <button id="btn-hearth-kitchen" class="btn btn-primary">🍲 Hearth Kitchen</button>
         <button id="btn-festival-gift" class="btn">🎉 Festival Gift</button>
         <button id="btn-home-back" class="btn">🗺 Back to World Map</button>
+      </div>
+      <div id="home-wing-bar" role="tablist" aria-label="Home Hearth Wings"></div>
+      <div id="home-wing-subtitle" class="muted" style="font-size:0.75rem;margin:-2px 0 8px 2px;"></div>
+      <div id="home-hearth-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
         <button id="btn-boss-rush" class="btn btn-primary">🏆 Boss Rush Coliseum</button>
         <button id="btn-mythic-rush" class="btn btn-primary">👑 8-Boss Mythic Gauntlet</button>
         <button id="btn-pantheon-rush" class="btn btn-primary">🌌 12-Boss Astral Pantheon</button>
         <button id="btn-eternal-rush" class="btn btn-primary">♾ 20-Boss Eternal Pantheon</button>
-        <button id="btn-expedition-depth" class="btn">🗺 Depth: 6-Room</button>
-        <button id="btn-world-tier" class="btn">📖 World Tier I</button>
-        <button id="btn-world-cycle" class="btn">🔄 World Cycle NG+</button>
         <button id="btn-endless-spire" class="btn btn-primary">🗼 Endless Spire</button>
         <button id="btn-mana-labyrinth" class="btn btn-primary">🌳 Mana Labyrinth</button>
         <button id="btn-guild-hall" class="btn btn-primary">🛡 Guild Contracts</button>
         <button id="btn-pet-colosseum" class="btn btn-primary">🐾 Pet Colosseum</button>
-        <button id="btn-home-estate" class="btn btn-primary">🏰 Home Estate</button>
+        <button id="btn-hall-of-fame" class="btn btn-primary">🏆 Hall &amp; Sandbox</button>
+        <button id="btn-sparring-dojo" class="btn">🪵 Sparring Dojo</button>
+        <button id="btn-star-forge" class="btn btn-primary">✨ Star-Forge</button>
         <button id="btn-arcana-grimoire" class="btn btn-primary">🃏 Arcana Grimoire</button>
-        <button id="btn-skyship-fleet" class="btn btn-primary">⛵ Skyship Fleet</button>
         <button id="btn-alchemy-satchel" class="btn btn-primary">🧪 Alchemy Satchel</button>
+        <button id="btn-constellation" class="btn btn-primary">🌌 Constellation</button>
+        <button id="btn-home-estate" class="btn btn-primary">🏰 Home Estate</button>
+        <button id="btn-skyship-fleet" class="btn btn-primary">⛵ Skyship Fleet</button>
         <button id="btn-village-theater" class="btn btn-primary">🎭 Village &amp; Theater</button>
         <button id="btn-concert-hall" class="btn btn-primary">🎵 Concert Hall</button>
-        <button id="btn-star-forge" class="btn btn-primary">✨ Star-Forge</button>
-        <button id="btn-hall-of-fame" class="btn btn-primary">🏆 Hall &amp; Sandbox</button>
         <button id="btn-daily-board" class="btn btn-primary">📅 Daily Board</button>
-        <button id="btn-home-almanac" class="btn btn-primary">📚 Grand Almanac</button>
-        <button id="btn-sparring-dojo" class="btn">🪵 Sparring Dojo</button>
-        <button id="btn-constellation" class="btn btn-primary">🌌 Constellation</button>
         <button id="btn-rename-hero" class="btn">✍ Name Hero</button>
         <button id="btn-wardrobe" class="btn">👗 Wardrobe</button>
         <button id="btn-jukebox" class="btn">🎵 Jukebox</button>
+        <button id="btn-expedition-depth" class="btn">🗺 Depth: 6-Room</button>
+        <button id="btn-world-tier" class="btn">📖 World Tier I</button>
+        <button id="btn-world-cycle" class="btn">🔄 World Cycle NG+</button>
         <button id="btn-coop" class="btn">👥 2P Co-Op: OFF</button>
         <button id="btn-no-future" class="btn">☠ No Future: OFF</button>
         <button id="btn-challenge-seals" class="btn">🔱 Challenge Seals</button>
-        <button id="btn-bestiary" class="btn">📘 Codex (ST &amp; Bestiary)</button>
         <button id="btn-ng-plus" class="btn">☠ New Game+ Modes</button>
+        <button id="btn-new-game-plus" class="btn">🔄 New Game+</button>
+        <button id="btn-home-almanac" class="btn btn-primary">📚 Grand Almanac</button>
+        <button id="btn-bestiary" class="btn">📘 Codex (ST &amp; Bestiary)</button>
         <button id="btn-trophies" class="btn">🏅 Trophies</button>
         <button id="btn-gallery" class="btn">🎨 Art Gallery</button>
         <button id="btn-full-diary" class="btn">📖 Full Diary</button>
-        <button id="btn-new-game-plus" class="btn">🔄 New Game+</button>
       </div>
       <div id="home-feel-bar" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 10px;border-radius:9px;border:1px dashed #cfae70;background:rgba(255,248,224,0.68);font-size:0.8rem;"></div>
       </div>
@@ -1669,6 +1747,7 @@
   <script src="src/data/concert_hall.js?v=78"></script>
   <script src="src/data/star_forge.js?v=80"></script>
   <script src="src/data/hall_of_fame.js?v=81"></script>
+  <script src="src/data/home_wings.js?v=82"></script>
   <script src="src/data/save_schema.js?v=81"></script>
   <script src="src/data/land_make.js?v=81"></script>
   <script src="src/engine/asset_loader.js?v=52"></script>
@@ -1680,6 +1759,6 @@
   <script src="src/engine/sprites_lom.js?v=52"></script>
   <script src="src/engine/renderer.js?v=81"></script>
   <script src="src/engine/gamepad_ui.js?v=81"></script>
-  <script src="src/main.js?v=81"></script>
+  <script src="src/main.js?v=82"></script>
 </body>
 </html>

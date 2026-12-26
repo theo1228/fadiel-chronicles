@@ -1,0 +1,336 @@
+(function (root) {
+  'use strict';
+
+  const STORAGE_KEY = 'fadiel_home_wing_v1';
+
+  const WINGS = [
+    {
+      id: 'all',
+      icon: '✦',
+      label: 'All Wings',
+      shortLabel: 'All',
+      desc: 'Show all 35 Home Treehouse Hearth arenas, workshops, estate facilities & game modes.',
+    },
+    {
+      id: 'arenas',
+      icon: '⚔',
+      label: 'Arenas & Bosses',
+      shortLabel: 'Arenas',
+      desc: 'Boss Rushes, Endless Spire, Mana Labyrinth, Guild Contracts, Pet Colosseum & Sandbox.',
+    },
+    {
+      id: 'forge',
+      icon: '⚒',
+      label: 'Forge & Arcana',
+      shortLabel: 'Forge',
+      desc: 'Celestial Star-Forge, Arcana Grimoire, Alchemy Satchel & Constellation Star Map.',
+    },
+    {
+      id: 'estate',
+      icon: '🏡',
+      label: 'Estate & Village',
+      shortLabel: 'Estate',
+      desc: 'Home Estate Diorama, Skyship Fleet, Village Theater, Concert Hall, Daily Board & Hero Style.',
+    },
+    {
+      id: 'modes',
+      icon: '⚙',
+      label: 'Modes & Codex',
+      shortLabel: 'Modes',
+      desc: 'World Tier, Depth, NG+ Cycles, Co-Op, Challenge Seals, Grand Almanac & Archives.',
+    },
+  ];
+
+  const WING_BY_ID = Object.fromEntries(WINGS.map((w) => [w.id, w]));
+
+  const CORE_BUTTONS = [
+    { id: 'btn-rest', wing: 'core', label: 'Rest by Hearth' },
+    { id: 'btn-hearth-kitchen', wing: 'core', label: 'Hearth Kitchen' },
+    { id: 'btn-festival-gift', wing: 'core', label: 'Festival Gift' },
+    { id: 'btn-home-back', wing: 'core', label: 'Back to World Map' },
+  ];
+
+  const WING_BUTTONS = [
+    // Arenas & Bosses (10)
+    { id: 'btn-boss-rush', wing: 'arenas', label: 'Boss Rush Coliseum' },
+    { id: 'btn-mythic-rush', wing: 'arenas', label: '8-Boss Mythic Gauntlet' },
+    { id: 'btn-pantheon-rush', wing: 'arenas', label: '12-Boss Astral Pantheon' },
+    { id: 'btn-eternal-rush', wing: 'arenas', label: '20-Boss Eternal Pantheon' },
+    { id: 'btn-endless-spire', wing: 'arenas', label: 'Endless Spire' },
+    { id: 'btn-mana-labyrinth', wing: 'arenas', label: 'Mana Labyrinth' },
+    { id: 'btn-guild-hall', wing: 'arenas', label: 'Guild Contracts' },
+    { id: 'btn-pet-colosseum', wing: 'arenas', label: 'Pet Colosseum' },
+    { id: 'btn-hall-of-fame', wing: 'arenas', label: 'Hall & Sandbox' },
+    { id: 'btn-sparring-dojo', wing: 'arenas', label: 'Sparring Dojo' },
+
+    // Forge & Arcana (4)
+    { id: 'btn-star-forge', wing: 'forge', label: 'Star-Forge' },
+    { id: 'btn-arcana-grimoire', wing: 'forge', label: 'Arcana Grimoire' },
+    { id: 'btn-alchemy-satchel', wing: 'forge', label: 'Alchemy Satchel' },
+    { id: 'btn-constellation', wing: 'forge', label: 'Constellation' },
+
+    // Estate & Village (8)
+    { id: 'btn-home-estate', wing: 'estate', label: 'Home Estate' },
+    { id: 'btn-skyship-fleet', wing: 'estate', label: 'Skyship Fleet' },
+    { id: 'btn-village-theater', wing: 'estate', label: 'Village & Theater' },
+    { id: 'btn-concert-hall', wing: 'estate', label: 'Concert Hall' },
+    { id: 'btn-daily-board', wing: 'estate', label: 'Daily Board' },
+    { id: 'btn-rename-hero', wing: 'estate', label: 'Name Hero' },
+    { id: 'btn-wardrobe', wing: 'estate', label: 'Wardrobe' },
+    { id: 'btn-jukebox', wing: 'estate', label: 'Jukebox' },
+
+    // Modes & Codex (13)
+    { id: 'btn-expedition-depth', wing: 'modes', label: 'Expedition Depth' },
+    { id: 'btn-world-tier', wing: 'modes', label: 'World Tier' },
+    { id: 'btn-world-cycle', wing: 'modes', label: 'World Cycle NG+' },
+    { id: 'btn-coop', wing: 'modes', label: '2P Co-Op' },
+    { id: 'btn-no-future', wing: 'modes', label: 'No Future Mode' },
+    { id: 'btn-challenge-seals', wing: 'modes', label: 'Challenge Seals' },
+    { id: 'btn-ng-plus', wing: 'modes', label: 'New Game+ Modes' },
+    { id: 'btn-new-game-plus', wing: 'modes', label: 'New Game+' },
+    { id: 'btn-home-almanac', wing: 'modes', label: 'Grand Almanac' },
+    { id: 'btn-bestiary', wing: 'modes', label: 'Codex (ST & Bestiary)' },
+    { id: 'btn-trophies', wing: 'modes', label: 'Trophies' },
+    { id: 'btn-gallery', wing: 'modes', label: 'Art Gallery' },
+    { id: 'btn-full-diary', wing: 'modes', label: 'Full Diary' },
+  ];
+
+  const ALL_BUTTONS = CORE_BUTTONS.concat(WING_BUTTONS);
+  const ALL_HEARTH_BUTTON_IDS = ALL_BUTTONS.map((b) => b.id);
+  const CORE_BUTTON_IDS = CORE_BUTTONS.map((b) => b.id);
+  const WING_BUTTON_IDS = WING_BUTTONS.map((b) => b.id);
+  const BUTTON_TO_WING = Object.fromEntries(ALL_BUTTONS.map((b) => [b.id, b.wing]));
+
+  function normalizeWingId(wingId) {
+    return wingId && WING_BY_ID[wingId] ? wingId : 'all';
+  }
+
+  function getButtonsForWing(wingId) {
+    const w = normalizeWingId(wingId);
+    if (w === 'all') return WING_BUTTON_IDS.slice();
+    return WING_BUTTONS.filter((b) => b.wing === w).map((b) => b.id);
+  }
+
+  function isButtonVisibleInWing(buttonId, wingId) {
+    const owner = BUTTON_TO_WING[buttonId];
+    if (!owner) return true;
+    if (owner === 'core') return true;
+    const w = normalizeWingId(wingId);
+    return w === 'all' || owner === w;
+  }
+
+  function getWingCounts() {
+    const counts = {
+      all: WING_BUTTONS.length,
+      core: CORE_BUTTONS.length,
+      total: ALL_BUTTONS.length,
+    };
+    for (const w of WINGS) {
+      if (w.id !== 'all') {
+        counts[w.id] = WING_BUTTONS.filter((b) => b.wing === w.id).length;
+      }
+    }
+    return counts;
+  }
+
+  function loadSavedWing(storage) {
+    try {
+      const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (!store || typeof store.getItem !== 'function') return 'all';
+      return normalizeWingId(store.getItem(STORAGE_KEY));
+    } catch (_) {
+      return 'all';
+    }
+  }
+
+  function saveSelectedWing(wingId, storage) {
+    const normalized = normalizeWingId(wingId);
+    try {
+      const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (store && typeof store.setItem === 'function') {
+        store.setItem(STORAGE_KEY, normalized);
+      }
+    } catch (_) {
+      // Ignore storage quota or sandbox errors
+    }
+    return normalized;
+  }
+
+  /**
+   * Pure read-only evaluator of actionable ★ notification pips across Home Hub buttons & wings.
+   * Never mutates `state`.
+   */
+  function computeWingBadges(state, deps) {
+    const byButton = {};
+    const byWing = { all: 0, core: 0, arenas: 0, forge: 0, estate: 0, modes: 0 };
+    if (!state || typeof state !== 'object') {
+      return { byButton, byWing, totalAlerts: 0 };
+    }
+
+    const lom = (deps && deps.LOM) || (root && root.LOM) || {};
+    const LandMake = (deps && deps.LandMake) || lom.LandMake || null;
+    const GrandAlmanac = (deps && deps.GrandAlmanac) || lom.GrandAlmanac || null;
+    const StarForge = (deps && deps.StarForge) || lom.StarForge || null;
+    const VillageTheater = (deps && deps.VillageTheater) || lom.VillageTheater || null;
+    const today = typeof state.daysPassed === 'number' ? Math.floor(state.daysPassed) : 0;
+
+    function addBadge(buttonId, count, reason) {
+      const n = Math.max(1, Math.floor(count || 1));
+      byButton[buttonId] = { count: n, reason: String(reason || 'Ready!') };
+      const w = BUTTON_TO_WING[buttonId];
+      if (w && typeof byWing[w] === 'number') {
+        byWing[w] += n;
+        if (w !== 'core') byWing.all += n;
+      }
+    }
+
+    // 1. Core: Festival Gift on Mana Holy Day
+    if (LandMake && typeof LandMake.getManaDay === 'function') {
+      const day = LandMake.getManaDay(state);
+      if (day && day.id === 'mana_holy' && state.lastFestivalDay !== today) {
+        addBadge('btn-festival-gift', 1, 'Mana Holy Day Festival Gift ready!');
+      }
+    }
+
+    // 2. Forge: Constellation Star Points available
+    if (LandMake && typeof LandMake.getAvailableStarPoints === 'function') {
+      const pts = LandMake.getAvailableStarPoints(state);
+      if (pts && pts.available > 0) {
+        addBadge('btn-constellation', pts.available, `${pts.available} unspent Star Point${pts.available > 1 ? 's' : ''}!`);
+      }
+    }
+
+    // 3. Forge: Star-Forge affordable unforged Legendary Weapon
+    if (StarForge && Array.isArray(StarForge.LEGENDARY_WEAPONS)) {
+      const sf = state.starForge || {};
+      const forgedStars = (sf && sf.forgedStars) || {};
+      const gold = typeof state.gold === 'number' ? state.gold : 0;
+      const mats = state.materials || {};
+      const ess = state.essences || {};
+      const coins = typeof state.spiritCoins === 'number' ? state.spiritCoins : 0;
+      let forgeable = 0;
+      for (const w of StarForge.LEGENDARY_WEAPONS) {
+        if (
+          !(forgedStars[w.id] >= 1) &&
+          gold >= (w.costGold || 0) &&
+          (mats[w.costMaterial] || 0) >= 1 &&
+          (ess[w.element] || 0) >= (w.costEssenceQty || 0) &&
+          coins >= (w.costSpiritCoins || 0)
+        ) {
+          forgeable += 1;
+        }
+      }
+      if (forgeable > 0) {
+        addBadge('btn-star-forge', forgeable, `${forgeable} Legendary Weapon${forgeable > 1 ? 's' : ''} ready to forge!`);
+      }
+    }
+
+    // 4. Estate: Daily Estate Hospitality Gift ready
+    if (state.homeEstate && typeof state.homeEstate === 'object') {
+      const lastDay = typeof state.homeEstate.lastHospitalityDay === 'number'
+        ? state.homeEstate.lastHospitalityDay
+        : -1;
+      if (lastDay !== today) {
+        addBadge('btn-home-estate', 1, 'Daily Estate Hospitality Gift ready!');
+      }
+    }
+
+    // 5. Estate: Skyship Fleet voyage currently sailing
+    if (
+      state.skyshipFleet &&
+      state.skyshipFleet.activeVoyage &&
+      state.skyshipFleet.activeVoyage.status === 'sailing'
+    ) {
+      addBadge('btn-skyship-fleet', 1, 'Skyship expedition currently underway!');
+    }
+
+    // 6. Estate: Village & Theater daily visitors waiting to chat
+    if (VillageTheater && typeof VillageTheater.getDailyVisitors === 'function') {
+      const visitors = VillageTheater.getDailyVisitors(today) || [];
+      const chatted = (state.villageTheater && state.villageTheater.chattedDay) || {};
+      const unchatted = visitors.filter((v) => chatted[v.id] !== today).length;
+      if (unchatted > 0) {
+        addBadge('btn-village-theater', unchatted, `${unchatted} visiting villager${unchatted > 1 ? 's' : ''} waiting today!`);
+      }
+    }
+
+    // 7. Estate: Daily Board completed unclaimed contracts or ready bonus chest
+    if (state.dailyChallenges && Array.isArray(state.dailyChallenges.contracts)) {
+      const dc = state.dailyChallenges;
+      let claimable = 0;
+      for (const c of dc.contracts) {
+        if (!c.claimed && (c.progress || 0) >= (c.target || 1)) claimable += 1;
+      }
+      if (!dc.chestClaimed && dc.contracts.length > 0 && dc.contracts.every((c) => c.claimed)) {
+        claimable += 1;
+      }
+      if (claimable > 0) {
+        addBadge('btn-daily-board', claimable, `${claimable} Daily Board reward${claimable > 1 ? 's' : ''} ready to claim!`);
+      }
+    }
+
+    // 8. Arenas: Guild Hall unspent Guild Seals (enough for a Quartermaster purchase >= 6)
+    if (state.guildHall && typeof state.guildHall.seals === 'number' && state.guildHall.seals >= 6) {
+      addBadge('btn-guild-hall', 1, `${state.guildHall.seals} Guild Seals ready for Quartermaster stock!`);
+    }
+
+    // 9. Arenas: Hall of Fame unlocked Mastery Title not yet equipped
+    if (
+      state.hallOfFame &&
+      Array.isArray(state.hallOfFame.unlockedTitles) &&
+      state.hallOfFame.unlockedTitles.length > 0 &&
+      !state.hallOfFame.activeTitleId
+    ) {
+      addBadge('btn-hall-of-fame', 1, 'Mastery Title unlocked — equip in Hall of Fame!');
+    }
+
+    // 10. Modes: Grand Almanac claimable Crown tier(s)
+    if (GrandAlmanac && typeof GrandAlmanac.summarizeGrandAlmanac === 'function') {
+      try {
+        const sum = GrandAlmanac.summarizeGrandAlmanac(state, {
+          Schemas: lom.Schemas,
+          GrandChronicle: lom.GrandChronicle,
+          StoryArcs: lom.StoryArcs,
+          CodexData: lom.CodexData,
+        });
+        if (sum && sum.claimableCount > 0) {
+          addBadge('btn-home-almanac', sum.claimableCount, `${sum.claimableCount} Grandmaster Crown${sum.claimableCount > 1 ? 's' : ''} ready to claim!`);
+        }
+      } catch (_) {
+        // Safe fallback if optional deps are unavailable
+      }
+    }
+
+    return {
+      byButton,
+      byWing,
+      totalAlerts: byWing.all + byWing.core,
+    };
+  }
+
+  const HomeWings = {
+    STORAGE_KEY,
+    WINGS,
+    WING_BY_ID,
+    CORE_BUTTONS,
+    WING_BUTTONS,
+    ALL_BUTTONS,
+    CORE_BUTTON_IDS,
+    WING_BUTTON_IDS,
+    ALL_HEARTH_BUTTON_IDS,
+    BUTTON_TO_WING,
+    normalizeWingId,
+    getButtonsForWing,
+    isButtonVisibleInWing,
+    getWingCounts,
+    loadSavedWing,
+    saveSelectedWing,
+    computeWingBadges,
+  };
+
+  root.LOM = root.LOM || {};
+  root.LOM.HomeWings = HomeWings;
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = HomeWings;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -29,6 +29,7 @@
   const ConcertHall = window.LOM.ConcertHall || null;
   const StarForge = window.LOM.StarForge || null;
   const HallOfFame = window.LOM.HallOfFame || null;
+  const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -176,6 +177,10 @@
     hofSummary: document.getElementById('hof-summary'),
     hofTabs: document.getElementById('hof-tabs'),
     hofBody: document.getElementById('hof-body'),
+    homeCoreActions: document.getElementById('home-core-actions'),
+    homeWingBar: document.getElementById('home-wing-bar'),
+    homeWingSubtitle: document.getElementById('home-wing-subtitle'),
+    homeHearthActions: document.getElementById('home-hearth-actions'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -1423,6 +1428,103 @@
 
   // ==================== HOME TREEHOUSE HUB ====================
 
+  let activeHomeWing = HomeWings ? HomeWings.loadSavedWing() : 'all';
+
+  function renderHomeWingBar() {
+    if (!HomeWings || !el.homeWingBar) return;
+    const counts = HomeWings.getWingCounts();
+    const badges = HomeWings.computeWingBadges(state, {
+      LOM: window.LOM,
+      LandMake,
+      GrandAlmanac,
+      StarForge,
+      VillageTheater,
+    });
+    activeHomeWing = HomeWings.normalizeWingId(activeHomeWing);
+
+    el.homeWingBar.innerHTML = HomeWings.WINGS.map((w) => {
+      const isActive = w.id === activeHomeWing;
+      const cnt = counts[w.id] || 0;
+      const alertCnt = (badges.byWing && badges.byWing[w.id]) || 0;
+      const pipHtml = alertCnt > 0
+        ? `<span class="wing-alert-pip" title="${alertCnt} ready action${alertCnt > 1 ? 's' : ''}">★${alertCnt > 1 ? alertCnt : ''}</span>`
+        : '';
+      return `<button type="button" class="btn home-wing-btn${isActive ? ' active-wing' : ''}" role="tab" aria-selected="${isActive ? 'true' : 'false'}" data-home-wing="${w.id}" title="${w.desc}">${w.icon} ${w.label} <span class="wing-count-badge">${cnt}</span>${pipHtml}</button>`;
+    }).join('');
+
+    el.homeWingBar.querySelectorAll('[data-home-wing]').forEach((btn) => {
+      btn.onclick = () => selectHomeWing(btn.dataset.homeWing, true);
+    });
+
+    if (el.homeWingSubtitle) {
+      const def = HomeWings.WING_BY_ID[activeHomeWing] || HomeWings.WINGS[0];
+      const wingAlerts = (badges.byWing && badges.byWing[activeHomeWing]) || 0;
+      const alertSummary = wingAlerts > 0
+        ? ` · ★ ${wingAlerts} actionable reward${wingAlerts > 1 ? 's' : ''} ready`
+        : '';
+      el.homeWingSubtitle.textContent = `${def.icon} ${def.label}: ${def.desc}${alertSummary}`;
+    }
+
+    // Filter Hearth wing buttons cleanly without touching pinned Core buttons
+    if (el.homeHearthActions) {
+      el.homeHearthActions.querySelectorAll('button[id]').forEach((btn) => {
+        const visible = HomeWings.isButtonVisibleInWing(btn.id, activeHomeWing);
+        btn.classList.toggle('wing-hidden', !visible);
+      });
+    }
+
+    // Apply actionable ★ notification pips across Core + Hearth action buttons
+    const decorateButton = (btn) => {
+      const info = badges.byButton && badges.byButton[btn.id];
+      const existingPip = btn.querySelector('.btn-alert-pip');
+      if (btn.dataset.baseTitle === undefined) {
+        btn.dataset.baseTitle = btn.getAttribute('title') || '';
+      }
+      if (info) {
+        btn.classList.add('wing-has-alert');
+        if (!existingPip) {
+          const span = document.createElement('span');
+          span.className = 'btn-alert-pip';
+          span.setAttribute('aria-label', info.reason);
+          span.textContent = info.count > 1 ? `★${info.count}` : '★';
+          btn.appendChild(span);
+        } else {
+          existingPip.textContent = info.count > 1 ? `★${info.count}` : '★';
+        }
+        btn.setAttribute('title', btn.dataset.baseTitle ? `${btn.dataset.baseTitle} · ★ ${info.reason}` : `★ ${info.reason}`);
+      } else {
+        btn.classList.remove('wing-has-alert');
+        if (existingPip) existingPip.remove();
+        if (btn.dataset.baseTitle) btn.setAttribute('title', btn.dataset.baseTitle);
+        else btn.removeAttribute('title');
+      }
+    };
+    if (el.homeCoreActions) {
+      el.homeCoreActions.querySelectorAll('button[id]').forEach(decorateButton);
+    }
+    if (el.homeHearthActions) {
+      el.homeHearthActions.querySelectorAll('button[id]').forEach(decorateButton);
+    }
+  }
+
+  function selectHomeWing(wingId, preserveFocus = false) {
+    if (!HomeWings) return;
+    activeHomeWing = HomeWings.saveSelectedWing(wingId);
+    if (audio && typeof audio.playSwap === 'function') audio.playSwap();
+    renderHomeWingBar();
+    if (preserveFocus && el.homeWingBar) {
+      const activeBtn = el.homeWingBar.querySelector(`[data-home-wing="${activeHomeWing}"]`);
+      if (activeBtn) {
+        if (gamepadUI && gamepadUI.activeGamepadMode) {
+          gamepadUI._setFocus(activeBtn, true);
+        } else if (typeof activeBtn.focus === 'function') {
+          activeBtn.focus();
+        }
+      }
+    }
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
   function renderHomeHub() {
     const w = state.hero.weapon;
     const btnMythic = document.getElementById('btn-mythic-rush');
@@ -2466,6 +2568,9 @@
 
     // Milestone 3: 4+4 Ability & ST Deck Customizer (Home Hub)
     renderAbilityAndStDeck(el.homeAbilityDeck, el.homeAbilityPicker, el.homeStDeck, el.homeStPicker, false);
+
+    // Home Hub Master Wing Bar & Actionable ★ Pips
+    renderHomeWingBar();
 
     updateHomeXHintLabel();
     if (gamepadUI) gamepadUI.syncFocusAfterRender();
