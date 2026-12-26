@@ -1056,6 +1056,60 @@
       evolvedName: 'Solar Wyrm Aurelia', evolvedIcon: '🔥',
       evolvedDesc: 'Fires TRIPLE radiant fireballs with intense Burn!',
     },
+    lullabud: {
+      id: 'lullabud', name: 'Lullabud', icon: '🌱', color: '#82c91e',
+      desc: 'Soothing pollen regen aura & vine tackles',
+      evolvedName: 'Bloomwarden Lullabud', evolvedIcon: '🌺',
+      evolvedDesc: 'Radiant World-Tree Dryadling healing blossoms!',
+    },
+    mushboom: {
+      id: 'mushboom', name: 'Mushboom', icon: '🍄', color: '#ff922b',
+      desc: 'Explosive cinder spores + Burn burst',
+      evolvedName: 'Volcano Cap Mushboom', evolvedIcon: '💥',
+      evolvedDesc: 'Pyre Mycelium magma blasts & heavy ST surge!',
+    },
+    sahagin: {
+      id: 'sahagin', name: 'Sahagin', icon: '🐟', color: '#4dabf7',
+      desc: 'Tidal trident thrusts & defensive ward',
+      evolvedName: 'Tideblade Sahagin', evolvedIcon: '🔱',
+      evolvedDesc: 'Abyssal Leviathan lancer sweeps with Chill!',
+    },
+    siren_sprite: {
+      id: 'siren_sprite', name: 'Siren Sprite', icon: '🫧', color: '#74c0fc',
+      desc: 'Prism bubble shield & ST melody wave',
+      evolvedName: 'Undine Pearl Maiden', evolvedIcon: '🐚',
+      evolvedDesc: 'Celestial Coral aegis with rapid ST recharge!',
+    },
+    chobin_hood: {
+      id: 'chobin_hood', name: 'Chobin Hood', icon: '🏹', color: '#63e6be',
+      desc: 'Swift gale arrow volley & move speed aura',
+      evolvedName: 'Tempest Marksman Chobin', evolvedIcon: '🌪',
+      evolvedDesc: 'Sylphid Phantom arrow storms with high Crit!',
+    },
+    clockwork_owl: {
+      id: 'clockwork_owl', name: 'Clockwork Owl', icon: '🦉', color: '#72efdd',
+      desc: 'Precision cyclone dive & ST dynamo',
+      evolvedName: 'Aether Gear Strigoi', evolvedIcon: '⚙',
+      evolvedDesc: 'Chrono-Wing Astral Owl rapid ST charge!',
+    },
+    starlight_kirin: {
+      id: 'starlight_kirin', name: 'Starlight Kirin', icon: '🦄', color: '#ffe066',
+      desc: 'Radiant horn beam & critical insight aura',
+      evolvedName: 'Lumina Dawn Kirin', evolvedIcon: '☀',
+      evolvedDesc: 'Astral Halo Sovereign radiant crit beam!',
+    },
+    shadow_zero: {
+      id: 'shadow_zero', name: 'Shadow Zero', icon: '🦇', color: '#9775fa',
+      desc: 'Phantom eclipse slashes & swift crits',
+      evolvedName: 'Nightblade Zero-II', evolvedIcon: '🌙',
+      evolvedDesc: 'Abyssal Eclipse Phantom shadow frenzy!',
+    },
+    imp_trickster: {
+      id: 'imp_trickster', name: 'Imp Trickster', icon: '😈', color: '#b197fc',
+      desc: 'Hex spark barrages & boss stagger disruption',
+      evolvedName: 'Hexmaster Imp', evolvedIcon: '🔮',
+      evolvedDesc: 'Nether Jester Archon hex storms & stagger boost!',
+    },
   };
 
   /** Step 3: Trent's Orchard Produce & Workshop Golem Logic Blocks */

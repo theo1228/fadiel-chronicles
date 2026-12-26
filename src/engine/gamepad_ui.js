@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const pc = document.getElementById('pet-colosseum-modal');
+        if (pc && !pc.classList.contains('hidden')) return pc;
         const gh = document.getElementById('guild-hall-modal');
         if (gh && !gh.classList.contains('hidden')) return gh;
         const ga = document.getElementById('grand-almanac-modal');

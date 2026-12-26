@@ -90,6 +90,7 @@ const loadOrder = [
   'data/spirit_sanctuary.js',
   'data/grand_almanac.js',
   'data/guild_contracts.js',
+  'data/pet_colosseum.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -97,7 +98,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, QuestFlowchart, RingRingLand, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -586,6 +587,36 @@ assertCheck(
     rendererSrc.includes('getGuildHuntHudSnapshot') &&
     gamepadUiSrc.includes('guild-hall-modal'),
   'Guild Hall Elemental Boss Contracts parity (8 Contracts, valid Bosses & Backgrounds, 6 Affixes, 5 Hunter Ranks, 6 Quartermaster Items, UI, HUD & Gamepad)'
+);
+
+// 25. Monster Corral Evolution & Pet Colosseum Parity Gate (12 Species x 3 Stages, 6 Elements x 2, 4 Cups, 5 Shop Items, UI, HUD & Gamepad)
+const petColSpeciesValid = Boolean(PetColosseum) &&
+  Array.isArray(PetColosseum.SPECIES_CATALOG) &&
+  PetColosseum.SPECIES_CATALOG.length === 12 &&
+  PetColosseum.ELEMENTS.every((el) => PetColosseum.SPECIES_CATALOG.filter((s) => s.element === el).length === 2) &&
+  PetColosseum.SPECIES_CATALOG.every(
+    (s) => Array.isArray(s.stages) && s.stages.length === 3 && Boolean(Schemas.PET_SPECIES && Schemas.PET_SPECIES[s.id])
+  );
+const petColCupsValid = Boolean(PetColosseum) &&
+  Array.isArray(PetColosseum.COLOSSEUM_CUPS) &&
+  PetColosseum.COLOSSEUM_CUPS.length === 4 &&
+  PetColosseum.COLOSSEUM_CUPS.every(
+    (c) => Array.isArray(c.opponents) && c.opponents.length === 3 && c.opponents.every((o) => Boolean(PetColosseum.SPECIES_BY_ID[o.speciesId]))
+  );
+assertCheck(
+  petColSpeciesValid &&
+    petColCupsValid &&
+    Array.isArray(PetColosseum.BREEDER_MILESTONES) &&
+    PetColosseum.BREEDER_MILESTONES.length === 3 &&
+    Array.isArray(PetColosseum.PRIZE_SHOP_STOCK) &&
+    PetColosseum.PRIZE_SHOP_STOCK.length === 5 &&
+    indexHtml.includes('id="btn-pet-colosseum"') &&
+    indexHtml.includes('id="pet-colosseum-modal"') &&
+    mainJsSrc.includes('openPetColosseumModal') &&
+    mainJsSrc.includes('renderPetColosseumModal') &&
+    rendererSrc.includes('getPetColosseumHudSnapshot') &&
+    gamepadUiSrc.includes('pet-colosseum-modal'),
+  'Monster Corral Evolution & Pet Colosseum parity (12 Species x 3 Stages, 4 Cups, 3 Breeder Milestones, 5 Prize Shop Items, UI, HUD & Gamepad)'
 );
 
 // Print summary

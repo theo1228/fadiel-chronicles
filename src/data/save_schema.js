@@ -61,6 +61,7 @@
       SpiritSanctuary,
       GrandAlmanac,
       GuildContracts,
+      PetColosseum,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -418,6 +419,22 @@
           contractRecords: {},
           trophyIds: [],
           quartermasterPurchases: 0,
+        };
+      }
+
+      // Monster Corral Evolution & Pet Colosseum backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (PetColosseum && typeof PetColosseum.ensurePetColosseumState === 'function') {
+        PetColosseum.ensurePetColosseumState(parsed);
+      } else if (!parsed.petColosseum || typeof parsed.petColosseum !== 'object') {
+        parsed.petColosseum = {
+          speciesStages: { rabite: 1 },
+          cupRibbons: [],
+          arenaMedals: 0,
+          lifetimeMedals: 0,
+          cupsWon: 0,
+          totalDuelsWon: 0,
+          shopPurchases: 0,
+          activeMatch: null,
         };
       }
 

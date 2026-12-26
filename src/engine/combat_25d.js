@@ -239,6 +239,7 @@
       this.jumiProcFlashColor = '#72efdd';
       this.awakeningProfile = (this.heroStats && this.heroStats.awakeningProfile) || null;
       this.sanctuaryProfile = (this.heroStats && this.heroStats.sanctuaryProfile) || null;
+      this.petColProfile = (this.heroStats && this.heroStats.petColProfile) || null;
       this.guildAffixes = (this.encounter && this.encounter.isGuildContract && this.encounter.guildAffixes) || null;
 
       // Branching Mana Tree Labyrinth Boons & Cursed Relics
@@ -399,14 +400,17 @@
 
       const corralOpt = opts.corral || { activeSpecies: 'rabite', petLevel: 1, petBond: 1, customPetName: '', evolved: false };
       const petDef = Schemas.PET_SPECIES[corralOpt.activeSpecies] || Schemas.PET_SPECIES.rabite;
-      const isEvolved = Boolean(corralOpt.evolved);
-      const petMaxHp = 75 + (corralOpt.petLevel || 1) * 10 + (isEvolved ? 25 : 0);
+      const pcActive = this.petColProfile && this.petColProfile.activePet && this.petColProfile.activePet.id === petDef.id ? this.petColProfile.activePet : null;
+      const petStage = pcActive ? pcActive.stage : (corralOpt.evolved ? 2 : 1);
+      const isEvolved = Boolean(corralOpt.evolved) || petStage >= 2;
+      const petMaxHp = 75 + (corralOpt.petLevel || 1) * 10 + (petStage - 1) * 25;
       this.companion = {
         species: petDef.id,
+        stage: petStage,
         evolved: isEvolved,
         bond: Math.max(1, Math.min(5, corralOpt.petBond || 1)),
-        name: corralOpt.customPetName || (isEvolved ? petDef.evolvedName : petDef.name),
-        icon: isEvolved ? petDef.evolvedIcon : petDef.icon,
+        name: corralOpt.customPetName || (pcActive ? pcActive.name : (isEvolved ? petDef.evolvedName : petDef.name)),
+        icon: pcActive ? pcActive.icon : (isEvolved ? petDef.evolvedIcon : petDef.icon),
         level: corralOpt.petLevel || 1,
         hp: petMaxHp,
         maxHp: petMaxHp,
@@ -1075,38 +1079,76 @@
       const p = this.player;
       this.petCheerCd = 11.0;
       c.lungeTimer = 0.35;
+      const cheerMult = (this.petColProfile && this.petColProfile.activePet && this.petColProfile.activePet.cheerPowerMult) || (c.evolved ? 1.25 : 1.0);
       this._spawnGroundSigil(c.x, c.z, '#ffe066');
       if (this.audio && this.audio.playSpiritCharm) this.audio.playSpiritCharm();
       if (c.species === 'polter_box') {
-        const gAmt = c.evolved ? 35 : 22;
+        const gAmt = Math.round((c.evolved ? 35 : 22) * cheerMult);
+        const stGain = Math.round(20 * cheerMult);
         this.collectedLoot.gold += gAmt;
-        p.st = Math.min(100, p.st + 20);
+        p.st = Math.min(100, p.st + stGain);
         this._spawnBurst(c.x, c.z, 22, '#ffe066', 18);
-        this._spawnFloatingText(c.x, c.z - 48, `📦 COIN FOUNTAIN! +${gAmt}g & +20 ST!`, '#ffe066', true);
-      } else if (c.species === 'land_dragon') {
-        const dmg = Math.round(this.heroStats.totalAtk * (c.evolved ? 1.15 : 0.85));
+        this._spawnFloatingText(c.x, c.z - 48, `${c.icon} COIN FOUNTAIN! +${gAmt}g & +${stGain} ST!`, '#ffe066', true);
+      } else if (c.species === 'land_dragon' || c.species === 'mushboom') {
+        const dmg = Math.round(this.heroStats.totalAtk * (c.evolved ? 1.15 : 0.85) * cheerMult);
         for (const ang of [-0.26, 0, 0.26]) {
           this.projectiles.push({
             fromPlayer: true,
             appliesBurn: true,
-            bonusStagger: 16,
+            bonusStagger: Math.round(16 * cheerMult),
             x: c.x + c.facing * 18,
             z: c.z,
             vx: c.facing * Math.cos(ang) * 370,
             vz: Math.sin(ang) * 155,
             dmg,
             color: '#ff6b35',
-            glyph: '🔥',
+            glyph: c.species === 'mushboom' ? '💥' : '🔥',
             life: 1.4,
           });
         }
-        this._spawnFloatingText(c.x, c.z - 48, '🐉 DRACONIC CHEER VOLLEY!', '#ff8a4c', true);
-      } else {
-        const heal = c.evolved ? 26 : 18;
+        this._spawnFloatingText(c.x, c.z - 48, `${c.icon} ${c.species === 'mushboom' ? 'CINDER SPORE BLAST!' : 'DRACONIC CHEER VOLLEY!'}`, '#ff8a4c', true);
+      } else if (c.species === 'chobin_hood' || c.species === 'clockwork_owl') {
+        const dmg = Math.round(this.heroStats.totalAtk * 0.9 * cheerMult);
+        const stGain = Math.round(18 * cheerMult);
+        p.st = Math.min(100, p.st + stGain);
+        for (const ang of [-0.18, 0, 0.18]) {
+          this.projectiles.push({
+            fromPlayer: true,
+            bonusStagger: 12,
+            x: c.x + c.facing * 18,
+            z: c.z,
+            vx: c.facing * Math.cos(ang) * 420,
+            vz: Math.sin(ang) * 140,
+            dmg,
+            color: '#63e6be',
+            glyph: c.species === 'clockwork_owl' ? '⚙' : '🏹',
+            life: 1.3,
+          });
+        }
+        this._spawnFloatingText(c.x, c.z - 48, `${c.icon} GALE CHEER VOLLEY! +${stGain} ST!`, '#63e6be', true);
+      } else if (c.species === 'shadow_zero' || c.species === 'imp_trickster') {
+        const dmg = Math.round(this.heroStats.totalAtk * 1.1 * cheerMult);
+        const stag = Math.round(28 * cheerMult);
+        for (const e of this.enemies) {
+          if (e.hp > 0 && Math.abs(e.x - c.x) <= 260) {
+            this._damageEnemy(e, dmg, c.facing, false, true);
+            if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
+              e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + stag);
+              if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
+            }
+          }
+        }
+        const heal = Math.round(14 * cheerMult);
         p.hp = Math.min(p.maxHp, p.hp + heal);
-        p.st = Math.min(100, p.st + 12);
+        this._spawnBurst(c.x, c.z, 22, '#b197fc', 18);
+        this._spawnFloatingText(c.x, c.z - 48, `${c.icon} ECLIPSE HEX BURST! +${heal} HP!`, '#b197fc', true);
+      } else {
+        const heal = Math.round((c.evolved ? 26 : 18) * cheerMult);
+        const stGain = Math.round(12 * cheerMult);
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        p.st = Math.min(100, p.st + stGain);
         this._spawnBurst(p.x, p.z, 20, '#7ef2a6', 16);
-        this._spawnFloatingText(c.x, c.z - 48, `🐰 CARROT CHEER! +${heal} HP & +12 ST!`, '#7ef2a6', true);
+        this._spawnFloatingText(c.x, c.z - 48, `${c.icon} CHEER SURGE! +${heal} HP & +${stGain} ST!`, '#7ef2a6', true);
       }
       return true;
     }
@@ -1408,6 +1450,21 @@
         color,
         affixCount: count,
         label: `⚔ GUILD HUNT [${rank}] · ${count} AFFIX${count === 1 ? '' : 'ES'}`,
+      };
+    }
+
+    getPetColosseumHudSnapshot() {
+      const pc = this.petColProfile;
+      if (!pc || !pc.activePet) return null;
+      const ap = pc.activePet;
+      if ((ap.stage || 1) < 2 && (pc.ribbonCount || 0) < 1) return null;
+      const rib = pc.ribbonCount > 0 ? ` · ${pc.ribbonCount}🎀` : '';
+      return {
+        speciesId: ap.id,
+        stage: ap.stage,
+        ribbons: pc.ribbonCount || 0,
+        color: ap.color || '#ffd43b',
+        label: `🐾 ${ap.icon} STG.${ap.stage} ${ap.name.toUpperCase()}${rib}`,
       };
     }
 

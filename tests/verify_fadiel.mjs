@@ -62,6 +62,7 @@ for (const rel of [
   'data/spirit_sanctuary.js',
   'data/grand_almanac.js',
   'data/guild_contracts.js',
+  'data/pet_colosseum.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -87,6 +88,7 @@ const WeaponAwakening = sandbox.LOM.WeaponAwakening;
 const SpiritSanctuary = sandbox.LOM.SpiritSanctuary;
 const GrandAlmanac = sandbox.LOM.GrandAlmanac;
 const GuildContracts = sandbox.LOM.GuildContracts;
+const PetColosseum = sandbox.LOM.PetColosseum;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -4968,6 +4970,95 @@ check(
     ghCues.includes('playContractStamp') &&
     ghCues.includes('playHunterRankUp'),
   'guild_contracts_trophy_rankup_quartermaster_save_v7_ngplus_and_audio'
+);
+
+// === MONSTER CORRAL EVOLUTION & PET COLOSSEUM: 12 SPECIES, ANTI-DUPLICATE INCUBATION, 3-STAGE EVOLUTION, 4 CUPS, SHOP, COMBAT HUD, SAVE v7, NG+ & AUDIO ===
+const pcState = LandMake.createInitialGameState();
+pcState.corral.eggs = 5;
+pcState.essences.fire = 6;
+pcState.essences.water = 3;
+pcState.essences.wind = 3;
+pcState.spiritCoins = 2;
+
+// Anti-duplicate Fire incubation: hatches land_dragon, then mushboom, then duplicate resonance (+40 XP & +2 Medals)
+const inc1 = LandMake.incubateCorralEgg(pcState, 'fire');
+const inc2 = LandMake.incubateCorralEgg(pcState, 'fire');
+const inc3 = LandMake.incubateCorralEgg(pcState, 'fire');
+// Hatch 1 Water species -> 4 total species (triggers Breeder Milestone #1!)
+const inc4 = LandMake.incubateCorralEgg(pcState, 'water');
+check(
+  inc1.ok && inc1.isNew && inc1.species.id === 'land_dragon' &&
+    inc2.ok && inc2.isNew && inc2.species.id === 'mushboom' &&
+    inc3.ok && inc3.isNew === false && inc3.medalsGained === 2 &&
+    inc4.ok && inc4.isNew && inc4.species.id === 'sahagin' &&
+    Object.keys(pcState.petColosseum.speciesStages).length === 4,
+  'pet_colosseum_anti_duplicate_elemental_incubation_and_duplicate_medals'
+);
+
+// 3-Stage Evolution Ladder + Active Stats + Combat25D Companion & Cheer Surge & HUD Pill
+LandMake.setActivePetSpecies(pcState, 'land_dragon');
+const evoTooLow = LandMake.evolveCorralSpecies(pcState, 'land_dragon');
+pcState.corral.petLevel = 6;
+const atkBeforeEvo = LandMake.getEffectiveHeroStats(pcState).totalAtk;
+const evo2 = LandMake.evolveCorralSpecies(pcState, 'land_dragon');
+const evo3 = LandMake.evolveCorralSpecies(pcState, 'land_dragon');
+const pcStatsAfterEvo = LandMake.getEffectiveHeroStats(pcState);
+const pcFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  heroStats: pcStatsAfterEvo,
+  hero: pcState.hero,
+  corral: pcState.corral,
+});
+const cheerOk = pcFight.triggerPetCheer();
+const pcHud = pcFight.getPetColosseumHudSnapshot();
+check(
+  evoTooLow.ok === false &&
+    evo2.ok && evo2.newStage === 2 &&
+    evo3.ok && evo3.newStage === 3 &&
+    pcStatsAfterEvo.totalAtk > atkBeforeEvo &&
+    pcStatsAfterEvo.allyAtkMult >= 1.75 &&
+    pcFight.companion.stage === 3 &&
+    pcFight.companion.name === 'Emperor Ignis Bahamut' &&
+    cheerOk === true &&
+    pcHud && pcHud.stage === 3 && pcHud.label.includes('STG.3'),
+  'pet_colosseum_3_stage_evolution_hero_stats_combat_cheer_and_hud'
+);
+
+// Tactical Cup Start + Turn + Quick Resolve Cup Victory + Prize Shop + Save v7 + NG+ + Audio
+const startCup = LandMake.startPetColosseumCup(pcState, 'bronze_meadow');
+const turn1 = LandMake.stepPetColosseumTurn(pcState, 'cheer');
+const turn2 = LandMake.stepPetColosseumTurn(pcState, 'guard');
+const quickCup = LandMake.quickResolvePetColosseumCup(pcState, 'bronze_meadow');
+const eggsBeforeBuy = pcState.corral.eggs;
+const pcBuyEgg = LandMake.buyPetColosseumPrize(pcState, 'pc_mystery_egg');
+
+const pcSaved = LandMake.serializeGameState(pcState);
+const pcLegacy = JSON.parse(pcSaved);
+delete pcLegacy.petColosseum;
+const pcBackfilled = LandMake.deserializeGameState(JSON.stringify(pcLegacy), { silent: true });
+LandMake.startNewGamePlus(pcState);
+const pcAudio = new sandbox.LOM.StorybookAudio();
+pcAudio.playEggHatch();
+pcAudio.playPetEvolve();
+pcAudio.playColosseumBell();
+const pcCues = sandbox.LOM.StorybookAudio.getPetColosseumCueList();
+
+check(
+  startCup.ok &&
+    turn1.ok &&
+    turn2.ok &&
+    quickCup.ok && quickCup.victory === true &&
+    pcState.petColosseum.cupRibbons.includes('bronze_meadow') &&
+    pcBuyEgg.ok &&
+    pcState.corral.eggs === eggsBeforeBuy + 1 &&
+    pcBackfilled.ok &&
+    pcBackfilled.state.schemaVersion === 7 &&
+    Boolean(pcBackfilled.state.petColosseum) &&
+    pcState.petColosseum.cupRibbons.includes('bronze_meadow') &&
+    pcCues.includes('playEggHatch') &&
+    pcCues.includes('playPetEvolve') &&
+    pcCues.includes('playColosseumBell'),
+  'pet_colosseum_tactical_and_quick_cups_shop_save_v7_ngplus_and_audio'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

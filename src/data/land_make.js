@@ -115,6 +115,11 @@
       ? require('./guild_contracts.js')
       : (root.LOM && root.LOM.GuildContracts) || null;
 
+  const PetColosseum =
+    typeof module !== 'undefined' && module.exports
+      ? require('./pet_colosseum.js')
+      : (root.LOM && root.LOM.PetColosseum) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -294,6 +299,16 @@
         contractRecords: {},
         trophyIds: [],
         quartermasterPurchases: 0,
+      },
+      petColosseum: PetColosseum ? PetColosseum.createDefaultPetColosseumState() : {
+        speciesStages: { rabite: 1 },
+        cupRibbons: [],
+        arenaMedals: 0,
+        lifetimeMedals: 0,
+        cupsWon: 0,
+        totalDuelsWon: 0,
+        shopPurchases: 0,
+        activeMatch: null,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -673,7 +688,10 @@
     const guildHp = (GuildContracts && typeof GuildContracts.getHunterRankBonuses === 'function')
       ? (GuildContracts.getHunterRankBonuses(state).bonusHp || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp;
+    const petColHp = (PetColosseum && typeof PetColosseum.getPetColosseumBonuses === 'function')
+      ? (PetColosseum.getPetColosseumBonuses(state).bonusHp || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -1304,6 +1322,57 @@
     return GuildContracts.buyQuartermasterItem(state, itemId);
   }
 
+  // ==================== MONSTER CORRAL EVOLUTION & PET COLOSSEUM WRAPPERS ====================
+  function summarizePetColosseum(state) {
+    if (!PetColosseum) return null;
+    return PetColosseum.summarizePetColosseum(state);
+  }
+
+  function incubateCorralEgg(state, element) {
+    if (!PetColosseum) return { ok: false, reason: 'Pet Colosseum unavailable.' };
+    const res = PetColosseum.incubateElementalEgg(state, element);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function setActivePetSpecies(state, speciesId) {
+    if (!PetColosseum) return { ok: false, reason: 'Pet Colosseum unavailable.' };
+    const res = PetColosseum.setActiveCorralSpecies(state, speciesId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function evolveCorralSpecies(state, speciesId) {
+    if (!PetColosseum) return { ok: false, reason: 'Pet Colosseum unavailable.' };
+    const res = PetColosseum.evolveSpecies(state, speciesId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function startPetColosseumCup(state, cupId) {
+    if (!PetColosseum) return { ok: false, reason: 'Pet Colosseum unavailable.' };
+    return PetColosseum.startColosseumCup(state, cupId);
+  }
+
+  function stepPetColosseumTurn(state, stance) {
+    if (!PetColosseum) return { ok: false, reason: 'Pet Colosseum unavailable.' };
+    const res = PetColosseum.stepColosseumTurn(state, stance);
+    if (res && res.ok && res.victory) evaluateResonances(state);
+    return res;
+  }
+
+  function quickResolvePetColosseumCup(state, cupId) {
+    if (!PetColosseum) return { ok: false, reason: 'Pet Colosseum unavailable.' };
+    const res = PetColosseum.quickResolveColosseumCup(state, cupId);
+    if (res && res.ok && res.victory) evaluateResonances(state);
+    return res;
+  }
+
+  function buyPetColosseumPrize(state, itemId) {
+    if (!PetColosseum) return { ok: false, reason: 'Pet Colosseum unavailable.' };
+    return PetColosseum.buyPrizeShopItem(state, itemId);
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -1715,6 +1784,9 @@
     const guildBonuses = GuildContracts && typeof GuildContracts.getHunterRankBonuses === 'function'
       ? GuildContracts.getHunterRankBonuses(state)
       : { rank: 0, title: 'Guild Recruit', icon: '🛡', bonusAtk: 0, bonusHp: 0, bossDmgPct: 0, seals: 0, lifetimeSeals: 0, trophyCount: 0, totalTrophies: 8 };
+    const petColBonuses = PetColosseum && typeof PetColosseum.getPetColosseumBonuses === 'function'
+      ? PetColosseum.getPetColosseumBonuses(state)
+      : { hatchedCount: 1, totalSpecies: 12, ribbonCount: 0, totalCups: 4, grandCrown: false, bonusAtk: 0, bonusDef: 0, bonusHp: 0, bonusCrit: 0, bonusStMult: 0, bonusSpeed: 0, bonusLootPct: 0, bonusHpRegen: 0, companionDmgMult: 1.0, activePet: null };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -1732,6 +1804,7 @@
       (sanctuaryBonuses.atkBonus || 0) +
       (crownBonuses.bonusAtk || 0) +
       (guildBonuses.bonusAtk || 0) +
+      (petColBonuses.bonusAtk || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -1788,14 +1861,17 @@
       guildBonusHp: guildBonuses.bonusHp || 0,
       guildBossDmgPct: guildBonuses.bossDmgPct || 0,
       guildProfile: guildBonuses,
+      petColBonusAtk: petColBonuses.bonusAtk || 0,
+      petColBonusHp: petColBonuses.bonusHp || 0,
+      petColProfile: petColBonuses,
       orchardHealBonusPct: kitchenBonuses.orchardHealBonusPct || 0,
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -1812,6 +1888,7 @@
         (1 + (labMastery.stMultBonus || 0)) *
         (1 + (awakeningProf.stMultBonus || 0)) *
         (1 + (sanctuaryBonuses.stMultBonus || 0)) *
+        (1 + (petColBonuses.bonusStMult || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -1823,13 +1900,14 @@
         (1 + (kitchenBonuses.speedBonus || 0)) *
         (1 + (awakeningProf.speedBonus || 0)) *
         (1 + (sanctuaryBonuses.speedBonus || 0)) *
+        (1 + (petColBonuses.bonusSpeed || 0)) *
         (guestAura.speedMult || 1.0),
       instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (guestAura.lootBonusPct || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (guestAura.parryBonus || 0),
-      allyAtkMult: con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0)),
+      allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0)) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
-      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0)).toFixed(2)),
+      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0)).toFixed(2)),
       guestHpRegen: Number((guestAura.hpRegen || 0).toFixed(2)),
       noFutureMode: Boolean(state.noFutureMode),
       challengeSeals: Array.isArray(state.challengeSeals) ? state.challengeSeals.slice() : [],
@@ -2656,6 +2734,7 @@
         SpiritSanctuary,
         GrandAlmanac,
         GuildContracts,
+        PetColosseum,
       },
       options
     );
@@ -3179,6 +3258,14 @@
     buildGuildContractEncounter,
     completeGuildContract,
     buyGuildQuartermasterItem,
+    summarizePetColosseum,
+    incubateCorralEgg,
+    setActivePetSpecies,
+    evolveCorralSpecies,
+    startPetColosseumCup,
+    stepPetColosseumTurn,
+    quickResolvePetColosseumCup,
+    buyPetColosseumPrize,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

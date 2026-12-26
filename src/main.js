@@ -20,6 +20,7 @@
   const SpiritSanctuary = window.LOM.SpiritSanctuary || null;
   const GrandAlmanac = window.LOM.GrandAlmanac || null;
   const GuildContracts = window.LOM.GuildContracts || null;
+  const PetColosseum = window.LOM.PetColosseum || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -113,6 +114,12 @@
     guildSummary: document.getElementById('guild-summary'),
     guildTabs: document.getElementById('guild-tabs'),
     guildBody: document.getElementById('guild-body'),
+    btnPetColosseum: document.getElementById('btn-pet-colosseum'),
+    petColosseumModal: document.getElementById('pet-colosseum-modal'),
+    btnPetColClose: document.getElementById('btn-petcol-close'),
+    petColSummary: document.getElementById('petcol-summary'),
+    petColTabs: document.getElementById('petcol-tabs'),
+    petColBody: document.getElementById('petcol-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -7493,6 +7500,334 @@
   if (el.btnGuildHall) el.btnGuildHall.onclick = () => openGuildHallModal('contracts');
   if (el.btnGuildClose) el.btnGuildClose.onclick = () => closeGuildHallModal();
 
+  // ==================== MONSTER CORRAL EVOLUTION & PET COLOSSEUM MODAL ====================
+  let petColActiveTab = 'hatchery';
+
+  function renderPetColosseumModal() {
+    if (!el.petColosseumModal || !PetColosseum || !LandMake.summarizePetColosseum) return;
+    const sum = LandMake.summarizePetColosseum(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+    const ap = b.activePet;
+
+    if (el.petColSummary) {
+      el.petColSummary.innerHTML =
+        `Active: <b>${ap.icon} ${ap.name}</b> (Stg.${ap.stage} · Lv.${sum.petLevel} · ❤️${sum.petBond}/5) · ` +
+        `Species: <b>${b.hatchedCount}/${b.totalSpecies}</b> · Ribbons: <b>${b.ribbonCount}/${b.totalCups}</b> · ` +
+        `🏅 Medals: <b>${b.arenaMedals}</b> · Total Aura: <b>+${b.bonusAtk} ATK, +${b.bonusHp} HP, ${b.companionDmgMult.toFixed(2)}× Pet DMG</b>`;
+    }
+
+    if (el.petColTabs) {
+      const tabs = [
+        { id: 'hatchery', label: `🥚 Hatchery & Evolution (${b.hatchedCount}/${b.totalSpecies})` },
+        { id: 'arena', label: `🏟 Colosseum Cups (${b.ribbonCount}/${b.totalCups})` },
+        { id: 'shop', label: `🏅 Prize Shop (${b.arenaMedals})` },
+        { id: 'almanac', label: `👑 Breeder Almanac` },
+      ];
+      el.petColTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${petColActiveTab === t.id ? 'btn-primary' : ''}" data-petcol-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.petColTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          petColActiveTab = btn.dataset.petcolTab || 'hatchery';
+          renderPetColosseumModal();
+        };
+      });
+    }
+
+    if (!el.petColBody) return;
+
+    if (petColActiveTab === 'hatchery') {
+      const incHtml = `
+        <div style="border:1px solid #d5b47a;border-radius:10px;padding:9px 11px;margin-bottom:10px;background:rgba(255,247,225,0.92);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <b style="font-size:0.82rem;">🥚 Elemental Egg Incubator (Eggs: ${sum.eggs} · Anti-Duplicate Guaranteed!)</b>
+            <span style="font-size:0.72rem;color:#6c5334;">1 Egg + 1 Essence → hatches unowned species first (or +40 XP, +1 Bond &amp; +2 🏅 Medals)</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;">
+            ${sum.elements
+              .map((em) => {
+                const canInc = sum.eggs >= 1 && em.essenceCount >= 1;
+                return `<button class="btn ${canInc ? 'btn-primary' : ''} petcol-inc-btn" data-inc-el="${em.id}" ${canInc ? '' : 'disabled'} style="padding:6px 5px;font-size:0.72rem;text-align:center;">
+                  <div><b>${em.icon} ${em.name}</b></div>
+                  <div style="font-size:0.67rem;">${em.owned}/${em.total} · Ess:${em.essenceCount}</div>
+                </button>`;
+              })
+              .join('')}
+          </div>
+        </div>`;
+
+      const rosterHtml = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+          ${sum.species
+            .map((sp) => {
+              const d = sp.display;
+              const nextSt = sp.stage + 1;
+              const evoHint = sp.stage === 1
+                ? `Evolve Stg.2 (Lv.3 + 2 ${sp.elementMeta.icon})`
+                : sp.stage === 2
+                  ? `Mythic Apex Stg.3 (Lv.6 + 1 Coin/Ribbon)`
+                  : '★ MAX STAGE 3';
+              return `<div style="border:1.5px solid ${sp.isActive ? '#e0a800' : sp.owned ? sp.color : '#cbb082'};border-radius:10px;padding:8px 10px;background:${sp.owned ? 'rgba(255,250,236,0.94)' : 'rgba(242,235,218,0.58)'};display:flex;flex-direction:column;justify-content:space-between;gap:5px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                    <b style="font-size:0.82rem;">${sp.owned ? `${d.icon} ${d.name}` : `🔒 ${sp.stages[0].name}`}</b>
+                    <span style="font-size:0.66rem;padding:1px 6px;border-radius:999px;background:#2d241c;color:${sp.elementMeta.color};">${sp.elementMeta.icon} ${sp.owned ? `S${sp.stage}` : 'LOCKED'}</span>
+                  </div>
+                  <div style="font-size:0.7rem;color:#5d452c;margin-top:2px;">Aura: ${sp.passiveDesc}</div>
+                  <div style="font-size:0.68rem;color:#7a5e3c;">Cheer [G]: ${sp.cheerBuff}</div>
+                </div>
+                ${
+                  sp.owned
+                    ? `<div style="display:flex;gap:5px;flex-wrap:wrap;padding-top:4px;border-top:1px dashed #d7c097;">
+                        <button class="btn ${sp.isActive ? '' : 'btn-primary'} petcol-equip-btn" data-sp-id="${sp.id}" ${sp.isActive ? 'disabled' : ''} style="padding:3px 7px;font-size:0.7rem;flex:1;">${sp.isActive ? '★ Active' : 'Set Active'}</button>
+                        ${sp.stage < 3 ? `<button class="btn btn-primary petcol-evolve-btn" data-sp-id="${sp.id}" title="${evoHint}" style="padding:3px 7px;font-size:0.7rem;flex:1;">✨ Stg.${nextSt}</button>` : `<span style="font-size:0.69rem;font-weight:bold;color:#b8860b;align-self:center;">🌟 Apex</span>`}
+                      </div>`
+                    : `<div style="font-size:0.68rem;color:#8a7254;padding-top:3px;border-top:1px dashed #d7c097;">Incubate with ${sp.elementMeta.icon} ${sp.elementMeta.name} Essence</div>`
+                }
+              </div>`;
+            })
+            .join('')}
+        </div>`;
+
+      el.petColBody.innerHTML = incHtml + rosterHtml;
+      el.petColBody.querySelectorAll('.petcol-inc-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.incubateCorralEgg(state, btn.dataset.incEl);
+          if (!res || !res.ok) {
+            showToast((res && res.reason) || 'Cannot incubate egg.');
+            return;
+          }
+          if (audio && audio.playEggHatch) audio.playEggHatch();
+          autoSave();
+          renderTopStatus();
+          renderHomeHub();
+          showToast(res.isNew ? `🥚 Hatched new species: ${res.display.icon} ${res.display.name}!` : `🥚 Duplicate Resonance! +${res.xpGained} Pet XP & +${res.medalsGained} 🏅 Medals!`);
+          renderPetColosseumModal();
+        };
+      });
+      el.petColBody.querySelectorAll('.petcol-equip-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.setActivePetSpecies(state, btn.dataset.spId);
+          if (res && res.ok) {
+            if (audio && audio.playSwap) audio.playSwap();
+            autoSave();
+            renderTopStatus();
+            renderHomeHub();
+            renderPetColosseumModal();
+          }
+        };
+      });
+      el.petColBody.querySelectorAll('.petcol-evolve-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.evolveCorralSpecies(state, btn.dataset.spId);
+          if (!res || !res.ok) {
+            showToast((res && res.reason) || 'Evolution requirements not met.');
+            return;
+          }
+          if (audio && audio.playPetEvolve) audio.playPetEvolve();
+          autoSave();
+          renderTopStatus();
+          renderHomeHub();
+          showToast(`✨ Evolved into ${res.display.icon} ${res.display.name} (Stage ${res.newStage})!`);
+          renderPetColosseumModal();
+        };
+      });
+    } else if (petColActiveTab === 'arena') {
+      const m = sum.activeMatch;
+      if (m) {
+        const cup = PetColosseum.CUP_BY_ID[m.cupId];
+        const pPct = Math.max(0, Math.round((m.player.hp / Math.max(1, m.player.maxHp)) * 100));
+        const oPct = Math.max(0, Math.round((m.opponent.hp / Math.max(1, m.opponent.maxHp)) * 100));
+        el.petColBody.innerHTML = `
+          <div style="border:1.5px solid ${(cup && cup.color) || '#d5b47a'};border-radius:10px;padding:10px 12px;background:rgba(255,250,236,0.95);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
+              <b>${cup ? `${cup.icon} ${cup.name}` : 'Pet Colosseum'} — Round ${m.roundIdx + 1}/3 · Turn ${m.turn}</b>
+              <button class="btn petcol-leave-btn" style="padding:3px 9px;font-size:0.74rem;">${m.status === 'fighting' ? '🏃 Retire Match' : '← Back to Cups'}</button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px;">
+              <div style="border:1px solid #c9a66b;border-radius:9px;padding:8px 10px;background:rgba(235,248,238,0.9);">
+                <div style="font-size:0.86rem;font-weight:bold;">${m.player.icon} ${m.player.name} (Stg.${m.player.stage})</div>
+                <div style="font-size:0.72rem;color:#4a5d4e;">HP: ${m.player.hp}/${m.player.maxHp} · ATK ${m.player.atk} · DEF ${m.player.def}</div>
+                <div style="height:8px;background:#d8e2dc;border-radius:6px;overflow:hidden;margin-top:4px;"><div style="width:${pPct}%;height:100%;background:#40c057;"></div></div>
+              </div>
+              <div style="border:1px solid #c9a66b;border-radius:9px;padding:8px 10px;background:rgba(253,237,236,0.9);">
+                <div style="font-size:0.86rem;font-weight:bold;">${m.opponent.icon} ${m.opponent.name} (${m.opponent.title})</div>
+                <div style="font-size:0.72rem;color:#6c3b3b;">HP: ${m.opponent.hp}/${m.opponent.maxHp} · ATK ${m.opponent.atk} · DEF ${m.opponent.def}</div>
+                <div style="height:8px;background:#eed9d8;border-radius:6px;overflow:hidden;margin-top:4px;"><div style="width:${oPct}%;height:100%;background:#e03131;"></div></div>
+              </div>
+            </div>
+            ${
+              m.status === 'fighting'
+                ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px;">
+                    <button class="btn btn-primary petcol-cmd-btn" data-cmd="assault" style="flex:1;">⚔ Assault Strike</button>
+                    <button class="btn petcol-cmd-btn" data-cmd="guard" style="flex:1;">🛡 Guard &amp; Heal (+14% HP)</button>
+                    <button class="btn btn-primary petcol-cmd-btn" data-cmd="cheer" ${m.cheerCd > 0 ? 'disabled' : ''} style="flex:1;">🐾✨ Cheer Burst ${m.cheerCd > 0 ? `(CD ${m.cheerCd})` : '(READY!)'}</button>
+                  </div>`
+                : `<div style="padding:8px;border-radius:8px;margin-bottom:9px;background:${m.status === 'victory' ? 'rgba(255,243,191,0.95)' : 'rgba(248,224,224,0.9)'};font-weight:bold;text-align:center;">
+                    ${m.status === 'victory' ? `🏆 CUP CHAMPION! Earned +${m.rewards.medalsEarned} 🏅 Medals &amp; +${m.rewards.goldEarned}g!` : '💫 Defeated! Earned +1 🏅 Consolation Medal &amp; +15 Pet XP.'}
+                  </div>`
+            }
+            <div style="max-height:150px;overflow-y:auto;font-size:0.73rem;font-family:monospace;background:#241c16;color:#f8ebd2;padding:8px 10px;border-radius:8px;line-height:1.45;">
+              ${m.log.slice(-10).map((line) => `<div>${line}</div>`).join('')}
+            </div>
+          </div>`;
+        el.petColBody.querySelectorAll('.petcol-cmd-btn').forEach((btn) => {
+          btn.onclick = () => {
+            const res = LandMake.stepPetColosseumTurn(state, btn.dataset.cmd);
+            if (!res || !res.ok) {
+              showToast((res && res.reason) || 'Unable to execute turn.');
+              return;
+            }
+            if (res.victory && audio && audio.playColosseumBell) audio.playColosseumBell();
+            else if (audio && audio.playSwap) audio.playSwap();
+            if (res.finished) {
+              autoSave();
+              renderTopStatus();
+              renderHomeHub();
+            }
+            renderPetColosseumModal();
+          };
+        });
+        const leaveBtn = el.petColBody.querySelector('.petcol-leave-btn');
+        if (leaveBtn) {
+          leaveBtn.onclick = () => {
+            if (state.petColosseum) state.petColosseum.activeMatch = null;
+            renderPetColosseumModal();
+          };
+        }
+      } else {
+        el.petColBody.innerHTML = `
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:9px;">
+            ${sum.cups
+              .map(
+                (c) => `<div style="border:1.5px solid ${c.won ? '#e0a800' : c.color};border-radius:10px;padding:10px 12px;background:rgba(255,250,236,0.94);display:flex;flex-direction:column;justify-content:space-between;gap:6px;">
+                  <div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <b style="font-size:0.88rem;">${c.icon} ${c.name}</b>
+                      <span style="font-size:0.7rem;font-weight:bold;color:${c.won ? '#b8860b' : '#6c5334'};">${c.won ? `🎀 ${c.ribbonName}` : `Rec. Lv.${c.recLevel}+`}</span>
+                    </div>
+                    <div style="font-size:0.72rem;color:#5d452c;margin-top:3px;">3-Round Bracket · Rewards: <b>+${c.medalReward} 🏅 Medals</b>, <b>+${c.goldReward}g</b>, <b>+${c.xpReward} Pet XP</b></div>
+                  </div>
+                  <div style="display:flex;gap:6px;padding-top:4px;border-top:1px dashed #d7c097;">
+                    <button class="btn btn-primary petcol-start-btn" data-cup-id="${c.id}" style="flex:1;padding:5px 8px;font-size:0.75rem;">⚔ Enter Cup (Tactical)</button>
+                    <button class="btn petcol-quick-btn" data-cup-id="${c.id}" style="padding:5px 8px;font-size:0.75rem;">⚡ Quick Resolve</button>
+                  </div>
+                </div>`
+              )
+              .join('')}
+          </div>`;
+        el.petColBody.querySelectorAll('.petcol-start-btn').forEach((btn) => {
+          btn.onclick = () => {
+            const res = LandMake.startPetColosseumCup(state, btn.dataset.cupId);
+            if (res && res.ok) {
+              if (audio && audio.playColosseumBell) audio.playColosseumBell();
+              renderPetColosseumModal();
+            }
+          };
+        });
+        el.petColBody.querySelectorAll('.petcol-quick-btn').forEach((btn) => {
+          btn.onclick = () => {
+            const res = LandMake.quickResolvePetColosseumCup(state, btn.dataset.cupId);
+            if (res && res.ok) {
+              if (audio && audio.playColosseumBell) audio.playColosseumBell();
+              autoSave();
+              renderTopStatus();
+              renderHomeHub();
+              showToast(res.victory ? `🏆 Quick-Resolved Cup Victory! +${res.rewards.medalsEarned} 🏅 Medals!` : '💫 Quick-Resolve ended in defeat (+1 🏅 Medal & +15 XP).');
+              renderPetColosseumModal();
+            }
+          };
+        });
+      }
+    } else if (petColActiveTab === 'shop') {
+      el.petColBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+          ${sum.prizeShop
+            .map((it) => {
+              const canBuy = b.arenaMedals >= it.costMedals;
+              return `<div style="border:1.5px solid #c9a66b;border-radius:10px;padding:10px 12px;background:rgba(255,250,236,0.92);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                <div>
+                  <div style="font-size:0.86rem;font-weight:bold;">${it.icon} ${it.name}</div>
+                  <div style="font-size:0.73rem;color:#6c5334;margin-top:2px;">${it.desc}</div>
+                </div>
+                <button class="btn ${canBuy ? 'btn-primary' : ''} petcol-buy-btn" data-shop-id="${it.id}" ${canBuy ? '' : 'disabled'} style="padding:5px 10px;font-size:0.76rem;white-space:nowrap;">🏅 ${it.costMedals}</button>
+              </div>`;
+            })
+            .join('')}
+        </div>`;
+      el.petColBody.querySelectorAll('.petcol-buy-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.buyPetColosseumPrize(state, btn.dataset.shopId);
+          if (!res || !res.ok) {
+            showToast((res && res.reason) || 'Unable to redeem Medals.');
+            return;
+          }
+          if (audio && audio.playContractStamp) audio.playContractStamp();
+          autoSave();
+          renderTopStatus();
+          renderHomeHub();
+          showToast(`🏅 Redeemed ${res.item.icon} ${res.item.name}! (${res.medalsRemaining} Medals left)`);
+          renderPetColosseumModal();
+        };
+      });
+    } else {
+      el.petColBody.innerHTML = `
+        <div style="margin-bottom:10px;">
+          <div style="font-size:0.84rem;font-weight:bold;margin-bottom:6px;">🐾 Breeder Almanac Milestones (${b.hatchedCount}/${b.totalSpecies} Species · Title: ${b.breederTitle})</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+            ${sum.milestones
+              .map(
+                (ms) => `<div style="border:1.5px solid ${ms.unlocked ? '#e0a800' : '#cbb082'};border-radius:9px;padding:9px;background:${ms.unlocked ? 'rgba(255,244,196,0.95)' : 'rgba(246,238,220,0.65)'};text-align:center;">
+                  <div style="font-size:1.25rem;">${ms.icon}</div>
+                  <div style="font-size:0.78rem;font-weight:bold;">${ms.title} (${ms.threshold}/12)</div>
+                  <div style="font-size:0.7rem;color:#5d452c;margin-top:3px;">${ms.desc}</div>
+                </div>`
+              )
+              .join('')}
+          </div>
+        </div>
+        <div>
+          <div style="font-size:0.84rem;font-weight:bold;margin-bottom:6px;">🎀 Colosseum Cup Ribbons (${b.ribbonCount}/${b.totalCups} · Each: +1 ATK, +10 HP &amp; +8% Companion DMG${b.grandCrown ? ' · 👑 GRAND BREEDER CROWN ACTIVE!' : ''})</div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;">
+            ${sum.cups
+              .map(
+                (c) => `<div style="border:1.5px solid ${c.won ? '#e0a800' : '#cbb082'};border-radius:9px;padding:8px;background:${c.won ? 'rgba(255,246,204,0.95)' : 'rgba(245,238,222,0.58)'};text-align:center;">
+                  <div style="font-size:1.2rem;">${c.won ? '🎀' : '🔒'}</div>
+                  <div style="font-size:0.74rem;font-weight:bold;">${c.ribbonName}</div>
+                  <div style="font-size:0.68rem;color:#6c5334;">${c.icon} ${c.name}</div>
+                </div>`
+              )
+              .join('')}
+          </div>
+        </div>`;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openPetColosseumModal(tab) {
+    if (!el.petColosseumModal || !PetColosseum) return;
+    if (tab) petColActiveTab = tab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderPetColosseumModal();
+    el.petColosseumModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closePetColosseumModal() {
+    if (!el.petColosseumModal || el.petColosseumModal.classList.contains('hidden')) return;
+    el.petColosseumModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnPetColosseum) el.btnPetColosseum.onclick = () => openPetColosseumModal('hatchery');
+  if (el.btnPetColClose) el.btnPetColClose.onclick = () => closePetColosseumModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -7902,6 +8237,10 @@
       }
     }
     if (e.code === 'Escape') {
+      if (el.petColosseumModal && !el.petColosseumModal.classList.contains('hidden')) {
+        closePetColosseumModal();
+        return;
+      }
       if (el.guildHallModal && !el.guildHallModal.classList.contains('hidden')) {
         closeGuildHallModal();
         return;
@@ -8198,6 +8537,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.petColosseumModal && !el.petColosseumModal.classList.contains('hidden')) return 'pause';
         if (el.guildHallModal && !el.guildHallModal.classList.contains('hidden')) return 'pause';
         if (el.grandAlmanacModal && !el.grandAlmanacModal.classList.contains('hidden')) return 'pause';
         if (el.spiritSanctuaryModal && !el.spiritSanctuaryModal.classList.contains('hidden')) return 'pause';
@@ -8219,7 +8559,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.guildHallModal && !el.guildHallModal.classList.contains('hidden')) closeGuildHallModal();
+        if (el.petColosseumModal && !el.petColosseumModal.classList.contains('hidden')) closePetColosseumModal();
+        else if (el.guildHallModal && !el.guildHallModal.classList.contains('hidden')) closeGuildHallModal();
         else if (el.grandAlmanacModal && !el.grandAlmanacModal.classList.contains('hidden')) closeGrandAlmanacModal();
         else if (el.spiritSanctuaryModal && !el.spiritSanctuaryModal.classList.contains('hidden')) closeSpiritSanctuaryModal();
         else if (el.weaponAwakeningModal && !el.weaponAwakeningModal.classList.contains('hidden')) closeWeaponAwakeningModal();

@@ -2226,6 +2226,27 @@
       });
     }
 
+    /** Playful sparkling chime when incubating & hatching a new Monster Egg */
+    playEggHatch() {
+      [440.0, 554.37, 659.25, 880.0, 1108.73].forEach((f, i) => {
+        this._tone(f, 0.24, 'triangle', 0.10, null, i * 0.055);
+      });
+    }
+
+    /** Radiant ascending arpeggio when a Monster evolves to Stage 2/3 */
+    playPetEvolve() {
+      [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((f, i) => {
+        this._tone(f, 0.36, i % 2 === 0 ? 'triangle' : 'sine', 0.11, null, i * 0.05);
+      });
+    }
+
+    /** Crisp brass arena bell when starting or winning a Pet Colosseum Cup */
+    playColosseumBell() {
+      [329.63, 493.88, 659.25, 987.77].forEach((f, i) => {
+        this._tone(f, 0.34, 'triangle', 0.11, null, i * 0.06);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2260,6 +2281,10 @@
 
     static getGuildCueList() {
       return ['playGuildHorn', 'playContractStamp', 'playHunterRankUp'];
+    }
+
+    static getPetColosseumCueList() {
+      return ['playEggHatch', 'playPetEvolve', 'playColosseumBell'];
     }
   }
 
