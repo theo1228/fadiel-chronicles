@@ -106,6 +106,7 @@ const loadOrder = [
   'data/seasonal_festivals.js',
   'data/run_chronicles.js',
   'data/audio_studio.js',
+  'data/map_blueprints.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'engine/difficulty_manager.js',
@@ -115,7 +116,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, CommandPalette, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, CommandPalette, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -988,6 +989,29 @@ assertCheck(
     mainJsSrc.includes("target === 'audio_studio'") &&
     gamepadUiSrc.includes('audio-studio-modal'),
   'Chamber Audio Mixer Studio & Sanctuary Soundscapes parity (15 BGM × 10 Ambiences, 4 Presets, 3 Custom Slots, Measure-Preserving OST, UI & Gamepad)'
+);
+
+// 43. 6x6 World Map Blueprint Share & Curated Master Layouts Parity Gate (FDMP1 Codec, 3 Curated Layouts w/ Valid Artifacts, SVG Mini-Grid, Ownership Guard, UI & Gamepad)
+const bpLayoutsValid = Boolean(MapBlueprints) &&
+  Array.isArray(MapBlueprints.CURATED_LAYOUTS) &&
+  MapBlueprints.CURATED_LAYOUTS.length === 3 &&
+  MapBlueprints.CURATED_LAYOUTS.every((l) =>
+    Array.isArray(l.entries) &&
+    l.entries.length >= 7 &&
+    l.entries.every((e) => Boolean(Schemas.ARTIFACTS[e.artifactId]) && e.col >= 0 && e.col < 6 && e.row >= 0 && e.row < 6)
+  );
+assertCheck(
+  bpLayoutsValid &&
+    typeof MapBlueprints.exportBlueprintCode === 'function' &&
+    typeof MapBlueprints.parseBlueprintCode === 'function' &&
+    typeof MapBlueprints.buildBlueprintPreviewSvg === 'function' &&
+    typeof MapBlueprints.applyBlueprint === 'function' &&
+    indexHtml.includes('id="map-blueprints-modal"') &&
+    mainJsSrc.includes('openMapBlueprintsModal') &&
+    mainJsSrc.includes('renderMapBlueprintsModal') &&
+    mainJsSrc.includes("target === 'map_blueprints'") &&
+    gamepadUiSrc.includes('map-blueprints-modal'),
+  '6x6 World Map Blueprint Share & Curated Layouts parity (FDMP1 Codec, 3 Valid Layouts, SVG Preview, Ownership Guard, UI & Gamepad)'
 );
 
 // Print summary

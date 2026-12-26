@@ -36,6 +36,7 @@
   const SeasonalFestivals = window.LOM.SeasonalFestivals || null;
   const RunChronicles = window.LOM.RunChronicles || null;
   const AudioStudio = window.LOM.AudioStudio || null;
+  const MapBlueprints = window.LOM.MapBlueprints || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -214,6 +215,11 @@
     asSummary: document.getElementById('as-summary'),
     asTabs: document.getElementById('as-tabs'),
     asBody: document.getElementById('as-body'),
+    mapBlueprintsModal: document.getElementById('map-blueprints-modal'),
+    btnBpClose: document.getElementById('btn-bp-close'),
+    bpSummary: document.getElementById('bp-summary'),
+    bpTabs: document.getElementById('bp-tabs'),
+    bpBody: document.getElementById('bp-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -1293,8 +1299,14 @@
 
   function renderQuickTravel() {
     const placedIds = Object.keys(state.placedArtifacts || {});
+    const bpBtnHtml = MapBlueprints
+      ? '<button id="btn-map-blueprints" class="btn btn-primary" style="padding:4px 9px;font-size:0.78rem;margin-left:auto;">🗺 Blueprints</button>'
+      : '';
     if (placedIds.length === 0) {
-      el.quickTravelBar.innerHTML = '<span class="muted">Place your Mailbox on the parchment to unlock Quick-Travel.</span>';
+      el.quickTravelBar.innerHTML =
+        '<span class="muted">Place your Mailbox on the parchment to unlock Quick-Travel.</span>' + bpBtnHtml;
+      const bpBtn = document.getElementById('btn-map-blueprints');
+      if (bpBtn) bpBtn.onclick = () => openMapBlueprintsModal('curated');
       return;
     }
     el.quickTravelBar.innerHTML =
@@ -1305,8 +1317,9 @@
           const hasQ = Boolean(LandMake.getActiveQuestForLand(state, artId));
           return `<button class="btn" data-qt="${artId}" style="padding:4px 9px;font-size:0.78rem;">${art.icon} ${art.landName}${hasQ ? ' (!)' : ''}</button>`;
         })
-        .join('');
-    el.quickTravelBar.querySelectorAll('button').forEach((b) => {
+        .join('') +
+      bpBtnHtml;
+    el.quickTravelBar.querySelectorAll('button[data-qt]').forEach((b) => {
       b.onclick = () => {
         const artId = b.dataset.qt;
         const pos = state.placedArtifacts[artId];
@@ -1317,6 +1330,8 @@
         else promptEnterDungeon(tile);
       };
     });
+    const bpBtn = document.getElementById('btn-map-blueprints');
+    if (bpBtn) bpBtn.onclick = () => openMapBlueprintsModal('curated');
   }
 
   function renderWorldResonances() {
@@ -4057,6 +4072,169 @@
 
   if (el.btnAsClose) el.btnAsClose.onclick = () => closeAudioStudioModal();
   if (el.btnJukebox) el.btnJukebox.onclick = () => openAudioStudioModal('mixer');
+
+  // ==================== 6x6 WORLD MAP BLUEPRINTS & CURATED LAYOUTS MODAL ====================
+  let bpActiveTab = 'curated';
+  let bpImportDraft = '';
+  let bpImportPreview = null;
+
+  function renderMapBlueprintsModal() {
+    if (!el.mapBlueprintsModal || !MapBlueprints) return;
+    const owned = MapBlueprints.getOwnedArtifactSet(state);
+    const placedCount = Object.keys(state.placedArtifacts || {}).length;
+
+    if (el.bpSummary) {
+      el.bpSummary.innerHTML =
+        `Owned Artifacts: <b>${owned.size}/36</b> · Placed on 6×6 Map: <b>${placedCount}</b> · ` +
+        `Active World Resonances: <b>${(state.activeResonances || []).length}/${(Schemas.WORLD_RESONANCES || []).length}</b> · Free Safe Rearrange (preserves Cleared Lands!)`;
+    }
+
+    if (el.bpTabs) {
+      const tabs = [
+        { id: 'curated', label: '✨ 3 Curated Master Layouts' },
+        { id: 'code', label: '📋 Export / Import Code (FDMP1)' },
+      ];
+      el.bpTabs.innerHTML = tabs.map((t) =>
+        `<button class="btn${bpActiveTab === t.id ? ' btn-primary' : ''}" data-bp-tab="${t.id}" style="font-size:0.78rem;padding:5px 10px;">${t.label}</button>`
+      ).join('');
+      el.bpTabs.querySelectorAll('[data-bp-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          bpActiveTab = btn.dataset.bpTab;
+          renderMapBlueprintsModal();
+        };
+      });
+    }
+
+    if (!el.bpBody) return;
+
+    if (bpActiveTab === 'curated') {
+      const cards = MapBlueprints.CURATED_LAYOUTS.map((lay) => {
+        const pv = MapBlueprints.previewBlueprint(state, lay.entries, Schemas);
+        const svg = MapBlueprints.buildBlueprintPreviewSvg(lay.entries, pv.ownedSet, Schemas);
+        const resNames = pv.resonances.length > 0
+          ? pv.resonances.map((r) => `${r.icon} ${r.name}`).join(' · ')
+          : 'Collect more partner Artifacts to awaken Resonances!';
+        return `<div style="display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:10px;border:1.5px solid ${lay.color};background:#fffdf7;margin-bottom:9px;flex-wrap:wrap;">
+          <div style="flex-shrink:0;">${svg}</div>
+          <div style="flex:1;min-width:220px;font-size:0.78rem;">
+            <div style="font-size:0.92rem;font-weight:bold;margin-bottom:3px;">${lay.icon} ${lay.name}</div>
+            <div class="muted" style="font-size:0.73rem;margin-bottom:5px;">${lay.desc}</div>
+            <div style="margin-bottom:4px;">Owned Lands Ready: <b>${pv.ownedCount}/${pv.totalEntries}</b> · Resonances Awakened: <b>${pv.resonances.length}</b></div>
+            <div style="font-size:0.71rem;color:#4f7a53;margin-bottom:8px;">${resNames}</div>
+            <button class="btn btn-primary" data-bp-apply-layout="${lay.id}" ${pv.ownedCount === 0 ? 'disabled' : ''} style="font-size:0.74rem;padding:5px 11px;">✨ Apply Owned Lands (${pv.ownedCount})</button>
+          </div>
+        </div>`;
+      }).join('');
+      el.bpBody.innerHTML = cards;
+      el.bpBody.querySelectorAll('[data-bp-apply-layout]').forEach((btn) => {
+        btn.onclick = () => {
+          const lay = MapBlueprints.LAYOUT_BY_ID[btn.dataset.bpApplyLayout];
+          if (!lay) return;
+          const res = LandMake.applyMapBlueprintEntries(state, lay.entries);
+          if (res.ok) {
+            if (res.newlyAwakened.length > 0 && audio.playResonance) audio.playResonance();
+            else if (audio.playArtifactPlace) audio.playArtifactPlace();
+            autoSave();
+            renderOverworld();
+            renderTopStatus();
+            showToast(`${lay.icon} Applied "${lay.name}": placed ${res.appliedCount} owned Lands (${res.activeResonancesCount} active Resonances)!`);
+            renderMapBlueprintsModal();
+          } else showToast(res.reason);
+        };
+      });
+    } else {
+      const exp = LandMake.exportMapBlueprint(state, (state.hero && state.hero.name) ? `${state.hero.name}'s Fa'Diel` : 'Fa\'Diel Map');
+      const curSvg = MapBlueprints.buildBlueprintPreviewSvg(exp.entries, owned, Schemas);
+      let previewBlock = '';
+      if (bpImportPreview) {
+        if (!bpImportPreview.ok) {
+          previewBlock = `<div style="padding:7px 9px;border-radius:8px;border:1px solid #c92a2a;background:#fff5f5;color:#c92a2a;font-size:0.75rem;margin-top:8px;">✕ ${bpImportPreview.reason}</div>`;
+        } else {
+          const pv = MapBlueprints.previewBlueprint(state, bpImportPreview.entries, Schemas);
+          const pSvg = MapBlueprints.buildBlueprintPreviewSvg(bpImportPreview.entries, pv.ownedSet, Schemas);
+          previewBlock = `<div style="display:flex;gap:12px;align-items:center;padding:9px 11px;border-radius:9px;border:1.5px solid #2f9e44;background:#ebfbee;margin-top:8px;flex-wrap:wrap;">
+            <div>${pSvg}</div>
+            <div style="flex:1;min-width:200px;font-size:0.76rem;">
+              <b>📜 Preview: ${bpImportPreview.name}</b>
+              <div style="margin:3px 0;">Owned Lands Ready: <b>${pv.ownedCount}/${pv.totalEntries}</b> · Resonances: <b>${pv.resonances.length}</b></div>
+              <button id="btn-bp-apply-import" class="btn btn-primary" ${pv.ownedCount === 0 ? 'disabled' : ''} style="font-size:0.74rem;padding:4px 10px;">✨ Apply Imported Blueprint</button>
+            </div>
+          </div>`;
+        }
+      }
+      el.bpBody.innerHTML = `
+        <div style="display:flex;gap:12px;align-items:center;padding:9px 11px;border-radius:10px;border:1.5px solid #d5bd8a;background:#fffdf7;margin-bottom:10px;flex-wrap:wrap;">
+          <div>${curSvg}</div>
+          <div style="flex:1;min-width:220px;font-size:0.77rem;">
+            <b>📤 Export Current 6×6 Map Blueprint (${exp.count} Lands)</b>
+            <textarea id="bp-export-code" readonly rows="2" style="width:100%;margin:5px 0;padding:6px;border-radius:7px;border:1px solid #cfae70;font-family:monospace;font-size:0.72rem;box-sizing:border-box;">${exp.code}</textarea>
+            <button id="btn-bp-copy-code" class="btn btn-primary" style="font-size:0.73rem;padding:4px 10px;">📋 Copy FDMP1 Blueprint Code</button>
+          </div>
+        </div>
+        <div style="padding:9px 11px;border-radius:10px;border:1.5px solid #cfae70;background:#fffaf0;font-size:0.77rem;">
+          <b>📥 Import &amp; Preview a Shared Blueprint Code</b>
+          <textarea id="bp-import-input" rows="2" placeholder="Paste FDMP1:... blueprint code here" style="width:100%;margin:5px 0;padding:6px;border-radius:7px;border:1px solid #cfae70;font-family:monospace;font-size:0.72rem;box-sizing:border-box;">${bpImportDraft}</textarea>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button id="btn-bp-preview-import" class="btn" style="font-size:0.73rem;padding:4px 10px;">🔍 Preview Blueprint</button>
+          </div>
+          ${previewBlock}
+        </div>
+      `;
+      const copyBtn = document.getElementById('btn-bp-copy-code');
+      if (copyBtn) {
+        copyBtn.onclick = () => {
+          if (navigator && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(exp.code).then(() => showToast('📋 Copied 6×6 Blueprint Code (FDMP1)!')).catch(() => showToast('📋 Blueprint Code ready to copy!'));
+          } else showToast('📋 Blueprint Code ready!');
+        };
+      }
+      const inp = document.getElementById('bp-import-input');
+      const prevBtn = document.getElementById('btn-bp-preview-import');
+      if (prevBtn) {
+        prevBtn.onclick = () => {
+          bpImportDraft = inp ? inp.value.trim() : '';
+          bpImportPreview = MapBlueprints.parseBlueprintCode(bpImportDraft, Schemas);
+          renderMapBlueprintsModal();
+        };
+      }
+      const applyImp = document.getElementById('btn-bp-apply-import');
+      if (applyImp && bpImportPreview && bpImportPreview.ok) {
+        applyImp.onclick = () => {
+          const res = LandMake.applyMapBlueprintCode(state, bpImportDraft);
+          if (res.ok) {
+            if (res.newlyAwakened.length > 0 && audio.playResonance) audio.playResonance();
+            else if (audio.playArtifactPlace) audio.playArtifactPlace();
+            autoSave();
+            renderOverworld();
+            renderTopStatus();
+            showToast(`🗺 Applied Imported Blueprint "${res.name}" (${res.appliedCount} owned Lands)!`);
+            renderMapBlueprintsModal();
+          } else showToast(res.reason);
+        };
+      }
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openMapBlueprintsModal(tab) {
+    if (!el.mapBlueprintsModal || !MapBlueprints) return;
+    if (tab) bpActiveTab = tab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderMapBlueprintsModal();
+    el.mapBlueprintsModal.classList.remove('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeMapBlueprintsModal() {
+    if (!el.mapBlueprintsModal || el.mapBlueprintsModal.classList.contains('hidden')) return;
+    el.mapBlueprintsModal.classList.add('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnBpClose) el.btnBpClose.onclick = () => closeMapBlueprintsModal();
 
   function openNewGamePlusModal() {
     const ngp = window.LOM && window.LOM.NewGamePlus;
@@ -10953,6 +11131,7 @@
       if (target === 'spirit_sanctuary') { switchScreen('home'); openSpiritSanctuaryModal('harmony'); return; }
       if (target === 'daily_board') { switchScreen('home'); openDailyBoardModal(); return; }
       if (target === 'world_events') { switchScreen('overworld'); openWorldEventsModal(); return; }
+      if (target === 'map_blueprints') { switchScreen('overworld'); openMapBlueprintsModal('curated'); return; }
       if (target === 'quest_flowchart') { openQuestFlowchartModal(); return; }
       if (target === 'ring_land') { switchScreen('home'); openRingLandModal(); return; }
       if (target === 'constellation') { switchScreen('home'); openConstellationModal(); return; }
@@ -11515,6 +11694,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.mapBlueprintsModal && !el.mapBlueprintsModal.classList.contains('hidden')) {
+        closeMapBlueprintsModal();
+        return;
+      }
       if (el.audioStudioModal && !el.audioStudioModal.classList.contains('hidden')) {
         closeAudioStudioModal();
         return;
@@ -11871,6 +12054,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.mapBlueprintsModal && !el.mapBlueprintsModal.classList.contains('hidden')) return 'pause';
         if (el.audioStudioModal && !el.audioStudioModal.classList.contains('hidden')) return 'pause';
         if (el.commandPaletteModal && !el.commandPaletteModal.classList.contains('hidden')) return 'pause';
         if (el.seasonalFestivalsModal && !el.seasonalFestivalsModal.classList.contains('hidden')) return 'pause';
@@ -11906,7 +12090,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.audioStudioModal && !el.audioStudioModal.classList.contains('hidden')) closeAudioStudioModal();
+        if (el.mapBlueprintsModal && !el.mapBlueprintsModal.classList.contains('hidden')) closeMapBlueprintsModal();
+        else if (el.audioStudioModal && !el.audioStudioModal.classList.contains('hidden')) closeAudioStudioModal();
         else if (el.commandPaletteModal && !el.commandPaletteModal.classList.contains('hidden')) closeCommandPaletteModal();
         else if (el.seasonalFestivalsModal && !el.seasonalFestivalsModal.classList.contains('hidden')) closeSeasonalFestivalsModal();
         else if (el.buildWorkbenchModal && !el.buildWorkbenchModal.classList.contains('hidden')) closeBuildWorkbenchModal();

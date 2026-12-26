@@ -78,6 +78,7 @@ for (const rel of [
   'data/seasonal_festivals.js',
   'data/run_chronicles.js',
   'data/audio_studio.js',
+  'data/map_blueprints.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'data/save_schema.js',
@@ -6221,6 +6222,53 @@ check(
     asClear1.ok &&
     asAfterClear.soundscape_1 === null,
   'audio_studio_15_tracks_10_ambiences_4_presets_3_custom_slots_and_measure_preserving_ost'
+);
+
+// === 6x6 WORLD MAP BLUEPRINT SHARE & CURATED MASTER LAYOUTS: FDMP1 ROUNDTRIP, OWNERSHIP GUARD, CLEARED PRESERVATION, RESONANCES & SVG PREVIEW ===
+const MapBlueprints = sandbox.LOM.MapBlueprints;
+const bpState = LandMake.createInitialGameState();
+// Give player 5 artifacts (mailbox, mossy_stone, flame_crystal, sunken_bell, glass_prism) and clear mossy_stone!
+LandMake.placeArtifact(bpState, 'mailbox', 0, 0);
+if (!bpState.inventoryArtifacts.includes('mossy_stone')) bpState.inventoryArtifacts.push('mossy_stone');
+if (!bpState.inventoryArtifacts.includes('flame_crystal')) bpState.inventoryArtifacts.push('flame_crystal');
+if (!bpState.inventoryArtifacts.includes('sunken_bell')) bpState.inventoryArtifacts.push('sunken_bell');
+if (!bpState.inventoryArtifacts.includes('glass_prism')) bpState.inventoryArtifacts.push('glass_prism');
+LandMake.placeArtifact(bpState, 'mossy_stone', 1, 0);
+bpState.grid[0][1].cleared = true; // Must survive relocation!
+
+// Apply Starter Harmony Circle (7 entries, player owns 5 -> should place ONLY 5 owned, never conjure unowned!)
+const bpStarter = MapBlueprints.LAYOUT_BY_ID.starter_harmony;
+const bpPreview = MapBlueprints.previewBlueprint(bpState, bpStarter.entries, Schemas);
+const bpSvg = MapBlueprints.buildBlueprintPreviewSvg(bpStarter.entries, bpPreview.ownedSet, Schemas);
+const bpApply = LandMake.applyMapBlueprintEntries(bpState, bpStarter.entries);
+const bpMossyPos = bpState.placedArtifacts.mossy_stone;
+const bpMossyStillCleared = Boolean(bpMossyPos && bpState.grid[bpMossyPos.row][bpMossyPos.col].cleared);
+const bpOwnedAfterApply = MapBlueprints.getOwnedArtifactSet(bpState).size;
+
+// Export FDMP1 code -> parse -> re-apply cleanly, and verify invalid code rejection
+const bpExport = LandMake.exportMapBlueprint(bpState, 'Harmony Test');
+const bpParsed = MapBlueprints.parseBlueprintCode(bpExport.code, Schemas);
+const bpBad = MapBlueprints.parseBlueprintCode('INVALID_CODE', Schemas);
+const bpReapply = LandMake.applyMapBlueprintCode(bpState, bpExport.code);
+
+check(
+  bpPreview.ownedCount === 5 &&
+    bpPreview.missingCount === 2 &&
+    bpPreview.resonances.length >= 2 &&
+    bpSvg.startsWith('<svg') &&
+    bpApply.ok &&
+    bpApply.appliedCount === 5 &&
+    bpMossyPos && bpMossyPos.col === 3 && bpMossyPos.row === 2 &&
+    bpMossyStillCleared === true &&
+    bpOwnedAfterApply === 5 &&
+    !bpState.placedArtifacts.crown_of_thorns && // Ownership guard: never conjured!
+    bpState.activeResonances.includes('hearth_meadow') &&
+    bpState.activeResonances.includes('forge_embers') &&
+    bpExport.ok && bpExport.code.startsWith('FDMP1:') &&
+    bpParsed.ok && bpParsed.entries.length === 5 &&
+    bpBad.ok === false &&
+    bpReapply.ok && bpReapply.appliedCount === 5,
+  'map_blueprints_fdmp1_roundtrip_ownership_guard_cleared_preservation_resonances_and_svg'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

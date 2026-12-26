@@ -180,6 +180,11 @@
       ? require('./run_chronicles.js')
       : (root.LOM && root.LOM.RunChronicles) || null;
 
+  const MapBlueprints =
+    typeof module !== 'undefined' && module.exports
+      ? require('./map_blueprints.js')
+      : (root.LOM && root.LOM.MapBlueprints) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -1915,6 +1920,32 @@
   function clearRunChronicles(state) {
     if (!RunChronicles) return { ok: false };
     return RunChronicles.clearRunHistory(state);
+  }
+
+  // ==================== 6x6 WORLD MAP BLUEPRINTS WRAPPERS ====================
+  function exportMapBlueprint(state, label) {
+    if (!MapBlueprints) return { ok: false, reason: 'Map Blueprints unavailable.' };
+    return MapBlueprints.exportBlueprintCode(state, label);
+  }
+
+  function applyMapBlueprintEntries(state, entries) {
+    if (!MapBlueprints) return { ok: false, reason: 'Map Blueprints unavailable.' };
+    return MapBlueprints.applyBlueprint(state, entries, {
+      Schemas,
+      recalculateMana,
+      evaluateResonances,
+      evaluateQuests,
+      emptyMana,
+    });
+  }
+
+  function applyMapBlueprintCode(state, code) {
+    if (!MapBlueprints) return { ok: false, reason: 'Map Blueprints unavailable.' };
+    const parsed = MapBlueprints.parseBlueprintCode(code, Schemas);
+    if (!parsed.ok) return parsed;
+    const res = applyMapBlueprintEntries(state, parsed.entries);
+    if (!res.ok) return res;
+    return Object.assign({}, res, { name: parsed.name });
   }
 
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
@@ -3980,6 +4011,9 @@
     recordRunChronicle,
     summarizeRunChronicles,
     clearRunChronicles,
+    exportMapBlueprint,
+    applyMapBlueprintEntries,
+    applyMapBlueprintCode,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,
