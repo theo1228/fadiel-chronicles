@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const ga = document.getElementById('grand-almanac-modal');
+        if (ga && !ga.classList.contains('hidden')) return ga;
         const ss = document.getElementById('spirit-sanctuary-modal');
         if (ss && !ss.classList.contains('hidden')) return ss;
         const wa = document.getElementById('weapon-awakening-modal');

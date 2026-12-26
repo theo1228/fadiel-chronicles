@@ -18,6 +18,7 @@
   const ManaLabyrinth = window.LOM.ManaLabyrinth || null;
   const WeaponAwakening = window.LOM.WeaponAwakening || null;
   const SpiritSanctuary = window.LOM.SpiritSanctuary || null;
+  const GrandAlmanac = window.LOM.GrandAlmanac || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -97,6 +98,14 @@
     sanctSummary: document.getElementById('sanct-summary'),
     sanctTabs: document.getElementById('sanct-tabs'),
     sanctBody: document.getElementById('sanct-body'),
+    btnGrandAlmanac: document.getElementById('btn-grand-almanac'),
+    btnHomeAlmanac: document.getElementById('btn-home-almanac'),
+    grandAlmanacModal: document.getElementById('grand-almanac-modal'),
+    btnGalmClose: document.getElementById('btn-galm-close'),
+    galmSummary: document.getElementById('galm-summary'),
+    galmCrownBar: document.getElementById('galm-crown-bar'),
+    galmFilters: document.getElementById('galm-filters'),
+    galmBody: document.getElementById('galm-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -510,11 +519,19 @@
     const sealSum = LandMake.summarizeChallengeSeals(state);
     const sealTag = sealSum.count > 0 ? `<span style="color:#7b2cbf;font-weight:bold;">🔱 ${sealSum.count}</span>` : '';
     const ngTag = (state.prestigeLoop || 0) > 0 ? `<span style="color:#845ec2;font-weight:bold;">🔄 NG+${state.prestigeLoop}</span>` : '';
-    const crownTag = state.superbossCleared
-      ? '<span style="color:#6b5ce7;font-weight:bold;">🌟 MASTER</span>'
-      : state.finaleCleared
-        ? '<span style="color:#b87b00;font-weight:bold;">🌳 CLEAR</span>'
-        : '';
+    const crownTag = eff.hasEternalCrown
+      ? '<span style="color:#d97706;font-weight:bold;">👑 ETERNAL</span>'
+      : state.superbossCleared
+        ? '<span style="color:#6b5ce7;font-weight:bold;">🌟 MASTER</span>'
+        : state.finaleCleared
+          ? '<span style="color:#b87b00;font-weight:bold;">🌳 CLEAR</span>'
+          : '';
+    if (el.btnGrandAlmanac && LandMake.summarizeGrandAlmanac) {
+      const galm = LandMake.summarizeGrandAlmanac(state);
+      if (galm) {
+        el.btnGrandAlmanac.textContent = `📚 Almanac ${Math.round(galm.totalPct)}%${galm.claimableCount > 0 ? ' ★' : ''}`;
+      }
+    }
     const totalLands = Object.keys(Schemas.ARTIFACTS).length;
     const elTag = w.infusedElement ? ` · ${Schemas.ELEMENT_META[w.infusedElement].label}` : '';
     el.statusBar.innerHTML =
@@ -7012,6 +7029,130 @@
   if (el.btnSpiritSanctuary) el.btnSpiritSanctuary.onclick = () => openSpiritSanctuaryModal('harmony');
   if (el.btnSanctClose) el.btnSanctClose.onclick = () => closeSpiritSanctuaryModal();
 
+  // ==================== GRAND CHRONICLE UNIFIED ALMANAC MODAL ====================
+  let galmCategory = 'all';
+
+  function jumpToAlmanacPillar(target) {
+    closeGrandAlmanacModal();
+    if (target === 'overworld') { switchScreen('overworld'); return; }
+    if (target === 'flowchart') { openQuestFlowchartModal(); return; }
+    if (target === 'world_events') { switchScreen('overworld'); openWorldEventsModal(); return; }
+    if (target === 'jumi') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
+    if (target === 'kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
+    if (target === 'sanctuary') { switchScreen('home'); openSpiritSanctuaryModal('harmony'); return; }
+    if (target === 'awakening') { switchScreen('home'); openWeaponAwakeningModal(); return; }
+    if (target === 'labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
+    if (target === 'rematch') { switchScreen('home'); if (typeof openCodexModal === 'function') openCodexModal('rematch'); return; }
+    if (target === 'forge_codex') { switchScreen('home'); if (el.btnForgeCodex) el.btnForgeCodex.click(); return; }
+    if (target === 'orchard') { switchScreen('home'); return; }
+    if (target === 'spire') { switchScreen('home'); if (el.btnEndlessSpire) el.btnEndlessSpire.click(); return; }
+  }
+
+  function renderGrandAlmanacModal() {
+    if (!el.grandAlmanacModal || !GrandAlmanac || !LandMake.summarizeGrandAlmanac) return;
+    const sum = LandMake.summarizeGrandAlmanac(state);
+    if (!sum) return;
+
+    if (el.galmSummary) {
+      el.galmSummary.innerHTML =
+        `Total Chronicle Completion: <b>${sum.totalPct}%</b> (${sum.completedPillars}/${sum.totalPillars} Pillars Mastered) · ` +
+        `Title: <b>${sum.bonuses.icon} ${sum.bonuses.title}</b> · ` +
+        `Active Crown Bonus: <b>+${sum.bonuses.bonusAtk} ATK, +${sum.bonuses.bonusHp} HP, +${sum.bonuses.bonusLootPct}% Loot${sum.bonuses.bonusCrit ? `, +${Math.round(sum.bonuses.bonusCrit * 100)}% Crit` : ''}</b>`;
+    }
+
+    if (el.galmCrownBar) {
+      el.galmCrownBar.innerHTML = sum.tiers
+        .map(
+          (t) =>
+            `<div style="padding:7px 8px;border-radius:9px;border:2px solid ${t.claimed ? '#2b7a3d' : t.claimable ? '#e6a817' : '#d5bd8a'};background:${t.claimed ? '#e7f6ea' : t.claimable ? '#fff4cc' : '#fffdf6'};font-size:0.73rem;">` +
+            `<div style="font-weight:bold;">${t.icon} ${t.pctThreshold}% · ${t.title}</div>` +
+            `<div class="muted" style="font-size:0.69rem;margin:2px 0 5px;">${t.desc}</div>` +
+            (t.claimed
+              ? `<span style="color:#2b7a3d;font-weight:bold;">✓ Claimed</span>`
+              : t.claimable
+                ? `<button class="btn btn-primary galm-claim-btn" data-tier-id="${t.id}" style="padding:2px 8px;font-size:0.71rem;width:100%;">👑 Claim Crown!</button>`
+                : `<span class="muted">Reach ${t.pctThreshold}%</span>`) +
+            `</div>`
+        )
+        .join('');
+      el.galmCrownBar.querySelectorAll('.galm-claim-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.claimGrandCrownTier(state, btn.dataset.tierId);
+          if (res.ok) {
+            if (audio && audio.playCrownMilestone) audio.playCrownMilestone();
+            showToast(`${res.tier.icon} Claimed ${res.tier.title}! ${res.tier.desc}`);
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            renderGrandAlmanacModal();
+          } else showToast(res.reason);
+        };
+      });
+    }
+
+    if (el.galmFilters) {
+      el.galmFilters.innerHTML = sum.categories
+        .map((c) => `<button class="btn ${galmCategory === c.id ? 'btn-primary' : ''}" data-galm-cat="${c.id}" style="padding:3px 9px;font-size:0.75rem;">${c.label}</button>`)
+        .join('');
+      el.galmFilters.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          galmCategory = btn.dataset.galmCat || 'all';
+          renderGrandAlmanacModal();
+        };
+      });
+    }
+
+    if (el.galmBody) {
+      const visible = galmCategory === 'all'
+        ? sum.pillars
+        : sum.pillars.filter((p) => p.category === galmCategory);
+      el.galmBody.innerHTML = visible
+        .map(
+          (p) =>
+            `<div style="padding:8px 10px;border-radius:9px;border:1.5px solid ${p.complete ? '#3e7c47' : '#d5bd8a'};background:${p.complete ? '#eef9f0' : '#fffdf6'};font-size:0.78rem;">` +
+            `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">` +
+            `<b>${p.icon} ${p.name}</b>` +
+            `<button class="btn galm-jump-btn" data-jump="${p.jumpTarget}" style="padding:2px 7px;font-size:0.7rem;">↗ ${p.jumpLabel}</button>` +
+            `</div>` +
+            `<div style="display:flex;justify-content:space-between;font-size:0.72rem;margin:4px 0 3px;">` +
+            `<span class="muted">${p.current} / ${p.max}${p.complete ? ' ★ MASTERED' : ''}</span>` +
+            `<b>${p.pct}%</b>` +
+            `</div>` +
+            `<div style="height:7px;border-radius:999px;background:#e5d9bc;overflow:hidden;">` +
+            `<div style="width:${p.pct}%;height:100%;background:${p.complete ? '#3e7c47' : 'linear-gradient(90deg,#d99126,#f4c95d)'};"></div>` +
+            `</div></div>`
+        )
+        .join('');
+      el.galmBody.querySelectorAll('.galm-jump-btn').forEach((btn) => {
+        btn.onclick = () => jumpToAlmanacPillar(btn.dataset.jump);
+      });
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openGrandAlmanacModal() {
+    if (!el.grandAlmanacModal || !GrandAlmanac) return;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderGrandAlmanacModal();
+    el.grandAlmanacModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeGrandAlmanacModal() {
+    if (!el.grandAlmanacModal || el.grandAlmanacModal.classList.contains('hidden')) return;
+    el.grandAlmanacModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnGrandAlmanac) el.btnGrandAlmanac.onclick = () => openGrandAlmanacModal();
+  if (el.btnHomeAlmanac) el.btnHomeAlmanac.onclick = () => openGrandAlmanacModal();
+  if (el.btnGalmClose) el.btnGalmClose.onclick = () => closeGrandAlmanacModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -7421,6 +7562,10 @@
       }
     }
     if (e.code === 'Escape') {
+      if (el.grandAlmanacModal && !el.grandAlmanacModal.classList.contains('hidden')) {
+        closeGrandAlmanacModal();
+        return;
+      }
       if (el.weaponAwakeningModal && !el.weaponAwakeningModal.classList.contains('hidden')) {
         closeWeaponAwakeningModal();
         return;
@@ -7709,6 +7854,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.grandAlmanacModal && !el.grandAlmanacModal.classList.contains('hidden')) return 'pause';
         if (el.spiritSanctuaryModal && !el.spiritSanctuaryModal.classList.contains('hidden')) return 'pause';
         if (el.weaponAwakeningModal && !el.weaponAwakeningModal.classList.contains('hidden')) return 'pause';
         if (el.manaLabyrinthModal && !el.manaLabyrinthModal.classList.contains('hidden')) return 'pause';
@@ -7728,7 +7874,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.spiritSanctuaryModal && !el.spiritSanctuaryModal.classList.contains('hidden')) closeSpiritSanctuaryModal();
+        if (el.grandAlmanacModal && !el.grandAlmanacModal.classList.contains('hidden')) closeGrandAlmanacModal();
+        else if (el.spiritSanctuaryModal && !el.spiritSanctuaryModal.classList.contains('hidden')) closeSpiritSanctuaryModal();
         else if (el.weaponAwakeningModal && !el.weaponAwakeningModal.classList.contains('hidden')) closeWeaponAwakeningModal();
         else if (el.manaLabyrinthModal && !el.manaLabyrinthModal.classList.contains('hidden')) closeManaLabyrinthModal();
         else if (el.hearthKitchenModal && !el.hearthKitchenModal.classList.contains('hidden')) closeHearthKitchenModal();

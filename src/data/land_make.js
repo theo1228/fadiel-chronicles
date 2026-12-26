@@ -105,6 +105,11 @@
       ? require('./spirit_sanctuary.js')
       : (root.LOM && root.LOM.SpiritSanctuary) || null;
 
+  const GrandAlmanac =
+    typeof module !== 'undefined' && module.exports
+      ? require('./grand_almanac.js')
+      : (root.LOM && root.LOM.GrandAlmanac) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -276,6 +281,7 @@
         totalCoinsWoven: 0,
         milestonesClaimed: [],
       },
+      grandAlmanac: GrandAlmanac ? GrandAlmanac.createDefaultAlmanacState() : { claimedTiers: [] },
       masteryBadges: [],
       unlockedExclusiveCards: [],
       lastFestivalDay: -1,
@@ -648,7 +654,10 @@
     const sanctuaryHp = (SpiritSanctuary && typeof SpiritSanctuary.summarizeSanctuaryBonuses === 'function')
       ? (SpiritSanctuary.summarizeSanctuaryBonuses(state).hpBonus || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp;
+    const crownHp = (GrandAlmanac && typeof GrandAlmanac.getCrownBonuses === 'function')
+      ? (GrandAlmanac.getCrownBonuses(state).bonusHp || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -1240,6 +1249,19 @@
     return res;
   }
 
+  // ==================== GRAND CHRONICLE UNIFIED ALMANAC WRAPPERS ====================
+  function summarizeGrandAlmanac(state) {
+    if (!GrandAlmanac) return null;
+    return GrandAlmanac.summarizeGrandAlmanac(state, { SpiritSanctuary, WeaponAwakening });
+  }
+
+  function claimGrandCrownTier(state, tierId) {
+    if (!GrandAlmanac) return { ok: false, reason: 'Grand Almanac unavailable.' };
+    const res = GrandAlmanac.claimCrownTier(state, tierId, { SpiritSanctuary, WeaponAwakening });
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -1645,6 +1667,9 @@
     const sanctuaryBonuses = SpiritSanctuary && typeof SpiritSanctuary.summarizeSanctuaryBonuses === 'function'
       ? SpiritSanctuary.summarizeSanctuaryBonuses(state)
       : { atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, speedBonus: 0, lootBonusPct: 0, instBonus: 0, hpRegen: 0, staggerMult: 1.0, spiritCallMult: 1.0, homeManaBonus: 0, patron: null };
+    const crownBonuses = GrandAlmanac && typeof GrandAlmanac.getCrownBonuses === 'function'
+      ? GrandAlmanac.getCrownBonuses(state)
+      : { bonusAtk: 0, bonusHp: 0, bonusLootPct: 0, bonusCrit: 0, hasEternalCrown: false };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -1660,6 +1685,7 @@
       (labMastery.atkBonus || 0) +
       (awakeningProf.atkBonus || 0) +
       (sanctuaryBonuses.atkBonus || 0) +
+      (crownBonuses.bonusAtk || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -1709,6 +1735,9 @@
       sanctuaryBonusDef: sanctuaryBonuses.defBonus || 0,
       sanctuaryBonusHp: sanctuaryBonuses.hpBonus || 0,
       sanctuaryProfile: sanctuaryBonuses,
+      grandCrownBonusAtk: crownBonuses.bonusAtk || 0,
+      grandCrownBonusHp: crownBonuses.bonusHp || 0,
+      hasEternalCrown: Boolean(crownBonuses.hasEternalCrown),
       orchardHealBonusPct: kitchenBonuses.orchardHealBonusPct || 0,
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
@@ -1716,7 +1745,7 @@
       cardElement: cards.cardElement,
       totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -1746,7 +1775,7 @@
         (1 + (sanctuaryBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
       instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0)),
       overdriveBonusSec: con.odSecBonus,
@@ -2575,6 +2604,7 @@
         ManaLabyrinth,
         WeaponAwakening,
         SpiritSanctuary,
+        GrandAlmanac,
       },
       options
     );
@@ -3092,6 +3122,8 @@
     weaveSanctuarySpiritCoin,
     offerSanctuaryTribute,
     setSanctuaryPatron,
+    summarizeGrandAlmanac,
+    claimGrandCrownTier,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

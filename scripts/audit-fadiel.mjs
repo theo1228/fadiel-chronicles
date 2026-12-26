@@ -88,6 +88,7 @@ const loadOrder = [
   'data/mana_labyrinth.js',
   'data/weapon_awakening.js',
   'data/spirit_sanctuary.js',
+  'data/grand_almanac.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -95,7 +96,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, HearthKitchen, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, QuestFlowchart, RingRingLand, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, HearthKitchen, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, QuestFlowchart, RingRingLand, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -536,6 +537,25 @@ assertCheck(
     rendererSrc.includes('getPatronHudSnapshot') &&
     gamepadUiSrc.includes('spirit-sanctuary-modal'),
   '8-Spirit Resonance Sanctuary parity (8 Spirits Lv.1-5, 4-Note Harmony Game, Harmonic Loom, 12/24/40 Milestones, Modal, HUD & Gamepad)'
+);
+
+// 23. Grand Chronicle Unified Almanac & GitHub Pages Parity Gate (12 Pillars, 25/50/75/100% Crowns, Header/Home Buttons, Title Refresh & pages.yml)
+const pagesWorkflowExists = fs.existsSync(path.join(repoRoot, '.github/workflows/pages.yml'));
+assertCheck(
+  Boolean(GrandAlmanac) &&
+    Array.isArray(GrandAlmanac.PILLAR_DEFS) &&
+    GrandAlmanac.PILLAR_DEFS.length === 12 &&
+    Array.isArray(GrandAlmanac.GRAND_CROWN_TIERS) &&
+    GrandAlmanac.GRAND_CROWN_TIERS.length === 4 &&
+    indexHtml.includes('id="btn-grand-almanac"') &&
+    indexHtml.includes('id="btn-home-almanac"') &&
+    indexHtml.includes('id="grand-almanac-modal"') &&
+    indexHtml.includes('36 Collectible Lands') &&
+    mainJsSrc.includes('openGrandAlmanacModal') &&
+    mainJsSrc.includes('jumpToAlmanacPillar') &&
+    gamepadUiSrc.includes('grand-almanac-modal') &&
+    pagesWorkflowExists,
+  'Grand Chronicle Unified Almanac & GitHub Pages parity (12 Pillars, 25/50/75/100% Crowns, Deep Jumps, Title Refresh, Gamepad & pages.yml)'
 );
 
 // Print summary

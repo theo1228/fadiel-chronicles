@@ -59,6 +59,7 @@
       ManaLabyrinth,
       WeaponAwakening,
       SpiritSanctuary,
+      GrandAlmanac,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -396,6 +397,13 @@
           totalCoinsWoven: 0,
           milestonesClaimed: [],
         };
+      }
+
+      // Grand Chronicle Unified Almanac backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (GrandAlmanac && typeof GrandAlmanac.ensureAlmanacState === 'function') {
+        GrandAlmanac.ensureAlmanacState(parsed);
+      } else if (!parsed.grandAlmanac || typeof parsed.grandAlmanac !== 'object') {
+        parsed.grandAlmanac = { claimedTiers: [] };
       }
 
       parsed.schemaVersion = SAVE_SCHEMA_VERSION;

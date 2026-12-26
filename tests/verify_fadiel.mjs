@@ -60,6 +60,7 @@ for (const rel of [
   'data/mana_labyrinth.js',
   'data/weapon_awakening.js',
   'data/spirit_sanctuary.js',
+  'data/grand_almanac.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -83,6 +84,7 @@ const HearthKitchen = sandbox.LOM.HearthKitchen;
 const ManaLabyrinth = sandbox.LOM.ManaLabyrinth;
 const WeaponAwakening = sandbox.LOM.WeaponAwakening;
 const SpiritSanctuary = sandbox.LOM.SpiritSanctuary;
+const GrandAlmanac = sandbox.LOM.GrandAlmanac;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -4762,6 +4764,75 @@ check(
     sCues.includes('playSanctuaryPerfect') &&
     sCues.includes('playSpiritWeave'),
   'spirit_sanctuary_save_v7_backfill_ngplus_carryover_and_audio_cues'
+);
+
+// === GRAND CHRONICLE UNIFIED ALMANAC: 12 PILLARS, 25/50/75/100% CROWNS, ETERNAL CROWN, NG+, SAVE v7 & AUDIO ===
+const gaState = LandMake.createInitialGameState();
+const gaInit = LandMake.summarizeGrandAlmanac(gaState);
+// Cannot claim 25% Crown before reaching 25%
+const earlyClaim = LandMake.claimGrandCrownTier(gaState, 'crown_25');
+
+// Push 3 full pillars to 100% -> 3/12 = 25.0%+
+gaState.endlessBestFloor = 20;
+gaState.worldEvents.chronicle.totalResolved = 12;
+gaState.hearthKitchen.cookbook.discoveredRecipes = HearthKitchen.RECIPE_CATALOG.map((r) => r.id);
+const ga25 = LandMake.summarizeGrandAlmanac(gaState);
+const hpBeforeCrown = gaState.hero.maxHp;
+const goldBeforeCrown = gaState.gold;
+const claim25 = LandMake.claimGrandCrownTier(gaState, 'crown_25');
+const dup25 = LandMake.claimGrandCrownTier(gaState, 'crown_25');
+const effCrown25 = LandMake.getEffectiveHeroStats(gaState);
+
+// Max all 12 pillars -> 100.0% Eternal Sovereign Crown!
+for (const id of Object.keys(Schemas.ARTIFACTS)) gaState.placedArtifacts[id] = { col: 0, row: 0 };
+gaState.completedQuests = Schemas.QUESTS.map((q) => q.id);
+gaState.jumiWorkshop.almanac.discoveredGems = Object.keys(JumiWorkshop.GEM_CATALOG);
+gaState.jumiWorkshop.almanac.discoveredSets = JumiWorkshop.RESONANCE_SETS.map((s) => s.id);
+gaState.orchard.almanac.discovered = Object.keys(HomeWorkshops.PRODUCE_CATALOG);
+gaState.forgeCodex.synergies = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+gaState.forgeCodex.recipes = ['1', '2', '3', '4', '5', '6', '7', '8'];
+for (const sid of SpiritSanctuary.SPIRIT_IDS) gaState.spiritSanctuary.spiritXp[sid] = 300;
+for (const cid of WeaponAwakening.WEAPON_IDS) {
+  gaState.weaponAwakening.unlocked[cid] = Object.values(WeaponAwakening.AWAKENING_TREES[cid].paths).flatMap((p) => p.nodes.map((n) => n.id));
+}
+for (const m of ManaLabyrinth.ASTRAL_MASTERY_NODES) gaState.manaLabyrinth.mastery[m.id] = m.maxLevel;
+for (const b of Object.values(Schemas.ENEMIES).filter((e) => e.isBoss)) {
+  gaState.bossRematchRecords[b.id] = { bestMedal: 'gold', bestTime: 25 };
+}
+const ga100 = LandMake.summarizeGrandAlmanac(gaState);
+const claim100 = LandMake.claimGrandCrownTier(gaState, 'crown_100');
+const effCrown100 = LandMake.getEffectiveHeroStats(gaState);
+
+// Save Schema v7 backfill, NG+ carryover & Audio cue
+const gaSaved = LandMake.serializeGameState(gaState);
+const gaLegacy = JSON.parse(gaSaved);
+delete gaLegacy.grandAlmanac;
+const gaBackfilled = LandMake.deserializeGameState(JSON.stringify(gaLegacy), { silent: true });
+LandMake.startNewGamePlus(gaState);
+const gaAudio = new sandbox.LOM.StorybookAudio();
+gaAudio.playCrownMilestone();
+const gaCues = sandbox.LOM.StorybookAudio.getAlmanacCueList();
+
+check(
+  gaInit.pillars.length === 12 &&
+    earlyClaim.ok === false &&
+    ga25.totalPct >= 25 &&
+    claim25.ok &&
+    dup25.ok === false &&
+    gaState.gold >= goldBeforeCrown + 200 &&
+    effCrown25.grandCrownBonusAtk === 2 &&
+    gaState.hero.maxHp >= hpBeforeCrown + 20 &&
+    ga100.totalPct === 100 &&
+    ga100.completedPillars === 12 &&
+    claim100.ok &&
+    effCrown100.hasEternalCrown === true &&
+    effCrown100.grandCrownBonusAtk === 10 &&
+    gaBackfilled.ok &&
+    gaBackfilled.state.schemaVersion === 7 &&
+    Boolean(gaBackfilled.state.grandAlmanac) &&
+    gaState.grandAlmanac.claimedTiers.includes('crown_100') &&
+    gaCues.includes('playCrownMilestone'),
+  'grand_almanac_12_pillars_crowns_eternal_badge_save_v7_ngplus_and_audio'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

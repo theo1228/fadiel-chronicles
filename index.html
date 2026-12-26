@@ -778,7 +778,7 @@
       88% { opacity: 0.65; }
       100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
     }
-    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal {
+    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal {
       position: fixed;
       inset: 0;
       background: rgba(34, 24, 16, 0.68);
@@ -897,8 +897,9 @@
         <div id="asset-loader-label">Preparing watercolor storybook...</div>
       </div>
       <div style="font-size:0.84rem;line-height:1.55;margin-bottom:16px;color:#523c28;">
-        <b>12 Collectible Lands</b> · <b>8-Spirit Blacksmithing</b> · <b>Ability &amp; ST Decks</b> ·
-        <b>Branching Dungeons</b> · <b>Evolvable Pets &amp; Golems</b> · <b>Gamepad &amp; Touch Ready</b>
+        <b>36 Collectible Lands · 100 Quests · 20 Bosses</b> · <b>Living 6×6 World Events</b> ·
+        <b>Jumi Gem-Cores</b> · <b>Hearth Kitchen</b> · <b>Mana Tree Labyrinth</b> ·
+        <b>Weapon Awakening Trees</b> · <b>8-Spirit Sanctuary</b> · <b>Co-Op &amp; Gamepad Ready</b>
       </div>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
         <button id="btn-title-continue" class="btn btn-primary hidden" style="font-size:1rem;padding:10px 20px;">▶ Continue Saved Tale</button>
@@ -909,10 +910,11 @@
   </div>
 
   <header>
-    <h1>✨ Fa'Diel Chronicles <small style="font-weight:normal;color:#6e5a47;">— Complete Storybook Edition (12 Lands · Co-Op · Gamepad)</small></h1>
+    <h1>✨ Fa'Diel Chronicles <small style="font-weight:normal;color:#6e5a47;">— Grand Chronicle Edition (36 Lands · 100 Quests · Co-Op · Gamepad)</small></h1>
     <div id="top-status"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;">
       <button id="btn-return-voe" class="btn hidden">← Vale of Embers</button>
+      <button id="btn-grand-almanac" class="btn btn-primary" title="Grand Chronicle Unified Almanac &amp; 100% Completion Hub">📚 Almanac 0%</button>
       <button id="btn-pause-settings" class="btn btn-primary" title="Pause, Audio, Controls &amp; Save Data (Esc / Start)">⚙ Pause</button>
       <button id="btn-save" class="btn">💾 Save</button>
       <button id="btn-load" class="btn">📖 Load</button>
@@ -1009,6 +1011,7 @@
         <button id="btn-endless-spire" class="btn btn-primary">🗼 Endless Spire</button>
         <button id="btn-mana-labyrinth" class="btn btn-primary">🌳 Mana Labyrinth</button>
         <button id="btn-daily-board" class="btn btn-primary">📅 Daily Board</button>
+        <button id="btn-home-almanac" class="btn btn-primary">📚 Grand Almanac</button>
         <button id="btn-sparring-dojo" class="btn">🪵 Sparring Dojo</button>
         <button id="btn-constellation" class="btn btn-primary">🌌 Constellation</button>
         <button id="btn-rename-hero" class="btn">✍ Name Hero</button>
@@ -1449,6 +1452,22 @@
     </div>
   </div>
 
+  <!-- GRAND CHRONICLE UNIFIED ALMANAC & COMPLETIONIST HUB MODAL -->
+  <div id="grand-almanac-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Grand Chronicle Unified Almanac">
+    <div class="modal-card" style="max-width:860px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">📚 Grand Chronicle Unified Almanac</h2>
+          <div id="galm-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button id="btn-galm-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <div id="galm-crown-bar" style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:9px;"></div>
+      <div id="galm-filters" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;"></div>
+      <div id="galm-body" style="max-height:52vh;overflow-y:auto;padding-right:4px;display:grid;grid-template-columns:repeat(2,1fr);gap:8px;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -1479,17 +1498,18 @@
   <script src="src/data/mana_labyrinth.js?v=67"></script>
   <script src="src/data/weapon_awakening.js?v=68"></script>
   <script src="src/data/spirit_sanctuary.js?v=69"></script>
-  <script src="src/data/save_schema.js?v=69"></script>
-  <script src="src/data/land_make.js?v=69"></script>
+  <script src="src/data/grand_almanac.js?v=70"></script>
+  <script src="src/data/save_schema.js?v=70"></script>
+  <script src="src/data/land_make.js?v=70"></script>
   <script src="src/engine/asset_loader.js?v=52"></script>
   <script src="src/data/biome_audio.js?v=52"></script>
-  <script src="src/engine/audio.js?v=69"></script>
+  <script src="src/engine/audio.js?v=70"></script>
   <script src="src/engine/difficulty_manager.js?v=55"></script>
   <script src="src/engine/companion_sync.js?v=52"></script>
   <script src="src/engine/combat_25d.js?v=69"></script>
   <script src="src/engine/sprites_lom.js?v=52"></script>
   <script src="src/engine/renderer.js?v=69"></script>
-  <script src="src/engine/gamepad_ui.js?v=69"></script>
-  <script src="src/main.js?v=69"></script>
+  <script src="src/engine/gamepad_ui.js?v=70"></script>
+  <script src="src/main.js?v=70"></script>
 </body>
 </html>

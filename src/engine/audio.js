@@ -2198,6 +2198,14 @@
       });
     }
 
+    /** Regal chamber-orchestra crown fanfare when claiming a Grandmaster Crown Milestone */
+    playCrownMilestone() {
+      [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0].forEach((f, i) => {
+        this._tone(f, 0.42, i % 2 === 0 ? 'triangle' : 'sine', 0.12, null, i * 0.055);
+        if (i < 4) this._tone(f * 0.5, 0.38, 'sine', 0.08, null, i * 0.055);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2224,6 +2232,10 @@
 
     static getSanctuaryCueList() {
       return ['playSanctuaryNote', 'playSanctuaryPerfect', 'playSpiritWeave'];
+    }
+
+    static getAlmanacCueList() {
+      return ['playCrownMilestone'];
     }
   }
 
