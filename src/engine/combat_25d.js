@@ -237,6 +237,35 @@
       this.jumiProcCooldowns = {};
       this.jumiProcFlashTimer = 0;
       this.jumiProcFlashColor = '#72efdd';
+
+      // Branching Mana Tree Labyrinth Boons & Cursed Relics
+      this.labyrinthModifiers = (this.encounter && this.encounter.isLabyrinth && this.encounter.labyrinthModifiers) ? this.encounter.labyrinthModifiers : null;
+      this.labyrinthTier = (this.encounter && this.encounter.isLabyrinth && this.encounter.labyrinthTier) || 0;
+      this.labyrinthStaggerMult = 1.0;
+      if (this.labyrinthModifiers) {
+        const lm = this.labyrinthModifiers;
+        if (lm.heroAtkMult && lm.heroAtkMult !== 1.0) {
+          this.heroStats.totalAtk = Math.max(1, Math.round((this.heroStats.totalAtk || 14) * lm.heroAtkMult));
+        }
+        if (lm.heroSpeedMult && lm.heroSpeedMult !== 1.0) {
+          this.heroStats.speedMult = (this.heroStats.speedMult || 1.0) * lm.heroSpeedMult;
+        }
+        if (lm.stChargeMult && lm.stChargeMult !== 1.0) {
+          this.heroStats.stMult = (this.heroStats.stMult || 1.0) * lm.stChargeMult;
+        }
+        if (lm.critBonus) {
+          this.heroStats.critChance = Math.min(0.95, (this.heroStats.critChance || 0.12) + lm.critBonus);
+        }
+        if (lm.defBonus) {
+          this.heroStats.totalDef = (this.heroStats.totalDef || 0) + lm.defBonus;
+        }
+        if (lm.hpRegen) {
+          this.heroStats.hpRegen = Number(((this.heroStats.hpRegen || 0) + lm.hpRegen).toFixed(2));
+        }
+        if (lm.staggerMult && lm.staggerMult > 1.0) {
+          this.labyrinthStaggerMult = lm.staggerMult;
+        }
+      }
       if (this.encounter && this.encounter.worldEventKind === 'rift' && this.encounter.anomaly) {
         const an = this.encounter.anomaly;
         this.worldEventContext = { kind: 'rift', anomaly: an };
@@ -309,10 +338,14 @@
       const sealMaxHp = this.activeSeals.includes('glass_blade')
         ? Math.max(40, Math.round(this.heroState.maxHp * 0.75))
         : this.heroState.maxHp;
-      const effMaxHp = (this.dailyMutator && this.dailyMutator.heroHpMult && this.dailyMutator.heroHpMult !== 1.0)
-        ? Math.max(40, Math.round(sealMaxHp * this.dailyMutator.heroHpMult))
-        : sealMaxHp;
-      const startHp = Math.min(effMaxHp, this.heroState.hp + boonHeal);
+      const effMaxHp = (this.encounter && this.encounter.isLabyrinth && this.encounter.labyrinthRunMaxHp)
+        ? Math.max(40, Math.round(this.encounter.labyrinthRunMaxHp))
+        : (this.dailyMutator && this.dailyMutator.heroHpMult && this.dailyMutator.heroHpMult !== 1.0)
+          ? Math.max(40, Math.round(sealMaxHp * this.dailyMutator.heroHpMult))
+          : sealMaxHp;
+      const startHp = (this.encounter && this.encounter.isLabyrinth && this.encounter.labyrinthRunHp)
+        ? Math.max(1, Math.min(effMaxHp, Math.round(this.encounter.labyrinthRunHp)))
+        : Math.min(effMaxHp, this.heroState.hp + boonHeal);
       const startSt = Math.min(100, (this.encounter.isDojo ? 100 : 40) + ((this.storyBoon && this.storyBoon.startSt) || 0));
 
       this.player = {
@@ -1312,6 +1345,20 @@
       };
     }
 
+    getLabyrinthHudSnapshot() {
+      if (!this.encounter || !this.encounter.isLabyrinth) return null;
+      const lm = this.labyrinthModifiers || { boonCount: 0, curseCount: 0 };
+      const tier = this.labyrinthTier || 1;
+      const cursePart = lm.curseCount > 0 ? ` · 🩸${lm.curseCount}C` : '';
+      return {
+        tier,
+        kind: this.encounter.labyrinthKind || 'combat',
+        boonCount: lm.boonCount || 0,
+        curseCount: lm.curseCount || 0,
+        label: `🌳 LABYRINTH T${tier}/7 · ✨${lm.boonCount || 0}B${cursePart}`,
+      };
+    }
+
     _triggerJumiProcs(triggerType, targetEnemy) {
       const jp = this.jumiProfile;
       if (!jp || !Array.isArray(jp.procs) || jp.procs.length === 0) return 0;
@@ -1508,7 +1555,7 @@
       const boonAtkMult = (this.storyBoon && this.storyBoon.enemyAtkMult) || 1.0;
       const specs = this.encounter.waves[idx] || [];
       this._commitDdaIfActive();
-      const isProtectedMode = Boolean(this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isEndless || this.encounter.isWorldEvent);
+      const isProtectedMode = Boolean(this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isEndless || this.encounter.isWorldEvent || this.encounter.isLabyrinth);
       const filteredSpecs = (this.noEncounters && !isProtectedMode)
         ? specs.filter((sp) => {
             const d = Schemas.ENEMIES[sp.type];
@@ -1525,10 +1572,12 @@
         return;
       }
       const riftAnom = this.worldEventContext && this.worldEventContext.kind === 'rift' ? this.worldEventContext.anomaly : null;
-      const riftHpMult = (riftAnom && riftAnom.enemyHpMult) || 1.0;
-      const riftAtkMult = (riftAnom && riftAnom.enemyAtkMult) || 1.0;
-      const riftSpdMult = (riftAnom && riftAnom.enemySpeedMult) || 1.0;
-      const highManaTile = (this.tileModifiers.totalMana || 0) >= 8 || this.activeSeals.includes('crowned_legion') || Boolean(riftAnom);
+      const labMods = this.labyrinthModifiers;
+      const labTierScale = this.labyrinthTier > 0 ? (1 + (this.labyrinthTier - 1) * 0.12) : 1.0;
+      const riftHpMult = ((riftAnom && riftAnom.enemyHpMult) || 1.0) * ((labMods && labMods.enemyHpMult) || 1.0) * labTierScale;
+      const riftAtkMult = ((riftAnom && riftAnom.enemyAtkMult) || 1.0) * ((labMods && labMods.enemyAtkMult) || 1.0) * (this.labyrinthTier > 0 ? (1 + (this.labyrinthTier - 1) * 0.08) : 1.0);
+      const riftSpdMult = ((riftAnom && riftAnom.enemySpeedMult) || 1.0) * ((labMods && labMods.enemySpeedMult) || 1.0);
+      const highManaTile = (this.tileModifiers.totalMana || 0) >= 8 || this.activeSeals.includes('crowned_legion') || Boolean(riftAnom) || (this.encounter && this.encounter.labyrinthKind === 'elite');
       filteredSpecs.forEach((sp, i) => {
         const def = Schemas.ENEMIES[sp.type] || Schemas.ENEMIES.bramble_slime;
         const isElite = highManaTile && !def.isBoss && !def.isDummy && i === 0;
@@ -4013,7 +4062,8 @@
         const hammerMult = wc.id === 'hammer' ? 1.45 : 1.0;
         const chargeStag = isHeavy && this.player.isChargedStrike ? 1.9 : 1.0;
         const jumiStagMult = (this.jumiProfile && this.jumiProfile.staggerMult) || 1.0;
-        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0) * jumiStagMult);
+        const labStagMult = this.labyrinthStaggerMult || 1.0;
+        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0) * jumiStagMult * labStagMult);
         e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + stagGain);
         if (e.stagger >= e.maxStagger) {
           this._triggerBossBreak(e);

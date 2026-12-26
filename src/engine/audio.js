@@ -2134,6 +2134,27 @@
       });
     }
 
+    /** Mystical arbor footstep & leafy chime when advancing to a Mana Labyrinth node */
+    playLabyrinthStep() {
+      [440.0, 554.37, 659.25].forEach((f, i) => {
+        this._tone(f, 0.20, 'triangle', 0.09, null, i * 0.045);
+      });
+    }
+
+    /** Dark resonant tritone-to-fifth pulse when embracing a Cursed Relic at an Altar */
+    playCurseAccept() {
+      [220.0, 311.13, 329.63, 164.81].forEach((f, i) => {
+        this._tone(f, 0.34, 'sawtooth', 0.07, f * 0.96, i * 0.06);
+      });
+    }
+
+    /** Ascending Mana Tree harmonic bloom when upgrading permanent Astral Mastery */
+    playAstralMastery() {
+      [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((f, i) => {
+        this._tone(f, 0.32, i % 2 === 0 ? 'triangle' : 'sine', 0.11, null, i * 0.05);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2148,6 +2169,10 @@
 
     static getKitchenCueList() {
       return ['playKitchenSimmer', 'playMasterpieceChime', 'playFeastServe'];
+    }
+
+    static getLabyrinthCueList() {
+      return ['playLabyrinthStep', 'playCurseAccept', 'playAstralMastery'];
     }
   }
 

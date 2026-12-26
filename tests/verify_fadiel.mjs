@@ -57,6 +57,7 @@ for (const rel of [
   'data/world_events.js',
   'data/jumi_workshop.js',
   'data/hearth_kitchen.js',
+  'data/mana_labyrinth.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -77,6 +78,7 @@ const DailyChallenges = sandbox.LOM.DailyChallenges;
 const WorldEvents = sandbox.LOM.WorldEvents;
 const JumiWorkshop = sandbox.LOM.JumiWorkshop;
 const HearthKitchen = sandbox.LOM.HearthKitchen;
+const ManaLabyrinth = sandbox.LOM.ManaLabyrinth;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -4450,6 +4452,126 @@ check(
     kCues.includes('playMasterpieceChime') &&
     kCues.includes('playFeastServe'),
   'hearth_kitchen_save_v7_backfill_ngplus_carryover_and_audio_cues'
+);
+
+// === BRANCHING MANA TREE LABYRINTH: 7-TIER GRAPH, BOONS, CURSES, COMBAT, RETREAT/DEFEAT, MASTERY, NG+ & SAVE v7 ===
+const lState = LandMake.createInitialGameState();
+lState.gold = 400;
+const labStart = LandMake.startLabyrinthRun(lState, { seed: 42 });
+const lRun = labStart.run;
+const lTiers = new Set(lRun.nodes.map((n) => n.tier));
+const lAllForward = lRun.nodes.every((n) => n.tier === 7 ? n.nextIds.length === 0 : n.nextIds.length >= 1);
+const lT4 = lRun.nodes.find((n) => n.tier === 4);
+const lT7 = lRun.nodes.find((n) => n.tier === 7);
+check(
+  labStart.ok &&
+    lTiers.size === 7 &&
+    lAllForward &&
+    lT4 && lT4.kind === 'miniboss' &&
+    lT7 && lT7.kind === 'boss',
+  'mana_labyrinth_7_tier_branching_graph_connectivity'
+);
+
+// Enter Tier-1 combat with No Encounters ON -> enemies preserved, TTK DDA active, persistent HP, HUD pill & Boon Draft
+const t1Reachable = ManaLabyrinth.getReachableNodeIds(lRun);
+const enterT1 = LandMake.enterLabyrinthNode(lState, t1Reachable[0]);
+const lCombat = new Combat25D({
+  customEncounter: enterT1.encounter,
+  artifactId: 'mana_seed',
+  noEncounters: true,
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 30, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(lState),
+  hero: lState.hero,
+  corral: lState.corral,
+  golem: lState.golem,
+});
+const lHud = lCombat.getLabyrinthHudSnapshot();
+const lDda = lCombat.getDdaSnapshot();
+const compT1 = LandMake.completeLabyrinthCombatNode(lState, t1Reachable[0], 70, { gold: 25 });
+const pickBoon1 = LandMake.resolveLabyrinthEvent(lState, 'pick_boon', compT1.pendingDraft[0]);
+check(
+  enterT1.ok &&
+    enterT1.requiresCombat === true &&
+    lCombat.enemies.length > 0 &&
+    lHud && lHud.tier === 1 &&
+    lDda && lDda.bypassed === false &&
+    compT1.ok &&
+    compT1.gainedPetals >= 2 &&
+    compT1.runHp > 70 &&
+    pickBoon1.ok &&
+    lRun.boons.length === 1,
+  'mana_labyrinth_combat_modifiers_no_encounters_dda_hp_carryover_and_hud'
+);
+
+// Test Cursed Altar accept (+2 petals), Safe Retreat (100% bank), and Defeat (50% salvage)
+const cursedNode = lRun.nodes.find((n) => n.kind === 'cursed_altar');
+lRun.currentNodeId = lRun.nodes.find((n) => n.nextIds.includes(cursedNode.id)).id;
+const enterCurse = LandMake.enterLabyrinthNode(lState, cursedNode.id);
+const acceptCurse = LandMake.resolveLabyrinthEvent(lState, 'accept_curse');
+const pocketBeforeRetreat = lRun.earnedPetals;
+const retreatRes = LandMake.retreatLabyrinthRun(lState);
+
+const failStart = LandMake.startLabyrinthRun(lState, { seed: 77 });
+failStart.run.earnedPetals = 5;
+const failRes = LandMake.failLabyrinthRun(lState);
+check(
+  enterCurse.ok &&
+    acceptCurse.ok &&
+    acceptCurse.bonusPetals === 2 &&
+    retreatRes.ok &&
+    retreatRes.bankedPetals === pocketBeforeRetreat &&
+    failRes.ok &&
+    failRes.bankedPetals === 3,
+  'mana_labyrinth_shrine_cursed_altar_camp_and_retreat_vs_defeat_banking'
+);
+
+// Tier-7 Final Boss Victory + Permanent Astral Mastery upgrades boost global ATK & Max HP!
+const bossRunRes = LandMake.startLabyrinthRun(lState, { seed: 99 });
+const t7Node = bossRunRes.run.nodes.find((n) => n.tier === 7);
+bossRunRes.run.pendingCombatNodeId = t7Node.id;
+const bossClear = LandMake.completeLabyrinthCombatNode(lState, t7Node.id, 90, { gold: 50 });
+const hpBeforeMast = lState.hero.maxHp;
+const upMight = LandMake.upgradeLabyrinthMastery(lState, 'root_of_might');
+const upVigor = LandMake.upgradeLabyrinthMastery(lState, 'canopy_of_vigor');
+const effAfterMast = LandMake.getEffectiveHeroStats(lState);
+check(
+  bossClear.ok &&
+    bossClear.victory === true &&
+    bossClear.totalClears === 1 &&
+    bossClear.jumiShardsGained === 1 &&
+    upMight.ok &&
+    upVigor.ok &&
+    effAfterMast.labyrinthBonusAtk === 1 &&
+    effAfterMast.labyrinthBonusHp === 12 &&
+    lState.hero.maxHp >= hpBeforeMast + 12,
+  'mana_labyrinth_tier7_boss_clear_and_permanent_astral_mastery_upgrades'
+);
+
+// Save Schema v7 backfill, NG+ carryover (clears activeRun, preserves Mastery/Petals) & Audio cues
+LandMake.startLabyrinthRun(lState, { seed: 123 });
+const lSaved = LandMake.serializeGameState(lState);
+const lLegacy = JSON.parse(lSaved);
+delete lLegacy.manaLabyrinth;
+const lBackfilled = LandMake.deserializeGameState(JSON.stringify(lLegacy), { silent: true });
+const petalsBeforeNg = lState.manaLabyrinth.astralPetals;
+LandMake.startNewGamePlus(lState);
+const lAudio = new sandbox.LOM.StorybookAudio();
+lAudio.playLabyrinthStep();
+lAudio.playCurseAccept();
+lAudio.playAstralMastery();
+const lCues = sandbox.LOM.StorybookAudio.getLabyrinthCueList();
+check(
+  lBackfilled.ok &&
+    lBackfilled.state.schemaVersion === 7 &&
+    Boolean(lBackfilled.state.manaLabyrinth) &&
+    lState.manaLabyrinth.activeRun === null &&
+    lState.manaLabyrinth.astralPetals === petalsBeforeNg &&
+    lState.manaLabyrinth.mastery.root_of_might === 1 &&
+    lState.manaLabyrinth.totalClears === 1 &&
+    lCues.includes('playLabyrinthStep') &&
+    lCues.includes('playCurseAccept') &&
+    lCues.includes('playAstralMastery'),
+  'mana_labyrinth_save_v7_backfill_ngplus_carryover_and_audio_cues'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

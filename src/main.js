@@ -15,6 +15,7 @@
   const WorldEvents = window.LOM.WorldEvents || null;
   const JumiWorkshop = window.LOM.JumiWorkshop || null;
   const HearthKitchen = window.LOM.HearthKitchen || null;
+  const ManaLabyrinth = window.LOM.ManaLabyrinth || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -75,6 +76,12 @@
     kitchenSummary: document.getElementById('kitchen-summary'),
     kitchenTabs: document.getElementById('kitchen-tabs'),
     kitchenBody: document.getElementById('kitchen-body'),
+    btnManaLabyrinth: document.getElementById('btn-mana-labyrinth'),
+    manaLabyrinthModal: document.getElementById('mana-labyrinth-modal'),
+    btnLabClose: document.getElementById('btn-lab-close'),
+    labSummary: document.getElementById('lab-summary'),
+    labTabs: document.getElementById('lab-tabs'),
+    labBody: document.getElementById('lab-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -4315,6 +4322,50 @@
       }
     }
 
+    if (activeEncounterArtifactId === 'mana_labyrinth' && activeCombat) {
+      const nodeId = activeCombat.encounter && activeCombat.encounter.labyrinthNodeId;
+      const labRes = LandMake.completeLabyrinthCombatNode(state, nodeId, activeCombat.player.hp, loot);
+      LandMake.recordBestiaryKills(state, activeCombat.defeatedCounts);
+      checkAchievements();
+      autoSave();
+      renderTopStatus();
+      if (labRes && labRes.ok && labRes.victory) {
+        if (audio && audio.playAstralMastery) audio.playAstralMastery();
+        showStoryModal({
+          icon: '🌳',
+          title: `🌳✨ MANA TREE LABYRINTH CONQUERED (Clear #${labRes.totalClears})!`,
+          speaker: 'The Astral Heart of the Mana Tree',
+          body: 'You navigated every branch of the Mana Tree and vanquished the Astral Heart Guardian!',
+          rewardsHtml:
+            `<div class="artifact-reward">🌸 Banked: <b>+${labRes.totalPetals} Astral Petals</b> · <b>+${labRes.totalGold}g</b> · <b>+${labRes.spiritCoinsGained} ✨ Spirit Coins</b>${labRes.jumiShardsGained ? ` · <b>+${labRes.jumiShardsGained} 💎 Raw Jumi Shard</b>` : ''}!</div>`,
+          choices: [
+            {
+              label: '🌸 Spend Astral Petals (Mastery Tree)',
+              primary: true,
+              onSelect: () => {
+                switchScreen('home');
+                openManaLabyrinthModal('mastery');
+              },
+            },
+            {
+              label: '🏡 Return to Home Hub',
+              primary: false,
+              onSelect: () => switchScreen('home'),
+            },
+          ],
+          btnLabel: '',
+        });
+        return;
+      }
+      if (audio && audio.playLabyrinthStep) audio.playLabyrinthStep();
+      showToast(
+        `🌳 Tier ${labRes.node ? labRes.node.tier : ''} Cleared! +${labRes.gainedPetals} 🌸 Petals${labRes.postHeal > 0 ? ` · +${labRes.postHeal} Mana Dew HP` : ''} — Draft an Astral Boon!`
+      );
+      switchScreen('home');
+      openManaLabyrinthModal('map');
+      return;
+    }
+
     if (activeEncounterArtifactId === 'world_event_rift' && activeCombat) {
       const anId = (activeCombat.encounter && activeCombat.encounter.riftAnomalyId) || null;
       const riftRes = LandMake.completeRiftEncounter(state, anId, loot);
@@ -4496,6 +4547,36 @@
   function handleCombatDefeat() {
     stopCombatLoop();
     if (gamepadUI) gamepadUI.suppressBriefly(420);
+    if (activeEncounterArtifactId === 'mana_labyrinth' && activeCombat) {
+      const failRes = LandMake.failLabyrinthRun(state);
+      LandMake.restAtHome(state);
+      autoSave();
+      renderTopStatus();
+      showStoryModal({
+        icon: '🥀',
+        title: `Mana Tree Labyrinth — Fell at Tier ${failRes.reachedTier || 1}`,
+        speaker: 'Mana Tree Roots',
+        body: 'The boughs gently carry you back to the Home Hearth, preserving half of your Astral Petals for permanent Mastery!',
+        rewardsHtml: `<div class="artifact-reward">🌸 Salvaged: <b>+${failRes.bankedPetals} Astral Petals (50%)</b> · HP fully restored at Home.</div>`,
+        choices: [
+          {
+            label: '🌸 Open Astral Mastery Tree',
+            primary: true,
+            onSelect: () => {
+              switchScreen('home');
+              openManaLabyrinthModal('mastery');
+            },
+          },
+          {
+            label: '🏡 Return to Home Hub',
+            primary: false,
+            onSelect: () => switchScreen('home'),
+          },
+        ],
+        btnLabel: '',
+      });
+      return;
+    }
     if (activeEncounterArtifactId === 'endless_mana_spire' && activeCombat) {
       const res = LandMake.recordEndlessProgress(state, activeCombat.endlessFloor, activeCombat.collectedLoot, activeCombat.defeatedCounts);
       const dailySpireRes = activeCombat.dailySeedKey
@@ -6180,6 +6261,325 @@
   if (el.btnOrchardKitchen) el.btnOrchardKitchen.onclick = () => openHearthKitchenModal('recipes');
   if (el.btnKitchenClose) el.btnKitchenClose.onclick = () => closeHearthKitchenModal();
 
+  // ==================== BRANCHING MANA TREE LABYRINTH MODAL ====================
+  let labActiveTab = 'map';
+
+  function launchLabyrinthCombat(encounter) {
+    if (!encounter) return;
+    closeManaLabyrinthModal();
+    activeEncounterArtifactId = 'mana_labyrinth';
+    if (audio && audio.playLabyrinthStep) audio.playLabyrinthStep();
+    activeCombat = new Combat25D({
+      customEncounter: encounter,
+      artifactId: encounter.artifactId || 'mana_seed',
+      tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 35, dominantElement: 'light' },
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
+      orchard: state.orchard,
+      spiritCoins: state.spiritCoins || 0,
+      coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
+      worldTier: state.worldTier || 1,
+      worldCycle: state.worldCycle || 1,
+      instrumentTuning: state.instrumentTuning || {},
+      activeAllyMode: state.activeAllyMode || 'pet',
+      ngPlusMode: state.ngPlusMode || 'normal',
+      questTitle: encounter.title,
+      questNpc: `🌳 Mana Tree Labyrinth Tier ${encounter.labyrinthTier}/7`,
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      audio,
+    });
+    if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+    keysDown.clear();
+    switchScreen('combat');
+  }
+
+  function renderManaLabyrinthModal() {
+    if (!el.manaLabyrinthModal || !ManaLabyrinth || !LandMake.summarizeManaLabyrinth) return;
+    const sum = LandMake.summarizeManaLabyrinth(state);
+    if (!sum) return;
+
+    if (el.labSummary) {
+      el.labSummary.innerHTML =
+        `🌸 Astral Petals: <b>${sum.astralPetals}</b> · Clears: <b>${sum.totalClears}</b> · Best Tier: <b>T${sum.bestTier}/7</b> · ` +
+        `Permanent Mastery: <b>+${sum.masteryBonuses.atkBonus} ATK, +${sum.masteryBonuses.defBonus} DEF, +${sum.masteryBonuses.hpBonus} HP, +${Math.round(sum.masteryBonuses.stMultBonus * 100)}% ST</b>`;
+    }
+
+    if (el.labTabs) {
+      const tabs = [
+        { id: 'map', label: sum.activeRun ? `🌳 Active Expedition (T${sum.activeRun.currentTier}/7)` : '🌳 New Expedition' },
+        { id: 'mastery', label: `🌸 Astral Mastery (${sum.masteryBonuses.totalMasteryLevels}/18 · 🌸 ${sum.astralPetals})` },
+      ];
+      el.labTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${labActiveTab === t.id ? 'btn-primary' : ''}" data-lab-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.labTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          labActiveTab = btn.dataset.labTab || 'map';
+          renderManaLabyrinthModal();
+        };
+      });
+    }
+
+    if (!el.labBody) return;
+
+    if (labActiveTab === 'mastery') {
+      const mCards = sum.masteryNodes
+        .map((m) => {
+          const canBuy = !m.maxed && sum.astralPetals >= m.nextCost;
+          return (
+            `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:9px;border:1.5px solid ${m.maxed ? '#3e7c47' : '#c99d4b'};background:${m.maxed ? '#e7f6ea' : '#fffdf6'};font-size:0.79rem;">` +
+            `<div><b>${m.icon} ${m.name}</b> <span style="font-size:0.72rem;padding:1px 6px;border-radius:5px;background:#2d2018;color:#ffe066;">Lv.${m.level}/${m.maxLevel}</span><br>` +
+            `<span class="muted">${m.perLevelDesc}</span></div>` +
+            (m.maxed
+              ? `<span style="color:#2b7a3d;font-weight:bold;font-size:0.76rem;">★ MAXED</span>`
+              : `<button class="btn ${canBuy ? 'btn-primary' : ''} lab-mastery-btn" data-m-id="${m.id}" style="padding:5px 11px;font-size:0.75rem;">🌸 Upgrade (${m.nextCost} Petals)</button>`) +
+            `</div>`
+          );
+        })
+        .join('');
+      el.labBody.innerHTML = `<div style="display:flex;flex-direction:column;gap:6px;">${mCards}</div>`;
+      el.labBody.querySelectorAll('.lab-mastery-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.upgradeLabyrinthMastery(state, btn.dataset.mId);
+          if (res.ok) {
+            if (audio && audio.playAstralMastery) audio.playAstralMastery();
+            showToast(`🌳 Awakened ${res.node.icon} ${res.node.name} Lv.${res.level}!`);
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            renderManaLabyrinthModal();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+      if (gamepadUI) gamepadUI.syncFocusAfterRender();
+      return;
+    }
+
+    // Expedition Map Tab
+    const run = sum.activeRun;
+    if (!run) {
+      el.labBody.innerHTML =
+        `<div style="padding:16px;border-radius:11px;border:2px solid #5f9e6d;background:linear-gradient(135deg,#1d3326,#1b2638);color:#fff8ec;text-align:center;">` +
+        `<div style="font-size:1.05rem;font-weight:bold;margin-bottom:6px;">🌳 Enter the 7-Tier Branching Mana Tree Labyrinth</div>` +
+        `<div style="font-size:0.8rem;color:#d6f5df;margin-bottom:12px;">Chart your own path through Combat, Elemental Shrines, Peddler Camps, Cursed Relic Altars, a Tier-4 Guardian Mini-Boss, and the Tier-7 Astral Heart Boss!<br>Run HP persists across rooms (15% Mana Dew recovery). Safe Retreat banks 100% Petals; Defeat salvages 50%.</div>` +
+        `<button id="btn-lab-start-run" class="btn btn-primary" style="font-size:0.9rem;padding:8px 18px;">🌳 Begin New Labyrinth Expedition</button>` +
+        `</div>`;
+      const startBtn = document.getElementById('btn-lab-start-run');
+      if (startBtn) {
+        startBtn.onclick = () => {
+          LandMake.startLabyrinthRun(state);
+          if (audio && audio.playLabyrinthStep) audio.playLabyrinthStep();
+          autoSave();
+          renderManaLabyrinthModal();
+        };
+      }
+      if (gamepadUI) gamepadUI.syncFocusAfterRender();
+      return;
+    }
+
+    // Build SVG Branching Edges + Clickable Node Overlay
+    const nodeById = Object.fromEntries(run.nodes.map((n) => [n.id, n]));
+    const reachableSet = new Set(sum.reachableNodeIds || []);
+    const svgLines = [];
+    for (const n of run.nodes) {
+      for (const nextId of n.nextIds || []) {
+        const tgt = nodeById[nextId];
+        if (!tgt) continue;
+        const activeEdge = n.id === run.currentNodeId && reachableSet.has(tgt.id);
+        const clearedEdge = n.cleared && tgt.cleared;
+        svgLines.push(
+          `<line x1="${n.xPct}%" y1="${n.yPct}%" x2="${tgt.xPct}%" y2="${tgt.yPct}%" stroke="${activeEdge ? '#ffe066' : clearedEdge ? '#69db7c' : 'rgba(214,230,210,0.34)'}" stroke-width="${activeEdge ? 3.2 : 1.8}" stroke-dasharray="${activeEdge ? '6 4' : ''}" />`
+        );
+      }
+    }
+
+    const nodeBtnsHtml = run.nodes
+      .map((n) => {
+        const isReachable = reachableSet.has(n.id);
+        const isCurrent = n.id === run.currentNodeId;
+        const bg = n.cleared ? '#2e6f40' : isReachable ? '#3b2b1a' : '#1b222e';
+        const border = isCurrent ? '#ffe066' : isReachable ? n.color : n.cleared ? '#69db7c' : '#4a5568';
+        return (
+          `<button class="lab-node-btn" data-node-id="${n.id}" ${isReachable ? '' : 'disabled'} title="Tier ${n.tier}: ${n.label}" ` +
+          `style="position:absolute;left:${n.xPct}%;top:${n.yPct}%;transform:translate(-50%,-50%);width:42px;height:42px;border-radius:50%;border:2.5px solid ${border};background:${bg};color:#fff8ec;font-size:1rem;cursor:${isReachable ? 'pointer' : 'default'};box-shadow:${isReachable ? `0 0 12px ${n.color}` : 'none'};opacity:${isReachable || n.cleared || isCurrent ? 1 : 0.55};display:grid;place-items:center;padding:0;">` +
+          `${n.cleared ? '✓' : n.icon}` +
+          `</button>`
+        );
+      })
+      .join('');
+
+    const boonsBadges = (run.boons || []).map((id) => {
+      const b = ManaLabyrinth.BOON_BY_ID[id];
+      return b ? `<span style="padding:2px 6px;border-radius:6px;background:#243b2c;border:1px solid ${b.color};color:#e9fff1;font-size:0.7rem;">${b.icon} ${b.name}</span>` : '';
+    }).join('');
+    const cursesBadges = (run.curses || []).map((id) => {
+      const c = ManaLabyrinth.CURSE_BY_ID[id];
+      return c ? `<span style="padding:2px 6px;border-radius:6px;background:#3a1d32;border:1px solid ${c.color};color:#ffd9f2;font-size:0.7rem;">${c.icon} ${c.name}</span>` : '';
+    }).join('');
+
+    const runHudBar =
+      `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:9px;border:1.5px solid #5f9e6d;background:#1a2b24;color:#fff8ec;font-size:0.78rem;">` +
+      `<div>❤ Run HP: <b>${run.runHp}/${run.runMaxHp}</b> · 🌸 Pocket Petals: <b>${run.earnedPetals}</b> · 🪙 Pocket Gold: <b>${run.earnedGold}g</b> · Tier <b>${run.currentTier}/7</b></div>` +
+      `<button id="btn-lab-retreat" class="btn" style="padding:3px 9px;font-size:0.73rem;">🏃 Retreat &amp; Bank 100%</button>` +
+      `</div>` +
+      `<div style="display:flex;gap:4px;flex-wrap:wrap;">${boonsBadges}${cursesBadges}</div>`;
+
+    // Pending Event or Boon Draft Panel
+    let eventPanelHtml = '';
+    if (run.pendingDraft) {
+      const draftCards = run.pendingDraft
+        .map((bId) => {
+          const b = ManaLabyrinth.BOON_BY_ID[bId];
+          if (!b) return '';
+          return `<button class="btn btn-primary lab-pick-boon" data-boon-id="${b.id}" style="text-align:left;padding:8px 10px;border-color:${b.color};"><b>${b.icon} ${b.name}</b><br><span style="font-size:0.74rem;font-weight:normal;">${b.desc}</span></button>`;
+        })
+        .join('');
+      eventPanelHtml =
+        `<div style="padding:10px;border-radius:10px;border:2px solid #ffe066;background:#241c34;color:#fff8ec;">` +
+        `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">` +
+        `<b>✨ Draft 1 Astral Boon</b>` +
+        (run.rerollsLeft > 0 ? `<button id="btn-lab-reroll" class="btn" style="padding:3px 9px;font-size:0.74rem;">🎲 Reroll (${run.rerollsLeft})</button>` : '') +
+        `</div>` +
+        `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;">${draftCards}</div>` +
+        `</div>`;
+    } else if (run.pendingEvent) {
+      const ev = run.pendingEvent;
+      if (ev.kind === 'shrine') {
+        eventPanelHtml =
+          `<div style="padding:10px;border-radius:10px;border:2px solid #72efdd;background:#1a2e33;color:#fff8ec;">` +
+          `<b>✨ Elemental Mana Shrine</b> — Choose a blessing:` +
+          `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">` +
+          `<button id="btn-lab-shrine-heal" class="btn btn-primary">💚 Channel Shrine Heal (45%+ HP)</button>` +
+          `<button id="btn-lab-shrine-boon" class="btn btn-primary">✨ Draft an Astral Boon</button>` +
+          `</div></div>`;
+      } else if (ev.kind === 'cursed_altar') {
+        const cDef = ManaLabyrinth.CURSE_BY_ID[ev.curseId];
+        eventPanelHtml =
+          `<div style="padding:10px;border-radius:10px;border:2px solid #c77dff;background:#2d1633;color:#fff8ec;">` +
+          `<b>🩸 Cursed Relic Altar: ${cDef.icon} ${cDef.name}</b><br>` +
+          `<span style="color:#98f5e1;font-size:0.78rem;">Upside: ${cDef.upside} (+2 Instant 🌸 Petals)</span><br>` +
+          `<span style="color:#ff9aa2;font-size:0.78rem;">Drawback: ${cDef.drawback}</span>` +
+          `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">` +
+          `<button id="btn-lab-curse-accept" class="btn btn-primary">🩸 Embrace Curse (+2 Petals)</button>` +
+          `<button id="btn-lab-curse-decline" class="btn">🕊 Decline &amp; Continue Safely</button>` +
+          `</div></div>`;
+      } else if (ev.kind === 'camp') {
+        eventPanelHtml =
+          `<div style="padding:10px;border-radius:10px;border:2px solid #f4c95d;background:#2e2418;color:#fff8ec;">` +
+          `<b>⛺ Wandering Labyrinth Peddler Camp</b> (Gold: <b>${state.gold}g</b>)` +
+          `<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:8px;">` +
+          `<button id="btn-lab-camp-tonic" class="btn btn-primary" ${ev.boughtTonic ? 'disabled' : ''}>🧪 Healing Tonic (35g · +55% HP)</button>` +
+          `<button id="btn-lab-camp-boon" class="btn btn-primary" ${ev.boughtBoon ? 'disabled' : ''}>📜 Boon Scroll (55g)</button>` +
+          `<button id="btn-lab-camp-purify" class="btn" ${run.curses.length === 0 ? 'disabled' : ''}>✨ Purify Curse (45g)</button>` +
+          `<button id="btn-lab-camp-leave" class="btn">🚶 Leave Camp</button>` +
+          `</div></div>`;
+      }
+    }
+
+    const mapCanvasHtml =
+      `<div style="position:relative;width:100%;height:230px;border-radius:11px;border:2px solid #5f9e6d;background:radial-gradient(circle at 50% 45%,#203c2c,#141d26);overflow:hidden;">` +
+      `<svg width="100%" height="100%" style="position:absolute;inset:0;pointer-events:none;">${svgLines.join('')}</svg>` +
+      nodeBtnsHtml +
+      `<div style="position:absolute;bottom:5px;left:10px;right:10px;display:flex;justify-content:space-between;font-size:0.68rem;color:#c7e5cf;pointer-events:none;">` +
+      `<span>T1 Entry</span><span>T2</span><span>T3</span><span>T4 Mini-Boss</span><span>T5</span><span>T6</span><span>T7 Heart Boss</span>` +
+      `</div>` +
+      `</div>`;
+
+    el.labBody.innerHTML = runHudBar + eventPanelHtml + mapCanvasHtml;
+
+    const btnRetreat = document.getElementById('btn-lab-retreat');
+    if (btnRetreat) {
+      btnRetreat.onclick = () => {
+        const res = LandMake.retreatLabyrinthRun(state);
+        if (res.ok) {
+          showToast(`🌳 Safe Retreat! Banked +${res.bankedPetals} 🌸 Astral Petals & +${res.bankedGold}g!`);
+          autoSave();
+          renderTopStatus();
+          if (screen === 'home') renderHomeHub();
+          renderManaLabyrinthModal();
+        }
+      };
+    }
+
+    el.labBody.querySelectorAll('.lab-node-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const res = LandMake.enterLabyrinthNode(state, btn.dataset.nodeId);
+        if (!res.ok) { showToast(res.reason); return; }
+        if (res.requiresCombat && res.encounter) {
+          autoSave();
+          launchLabyrinthCombat(res.encounter);
+          return;
+        }
+        if (audio && audio.playLabyrinthStep) audio.playLabyrinthStep();
+        if (res.sanctuaryHeal) {
+          showToast(`🌿 Rest Sanctuary: +${res.sanctuaryHeal} HP & +${res.sanctuaryPetals} 🌸 Petals!`);
+        }
+        autoSave();
+        renderManaLabyrinthModal();
+      };
+    });
+
+    el.labBody.querySelectorAll('.lab-pick-boon').forEach((btn) => {
+      btn.onclick = () => {
+        const res = LandMake.resolveLabyrinthEvent(state, 'pick_boon', btn.dataset.boonId);
+        if (res.ok) {
+          if (audio && audio.playAstralMastery) audio.playAstralMastery();
+          showToast(`✨ Drafted ${res.pickedBoon.icon} ${res.pickedBoon.name}!`);
+          autoSave();
+          renderManaLabyrinthModal();
+        } else showToast(res.reason);
+      };
+    });
+    const bReroll = document.getElementById('btn-lab-reroll');
+    if (bReroll) bReroll.onclick = () => { LandMake.resolveLabyrinthEvent(state, 'reroll_draft'); audio.playSwap(); autoSave(); renderManaLabyrinthModal(); };
+    const bShHeal = document.getElementById('btn-lab-shrine-heal');
+    if (bShHeal) bShHeal.onclick = () => { const r = LandMake.resolveLabyrinthEvent(state, 'shrine_heal'); if (r.ok) { audio.playHeal(); showToast(`💚 Shrine healed +${r.healed} HP!`); autoSave(); renderManaLabyrinthModal(); } };
+    const bShBoon = document.getElementById('btn-lab-shrine-boon');
+    if (bShBoon) bShBoon.onclick = () => { LandMake.resolveLabyrinthEvent(state, 'shrine_boon'); audio.playCard(); autoSave(); renderManaLabyrinthModal(); };
+    const bCuAcc = document.getElementById('btn-lab-curse-accept');
+    if (bCuAcc) bCuAcc.onclick = () => { const r = LandMake.resolveLabyrinthEvent(state, 'accept_curse'); if (r.ok) { if (audio.playCurseAccept) audio.playCurseAccept(); showToast(`🩸 Embraced ${r.acceptedCurse.name} (+2 🌸 Petals)!`); autoSave(); renderManaLabyrinthModal(); } };
+    const bCuDec = document.getElementById('btn-lab-curse-decline');
+    if (bCuDec) bCuDec.onclick = () => { LandMake.resolveLabyrinthEvent(state, 'decline_curse'); audio.playSwap(); autoSave(); renderManaLabyrinthModal(); };
+    const bCampT = document.getElementById('btn-lab-camp-tonic');
+    if (bCampT) bCampT.onclick = () => { const r = LandMake.resolveLabyrinthEvent(state, 'camp_tonic'); if (r.ok) { audio.playHeal(); showToast(`🧪 Drank Tonic (+${r.healed} HP)!`); autoSave(); renderTopStatus(); renderManaLabyrinthModal(); } else showToast(r.reason); };
+    const bCampB = document.getElementById('btn-lab-camp-boon');
+    if (bCampB) bCampB.onclick = () => { const r = LandMake.resolveLabyrinthEvent(state, 'camp_boon'); if (r.ok) { audio.playBuy(); autoSave(); renderTopStatus(); renderManaLabyrinthModal(); } else showToast(r.reason); };
+    const bCampP = document.getElementById('btn-lab-camp-purify');
+    if (bCampP) bCampP.onclick = () => { const r = LandMake.resolveLabyrinthEvent(state, 'camp_purify'); if (r.ok) { audio.playHeal(); showToast(`✨ Purified ${r.purifiedCurse.name}!`); autoSave(); renderTopStatus(); renderManaLabyrinthModal(); } else showToast(r.reason); };
+    const bCampL = document.getElementById('btn-lab-camp-leave');
+    if (bCampL) bCampL.onclick = () => { LandMake.resolveLabyrinthEvent(state, 'camp_leave'); audio.playSwap(); autoSave(); renderManaLabyrinthModal(); };
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openManaLabyrinthModal(initialTab) {
+    if (!el.manaLabyrinthModal || !ManaLabyrinth) return;
+    if (initialTab) labActiveTab = initialTab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderManaLabyrinthModal();
+    el.manaLabyrinthModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeManaLabyrinthModal() {
+    if (!el.manaLabyrinthModal || el.manaLabyrinthModal.classList.contains('hidden')) return;
+    el.manaLabyrinthModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnManaLabyrinth) el.btnManaLabyrinth.onclick = () => openManaLabyrinthModal('map');
+  if (el.btnLabClose) el.btnLabClose.onclick = () => closeManaLabyrinthModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -6579,6 +6979,10 @@
   // Global Keyboard Wiring (+ Milestone 4: Esc toggles Pause/Settings, H opens Home, M returns to Map, T cycles Companion Stance!)
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
+      if (el.manaLabyrinthModal && !el.manaLabyrinthModal.classList.contains('hidden')) {
+        closeManaLabyrinthModal();
+        return;
+      }
       if (el.hearthKitchenModal && !el.hearthKitchenModal.classList.contains('hidden')) {
         closeHearthKitchenModal();
         return;
@@ -6859,6 +7263,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.manaLabyrinthModal && !el.manaLabyrinthModal.classList.contains('hidden')) return 'pause';
         if (el.hearthKitchenModal && !el.hearthKitchenModal.classList.contains('hidden')) return 'pause';
         if (el.jumiWorkshopModal && !el.jumiWorkshopModal.classList.contains('hidden')) return 'pause';
         if (el.worldEventsModal && !el.worldEventsModal.classList.contains('hidden')) return 'pause';
@@ -6875,7 +7280,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.hearthKitchenModal && !el.hearthKitchenModal.classList.contains('hidden')) closeHearthKitchenModal();
+        if (el.manaLabyrinthModal && !el.manaLabyrinthModal.classList.contains('hidden')) closeManaLabyrinthModal();
+        else if (el.hearthKitchenModal && !el.hearthKitchenModal.classList.contains('hidden')) closeHearthKitchenModal();
         else if (el.jumiWorkshopModal && !el.jumiWorkshopModal.classList.contains('hidden')) closeJumiWorkshopModal();
         else if (el.worldEventsModal && !el.worldEventsModal.classList.contains('hidden')) closeWorldEventsModal();
         else if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) closeDailyBoardModal();

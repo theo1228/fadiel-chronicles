@@ -90,6 +90,11 @@
       ? require('./hearth_kitchen.js')
       : (root.LOM && root.LOM.HearthKitchen) || null;
 
+  const ManaLabyrinth =
+    typeof module !== 'undefined' && module.exports
+      ? require('./mana_labyrinth.js')
+      : (root.LOM && root.LOM.ManaLabyrinth) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -234,6 +239,16 @@
         totalCooked: 0,
         totalMasterpieces: 0,
         totalFeastsServed: 0,
+      },
+      manaLabyrinth: ManaLabyrinth ? ManaLabyrinth.createDefaultLabyrinthState() : {
+        astralPetals: 0,
+        totalPetalsEarned: 0,
+        totalRuns: 0,
+        totalClears: 0,
+        bestTier: 0,
+        runSeq: 1,
+        mastery: { root_of_might: 0, canopy_of_vigor: 0, breeze_of_alacrity: 0, dew_of_fortune: 0, bark_of_resilience: 0, heart_of_tree: 0 },
+        activeRun: null,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -425,6 +440,9 @@
       if (WorldEvents && typeof WorldEvents.resetActiveForNewGamePlus === 'function') {
         WorldEvents.resetActiveForNewGamePlus(state);
       }
+      if (ManaLabyrinth && typeof ManaLabyrinth.resetActiveRunForNewGamePlus === 'function') {
+        ManaLabyrinth.resetActiveRunForNewGamePlus(state);
+      }
       recalculateMana(state);
       evaluateResonances(state);
       return Object.assign({}, res, { prestigeLoop: state.prestigeLoop });
@@ -444,6 +462,9 @@
     state.activeResonances = [];
     if (WorldEvents && typeof WorldEvents.resetActiveForNewGamePlus === 'function') {
       WorldEvents.resetActiveForNewGamePlus(state);
+    }
+    if (ManaLabyrinth && typeof ManaLabyrinth.resetActiveRunForNewGamePlus === 'function') {
+      ManaLabyrinth.resetActiveRunForNewGamePlus(state);
     }
     state.gold += 100;
     state.spiritCoins = (state.spiritCoins || 0) + 2;
@@ -591,7 +612,10 @@
     const kitchenBonusHp = (HearthKitchen && typeof HearthKitchen.summarizeKitchenBonuses === 'function')
       ? (HearthKitchen.summarizeKitchenBonuses(state).hpBonus || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp;
+    const labMasteryHp = (ManaLabyrinth && typeof ManaLabyrinth.getMasteryBonuses === 'function')
+      ? (ManaLabyrinth.getMasteryBonuses(state).hpBonus || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -1050,6 +1074,59 @@
     return res;
   }
 
+  // ==================== BRANCHING MANA TREE LABYRINTH WRAPPERS ====================
+  function summarizeManaLabyrinth(state) {
+    if (!ManaLabyrinth) return null;
+    return ManaLabyrinth.summarizeLabyrinth(state);
+  }
+
+  function startLabyrinthRun(state, opts) {
+    if (!ManaLabyrinth) return { ok: false, reason: 'Mana Labyrinth unavailable.' };
+    return ManaLabyrinth.startRun(state, opts);
+  }
+
+  function enterLabyrinthNode(state, nodeId) {
+    if (!ManaLabyrinth) return { ok: false, reason: 'Mana Labyrinth unavailable.' };
+    return ManaLabyrinth.enterNode(state, nodeId, Schemas);
+  }
+
+  function resolveLabyrinthEvent(state, action, payload) {
+    if (!ManaLabyrinth) return { ok: false, reason: 'Mana Labyrinth unavailable.' };
+    return ManaLabyrinth.resolveNodeEvent(state, action, payload);
+  }
+
+  function completeLabyrinthCombatNode(state, nodeId, remainingHp, battleLoot) {
+    if (!ManaLabyrinth) return { ok: false, reason: 'Mana Labyrinth unavailable.' };
+    const res = ManaLabyrinth.completeCombatNode(state, nodeId, remainingHp, battleLoot);
+    if (res && res.ok) {
+      if (res.victory && JumiWorkshop && typeof JumiWorkshop.awardJumiShards === 'function') {
+        res.jumiShardsGained = JumiWorkshop.awardJumiShards(state, 1, 'Mana Tree Labyrinth');
+      }
+      if (res.victory) {
+        consumeFeastBattle(state);
+        advanceManaDay(state);
+      }
+    }
+    return res;
+  }
+
+  function retreatLabyrinthRun(state) {
+    if (!ManaLabyrinth) return { ok: false, reason: 'Mana Labyrinth unavailable.' };
+    return ManaLabyrinth.retreatRun(state);
+  }
+
+  function failLabyrinthRun(state) {
+    if (!ManaLabyrinth) return { ok: false, reason: 'Mana Labyrinth unavailable.' };
+    return ManaLabyrinth.failRun(state);
+  }
+
+  function upgradeLabyrinthMastery(state, nodeId) {
+    if (!ManaLabyrinth) return { ok: false, reason: 'Mana Labyrinth unavailable.' };
+    const res = ManaLabyrinth.upgradeMastery(state, nodeId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -1446,6 +1523,9 @@
     const kitchenBonuses = HearthKitchen && typeof HearthKitchen.summarizeKitchenBonuses === 'function'
       ? HearthKitchen.summarizeKitchenBonuses(state)
       : { atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, speedBonus: 0, lootBonusPct: 0, xpBonusPct: 0, hpRegen: 0, allyAtkMultBonus: 0, guestBondXpPct: 0, orchardHealBonusPct: 0, activeFeast: null };
+    const labMastery = ManaLabyrinth && typeof ManaLabyrinth.getMasteryBonuses === 'function'
+      ? ManaLabyrinth.getMasteryBonuses(state)
+      : { atkBonus: 0, defBonus: 0, hpBonus: 0, stMultBonus: 0, lootBonusPct: 0 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -1458,6 +1538,7 @@
       (weChronicle.bonusAtk || 0) +
       (jumiBonuses.atkBonus || 0) +
       (kitchenBonuses.atkBonus || 0) +
+      (labMastery.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -1496,12 +1577,15 @@
       kitchenBonusAtk: kitchenBonuses.atkBonus || 0,
       kitchenBonusDef: kitchenBonuses.defBonus || 0,
       kitchenBonusHp: kitchenBonuses.hpBonus || 0,
+      labyrinthBonusAtk: labMastery.atkBonus || 0,
+      labyrinthBonusDef: labMastery.defBonus || 0,
+      labyrinthBonusHp: labMastery.hpBonus || 0,
       orchardHealBonusPct: kitchenBonuses.orchardHealBonusPct || 0,
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0),
       elementResistances: forged.resistances,
       critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
@@ -1517,6 +1601,7 @@
         (1 + (fBonus.stMultBonus || 0)) *
         (1 + (jumiBonuses.stMultBonus || 0)) *
         (1 + (kitchenBonuses.stMultBonus || 0)) *
+        (1 + (labMastery.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -1528,7 +1613,7 @@
         (1 + (kitchenBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
       instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (guestAura.parryBonus || 0),
       allyAtkMult: con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0)),
       overdriveBonusSec: con.odSecBonus,
@@ -2338,6 +2423,7 @@
         WorldEvents,
         JumiWorkshop,
         HearthKitchen,
+        ManaLabyrinth,
       },
       options
     );
@@ -2832,6 +2918,14 @@
     cookKitchenExperimental,
     serveKitchenBento,
     consumeFeastBattle,
+    summarizeManaLabyrinth,
+    startLabyrinthRun,
+    enterLabyrinthNode,
+    resolveLabyrinthEvent,
+    completeLabyrinthCombatNode,
+    retreatLabyrinthRun,
+    failLabyrinthRun,
+    upgradeLabyrinthMastery,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

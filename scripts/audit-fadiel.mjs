@@ -85,6 +85,7 @@ const loadOrder = [
   'data/world_events.js',
   'data/jumi_workshop.js',
   'data/hearth_kitchen.js',
+  'data/mana_labyrinth.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -92,7 +93,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, HearthKitchen, HomeWorkshops, InstrumentMagic, JumiWorkshop, QuestFlowchart, RingRingLand, StoryArcs, StoryGuests, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, HearthKitchen, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, QuestFlowchart, RingRingLand, StoryArcs, StoryGuests, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -461,6 +462,29 @@ assertCheck(
     rendererSrc.includes('getFeastHudSnapshot') &&
     gamepadUiSrc.includes('hearth-kitchen-modal'),
   'Storybook Hearth Kitchen parity (10 Orchard Recipes, Experimental Pot, Bento, 3/6/10 Star Chef Milestones, Modal, HUD & Gamepad)'
+);
+
+// 20. Branching Mana Tree Labyrinth Parity Gate (7-Tier SVG Map, 8 Boons, 6 Curses, 6 Mastery Nodes, Modal, HUD & Gamepad)
+const sampleLabGraph = ManaLabyrinth && ManaLabyrinth.generateLabyrinthGraph(42);
+const labHasT4Mini = Array.isArray(sampleLabGraph) && sampleLabGraph.some((n) => n.tier === 4 && n.kind === 'miniboss');
+const labHasT7Boss = Array.isArray(sampleLabGraph) && sampleLabGraph.some((n) => n.tier === 7 && n.kind === 'boss');
+assertCheck(
+  Boolean(ManaLabyrinth) &&
+    Array.isArray(ManaLabyrinth.ASTRAL_BOONS) &&
+    ManaLabyrinth.ASTRAL_BOONS.length === 8 &&
+    Array.isArray(ManaLabyrinth.CURSED_RELICS) &&
+    ManaLabyrinth.CURSED_RELICS.length === 6 &&
+    Array.isArray(ManaLabyrinth.ASTRAL_MASTERY_NODES) &&
+    ManaLabyrinth.ASTRAL_MASTERY_NODES.length === 6 &&
+    labHasT4Mini &&
+    labHasT7Boss &&
+    indexHtml.includes('id="btn-mana-labyrinth"') &&
+    indexHtml.includes('id="mana-labyrinth-modal"') &&
+    mainJsSrc.includes('openManaLabyrinthModal') &&
+    mainJsSrc.includes('launchLabyrinthCombat') &&
+    rendererSrc.includes('getLabyrinthHudSnapshot') &&
+    gamepadUiSrc.includes('mana-labyrinth-modal'),
+  'Branching Mana Tree Labyrinth parity (7-Tier SVG Map, 8 Boons, 6 Curses, 6 Mastery Nodes, Modal, HUD & Gamepad)'
 );
 
 // Print summary

@@ -56,6 +56,7 @@
       WorldEvents,
       JumiWorkshop,
       HearthKitchen,
+      ManaLabyrinth,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -348,6 +349,22 @@
           totalCooked: 0,
           totalMasterpieces: 0,
           totalFeastsServed: 0,
+        };
+      }
+
+      // Branching Mana Tree Labyrinth backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (ManaLabyrinth && typeof ManaLabyrinth.ensureLabyrinthState === 'function') {
+        ManaLabyrinth.ensureLabyrinthState(parsed);
+      } else if (!parsed.manaLabyrinth || typeof parsed.manaLabyrinth !== 'object') {
+        parsed.manaLabyrinth = {
+          astralPetals: 0,
+          totalPetalsEarned: 0,
+          totalRuns: 0,
+          totalClears: 0,
+          bestTier: 0,
+          runSeq: 1,
+          mastery: { root_of_might: 0, canopy_of_vigor: 0, breeze_of_alacrity: 0, dew_of_fortune: 0, bark_of_resilience: 0, heart_of_tree: 0 },
+          activeRun: null,
         };
       }
 

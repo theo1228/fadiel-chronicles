@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const ml = document.getElementById('mana-labyrinth-modal');
+        if (ml && !ml.classList.contains('hidden')) return ml;
         const hk = document.getElementById('hearth-kitchen-modal');
         if (hk && !hk.classList.contains('hidden')) return hk;
         const jw = document.getElementById('jumi-workshop-modal');
