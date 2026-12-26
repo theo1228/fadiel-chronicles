@@ -558,14 +558,18 @@ assertCheck(
   '8-Spirit Resonance Sanctuary parity (8 Spirits Lv.1-5, 4-Note Harmony Game, Harmonic Loom, 12/24/40 Milestones, Modal, HUD & Gamepad)'
 );
 
-// 23. Grand Chronicle Unified Almanac v3 & GitHub Pages Parity Gate (23 Pillars, 25/50/75/90/100% Crowns, Crown Spotlight, Deep Jumps & pages.yml)
+// 23. Grand Chronicle Unified Almanac v4 & GitHub Pages Parity Gate (24 Pillars, 5 Crowns, Illustrated SVG Diploma, Spotlight, Deep Jumps & pages.yml)
 const pagesWorkflowExists = fs.existsSync(path.join(repoRoot, '.github/workflows/pages.yml'));
 assertCheck(
   Boolean(GrandAlmanac) &&
     Array.isArray(GrandAlmanac.PILLAR_DEFS) &&
-    GrandAlmanac.PILLAR_DEFS.length === 23 &&
+    GrandAlmanac.PILLAR_DEFS.length === 24 &&
+    Array.isArray(GrandAlmanac.ALMANAC_CATEGORIES) &&
+    GrandAlmanac.ALMANAC_CATEGORIES.length === 5 &&
     Array.isArray(GrandAlmanac.GRAND_CROWN_TIERS) &&
     GrandAlmanac.GRAND_CROWN_TIERS.length === 5 &&
+    typeof GrandAlmanac.buildDiplomaSvg === 'function' &&
+    typeof GrandAlmanac.formatDiplomaText === 'function' &&
     indexHtml.includes('id="btn-grand-almanac"') &&
     indexHtml.includes('id="btn-home-almanac"') &&
     indexHtml.includes('id="grand-almanac-modal"') &&
@@ -576,10 +580,12 @@ assertCheck(
     mainJsSrc.includes("target === 'star_forge'") &&
     mainJsSrc.includes("target === 'hall_of_fame'") &&
     mainJsSrc.includes("target === 'fishing_pier'") &&
+    mainJsSrc.includes("target === 'seasonal_festivals'") &&
     mainJsSrc.includes('galm-spotlight-jump') &&
+    mainJsSrc.includes('btn-galm-copy-diploma') &&
     gamepadUiSrc.includes('grand-almanac-modal') &&
     pagesWorkflowExists,
-  'Grand Chronicle Unified Almanac v3 & GitHub Pages parity (23 Pillars, 25/50/75/90/100% Crowns, Spotlight, Deep Jumps, Gamepad & pages.yml)'
+  'Grand Chronicle Unified Almanac v4 & GitHub Pages parity (24 Pillars, 5 Crowns, SVG Diploma, Spotlight, Deep Jumps, Gamepad & pages.yml)'
 );
 
 // 24. Guild Hall Elemental Boss Contracts Parity Gate (8 Contracts, Valid Bosses & Backgrounds, 6 Affixes, 5 Ranks, 6 Quartermaster Items, UI, HUD & Gamepad)

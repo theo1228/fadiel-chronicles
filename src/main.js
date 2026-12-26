@@ -7797,6 +7797,7 @@
     if (target === 'star_forge') { switchScreen('home'); openStarForgeModal('forge'); return; }
     if (target === 'hall_of_fame') { switchScreen('home'); openHallOfFameModal('titles'); return; }
     if (target === 'fishing_pier') { switchScreen('home'); openFishingPierModal('cast'); return; }
+    if (target === 'seasonal_festivals') { switchScreen('home'); openSeasonalFestivalsModal('grounds'); return; }
   }
 
   function renderGrandAlmanacModal() {
@@ -7865,29 +7866,67 @@
     }
 
     if (el.galmBody) {
-      const visible = galmCategory === 'all'
-        ? sum.pillars
-        : sum.pillars.filter((p) => p.category === galmCategory);
-      el.galmBody.innerHTML = visible
-        .map(
-          (p) =>
-            `<div style="padding:8px 10px;border-radius:9px;border:1.5px solid ${p.complete ? '#3e7c47' : '#d5bd8a'};background:${p.complete ? '#eef9f0' : '#fffdf6'};font-size:0.78rem;">` +
-            `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">` +
-            `<b>${p.icon} ${p.name}</b>` +
-            `<button class="btn galm-jump-btn" data-jump="${p.jumpTarget}" style="padding:2px 7px;font-size:0.7rem;">↗ ${p.jumpLabel}</button>` +
-            `</div>` +
-            `<div style="display:flex;justify-content:space-between;font-size:0.72rem;margin:4px 0 3px;">` +
-            `<span class="muted">${p.current} / ${p.max}${p.complete ? ' ★ MASTERED' : ''}</span>` +
-            `<b>${p.pct}%</b>` +
-            `</div>` +
-            `<div style="height:7px;border-radius:999px;background:#e5d9bc;overflow:hidden;">` +
-            `<div style="width:${p.pct}%;height:100%;background:${p.complete ? '#3e7c47' : 'linear-gradient(90deg,#d99126,#f4c95d)'};"></div>` +
-            `</div></div>`
-        )
-        .join('');
-      el.galmBody.querySelectorAll('.galm-jump-btn').forEach((btn) => {
-        btn.onclick = () => jumpToAlmanacPillar(btn.dataset.jump);
-      });
+      if (galmCategory === 'diploma' && GrandAlmanac.buildDiplomaSvg) {
+        const dip = sum.diploma || GrandAlmanac.buildDiplomaData(state);
+        const svgStr = GrandAlmanac.buildDiplomaSvg(dip);
+        el.galmBody.innerHTML =
+          `<div style="grid-column:1 / -1;">` +
+          `<div style="border-radius:12px;overflow:hidden;box-shadow:0 6px 18px rgba(48,30,14,0.18);margin-bottom:9px;">${svgStr}</div>` +
+          `<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">` +
+          `<button id="btn-galm-copy-diploma" class="btn btn-primary" style="font-size:0.78rem;padding:6px 13px;">📋 Copy Chronicle Diploma Text</button>` +
+          `<button id="btn-galm-dl-diploma" class="btn" style="font-size:0.78rem;padding:6px 13px;">⬇ Download SVG Certificate</button>` +
+          `</div></div>`;
+        const copyBtn = document.getElementById('btn-galm-copy-diploma');
+        if (copyBtn) {
+          copyBtn.onclick = () => {
+            const txt = GrandAlmanac.formatDiplomaText(dip);
+            if (navigator && navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(txt).then(() => showToast('📋 Copied Storybook Completion Diploma to clipboard!')).catch(() => showToast('🎓 Diploma text ready!'));
+            } else showToast('🎓 Diploma text formatted!');
+          };
+        }
+        const dlBtn = document.getElementById('btn-galm-dl-diploma');
+        if (dlBtn) {
+          dlBtn.onclick = () => {
+            try {
+              const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `fadiel_diploma_${dip.issuedDate}.svg`;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+              showToast('⬇ Downloaded Fa\'Diel Storybook Completion Diploma (.svg)!');
+            } catch (_) {
+              showToast('Could not download SVG in this environment.');
+            }
+          };
+        }
+      } else {
+        const visible = galmCategory === 'all'
+          ? sum.pillars
+          : sum.pillars.filter((p) => p.category === galmCategory);
+        el.galmBody.innerHTML = visible
+          .map(
+            (p) =>
+              `<div style="padding:8px 10px;border-radius:9px;border:1.5px solid ${p.complete ? '#3e7c47' : '#d5bd8a'};background:${p.complete ? '#eef9f0' : '#fffdf6'};font-size:0.78rem;">` +
+              `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">` +
+              `<b>${p.icon} ${p.name}</b>` +
+              `<button class="btn galm-jump-btn" data-jump="${p.jumpTarget}" style="padding:2px 7px;font-size:0.7rem;">↗ ${p.jumpLabel}</button>` +
+              `</div>` +
+              `<div style="display:flex;justify-content:space-between;font-size:0.72rem;margin:4px 0 3px;">` +
+              `<span class="muted">${p.current} / ${p.max}${p.complete ? ' ★ MASTERED' : ''}</span>` +
+              `<b>${p.pct}%</b>` +
+              `</div>` +
+              `<div style="height:7px;border-radius:999px;background:#e5d9bc;overflow:hidden;">` +
+              `<div style="width:${p.pct}%;height:100%;background:${p.complete ? '#3e7c47' : 'linear-gradient(90deg,#d99126,#f4c95d)'};"></div>` +
+              `</div></div>`
+          )
+          .join('');
+        el.galmBody.querySelectorAll('.galm-jump-btn').forEach((btn) => {
+          btn.onclick = () => jumpToAlmanacPillar(btn.dataset.jump);
+        });
+      }
     }
 
     if (gamepadUI) gamepadUI.syncFocusAfterRender();

@@ -2,20 +2,21 @@
   'use strict';
 
   /**
-   * Grand Chronicle Unified Almanac v3 & Completionist Hub for Fa'Diel Chronicles.
+   * Grand Chronicle Unified Almanac v4 & Completionist Hub for Fa'Diel Chronicles.
    * Zero-build UMD/IIFE module — Save Schema v7 compatible (additive backfill).
    *
-   * Aggregates exact 0-100% progress across all 23 equal-weight gameplay pillars
+   * Aggregates exact 0-100% progress across all 24 equal-weight gameplay pillars
    * with category filters, 1-click deep jump targets, Fastest Path to Next Crown
-   * spotlight recommendations, and 5 claimable permanent Grandmaster Crown
-   * Milestones (25% / 50% / 75% / 90% / 100% Eternal Sovereign Crown).
+   * spotlight recommendations, an illustrated SVG Parchment Completion Diploma,
+   * and 5 claimable permanent Grandmaster Crown Milestones (25/50/75/90/100%).
    */
 
   const ALMANAC_CATEGORIES = [
-    { id: 'all', label: '✦ All 23 Pillars' },
-    { id: 'world', label: '🗺 World & Village' },
-    { id: 'craft', label: '⚒ Crafting & Home' },
-    { id: 'combat', label: '⚔ Endgame & Combat' },
+    { id: 'all',     label: '✦ All 24 Pillars' },
+    { id: 'world',   label: '🗺 World & Village' },
+    { id: 'craft',   label: '⚒ Crafting & Home' },
+    { id: 'combat',  label: '⚔ Endgame & Combat' },
+    { id: 'diploma', label: '🎓 Completion Diploma' },
   ];
 
   const GRAND_CROWN_TIERS = [
@@ -106,6 +107,7 @@
     { id: 'star_forge', category: 'craft', icon: '✨', name: 'Celestial Star-Forge Arms', max: 6, jumpTarget: 'star_forge', jumpLabel: 'Star-Forge' },
     { id: 'hall_of_fame', category: 'combat', icon: '🏆', name: 'Hall of Fame Mastery Titles', max: 8, jumpTarget: 'hall_of_fame', jumpLabel: 'Hall of Fame' },
     { id: 'fishing_pier', category: 'world', icon: '🎣', name: 'River Catch Fishing Almanac', max: 12, jumpTarget: 'fishing_pier', jumpLabel: 'Fishing Pier' },
+    { id: 'seasonal_festivals', category: 'world', icon: '🏮', name: '4-Season Festival Stamp Card', max: 4, jumpTarget: 'seasonal_festivals', jumpLabel: 'Festivals' },
   ];
 
   function createDefaultAlmanacState() {
@@ -225,6 +227,11 @@
       const disc = (s.fishingPier && s.fishingPier.discovered) || {};
       return Object.keys(disc).length;
     }
+    if (pillarId === 'seasonal_festivals') {
+      return (s.seasonalFestivals && Array.isArray(s.seasonalFestivals.stampedSeasons))
+        ? s.seasonalFestivals.stampedSeasons.length
+        : 0;
+    }
     return 0;
   }
 
@@ -309,6 +316,105 @@
     };
   }
 
+  function _escXml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function buildDiplomaData(state, deps) {
+    const s = state || {};
+    const prog = computeAlmanacProgress(s, deps);
+    const bonuses = getCrownBonuses(s);
+    const hofRec = (s.hallOfFame && s.hallOfFame.records) || {};
+    const rcBests = (s.runChronicles && s.runChronicles.personalBests) || {};
+    const guildBestRank = (rcBests.guild && rcBests.guild.huntRank) ||
+      ((s.guildHall && Array.isArray(s.guildHall.trophyIds) && s.guildHall.trophyIds.length > 0) ? 'S' : '—');
+    const heroName = (s.hero && s.hero.name && String(s.hero.name).trim()) ? String(s.hero.name).trim() : 'Hero of Fa\'Diel';
+
+    return {
+      heroName,
+      crownTitle: bonuses.title,
+      crownIcon: bonuses.icon,
+      hasEternalCrown: bonuses.hasEternalCrown,
+      totalPct: prog.totalPct,
+      completedPillars: prog.completedPillars,
+      totalPillars: prog.totalPillars,
+      landsPlaced: Object.keys(s.placedArtifacts || {}).length,
+      questsCleared: Array.isArray(s.completedQuests) ? s.completedQuests.length : 0,
+      spireBestFloor: s.endlessBestFloor || 0,
+      guildBestRank,
+      peakHit: hofRec.peakHit || 0,
+      bossesDefeated: hofRec.totalBossesDefeated || 0,
+      issuedDate: new Date().toISOString().slice(0, 10),
+    };
+  }
+
+  function buildDiplomaSvg(diploma) {
+    const d = diploma || buildDiplomaData({});
+    const sealColor = d.hasEternalCrown ? '#e6a817' : d.totalPct >= 50 ? '#c8553d' : '#558b64';
+    const cells = [
+      ['🗺 Lands Placed', `${d.landsPlaced} / 36`],
+      ['📜 Quests Cleared', `${d.questsCleared} / 100`],
+      ['🗼 Spire Peak', `Floor ${d.spireBestFloor}`],
+      ['🛡 Guild Best Rank', `Rank ${d.guildBestRank}`],
+      ['💥 Peak Single Hit', `${d.peakHit} DMG`],
+      ['👑 Bosses Vanquished', `${d.bossesDefeated}`],
+    ];
+    const gridSvg = cells.map(([lbl, val], i) => {
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      const x = 58 + col * 218;
+      const y = 228 + row * 68;
+      return `<g>
+        <rect x="${x}" y="${y}" width="204" height="56" rx="10" fill="rgba(255,253,245,0.88)" stroke="#cfa866" stroke-width="1.5" />
+        <text x="${x + 102}" y="${y + 22}" text-anchor="middle" font-family="Georgia,serif" font-size="12" fill="#6b5236">${_escXml(lbl)}</text>
+        <text x="${x + 102}" y="${y + 44}" text-anchor="middle" font-family="Georgia,serif" font-size="16" font-weight="bold" fill="#2f2012">${_escXml(val)}</text>
+      </g>`;
+    }).join('');
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 430" width="100%" role="img" aria-label="Fa'Diel Chronicles Storybook Completion Diploma">
+      <defs>
+        <linearGradient id="dipBg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#fffaf0" />
+          <stop offset="55%" stop-color="#f7ebd0" />
+          <stop offset="100%" stop-color="#eedbb2" />
+        </linearGradient>
+      </defs>
+      <rect x="6" y="6" width="748" height="418" rx="18" fill="url(#dipBg)" stroke="#b8883b" stroke-width="4" />
+      <rect x="18" y="18" width="724" height="394" rx="12" fill="none" stroke="#d9b26a" stroke-width="1.8" stroke-dasharray="6 4" />
+      <text x="380" y="54" text-anchor="middle" font-family="Georgia,serif" font-size="14" letter-spacing="3" fill="#8b6226">✦ GRAND CHRONICLE OF FA'DIEL ✦</text>
+      <text x="380" y="92" text-anchor="middle" font-family="Georgia,serif" font-size="28" font-weight="bold" fill="#2e1d0f">Storybook Completion Diploma</text>
+      <line x1="160" y1="106" x2="600" y2="106" stroke="#cfa866" stroke-width="1.5" />
+      <text x="380" y="136" text-anchor="middle" font-family="Georgia,serif" font-size="13" font-style="italic" fill="#5e462c">Awarded in eternal parchment to</text>
+      <text x="380" y="170" text-anchor="middle" font-family="Georgia,serif" font-size="26" font-weight="bold" fill="#8a3b18">${_escXml(d.heroName)}</text>
+      <text x="380" y="198" text-anchor="middle" font-family="Georgia,serif" font-size="15" font-weight="bold" fill="#44301c">${_escXml(d.crownIcon)} ${_escXml(d.crownTitle)} · ${d.totalPct}% (${d.completedPillars}/${d.totalPillars} Pillars)</text>
+      ${gridSvg}
+      <g transform="translate(658, 92)">
+        <circle cx="0" cy="0" r="44" fill="${sealColor}" stroke="#ffe066" stroke-width="3" />
+        <circle cx="0" cy="0" r="36" fill="none" stroke="rgba(255,250,235,0.65)" stroke-width="1.4" stroke-dasharray="3 3" />
+        <text x="0" y="-4" text-anchor="middle" font-size="22">${_escXml(d.crownIcon)}</text>
+        <text x="0" y="18" text-anchor="middle" font-family="monospace" font-size="13" font-weight="bold" fill="#fffdf5">${d.totalPct}%</text>
+      </g>
+      <text x="58" y="394" font-family="Georgia,serif" font-size="11" fill="#6b5236">Issued by Lil' Sprout &amp; the Mana Tree · ${_escXml(d.issuedDate)}</text>
+      <text x="702" y="394" text-anchor="end" font-family="Georgia,serif" font-size="11" font-style="italic" fill="#6b5236">Fa'Diel Chronicles — 24-Pillar Grand Edition</text>
+    </svg>`;
+  }
+
+  function formatDiplomaText(diploma) {
+    const d = diploma || buildDiplomaData({});
+    return [
+      `✦ FA'DIEL CHRONICLES — STORYBOOK COMPLETION DIPLOMA ✦`,
+      `Hero: ${d.heroName} · ${d.crownIcon} ${d.crownTitle}`,
+      `Grand Chronicle Mastery: ${d.totalPct}% (${d.completedPillars}/${d.totalPillars} Pillars)`,
+      `Lands: ${d.landsPlaced}/36 · Quests: ${d.questsCleared}/100 · Spire Peak: F${d.spireBestFloor}`,
+      `Guild Best Rank: ${d.guildBestRank} · Peak Hit: ${d.peakHit} DMG · Bosses Vanquished: ${d.bossesDefeated}`,
+      `Issued: ${d.issuedDate}`,
+    ].join('\n');
+  }
+
   function summarizeGrandAlmanac(state, deps) {
     const ga = ensureAlmanacState(state);
     const prog = computeAlmanacProgress(state, deps);
@@ -328,12 +434,14 @@
       );
       nextRecommendedPillar = sorted[0];
     }
+    const diploma = buildDiplomaData(state, deps);
     return {
       ...prog,
       tiers,
       claimableCount,
       nextCrownTier,
       nextRecommendedPillar,
+      diploma,
       bonuses,
       categories: ALMANAC_CATEGORIES,
     };
@@ -348,6 +456,9 @@
     computeAlmanacProgress,
     getCrownBonuses,
     claimCrownTier,
+    buildDiplomaData,
+    buildDiplomaSvg,
+    formatDiplomaText,
     summarizeGrandAlmanac,
   };
 
