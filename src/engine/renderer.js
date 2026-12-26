@@ -3093,6 +3093,42 @@
         ctx.restore();
       }
 
+      // Guild Hall Elemental Boss Contract HUD Pill (stacked cleanly below all upper plaques!)
+      const guildHud = combat.getGuildHuntHudSnapshot ? combat.getGuildHuntHudSnapshot() : null;
+      if (guildHud) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const guildY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0) +
+          (rmPace ? 24 : 0) +
+          (spireHud ? 24 : 0) +
+          (weHud ? 24 : 0) +
+          (jumiHud ? 24 : 0) +
+          (feastHud ? 24 : 0) +
+          (labHud ? 24 : 0) +
+          (awHud ? 24 : 0) +
+          (patHud ? 24 : 0);
+        const gLabel = guildHud.label;
+        const pillW = Math.max(180, Math.min(312, gLabel.length * 6.3 + 22));
+        const pillX = this.w - pillW - 14;
+        ctx.fillStyle = 'rgba(34, 20, 26, 0.92)';
+        ctx.strokeStyle = guildHud.color || '#ffd43b';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(pillX, guildY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff3d6';
+        ctx.font = 'bold 9.8px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(gLabel, pillX + pillW / 2, guildY + 13.5);
+        ctx.restore();
+      }
+
       // Step 10: Active Elemental Mana Weather Pill under Top-Right Plaque
       if (combat.weather) {
         ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';

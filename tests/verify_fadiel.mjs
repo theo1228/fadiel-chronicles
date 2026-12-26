@@ -61,6 +61,7 @@ for (const rel of [
   'data/weapon_awakening.js',
   'data/spirit_sanctuary.js',
   'data/grand_almanac.js',
+  'data/guild_contracts.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -85,6 +86,7 @@ const ManaLabyrinth = sandbox.LOM.ManaLabyrinth;
 const WeaponAwakening = sandbox.LOM.WeaponAwakening;
 const SpiritSanctuary = sandbox.LOM.SpiritSanctuary;
 const GrandAlmanac = sandbox.LOM.GrandAlmanac;
+const GuildContracts = sandbox.LOM.GuildContracts;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -4833,6 +4835,139 @@ check(
     gaState.grandAlmanac.claimedTiers.includes('crown_100') &&
     gaCues.includes('playCrownMilestone'),
   'grand_almanac_12_pillars_crowns_eternal_badge_save_v7_ngplus_and_audio'
+);
+
+// === GUILD HALL ELEMENTAL BOSS CONTRACTS: 8 CONTRACTS, 6 AFFIXES, RANK C-S+, COMBAT ENFORCEMENT, QUARTERMASTER, RANKS, SAVE v7, NG+ & AUDIO ===
+const ghState = LandMake.createInitialGameState();
+const ghMod0 = GuildContracts.compileAffixModifiers([]);
+const ghMod1 = GuildContracts.compileAffixModifiers(['infernal_aura']);
+const ghMod2 = GuildContracts.compileAffixModifiers(['infernal_aura', 'adamant_carapace']);
+const ghMod3 = GuildContracts.compileAffixModifiers(['infernal_aura', 'adamant_carapace', 'stagger_ward']);
+const ghMod4 = GuildContracts.compileAffixModifiers(['adamant_carapace', 'stagger_ward', 'frenzy_enrage', 'eclipse_shroud']);
+check(
+  ghMod0.rankMeta.rank === 'C' &&
+    ghMod1.rankMeta.rank === 'B' &&
+    ghMod2.rankMeta.rank === 'A' &&
+    ghMod3.rankMeta.rank === 'S' &&
+    ghMod4.rankMeta.rank === 'S+' &&
+    ghMod4.rankMeta.grantsTrophy === true &&
+    ghMod4.lockOrchardFruit === true &&
+    ghMod4.bossStaggerBarMult === 1.4 &&
+    ghMod4.bossHpMult === 1.35,
+  'guild_contracts_affix_ranks_c_through_s_plus_and_modifiers'
+);
+
+// Build standard (C) vs S+ (4 affixes) Apex Duo encounter & verify No Encounters preservation, DDA bypass, Stagger Ward, Eclipse Shroud & Frenzy Enrage
+const ghBaseEnc = LandMake.buildGuildContractEncounter(ghState, 'apex_duo_flame_tide', []);
+const ghApexEnc = LandMake.buildGuildContractEncounter(ghState, 'apex_duo_flame_tide', ['adamant_carapace', 'stagger_ward', 'frenzy_enrage', 'eclipse_shroud']);
+const ghBaseFight = new Combat25D({
+  customEncounter: ghBaseEnc,
+  heroStats: LandMake.getEffectiveHeroStats(ghState),
+  hero: ghState.hero,
+  corral: ghState.corral,
+  orchard: ghState.orchard,
+  noEncounters: true,
+});
+const ghApexFight = new Combat25D({
+  customEncounter: ghApexEnc,
+  heroStats: LandMake.getEffectiveHeroStats(ghState),
+  hero: ghState.hero,
+  corral: ghState.corral,
+  orchard: ghState.orchard,
+  noEncounters: true,
+});
+const ghBaseBoss = ghBaseFight.enemies[0];
+const ghApexBoss = ghApexFight.enemies[0];
+const ghFruitBlocked = ghApexFight.useOrchardFruit();
+const ghHudSnap = ghApexFight.getGuildHuntHudSnapshot();
+
+// Verify Frenzy Enrage (+25% Boss ATK below 50% HP)
+ghApexFight.player.invuln = 0;
+ghApexFight.player.hp = ghApexFight.player.maxHp;
+ghApexBoss.hp = ghApexBoss.maxHp;
+ghApexFight._hitPlayer(20, ghApexBoss, 'fire');
+const dmgHighHp = ghApexFight.player.maxHp - ghApexFight.player.hp;
+ghApexFight.player.invuln = 0;
+ghApexFight.player.hp = ghApexFight.player.maxHp;
+ghApexBoss.hp = Math.floor(ghApexBoss.maxHp * 0.4);
+ghApexFight._hitPlayer(20, ghApexBoss, 'fire');
+const dmgEnraged = ghApexFight.player.maxHp - ghApexFight.player.hp;
+
+check(
+  ghApexEnc.waves.length === 2 &&
+    ghApexFight.enemies.length === 1 &&
+    ghApexFight.isDdaBypassed() === true &&
+    ghApexBoss.maxHp > ghBaseBoss.maxHp &&
+    ghApexBoss.maxStagger === Math.round(ghBaseBoss.maxStagger * 1.4) &&
+    ghFruitBlocked.ok === false &&
+    ghHudSnap && ghHudSnap.rank === 'S+' && ghHudSnap.affixCount === 4 &&
+    dmgEnraged > dmgHighHp,
+  'guild_contracts_combat_affixes_dda_bypass_no_encounters_and_hud'
+);
+
+// Complete Rank S+ Contract -> Trophy + Bonus Seals + Hunter Rank Up + Boss DMG% Bonus + Quartermaster Exchange + Save v7 + NG+ + Audio
+const ghAtkBefore = LandMake.getEffectiveHeroStats(ghState).totalAtk;
+const ghHpBefore = ghState.hero.maxHp;
+const ghClear = LandMake.completeGuildContract(ghState, 'apex_duo_flame_tide', ['adamant_carapace', 'stagger_ward', 'frenzy_enrage', 'eclipse_shroud'], { gold: 50 });
+const ghStatsAfter = LandMake.getEffectiveHeroStats(ghState);
+const shardsBefore = ghState.jumiWorkshop.shards;
+const sealsBeforeBuy = ghState.guildHall.seals;
+const lifetimeBeforeBuy = ghState.guildHall.lifetimeSeals;
+const qmBuy = LandMake.buyGuildQuartermasterItem(ghState, 'qm_jumi_shard');
+
+// Verify Hunter Rank Boss DMG % applies to Bosses in combat (deterministic critChance: 0 comparison)
+const ghNoRankFight = new Combat25D({
+  customEncounter: ghBaseEnc,
+  heroStats: Object.assign({}, ghStatsAfter, { guildBossDmgPct: 0, critChance: 0 }),
+  hero: ghState.hero,
+  corral: ghState.corral,
+});
+const ghBonusFight = new Combat25D({
+  customEncounter: ghBaseEnc,
+  heroStats: Object.assign({}, ghStatsAfter, { critChance: 0 }),
+  hero: ghState.hero,
+  corral: ghState.corral,
+});
+const bossHpBeforeNoRank = ghNoRankFight.enemies[0].hp;
+ghNoRankFight._damageEnemy(ghNoRankFight.enemies[0], 40, 1, false, false);
+const bossDmgNoRank = bossHpBeforeNoRank - ghNoRankFight.enemies[0].hp;
+
+const bossHpBeforeRankHit = ghBonusFight.enemies[0].hp;
+ghBonusFight._damageEnemy(ghBonusFight.enemies[0], 40, 1, false, false);
+const bossDmgWithRank = bossHpBeforeRankHit - ghBonusFight.enemies[0].hp;
+
+const ghSaved = LandMake.serializeGameState(ghState);
+const ghLegacy = JSON.parse(ghSaved);
+delete ghLegacy.guildHall;
+const ghBackfilled = LandMake.deserializeGameState(JSON.stringify(ghLegacy), { silent: true });
+LandMake.startNewGamePlus(ghState);
+const ghAudio = new sandbox.LOM.StorybookAudio();
+ghAudio.playGuildHorn();
+ghAudio.playContractStamp();
+ghAudio.playHunterRankUp();
+const ghCues = sandbox.LOM.StorybookAudio.getGuildCueList();
+
+check(
+  ghClear.ok &&
+    ghClear.firstTrophy === true &&
+    ghClear.rankedUp === true &&
+    ghStatsAfter.guildBonusAtk >= 1 &&
+    ghStatsAfter.guildBossDmgPct >= 5 &&
+    ghStatsAfter.totalAtk > ghAtkBefore &&
+    ghState.hero.maxHp > ghHpBefore &&
+    bossDmgWithRank > bossDmgNoRank &&
+    qmBuy.ok &&
+    ghState.jumiWorkshop.shards === shardsBefore + 1 &&
+    ghState.guildHall.seals === sealsBeforeBuy - 3 &&
+    ghState.guildHall.lifetimeSeals === lifetimeBeforeBuy &&
+    ghBackfilled.ok &&
+    ghBackfilled.state.schemaVersion === 7 &&
+    Boolean(ghBackfilled.state.guildHall) &&
+    ghState.guildHall.trophyIds.includes('apex_duo_flame_tide') &&
+    ghCues.includes('playGuildHorn') &&
+    ghCues.includes('playContractStamp') &&
+    ghCues.includes('playHunterRankUp'),
+  'guild_contracts_trophy_rankup_quartermaster_save_v7_ngplus_and_audio'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

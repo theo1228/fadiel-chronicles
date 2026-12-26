@@ -239,6 +239,7 @@
       this.jumiProcFlashColor = '#72efdd';
       this.awakeningProfile = (this.heroStats && this.heroStats.awakeningProfile) || null;
       this.sanctuaryProfile = (this.heroStats && this.heroStats.sanctuaryProfile) || null;
+      this.guildAffixes = (this.encounter && this.encounter.isGuildContract && this.encounter.guildAffixes) || null;
 
       // Branching Mana Tree Labyrinth Boons & Cursed Relics
       this.labyrinthModifiers = (this.encounter && this.encounter.isLabyrinth && this.encounter.labyrinthModifiers) ? this.encounter.labyrinthModifiers : null;
@@ -289,7 +290,7 @@
         this.worldEventContext = { kind: 'caravan_defense' };
       } else {
         const surgeEff = opts.leyLineSurge || (this.tileModifiers && this.tileModifiers.leyLineSurge) || null;
-        if (surgeEff && !this.encounter.isBossRush && !this.encounter.isBossRematch && !this.encounter.isDojo && !this.encounter.isEndless) {
+        if (surgeEff && !this.encounter.isBossRush && !this.encounter.isBossRematch && !this.encounter.isDojo && !this.encounter.isEndless && !this.encounter.isGuildContract) {
           this.worldEventContext = { kind: 'surge', surge: surgeEff };
           this.heroStats.stMult = (this.heroStats.stMult || 1.0) * (surgeEff.stChargeMult || 1.25);
           this.worldEventElemDmgMult = surgeEff.elemDmgMult || 1.2;
@@ -1214,7 +1215,7 @@
     }
 
     isDdaBypassed() {
-      return Boolean(this.encounter && (this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo));
+      return Boolean(this.encounter && (this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isGuildContract));
     }
 
     setAdaptiveDifficulty(flag) {
@@ -1396,6 +1397,20 @@
       };
     }
 
+    getGuildHuntHudSnapshot() {
+      const ga = this.guildAffixes;
+      if (!ga || !this.encounter || !this.encounter.isGuildContract) return null;
+      const rank = (ga.rankMeta && ga.rankMeta.rank) || 'C';
+      const color = (ga.rankMeta && ga.rankMeta.color) || '#adb5bd';
+      const count = ga.affixCount || 0;
+      return {
+        rank,
+        color,
+        affixCount: count,
+        label: `⚔ GUILD HUNT [${rank}] · ${count} AFFIX${count === 1 ? '' : 'ES'}`,
+      };
+    }
+
     _triggerJumiProcs(triggerType, targetEnemy) {
       const jp = this.jumiProfile;
       if (!jp || !Array.isArray(jp.procs) || jp.procs.length === 0) return 0;
@@ -1544,6 +1559,9 @@
     /** Step 5: Consume 1 Orchard Produce to heal Hero (+45 HP) & Co-Op Buddy in battle! */
     useOrchardFruit() {
       if (this.status !== 'fighting') return { ok: false, reason: 'Battle ended.' };
+      if (this.guildAffixes && this.guildAffixes.lockOrchardFruit) {
+        return { ok: false, reason: '🌑 Eclipse Shroud blocks Orchard Fruit heals during this Hunt!' };
+      }
       if (!this.orchard || (this.orchard.produce || 0) < 1) {
         return { ok: false, reason: 'No Orchard Produce left!' };
       }
@@ -1592,7 +1610,7 @@
       const boonAtkMult = (this.storyBoon && this.storyBoon.enemyAtkMult) || 1.0;
       const specs = this.encounter.waves[idx] || [];
       this._commitDdaIfActive();
-      const isProtectedMode = Boolean(this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isEndless || this.encounter.isWorldEvent || this.encounter.isLabyrinth);
+      const isProtectedMode = Boolean(this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isEndless || this.encounter.isWorldEvent || this.encounter.isLabyrinth || this.encounter.isGuildContract);
       const filteredSpecs = (this.noEncounters && !isProtectedMode)
         ? specs.filter((sp) => {
             const d = Schemas.ENEMIES[sp.type];
@@ -1618,15 +1636,21 @@
       filteredSpecs.forEach((sp, i) => {
         const def = Schemas.ENEMIES[sp.type] || Schemas.ENEMIES.bramble_slime;
         const isElite = highManaTile && !def.isBoss && !def.isDummy && i === 0;
+        const ga = def.isBoss && this.guildAffixes ? this.guildAffixes : null;
+        const guildHpMult = (ga && ga.bossHpMult) || 1.0;
+        const guildAtkMult = (ga && ga.bossAtkMult) || 1.0;
         const scaledHp = def.isDummy
           ? def.maxHp
-          : Math.round(def.maxHp * (this.tileModifiers.enemyHpMult || 1) * nfMult * wtMeta.hpMult * cycleScale * riftHpMult * (isElite ? 1.4 : 1.0));
-        const scaledAtk = Math.round(def.atk * 2.15 * (this.tileModifiers.enemyAtkMult || 1) * nfAtkMult * wtMeta.atkMult * cycleScale * boonAtkMult * riftAtkMult * (isElite ? 1.22 : 1.0));
+          : Math.round(def.maxHp * (this.tileModifiers.enemyHpMult || 1) * nfMult * wtMeta.hpMult * cycleScale * riftHpMult * guildHpMult * (isElite ? 1.4 : 1.0));
+        const scaledAtk = Math.round(def.atk * 2.15 * (this.tileModifiers.enemyAtkMult || 1) * nfAtkMult * wtMeta.atkMult * cycleScale * boonAtkMult * riftAtkMult * guildAtkMult * (isElite ? 1.22 : 1.0));
         const inst = this._makeEnemyInstance(`w${idx}_e${i}`, def, scaledHp, scaledAtk, sp.x, sp.z, i);
         if (!def.isDummy) {
-          inst.speed *= 1.32 * riftSpdMult;
+          inst.speed *= 1.32 * riftSpdMult * ((ga && ga.bossSpeedMult) || 1.0);
           inst.lungeSpeed = (inst.lungeSpeed || 240) * 1.28;
           inst.windupSec = Math.max(0.18, (inst.windupSec || 0.45) * 0.64);
+        }
+        if (ga && inst.maxStagger > 0 && ga.bossStaggerBarMult && ga.bossStaggerBarMult > 1.0) {
+          inst.maxStagger = Math.round(inst.maxStagger * ga.bossStaggerBarMult);
         }
         if (isElite) {
           inst.isElite = true;
@@ -4156,6 +4180,11 @@
       if (isHeavy && this.awakeningProfile && this.awakeningProfile.heavyDmgBonus > 0) {
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
+      // Guild Hunter Rank Boss DMG bonus
+      const guildBossPct = (this.heroStats && this.heroStats.guildBossDmgPct) || 0;
+      if (e.isBoss && guildBossPct > 0) {
+        totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
+      }
       // Forge Material Traits: Dragonbone / Adamantite Boss & Elite Slayer + Mythril / Adamantite ST surge + Lorimar Chill + Obsidian Burn
       const hitTraits = this.heroStats && this.heroStats.forgeTraits;
       if (hitTraits) {
@@ -5501,6 +5530,11 @@
       if (p.invuln > 0) return;
       // Jump ability dodges low melee lunges from grounded regular enemies!
       if (attackerEnemy && !attackerEnemy.isBoss && (p.y || 0) > 26) return;
+
+      // Guild Contract Affix: Frenzy Enrage (+25% Boss ATK below 50% HP)
+      if (this.guildAffixes && this.guildAffixes.frenzyEnrage && attackerEnemy && attackerEnemy.isBoss && attackerEnemy.hp > 0 && attackerEnemy.hp < attackerEnemy.maxHp * 0.5) {
+        atkAmt = Math.round(atkAmt * 1.25);
+      }
 
       // Milestone 3: Active Counter Stance Riposte!
       if (p.state === 'counter_stance' && (p.counterStanceTimer || 0) > 0) {

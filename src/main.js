@@ -19,6 +19,7 @@
   const WeaponAwakening = window.LOM.WeaponAwakening || null;
   const SpiritSanctuary = window.LOM.SpiritSanctuary || null;
   const GrandAlmanac = window.LOM.GrandAlmanac || null;
+  const GuildContracts = window.LOM.GuildContracts || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -106,6 +107,12 @@
     galmCrownBar: document.getElementById('galm-crown-bar'),
     galmFilters: document.getElementById('galm-filters'),
     galmBody: document.getElementById('galm-body'),
+    btnGuildHall: document.getElementById('btn-guild-hall'),
+    guildHallModal: document.getElementById('guild-hall-modal'),
+    btnGuildClose: document.getElementById('btn-guild-close'),
+    guildSummary: document.getElementById('guild-summary'),
+    guildTabs: document.getElementById('guild-tabs'),
+    guildBody: document.getElementById('guild-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -4354,6 +4361,52 @@
       }
     }
 
+    if (activeEncounterArtifactId === 'guild_contract' && activeCombat) {
+      const cId = activeCombat.encounter && activeCombat.encounter.guildContractId;
+      const affixIds = (activeCombat.guildAffixes && activeCombat.guildAffixes.affixIds) || [];
+      const gRes = LandMake.completeGuildContract(state, cId, affixIds, loot);
+      LandMake.recordBestiaryKills(state, activeCombat.defeatedCounts);
+      checkAchievements();
+      autoSave();
+      renderTopStatus();
+      renderHomeHub();
+      if (gRes && gRes.ok) {
+        if (gRes.rankedUp && audio && audio.playHunterRankUp) audio.playHunterRankUp();
+        else if (audio && audio.playContractStamp) audio.playContractStamp();
+        const rk = gRes.rankMeta || { rank: 'C', label: 'Standard Hunt' };
+        showStoryModal({
+          icon: gRes.contract.icon || '🛡',
+          title: `🛡 [${rk.rank}] ${gRes.contract.name} — CONTRACT COMPLETE!`,
+          speaker: `Guild Master — ${rk.label} (${gRes.affixCount} Affix${gRes.affixCount === 1 ? '' : 'es'})`,
+          body: gRes.rankedUp
+            ? `${gRes.hunterBonuses.icon} Promoted to ${gRes.hunterBonuses.title} (Rank ${gRes.hunterBonuses.rank}/5)! Permanent +${gRes.hunterBonuses.bonusAtk} ATK, +${gRes.hunterBonuses.bonusHp} Max HP & +${gRes.hunterBonuses.bossDmgPct}% Boss DMG!`
+            : gRes.firstTrophy
+              ? `🏆 First-time Rank ${rk.rank} Raid Trophy claimed: "${gRes.contract.trophyName}" (+3 Bonus Guild Seals)!`
+              : `A commanding contract hunt! Spend your Guild Seals at the Quartermaster or stack more Risk Affixes for Rank S/S+ Trophies.`,
+          rewardsHtml:
+            `<div class="artifact-reward">🛡 Earned: <b>+${gRes.sealsEarned} Guild Seals</b> (Total: ${gRes.hunterBonuses.seals}) · <b>+${gRes.totalGold}g</b>${gRes.firstTrophy ? ` · <b>🏆 ${gRes.contract.trophyName}</b>` : ''}</div>`,
+          choices: [
+            {
+              label: '🛡 Return to Guild Hall',
+              primary: true,
+              onSelect: () => {
+                switchScreen('home');
+                openGuildHallModal('contracts');
+              },
+            },
+            {
+              label: '🏡 Return to Home Hub',
+              primary: false,
+              onSelect: () => switchScreen('home'),
+            },
+          ],
+        });
+        return;
+      }
+      switchScreen('home');
+      return;
+    }
+
     if (activeEncounterArtifactId === 'mana_labyrinth' && activeCombat) {
       const nodeId = activeCombat.encounter && activeCombat.encounter.labyrinthNodeId;
       const labRes = LandMake.completeLabyrinthCombatNode(state, nodeId, activeCombat.player.hp, loot);
@@ -4579,6 +4632,52 @@
   function handleCombatDefeat() {
     stopCombatLoop();
     if (gamepadUI) gamepadUI.suppressBriefly(420);
+    if (activeEncounterArtifactId === 'guild_contract' && activeCombat) {
+      const cId = activeCombat.encounter && activeCombat.encounter.guildContractId;
+      const affixIds = (activeCombat.guildAffixes && activeCombat.guildAffixes.affixIds) || [];
+      const gRes = LandMake.completeGuildContract(state, cId, affixIds, loot);
+      LandMake.recordBestiaryKills(state, activeCombat.defeatedCounts);
+      checkAchievements();
+      autoSave();
+      renderTopStatus();
+      renderHomeHub();
+      if (gRes && gRes.ok) {
+        if (gRes.rankedUp && audio && audio.playHunterRankUp) audio.playHunterRankUp();
+        else if (audio && audio.playContractStamp) audio.playContractStamp();
+        const rk = gRes.rankMeta || { rank: 'C', label: 'Standard Hunt' };
+        showStoryModal({
+          icon: gRes.contract.icon || '🛡',
+          title: `🛡 [${rk.rank}] ${gRes.contract.name} — CONTRACT COMPLETE!`,
+          speaker: `Guild Master — ${rk.label} (${gRes.affixCount} Affix${gRes.affixCount === 1 ? '' : 'es'})`,
+          body: gRes.rankedUp
+            ? `${gRes.hunterBonuses.icon} Promoted to ${gRes.hunterBonuses.title} (Rank ${gRes.hunterBonuses.rank}/5)! Permanent +${gRes.hunterBonuses.bonusAtk} ATK, +${gRes.hunterBonuses.bonusHp} Max HP & +${gRes.hunterBonuses.bossDmgPct}% Boss DMG!`
+            : gRes.firstTrophy
+              ? `🏆 First-time Rank ${rk.rank} Raid Trophy claimed: "${gRes.contract.trophyName}" (+3 Bonus Guild Seals)!`
+              : `A commanding contract hunt! Spend your Guild Seals at the Quartermaster or stack more Risk Affixes for Rank S/S+ Trophies.`,
+          rewardsHtml:
+            `<div class="artifact-reward">🛡 Earned: <b>+${gRes.sealsEarned} Guild Seals</b> (Total: ${gRes.hunterBonuses.seals}) · <b>+${gRes.totalGold}g</b>${gRes.firstTrophy ? ` · <b>🏆 ${gRes.contract.trophyName}</b>` : ''}</div>`,
+          choices: [
+            {
+              label: '🛡 Return to Guild Hall',
+              primary: true,
+              onSelect: () => {
+                switchScreen('home');
+                openGuildHallModal('contracts');
+              },
+            },
+            {
+              label: '🏡 Return to Home Hub',
+              primary: false,
+              onSelect: () => switchScreen('home'),
+            },
+          ],
+        });
+        return;
+      }
+      switchScreen('home');
+      return;
+    }
+
     if (activeEncounterArtifactId === 'mana_labyrinth' && activeCombat) {
       const failRes = LandMake.failLabyrinthRun(state);
       LandMake.restAtHome(state);
@@ -7153,6 +7252,247 @@
   if (el.btnHomeAlmanac) el.btnHomeAlmanac.onclick = () => openGrandAlmanacModal();
   if (el.btnGalmClose) el.btnGalmClose.onclick = () => closeGrandAlmanacModal();
 
+  // ==================== GUILD HALL ELEMENTAL BOSS CONTRACTS MODAL ====================
+  let guildActiveTab = 'contracts';
+  let guildSelectedAffixes = [];
+
+  function launchGuildContractCombat(contractId, affixIds) {
+    if (!GuildContracts || !LandMake.buildGuildContractEncounter) return;
+    const encounter = LandMake.buildGuildContractEncounter(state, contractId, affixIds);
+    if (!encounter) return;
+    closeGuildHallModal();
+    activeEncounterArtifactId = 'guild_contract';
+    if (audio && audio.playGuildHorn) audio.playGuildHorn();
+    activeCombat = new Combat25D({
+      customEncounter: encounter,
+      artifactId: encounter.artifactId || 'mana_seed',
+      tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 40, dominantElement: 'light' },
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
+      orchard: state.orchard,
+      spiritCoins: state.spiritCoins || 0,
+      coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
+      worldTier: state.worldTier || 1,
+      worldCycle: state.worldCycle || 1,
+      instrumentTuning: state.instrumentTuning || {},
+      activeAllyMode: state.activeAllyMode || 'pet',
+      ngPlusMode: state.ngPlusMode || 'normal',
+      questTitle: encounter.title,
+      questNpc: `🛡 Guild Boss Contract · ${(encounter.guildAffixes && encounter.guildAffixes.rankMeta && encounter.guildAffixes.rankMeta.label) || 'Rank C'}`,
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      audio,
+    });
+    if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+    keysDown.clear();
+    switchScreen('combat');
+  }
+
+  function renderGuildHallModal() {
+    if (!el.guildHallModal || !GuildContracts || !LandMake.summarizeGuildHall) return;
+    const sum = LandMake.summarizeGuildHall(state);
+    if (!sum) return;
+    const h = sum.hunter;
+    const mods = GuildContracts.compileAffixModifiers(guildSelectedAffixes);
+
+    if (el.guildSummary) {
+      el.guildSummary.innerHTML =
+        `🛡 Guild Seals: <b>${h.seals}</b> (Lifetime: <b>${h.lifetimeSeals}</b>) · ` +
+        `${h.icon} <b>${h.title}</b> (Rank ${h.rank}/5: <b>+${h.bonusAtk} ATK, +${h.bonusHp} HP, +${h.bossDmgPct}% Boss DMG</b>) · ` +
+        `🏆 Raid Trophies: <b>${h.trophyCount}/${h.totalTrophies}</b>`;
+    }
+
+    if (el.guildTabs) {
+      const tabs = [
+        { id: 'contracts', label: `📜 Boss Contracts (${sum.contracts.length})` },
+        { id: 'quartermaster', label: `🏪 Quartermaster (🛡 ${h.seals} Seals)` },
+        { id: 'ranks', label: `👑 Hunter Ranks & Trophies (${h.trophyCount}/${h.totalTrophies})` },
+      ];
+      el.guildTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${guildActiveTab === t.id ? 'btn-primary' : ''}" data-guild-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.guildTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          guildActiveTab = btn.dataset.guildTab || 'contracts';
+          renderGuildHallModal();
+        };
+      });
+    }
+
+    if (!el.guildBody) return;
+
+    if (guildActiveTab === 'contracts') {
+      const affixBarHtml = `
+        <div style="border:1px solid #d5b47a;border-radius:10px;padding:9px 11px;margin-bottom:10px;background:rgba(255,247,225,0.92);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <div style="font-size:0.8rem;font-weight:bold;">
+              ⚔ Risk Affix Picker (${mods.affixCount}/4 Active) —
+              <span style="color:${mods.rankMeta.color};text-shadow:0 1px 1px rgba(0,0,0,0.45);">${mods.rankMeta.label}</span>
+              · Seal Mult: <b>${mods.sealMult.toFixed(2)}×</b>
+            </div>
+            <div style="font-size:0.73rem;color:#6c5334;">
+              ${mods.rankMeta.grantsTrophy ? '🏆 Rank S/S+ Trophy Eligible (+3 Bonus Seals on 1st Trophy!)' : 'Select 3–4 Affixes for Rank S/S+ Raid Trophies!'}
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+            ${sum.affixes
+              .map((af) => {
+                const on = mods.affixIds.includes(af.id);
+                return `<button class="btn guild-affix-btn ${on ? 'btn-primary' : ''}" data-affix-id="${af.id}" style="text-align:left;padding:6px 8px;font-size:0.73rem;border-color:${on ? af.color : '#cbb082'};">
+                  <div><b>${on ? '☑' : '☐'} ${af.icon} ${af.name}</b></div>
+                  <div style="font-size:0.68rem;opacity:0.9;">${af.desc}</div>
+                </button>`;
+              })
+              .join('')}
+          </div>
+        </div>`;
+
+      const cardsHtml = `
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+          ${sum.contracts
+            .map((c) => {
+              const estSeals = Math.max(1, Math.round(c.baseSeals * mods.sealMult));
+              const bossNames = c.bossIds
+                .map((bId) => (Schemas.ENEMIES && Schemas.ENEMIES[bId] ? Schemas.ENEMIES[bId].name : bId))
+                .join(' → ');
+              return `<div style="border:1.5px solid ${c.hasTrophy ? '#e0a800' : c.color};border-radius:10px;padding:9px 11px;background:rgba(255,250,236,0.92);display:flex;flex-direction:column;justify-content:space-between;gap:6px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <b style="font-size:0.86rem;">${c.icon} ${c.name}</b>
+                    <span style="font-size:0.7rem;padding:2px 6px;border-radius:999px;background:${c.isApexDuo ? '#3d1e4f' : '#2d241c'};color:#ffe9a8;">
+                      ${c.isApexDuo ? 'APEX DUO' : c.element.toUpperCase()}
+                    </span>
+                  </div>
+                  <div style="font-size:0.73rem;color:#5d452c;margin-top:3px;">👑 Target: <b>${bossNames}</b></div>
+                  <div style="font-size:0.72rem;color:#6c5334;margin-top:2px;">${c.desc}</div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding-top:4px;border-top:1px dashed #d7c097;">
+                  <div style="font-size:0.72rem;">
+                    🛡 <b>+${estSeals} Seals</b> · ${c.hasTrophy ? `🏆 <b>${c.trophyName}</b>` : `Best: <b>${c.bestRank || '—'}</b>`}
+                  </div>
+                  <button class="btn btn-primary guild-launch-btn" data-contract-id="${c.id}" style="padding:4px 10px;font-size:0.75rem;">⚔ Hunt [${mods.rankMeta.rank}]</button>
+                </div>
+              </div>`;
+            })
+            .join('')}
+        </div>`;
+
+      el.guildBody.innerHTML = affixBarHtml + cardsHtml;
+      el.guildBody.querySelectorAll('.guild-affix-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const id = btn.dataset.affixId;
+          if (guildSelectedAffixes.includes(id)) {
+            guildSelectedAffixes = guildSelectedAffixes.filter((x) => x !== id);
+          } else if (guildSelectedAffixes.length < 4) {
+            guildSelectedAffixes = guildSelectedAffixes.concat(id);
+          } else {
+            showToast('Maximum 4 Risk Affixes active per Hunt (Rank S+ Sovereign Apex)!');
+            return;
+          }
+          if (audio && audio.playContractStamp) audio.playContractStamp();
+          renderGuildHallModal();
+        };
+      });
+      el.guildBody.querySelectorAll('.guild-launch-btn').forEach((btn) => {
+        btn.onclick = () => launchGuildContractCombat(btn.dataset.contractId, guildSelectedAffixes);
+      });
+    } else if (guildActiveTab === 'quartermaster') {
+      el.guildBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+          ${sum.quartermaster
+            .map((it) => {
+              const canBuy = h.seals >= it.costSeals;
+              return `<div style="border:1.5px solid #c9a66b;border-radius:10px;padding:10px 12px;background:rgba(255,250,236,0.92);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                <div>
+                  <div style="font-size:0.86rem;font-weight:bold;">${it.icon} ${it.name}</div>
+                  <div style="font-size:0.73rem;color:#6c5334;margin-top:2px;">${it.desc}</div>
+                </div>
+                <button class="btn ${canBuy ? 'btn-primary' : ''} guild-buy-btn" data-qm-id="${it.id}" ${canBuy ? '' : 'disabled'} style="padding:5px 10px;font-size:0.76rem;white-space:nowrap;">
+                  🛡 ${it.costSeals} Seals
+                </button>
+              </div>`;
+            })
+            .join('')}
+        </div>`;
+      el.guildBody.querySelectorAll('.guild-buy-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.buyGuildQuartermasterItem(state, btn.dataset.qmId);
+          if (!res || !res.ok) {
+            showToast((res && res.reason) || 'Unable to exchange Guild Seals.');
+            return;
+          }
+          if (audio && audio.playContractStamp) audio.playContractStamp();
+          autoSave();
+          renderTopStatus();
+          renderHomeHub();
+          showToast(`🏪 Claimed ${res.item.icon} ${res.item.name}! (${res.sealsRemaining} Seals left)`);
+          renderGuildHallModal();
+        };
+      });
+    } else {
+      const ranksHtml = `
+        <div style="margin-bottom:10px;">
+          <div style="font-size:0.84rem;font-weight:bold;margin-bottom:6px;">👑 Permanent Guild Hunter Ranks (Lifetime Seals: ${h.lifetimeSeals}${h.nextRank ? ` / Next: ${h.nextRank.threshold}` : ' — MAX RANK'})</div>
+          <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;">
+            ${sum.ranks
+              .map(
+                (r) => `<div style="border:1.5px solid ${r.unlocked ? '#e0a800' : '#cbb082'};border-radius:9px;padding:7px 8px;background:${r.unlocked ? 'rgba(255,244,196,0.95)' : 'rgba(246,238,220,0.65)'};text-align:center;">
+                  <div style="font-size:1.1rem;">${r.icon}</div>
+                  <div style="font-size:0.74rem;font-weight:bold;">${r.title}</div>
+                  <div style="font-size:0.68rem;color:#6c5334;">${r.threshold} Seals</div>
+                  <div style="font-size:0.67rem;margin-top:3px;"><b>+${r.bonusAtk} ATK · +${r.bonusHp} HP · +${r.bossDmgPct}% Boss</b></div>
+                </div>`
+              )
+              .join('')}
+          </div>
+        </div>`;
+      const trophiesHtml = `
+        <div>
+          <div style="font-size:0.84rem;font-weight:bold;margin-bottom:6px;">🏆 Rank S / S+ Raid Trophies (${h.trophyCount}/${h.totalTrophies})</div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;">
+            ${sum.contracts
+              .map(
+                (c) => `<div style="border:1.5px solid ${c.hasTrophy ? '#e0a800' : '#cbb082'};border-radius:9px;padding:8px;background:${c.hasTrophy ? 'rgba(255,246,204,0.95)' : 'rgba(245,238,222,0.58)'};text-align:center;">
+                  <div style="font-size:1.2rem;">${c.hasTrophy ? '🏆' : '🔒'}</div>
+                  <div style="font-size:0.74rem;font-weight:bold;margin-top:2px;">${c.trophyName}</div>
+                  <div style="font-size:0.68rem;color:#6c5334;">${c.icon} ${c.name}</div>
+                  <div style="font-size:0.67rem;margin-top:2px;">${c.hasTrophy ? `Cleared (${c.bestRank})` : 'Clear at Rank S or S+'}</div>
+                </div>`
+              )
+              .join('')}
+          </div>
+        </div>`;
+      el.guildBody.innerHTML = ranksHtml + trophiesHtml;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openGuildHallModal(tab) {
+    if (!el.guildHallModal || !GuildContracts) return;
+    if (tab) guildActiveTab = tab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderGuildHallModal();
+    el.guildHallModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeGuildHallModal() {
+    if (!el.guildHallModal || el.guildHallModal.classList.contains('hidden')) return;
+    el.guildHallModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnGuildHall) el.btnGuildHall.onclick = () => openGuildHallModal('contracts');
+  if (el.btnGuildClose) el.btnGuildClose.onclick = () => closeGuildHallModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -7562,6 +7902,10 @@
       }
     }
     if (e.code === 'Escape') {
+      if (el.guildHallModal && !el.guildHallModal.classList.contains('hidden')) {
+        closeGuildHallModal();
+        return;
+      }
       if (el.grandAlmanacModal && !el.grandAlmanacModal.classList.contains('hidden')) {
         closeGrandAlmanacModal();
         return;
@@ -7854,6 +8198,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.guildHallModal && !el.guildHallModal.classList.contains('hidden')) return 'pause';
         if (el.grandAlmanacModal && !el.grandAlmanacModal.classList.contains('hidden')) return 'pause';
         if (el.spiritSanctuaryModal && !el.spiritSanctuaryModal.classList.contains('hidden')) return 'pause';
         if (el.weaponAwakeningModal && !el.weaponAwakeningModal.classList.contains('hidden')) return 'pause';
@@ -7874,7 +8219,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.grandAlmanacModal && !el.grandAlmanacModal.classList.contains('hidden')) closeGrandAlmanacModal();
+        if (el.guildHallModal && !el.guildHallModal.classList.contains('hidden')) closeGuildHallModal();
+        else if (el.grandAlmanacModal && !el.grandAlmanacModal.classList.contains('hidden')) closeGrandAlmanacModal();
         else if (el.spiritSanctuaryModal && !el.spiritSanctuaryModal.classList.contains('hidden')) closeSpiritSanctuaryModal();
         else if (el.weaponAwakeningModal && !el.weaponAwakeningModal.classList.contains('hidden')) closeWeaponAwakeningModal();
         else if (el.manaLabyrinthModal && !el.manaLabyrinthModal.classList.contains('hidden')) closeManaLabyrinthModal();

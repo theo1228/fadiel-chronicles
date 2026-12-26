@@ -2206,6 +2206,26 @@
       });
     }
 
+    /** Deep hunting horn blast when launching a Guild Hall Boss Contract */
+    playGuildHorn() {
+      [196.0, 293.66, 392.0, 493.88, 587.33].forEach((f, i) => {
+        this._tone(f, 0.42, i < 2 ? 'sawtooth' : 'triangle', 0.09, null, i * 0.075);
+      });
+    }
+
+    /** Crisp wax-seal stamp chime for affix toggle or Quartermaster trade */
+    playContractStamp() {
+      this._tone(246.94, 0.12, 'triangle', 0.11, null, 0);
+      this._tone(587.33, 0.18, 'sine', 0.09, null, 0.055);
+    }
+
+    /** Triumphant Guild Hunter Rank-Up fanfare */
+    playHunterRankUp() {
+      [392.0, 493.88, 587.33, 783.99, 987.77, 1174.66].forEach((f, i) => {
+        this._tone(f, 0.36, i % 2 === 0 ? 'triangle' : 'sine', 0.11, null, i * 0.055);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2236,6 +2256,10 @@
 
     static getAlmanacCueList() {
       return ['playCrownMilestone'];
+    }
+
+    static getGuildCueList() {
+      return ['playGuildHorn', 'playContractStamp', 'playHunterRankUp'];
     }
   }
 

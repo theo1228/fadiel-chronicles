@@ -110,6 +110,11 @@
       ? require('./grand_almanac.js')
       : (root.LOM && root.LOM.GrandAlmanac) || null;
 
+  const GuildContracts =
+    typeof module !== 'undefined' && module.exports
+      ? require('./guild_contracts.js')
+      : (root.LOM && root.LOM.GuildContracts) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -282,6 +287,14 @@
         milestonesClaimed: [],
       },
       grandAlmanac: GrandAlmanac ? GrandAlmanac.createDefaultAlmanacState() : { claimedTiers: [] },
+      guildHall: GuildContracts ? GuildContracts.createDefaultGuildState() : {
+        seals: 0,
+        lifetimeSeals: 0,
+        totalClears: 0,
+        contractRecords: {},
+        trophyIds: [],
+        quartermasterPurchases: 0,
+      },
       masteryBadges: [],
       unlockedExclusiveCards: [],
       lastFestivalDay: -1,
@@ -657,7 +670,10 @@
     const crownHp = (GrandAlmanac && typeof GrandAlmanac.getCrownBonuses === 'function')
       ? (GrandAlmanac.getCrownBonuses(state).bonusHp || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp;
+    const guildHp = (GuildContracts && typeof GuildContracts.getHunterRankBonuses === 'function')
+      ? (GuildContracts.getHunterRankBonuses(state).bonusHp || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -1262,6 +1278,32 @@
     return res;
   }
 
+  // ==================== GUILD HALL ELEMENTAL BOSS CONTRACTS WRAPPERS ====================
+  function summarizeGuildHall(state) {
+    if (!GuildContracts) return null;
+    return GuildContracts.summarizeGuildHall(state);
+  }
+
+  function buildGuildContractEncounter(state, contractId, affixIds) {
+    if (!GuildContracts) return null;
+    return GuildContracts.buildContractEncounter(state, contractId, affixIds, Schemas);
+  }
+
+  function completeGuildContract(state, contractId, affixIds, battleLoot) {
+    if (!GuildContracts) return { ok: false, reason: 'Guild Contracts unavailable.' };
+    const res = GuildContracts.completeContract(state, contractId, affixIds, battleLoot);
+    if (res && res.ok) {
+      if (res.rankedUp) evaluateResonances(state);
+      consumeFeastBattle(state);
+    }
+    return res;
+  }
+
+  function buyGuildQuartermasterItem(state, itemId) {
+    if (!GuildContracts) return { ok: false, reason: 'Guild Contracts unavailable.' };
+    return GuildContracts.buyQuartermasterItem(state, itemId);
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -1670,6 +1712,9 @@
     const crownBonuses = GrandAlmanac && typeof GrandAlmanac.getCrownBonuses === 'function'
       ? GrandAlmanac.getCrownBonuses(state)
       : { bonusAtk: 0, bonusHp: 0, bonusLootPct: 0, bonusCrit: 0, hasEternalCrown: false };
+    const guildBonuses = GuildContracts && typeof GuildContracts.getHunterRankBonuses === 'function'
+      ? GuildContracts.getHunterRankBonuses(state)
+      : { rank: 0, title: 'Guild Recruit', icon: '🛡', bonusAtk: 0, bonusHp: 0, bossDmgPct: 0, seals: 0, lifetimeSeals: 0, trophyCount: 0, totalTrophies: 8 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -1686,6 +1731,7 @@
       (awakeningProf.atkBonus || 0) +
       (sanctuaryBonuses.atkBonus || 0) +
       (crownBonuses.bonusAtk || 0) +
+      (guildBonuses.bonusAtk || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -1738,6 +1784,10 @@
       grandCrownBonusAtk: crownBonuses.bonusAtk || 0,
       grandCrownBonusHp: crownBonuses.bonusHp || 0,
       hasEternalCrown: Boolean(crownBonuses.hasEternalCrown),
+      guildBonusAtk: guildBonuses.bonusAtk || 0,
+      guildBonusHp: guildBonuses.bonusHp || 0,
+      guildBossDmgPct: guildBonuses.bossDmgPct || 0,
+      guildProfile: guildBonuses,
       orchardHealBonusPct: kitchenBonuses.orchardHealBonusPct || 0,
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
@@ -2605,6 +2655,7 @@
         WeaponAwakening,
         SpiritSanctuary,
         GrandAlmanac,
+        GuildContracts,
       },
       options
     );
@@ -3124,6 +3175,10 @@
     setSanctuaryPatron,
     summarizeGrandAlmanac,
     claimGrandCrownTier,
+    summarizeGuildHall,
+    buildGuildContractEncounter,
+    completeGuildContract,
+    buyGuildQuartermasterItem,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

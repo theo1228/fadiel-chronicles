@@ -60,6 +60,7 @@
       WeaponAwakening,
       SpiritSanctuary,
       GrandAlmanac,
+      GuildContracts,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -404,6 +405,20 @@
         GrandAlmanac.ensureAlmanacState(parsed);
       } else if (!parsed.grandAlmanac || typeof parsed.grandAlmanac !== 'object') {
         parsed.grandAlmanac = { claimedTiers: [] };
+      }
+
+      // Guild Hall Elemental Boss Contracts backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (GuildContracts && typeof GuildContracts.ensureGuildState === 'function') {
+        GuildContracts.ensureGuildState(parsed);
+      } else if (!parsed.guildHall || typeof parsed.guildHall !== 'object') {
+        parsed.guildHall = {
+          seals: 0,
+          lifetimeSeals: 0,
+          totalClears: 0,
+          contractRecords: {},
+          trophyIds: [],
+          quartermasterPurchases: 0,
+        };
       }
 
       parsed.schemaVersion = SAVE_SCHEMA_VERSION;

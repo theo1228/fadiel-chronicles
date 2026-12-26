@@ -89,6 +89,7 @@ const loadOrder = [
   'data/weapon_awakening.js',
   'data/spirit_sanctuary.js',
   'data/grand_almanac.js',
+  'data/guild_contracts.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -96,7 +97,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, HearthKitchen, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, QuestFlowchart, RingRingLand, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, QuestFlowchart, RingRingLand, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -556,6 +557,35 @@ assertCheck(
     gamepadUiSrc.includes('grand-almanac-modal') &&
     pagesWorkflowExists,
   'Grand Chronicle Unified Almanac & GitHub Pages parity (12 Pillars, 25/50/75/100% Crowns, Deep Jumps, Title Refresh, Gamepad & pages.yml)'
+);
+
+// 24. Guild Hall Elemental Boss Contracts Parity Gate (8 Contracts, Valid Bosses & Backgrounds, 6 Affixes, 5 Ranks, 6 Quartermaster Items, UI, HUD & Gamepad)
+const guildContractsValid = Boolean(GuildContracts) &&
+  Array.isArray(GuildContracts.GUILD_CONTRACTS) &&
+  GuildContracts.GUILD_CONTRACTS.length === 8 &&
+  GuildContracts.GUILD_CONTRACTS.every(
+    (c) =>
+      Array.isArray(c.bossIds) &&
+      c.bossIds.length >= 1 &&
+      c.bossIds.every((bId) => Boolean(Schemas.ENEMIES[bId] && Schemas.ENEMIES[bId].isBoss)) &&
+      Boolean(c.bgImage) &&
+      fs.existsSync(path.join(fadielRoot, c.bgImage))
+  );
+assertCheck(
+  guildContractsValid &&
+    Array.isArray(GuildContracts.RISK_AFFIXES) &&
+    GuildContracts.RISK_AFFIXES.length === 6 &&
+    Array.isArray(GuildContracts.HUNTER_RANKS) &&
+    GuildContracts.HUNTER_RANKS.length === 5 &&
+    Array.isArray(GuildContracts.QUARTERMASTER_STOCK) &&
+    GuildContracts.QUARTERMASTER_STOCK.length === 6 &&
+    indexHtml.includes('id="btn-guild-hall"') &&
+    indexHtml.includes('id="guild-hall-modal"') &&
+    mainJsSrc.includes('openGuildHallModal') &&
+    mainJsSrc.includes('launchGuildContractCombat') &&
+    rendererSrc.includes('getGuildHuntHudSnapshot') &&
+    gamepadUiSrc.includes('guild-hall-modal'),
+  'Guild Hall Elemental Boss Contracts parity (8 Contracts, valid Bosses & Backgrounds, 6 Affixes, 5 Hunter Ranks, 6 Quartermaster Items, UI, HUD & Gamepad)'
 );
 
 // Print summary
