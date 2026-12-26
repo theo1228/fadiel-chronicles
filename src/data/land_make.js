@@ -185,6 +185,11 @@
       ? require('./map_blueprints.js')
       : (root.LOM && root.LOM.MapBlueprints) || null;
 
+  const ComboTrials =
+    typeof module !== 'undefined' && module.exports
+      ? require('./combo_trials.js')
+      : (root.LOM && root.LOM.ComboTrials) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -460,6 +465,12 @@
         runs: [],
         personalBests: { spire: null, labyrinth: null, guild: null, boss_rush: null },
         totalArchived: 0,
+      },
+      comboTrials: ComboTrials ? ComboTrials.createDefaultComboTrialsState() : {
+        completed: {},
+        bestTimes: {},
+        totalClears: 0,
+        lastTrialId: null,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -2392,6 +2403,9 @@
     const festivalBonuses = SeasonalFestivals && typeof SeasonalFestivals.getFestivalBonuses === 'function'
       ? SeasonalFestivals.getFestivalBonuses(state)
       : { activeSeason: null, battlesLeft: 0, uniqueCount: 0, atkBonus: 0, hpBonus: 0, lootBonusPct: 0, critBonus: 0, stMultBonus: 0, instBonus: 0, hpRegen: 0, orchardHealPct: 0, bossDmgPct: 0 };
+    const comboTrialBonuses = ComboTrials && typeof ComboTrials.getComboTrialBonuses === 'function'
+      ? ComboTrials.getComboTrialBonuses(state)
+      : { cleared: 0, total: 12, pct: 0, atkBonus: 0, stMultBonus: 0, title: 'Dojo Initiate', icon: '🪵', hasSenseiCrown: false, tierReached: 0, nextMilestone: null };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2420,6 +2434,7 @@
       (hofBonuses.atkBonus || 0) +
       (fishingBonuses.atkBonus || 0) +
       (festivalBonuses.atkBonus || 0) +
+      (comboTrialBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2519,6 +2534,8 @@
       festivalBonusHp: festivalBonuses.hpBonus || 0,
       festivalBossDmgPct: festivalBonuses.bossDmgPct || 0,
       festivalProfile: festivalBonuses,
+      comboTrialBonusAtk: comboTrialBonuses.atkBonus || 0,
+      comboTrialProfile: comboTrialBonuses,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
@@ -2557,6 +2574,7 @@
         (1 + (hofBonuses.stMultBonus || 0)) *
         (1 + (fishingBonuses.stMultBonus || 0)) *
         (1 + (festivalBonuses.stMultBonus || 0)) *
+        (1 + (comboTrialBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -3423,9 +3441,24 @@
         BuildLoadouts,
         SeasonalFestivals,
         RunChronicles,
+        ComboTrials,
       },
       options
     );
+  }
+
+  function completeComboTrial(state, trialId, clearTimeSec) {
+    if (!ComboTrials || typeof ComboTrials.completeTrial !== 'function') {
+      return { ok: false, reason: 'Combo Trials module unavailable.' };
+    }
+    return ComboTrials.completeTrial(state, trialId, clearTimeSec);
+  }
+
+  function summarizeComboTrials(state) {
+    if (!ComboTrials || typeof ComboTrials.summarizeComboTrials !== 'function') {
+      return { cleared: 0, total: 12, pct: 0, totalClears: 0, bonuses: { atkBonus: 0, stMultBonus: 0 } };
+    }
+    return ComboTrials.summarizeComboTrials(state);
   }
 
   function serializeState(state) {
@@ -4030,6 +4063,8 @@
     summarizeBossRematch,
     createBossRematchEncounter,
     completeBossRematch,
+    completeComboTrial,
+    summarizeComboTrials,
     getWorldCompletion,
     getEffectiveHeroStats,
     switchWeaponClass,

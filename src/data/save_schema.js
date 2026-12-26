@@ -74,6 +74,7 @@
       BuildLoadouts,
       SeasonalFestivals,
       RunChronicles,
+      ComboTrials,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -605,6 +606,18 @@
           runs: [],
           personalBests: { spire: null, labyrinth: null, guild: null, boss_rush: null },
           totalArchived: 0,
+        };
+      }
+
+      // 2.5D Combat Mastery & Combo Trials backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (ComboTrials && typeof ComboTrials.ensureComboTrialsState === 'function') {
+        ComboTrials.ensureComboTrialsState(parsed);
+      } else if (!parsed.comboTrials || typeof parsed.comboTrials !== 'object') {
+        parsed.comboTrials = {
+          completed: {},
+          bestTimes: {},
+          totalClears: 0,
+          lastTrialId: null,
         };
       }
 

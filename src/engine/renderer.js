@@ -2711,20 +2711,25 @@
         ctx.fillStyle = 'rgba(42, 31, 24, 0.86)';
         ctx.strokeStyle = '#ffe066';
         ctx.lineWidth = 2;
-        const pw = combat.encounter.isDojo ? 250 : 168;
+        const trialSnapTop = combat.getComboTrialSnapshot ? combat.getComboTrialSnapshot() : null;
+        const pw = trialSnapTop ? 316 : combat.encounter.isDojo ? 250 : 168;
         ctx.beginPath();
         ctx.roundRect(this.w / 2 - pw / 2, 12, pw, 32, 8);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#ffe066';
+        ctx.fillStyle = trialSnapTop && trialSnapTop.completed ? '#98f5e1' : '#ffe066';
         ctx.font = 'bold 12px monospace';
         ctx.textAlign = 'center';
         const dps = combat.time > 0.5 ? Math.round((combat.stats.damageDealt || 0) / combat.time) : 0;
-        const txt = combat.encounter.isDojo
-          ? `🪵 DOJO · Peak ${combat.stats.peakHit || 0} · ${dps} DPS`
-          : combat.encounter.isEndless
-            ? `🗼 FLOOR ${combat.endlessFloor}`
-            : `🏆 ${combat.time.toFixed(1)}s`;
+        const txt = trialSnapTop
+          ? (trialSnapTop.completed
+              ? `🎯 TRIAL CLEAR! ${trialSnapTop.title} (${trialSnapTop.elapsed.toFixed(1)}s)`
+              : `🎯 ${trialSnapTop.icon} ${trialSnapTop.title} · ${trialSnapTop.elapsed.toFixed(1)}s`)
+          : combat.encounter.isDojo
+            ? `🪵 DOJO · Peak ${combat.stats.peakHit || 0} · ${dps} DPS`
+            : combat.encounter.isEndless
+              ? `🗼 FLOOR ${combat.endlessFloor}`
+              : `🏆 ${combat.time.toFixed(1)}s`;
         ctx.fillText(txt, this.w / 2, 33);
         ctx.textAlign = 'left';
       } else if (combat.encounter && combat.encounter.waves && combat.encounter.waves.length > 1) {
@@ -2875,6 +2880,65 @@
             ? '⚖ DDA OFF (1.00×) [F3]'
             : `⚖ DDA ${ddaSnap.activeMultiplier.toFixed(2)}× (P:${ddaSnap.pendingMultiplier.toFixed(2)}) · TTK ${ddaSnap.rollingRatio.toFixed(2)} · ${ddaSnap.sampleCount}/${ddaSnap.windowSize}`;
         ctx.fillText(ddaLabel, pillX + pillW / 2, ddaY + 13.5);
+        ctx.restore();
+      }
+
+      // Live 2.5D Dojo Combo Trial Step-Checklist HUD Card (stacked cleanly below Weather, Story Guest, No Encounters & DDA!)
+      const trialHud = combat.getComboTrialSnapshot ? combat.getComboTrialSnapshot() : null;
+      if (trialHud) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const cardY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0);
+        const cardW = 256;
+        const cardX = this.w - cardW - 14;
+        const stepH = 19;
+        const cardH = 54 + trialHud.steps.length * stepH;
+        ctx.fillStyle = trialHud.completed ? 'rgba(22, 52, 40, 0.94)' : 'rgba(32, 23, 18, 0.92)';
+        ctx.strokeStyle = trialHud.completed ? '#69db7c' : '#ffe066';
+        ctx.lineWidth = trialHud.completed ? 2.0 : 1.5;
+        ctx.beginPath();
+        ctx.roundRect(cardX, cardY, cardW, cardH, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // Header line
+        ctx.fillStyle = trialHud.completed ? '#b2f2bb' : '#ffe066';
+        ctx.font = 'bold 10.5px monospace';
+        ctx.textAlign = 'left';
+        const headText = `${trialHud.icon} ${trialHud.title}`.slice(0, 26);
+        ctx.fillText(headText, cardX + 10, cardY + 16);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = trialHud.completed ? '#69db7c' : '#e8d8be';
+        ctx.fillText(trialHud.completed ? `★ ${trialHud.elapsed.toFixed(1)}s` : `${trialHud.elapsed.toFixed(1)}s`, cardX + cardW - 10, cardY + 16);
+
+        // Step rows
+        for (let si = 0; si < trialHud.steps.length; si++) {
+          const stp = trialHud.steps[si];
+          const sy = cardY + 34 + si * stepH;
+          ctx.textAlign = 'left';
+          ctx.fillStyle = stp.done ? '#69db7c' : '#f4e6cc';
+          ctx.font = stp.done ? 'bold 10px sans-serif' : '10px sans-serif';
+          const shortLbl = stp.label.length > 29 ? `${stp.label.slice(0, 28)}…` : stp.label;
+          ctx.fillText(`${stp.done ? '☑' : '☐'} ${shortLbl}`, cardX + 10, sy);
+          ctx.textAlign = 'right';
+          ctx.fillStyle = stp.done ? '#69db7c' : '#ffd166';
+          ctx.font = 'bold 10px monospace';
+          ctx.fillText(`${stp.current}/${stp.target}`, cardX + cardW - 10, sy);
+        }
+
+        // Progress bar
+        const barY = cardY + cardH - 14;
+        const barW = cardW - 20;
+        const ratio = trialHud.totalSteps > 0 ? trialHud.doneSteps / trialHud.totalSteps : 0;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.fillRect(cardX + 10, barY, barW, 5);
+        ctx.fillStyle = trialHud.completed ? '#69db7c' : '#ffd166';
+        ctx.fillRect(cardX + 10, barY, Math.round(barW * ratio), 5);
         ctx.restore();
       }
 

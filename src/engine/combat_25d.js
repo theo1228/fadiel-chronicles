@@ -74,6 +74,11 @@
       ? require('./difficulty_manager.js')
       : (root.LOM && root.LOM.DifficultyManager) || null;
 
+  const ComboTrials =
+    typeof module !== 'undefined' && module.exports
+      ? require('../data/combo_trials.js')
+      : (root.LOM && root.LOM.ComboTrials) || null;
+
   const TUNING = CombatTuning.COMBAT_TUNING;
   const ARENA = { minX: 56, maxX: 904, minZ: 278, maxZ: 442, depthHitTol: TUNING.zLaneTolerance };
 
@@ -90,6 +95,17 @@
         opts.rematchBestTime !== undefined && opts.rematchBestTime !== null
           ? Number(opts.rematchBestTime)
           : null;
+      this.comboTrial = opts.comboTrialId && ComboTrials
+        ? ComboTrials.createTrialRuntime(opts.comboTrialId)
+        : null;
+      this.onComboTrialComplete = typeof opts.onComboTrialComplete === 'function' ? opts.onComboTrialComplete : null;
+      this.trialTempElement = null;
+      if (this.comboTrial && this.comboTrial.sparringMode === 'reaction') {
+        const curEl = opts.hero && opts.hero.weapon && opts.hero.weapon.infusedElement;
+        if (!curEl || curEl === 'none' || curEl === 'earth' || curEl === 'wind') {
+          this.trialTempElement = 'fire';
+        }
+      }
       this.bossRushBestTime =
         opts.bossRushBestTime !== undefined && opts.bossRushBestTime !== null
           ? Number(opts.bossRushBestTime)
@@ -1241,7 +1257,58 @@
       this._spawnGroundSigil(p.x, p.z, '#ffe066');
       this._spawnBurst(p.x, p.z, 24, '#72efdd', 24);
       if (this.audio && this.audio.playSpecial) this.audio.playSpecial();
+      this._recordTrialEvent('overdrive', 1);
       return true;
+    }
+
+    _recordTrialEvent(eventKey, value) {
+      if (!this.comboTrial || !ComboTrials || this.comboTrial.completed) return;
+      const res = ComboTrials.recordTrialEvent(this.comboTrial, eventKey, value);
+      if (res.stepCompleted && !res.justCompleted) {
+        this._spawnFloatingText(this.player.x, this.player.z - 72, `☑ ${res.stepCompleted.label}`, '#98f5e1', true);
+        if (this.audio && this.audio.playSpiritCharm) this.audio.playSpiritCharm();
+      }
+      if (res.justCompleted) {
+        this.comboTrial.rewardRecorded = true;
+        this._spawnGroundSigil(this.player.x, this.player.z, '#ffe066');
+        this._spawnBurst(this.player.x, this.player.z, 28, '#ffe066', 28);
+        this._spawnFloatingText(this.player.x, this.player.z - 80, `🎯 TRIAL CLEAR! ${this.comboTrial.title}`, '#ffe066', true);
+        if (this.audio && this.audio.playVictory) this.audio.playVictory();
+        if (this.onComboTrialComplete) {
+          this.onComboTrialComplete({
+            trialId: this.comboTrial.trialId,
+            elapsedSec: this.comboTrial.completedAt || this.comboTrial.elapsed || this.time,
+            runtime: this.comboTrial,
+          });
+        }
+      }
+    }
+
+    getComboTrialSnapshot() {
+      if (!this.comboTrial) return null;
+      const doneSteps = this.comboTrial.steps.filter((s) => s.done).length;
+      return {
+        trialId: this.comboTrial.trialId,
+        title: this.comboTrial.title,
+        icon: this.comboTrial.icon,
+        track: this.comboTrial.track,
+        sparringMode: this.comboTrial.sparringMode,
+        tip: this.comboTrial.tip,
+        elapsed: this.comboTrial.completed && this.comboTrial.completedAt !== null
+          ? this.comboTrial.completedAt
+          : (this.comboTrial.elapsed || 0),
+        completed: Boolean(this.comboTrial.completed),
+        celebrationTimer: this.comboTrial.celebrationTimer || 0,
+        doneSteps,
+        totalSteps: this.comboTrial.steps.length,
+        steps: this.comboTrial.steps.map((s) => ({
+          key: s.key,
+          label: s.label,
+          current: s.current,
+          target: s.target,
+          done: s.done,
+        })),
+      };
     }
 
     updateHeroStats(newStats, toastText) {
@@ -2023,6 +2090,42 @@
         this.enemies.push(inst);
         if (def.isBoss) this._triggerBossIntro(def);
       });
+      if (this.encounter.isDojo && this.comboTrial) {
+        if (this.comboTrial.sparringMode === 'striker') {
+          this.enemies = [];
+          const baseDef = Schemas.ENEMIES.bramble_slime || {
+            type: 'bramble_slime', name: 'Dojo Striker', element: 'earth', maxHp: 99999, atk: 8, speed: 115, radius: 26, windupSec: 0.65, lungeSpeed: 230,
+          };
+          const strikerDef = Object.assign({}, baseDef, {
+            name: '🥋 Dojo Striker',
+            maxHp: 99999,
+            atk: 8,
+            speed: 112,
+            windupSec: 0.68,
+            lungeSpeed: 225,
+            isBoss: false,
+            isDummy: false,
+          });
+          const striker = this._makeEnemyInstance('dojo_striker_0', strikerDef, 99999, 8, 610, 360, 0);
+          striker.isTrialStriker = true;
+          striker.windupSec = 0.68;
+          striker.lungeSpeed = 225;
+          striker.attackCd = 0.9;
+          this.enemies.push(striker);
+        } else if (this.comboTrial.sparringMode === 'reaction') {
+          const heroEl = this.trialTempElement || (this.heroState && this.heroState.weapon && this.heroState.weapon.infusedElement);
+          for (const e of this.enemies) {
+            if (e.isDummy) {
+              if (heroEl === 'water') {
+                e.burnTimer = 9.0;
+                e.burnTick = 99.0;
+              } else {
+                e.chillTimer = 9.0;
+              }
+            }
+          }
+        }
+      }
     }
 
     _triggerBossIntro(def) {
@@ -2460,6 +2563,7 @@
         p.shadowstepCritTimer = 1.8;
         p.st = Math.min(100, p.st + 22);
         this.stats.shadowsteps = (this.stats.shadowsteps || 0) + 1;
+        this._recordTrialEvent('shadowstep', 1);
         this._spawnBurst(p.x, p.z, 22, '#9be0ff', 14);
         this._spawnFloatingText(p.x, p.z - 54, '🌀 EVADE BACKFLIP! +22 ST!', '#9be0ff', true);
       } else {
@@ -2686,6 +2790,7 @@
         const dmg = Math.round(this.heroStats.totalAtk * (p.comboStep === 3 ? 1.25 : 0.95) * (this.synchroActive ? 1.1 : 1.0));
         this.projectiles.push({
           fromPlayer: true,
+          isFinisher: p.comboStep === 3,
           x: p.x + p.facing * 20,
           z: p.z,
           vx: p.facing * 480,
@@ -2700,6 +2805,7 @@
         const dmg = Math.round(this.heroStats.totalAtk * (p.comboStep === 3 ? 1.3 : 1.0) * (this.synchroActive ? 1.1 : 1.0));
         this.projectiles.push({
           fromPlayer: true,
+          isFinisher: p.comboStep === 3,
           x: p.x + p.facing * 20,
           z: p.z,
           vx: p.facing * 365,
@@ -2963,6 +3069,7 @@
           this.projectiles.push({
             fromPlayer: true,
             piercing: isCharged,
+            isCharged: Boolean(isCharged),
             hitIds: isCharged ? new Set() : null,
             x: p.x + p.facing * 20,
             z: p.z,
@@ -2981,6 +3088,7 @@
         this.projectiles.push({
           fromPlayer: true,
           piercing: true,
+          isCharged: Boolean(isCharged),
           bonusStagger: isCharged ? 22 : 0,
           appliesBurn: this.heroState.weapon.infusedElement === 'fire',
           hitIds: new Set(),
@@ -3034,6 +3142,7 @@
         p.shadowstepCritTimer = 1.8;
         p.st = Math.min(100, p.st + 25);
         this.stats.shadowsteps = (this.stats.shadowsteps || 0) + 1;
+        this._recordTrialEvent('shadowstep', 1);
         this.hitstop = 0.055;
         this.zoomPulse = 0.05;
         if (this.onRumble) this.onRumble(90, 0.35, 0.65);
@@ -3061,6 +3170,7 @@
       p.st -= effCost;
       p.instCd = 1.0;
       this.stats.instrumentsPlayed += 1;
+      this._recordTrialEvent('instrument', 1);
       const bonus = this.heroStats.instBonus || 0;
       const activeTarget = this.enemies.find((e) => e.hp > 0 && e.isBoss) || this.enemies.find((e) => e.hp > 0) || null;
       const spell = InstrumentMagic
@@ -3554,6 +3664,7 @@
 
       p.st -= 60;
       this.stats.uniteArtsUsed += 1;
+      this._recordTrialEvent('uniteArt', 1);
       p.state = 'special';
       p.stateTimer = 0.56;
       p.invuln = 0.80;
@@ -3800,7 +3911,7 @@
     }
 
     _getWeaponColor() {
-      const el = this.heroState.weapon.infusedElement;
+      const el = this.trialTempElement || this.heroState.weapon.infusedElement;
       if (el && Schemas.ELEMENT_META[el]) return Schemas.ELEMENT_META[el].color;
       const wcId = this.heroStats.weaponClass.id;
       if (wcId === 'spear') return '#72efdd';
@@ -3906,6 +4017,22 @@
         const activeBoss = this.getActiveBoss();
         const intense = this.player.overdriveTimer > 0 || this.comboCount >= 12 || (activeBoss && activeBoss.phase >= 2);
         this.audio.setCombatIntensity(intense ? 2 : this.comboCount >= 4 ? 1 : 0);
+      }
+
+      // Live Dojo Combo Trial timer, ST refill & Synchro readiness
+      if (this.comboTrial) {
+        if (!this.comboTrial.completed) {
+          this.comboTrial.elapsed = (this.comboTrial.elapsed || 0) + step;
+        }
+        if (this.comboTrial.celebrationTimer > 0) {
+          this.comboTrial.celebrationTimer = Math.max(0, this.comboTrial.celebrationTimer - step);
+        }
+        if (this.comboTrial.autoRefillSt && this.player.st < 100) {
+          this.player.st = Math.min(100, this.player.st + step * 75);
+        }
+        if (this.comboTrial.trialId === 'core_overdrive_unite') {
+          this.synchroActive = true;
+        }
       }
 
       const inp = input || {};
@@ -4517,7 +4644,7 @@
         this._spawnFloatingText(e.x, e.z - 56, '⚡ HEAL INTERRUPTED!', '#72efdd', true);
       }
 
-      const el = this.heroState.weapon.infusedElement;
+      const el = this.trialTempElement || this.heroState.weapon.infusedElement;
       const wc = this.heroStats.weaponClass;
       const styleMult = this.getStyleRankBonus ? this.getStyleRankBonus() : 1.0;
       const odDmgMult = (this.player.overdriveTimer > 0 ? 1.35 : 1.0) * (this.elixirBuff && this.elixirBuff.timer > 0 ? (this.elixirBuff.atkMult || 1.0) : 1.0);
@@ -4545,6 +4672,7 @@
         const awAir = (this.awakeningProfile && this.awakeningProfile.airJuggleBonus) || 0;
         totalDmg = Math.round(totalDmg * ((wc.id === 'spear' ? 1.50 : 1.25) + awAir));
         this.stats.airJuggles = (this.stats.airJuggles || 0) + 1;
+        this._recordTrialEvent('airJuggle', 1);
         this.player.st = Math.min(100, this.player.st + 3);
       }
       if (wc.id === 'spear' && this.player.isDashStrike) {
@@ -4692,12 +4820,21 @@
       }
       this.stats.damageDealt += totalDmg;
       if (totalDmg > this.stats.peakHit) this.stats.peakHit = totalDmg;
-      if (e.isDummy && e.hp <= 500) {
-        e.hp = e.maxHp; // Training dummy never breaks!
+      if ((e.isDummy || e.isTrialStriker) && e.hp <= 500) {
+        e.hp = e.maxHp; // Training dummy & Dojo Striker never break!
       }
       e.hitFlash = 0.14;
       this.comboCount += 1;
       if (this.comboCount > this.maxCombo) this.maxCombo = this.comboCount;
+      this._recordTrialEvent('peakCombo', this.comboCount);
+      if (shadowCrit) this._recordTrialEvent('shadowstepCrit', 1);
+      if (opts.isCharged || (isHeavy && this.player.isChargedStrike)) this._recordTrialEvent('chargedHeavy', 1);
+      if (opts.isFinisher) {
+        this._recordTrialEvent('comboFinisher', 1);
+        if (!this.comboTrial || !this.comboTrial.weaponClassId || wc.id === this.comboTrial.weaponClassId) {
+          this._recordTrialEvent('weaponFinisher', 1);
+        }
+      }
       if (isCrit) this._triggerJumiProcs('crit', e);
       if (isHeavy) this._triggerJumiProcs('heavy', e);
       if (opts.isFinisher) this._triggerJumiProcs('finisher', e);
@@ -4749,6 +4886,7 @@
           e.hp = Math.max(0, e.hp - 36);
           this.stats.damageDealt += 36;
           this.stats.reactionsTriggered = (this.stats.reactionsTriggered || 0) + 1;
+          this._recordTrialEvent('elementalReaction', 1);
           if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0) e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + 24);
           this._spawnGroundSigil(e.x, e.z, '#ff8a4c');
           this._spawnBurst(e.x, e.z, 22, '#ff8a4c', 18);
@@ -4764,6 +4902,7 @@
           e.hp = Math.max(0, e.hp - 28);
           this.stats.damageDealt += 28;
           this.stats.reactionsTriggered = (this.stats.reactionsTriggered || 0) + 1;
+          this._recordTrialEvent('elementalReaction', 1);
           if (!e.isBoss) { e.state = 'stun'; e.stateTimer = Math.max(e.stateTimer, 1.1); }
           this._spawnGroundSigil(e.x, e.z, '#a8e6ff');
           this._spawnBurst(e.x, e.z, 22, '#e0f7ff', 18);
@@ -4776,6 +4915,7 @@
         e.hp = Math.max(0, e.hp - 30);
         this.stats.damageDealt += 30;
         this.stats.reactionsTriggered = (this.stats.reactionsTriggered || 0) + 1;
+        this._recordTrialEvent('elementalReaction', 1);
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + 8);
         this._spawnGroundSigil(e.x, e.z, el === 'light' ? '#ffe066' : '#c77dff');
         this._spawnFloatingText(e.x, e.z - 62 - e.y, '✦ ECLIPSE SMITE +30!', el === 'light' ? '#ffe066' : '#c77dff', true);
@@ -5621,10 +5761,24 @@
         }
 
         if (e.isDummy) {
-          // Sir Strawsworth stays planted in the dojo, gently wobbling when struck
+          // Sir Strawsworth stays planted on X/Z in the dojo, but can be launched & air-juggled vertically!
           e.x = 620;
           e.z = 360;
           e.vx = 0;
+          if (e.y > 0 || e.vy > 0) {
+            e.y += e.vy * dt;
+            e.vy -= 560 * dt;
+            if (e.y < 0) { e.y = 0; e.vy = 0; }
+          }
+          if (this.comboTrial && this.comboTrial.sparringMode === 'reaction') {
+            const heroEl = this.trialTempElement || (this.heroState && this.heroState.weapon && this.heroState.weapon.infusedElement);
+            if (heroEl === 'water') {
+              e.burnTimer = Math.max(e.burnTimer || 0, 3.0);
+              e.burnTick = 99.0;
+            } else {
+              e.chillTimer = Math.max(e.chillTimer || 0, 3.0);
+            }
+          }
           if (this.player.st < 100) this.player.st = Math.min(100, this.player.st + dt * 18);
           continue;
         }
@@ -5926,7 +6080,10 @@
             if (pr.hitIds && pr.hitIds.has(e.id)) continue;
             if (Math.abs(e.x - pr.x) <= e.radius + 16 && Math.abs(e.z - pr.z) <= 32) {
               if (pr.hitIds) pr.hitIds.add(e.id);
-              this._damageEnemy(e, pr.dmg, pr.vx >= 0 ? 1 : -1, false, true);
+              this._damageEnemy(e, pr.dmg, pr.vx >= 0 ? 1 : -1, false, true, {
+                isFinisher: Boolean(pr.isFinisher),
+                isCharged: Boolean(pr.isCharged),
+              });
               if (pr.bonusStagger && e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
                 e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + pr.bonusStagger);
                 if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
@@ -5950,6 +6107,7 @@
             // Perfect Parry reflects boss orbs right back! Mirror Charm widens window & boosts DMG +50%!
             if (p.state === 'guard' && p.guardTime <= parryWin) {
               this.stats.parriesLanded += 1;
+              this._recordTrialEvent('parry', 1);
               pr.fromPlayer = true;
               pr.vx = -pr.vx * 1.45;
               if (this.heroStats.parryWindowBonus > 0) pr.dmg = Math.round(pr.dmg * 1.5);
@@ -5986,6 +6144,7 @@
         p.invuln = 0.65;
         p.st = Math.min(100, p.st + 25);
         this.stats.parriesLanded += 1;
+        this._recordTrialEvent('parry', 1);
         this._triggerJumiProcs('parry', attackerEnemy || null);
         const riposteDmg = Math.round((this.heroStats.totalAtk || 14) * 1.85);
         if (attackerEnemy && attackerEnemy.hp > 0) {
@@ -6017,6 +6176,7 @@
         const parryWin = 0.16 + swordParry + (this.heroStats.parryWindowBonus || 0);
         if (p.guardTime <= parryWin) {
           this.stats.parriesLanded += 1;
+          this._recordTrialEvent('parry', 1);
           this._triggerJumiProcs('parry', attackerEnemy || null);
           if (this.awakeningProfile && this.awakeningProfile.parryHeal > 0) {
             p.hp = Math.min(p.maxHp, p.hp + this.awakeningProfile.parryHeal);
@@ -6057,7 +6217,15 @@
         p.st = Math.min(100, p.st + 6);
         p.invuln = 0.24;
         this._spawnFloatingText(p.x, p.z - 44, `GUARD -${chip}`, '#9fd8ff', false);
-        if (p.hp <= 0) this.status = 'defeat';
+        if (p.hp <= 0) {
+          if (this.encounter.isDojo) {
+            p.hp = p.maxHp;
+            p.invuln = 0.6;
+            this._spawnFloatingText(p.x, p.z - 54, '🥋 DOJO RECOVERY!', '#98f5e1', false);
+          } else {
+            this.status = 'defeat';
+          }
+        }
         return;
       }
 
@@ -6071,7 +6239,13 @@
       const finalDmg = Math.max(1, Math.round(afterDef * (1 - Math.min(60, resistPct) / 100) * traitTakenMult));
 
       p.hp = Math.max(0, p.hp - finalDmg);
-      // Sandbox Practice Mode: Hero never drops below 1 HP during practice drills!
+      // Dojo & Sandbox Practice Mode: Hero never drops below 1 HP during practice drills!
+      if (p.hp <= 0 && this.encounter.isDojo) {
+        p.hp = p.maxHp;
+        p.invuln = 0.6;
+        this._spawnFloatingText(p.x, p.z - 56, '🥋 DOJO RECOVERY!', '#98f5e1', false);
+        return;
+      }
       if (p.hp <= 0 && this.sandboxOptions && this.sandboxOptions.practiceInvuln) {
         p.hp = 1;
         p.invuln = 0.55;

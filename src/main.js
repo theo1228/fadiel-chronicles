@@ -37,6 +37,7 @@
   const RunChronicles = window.LOM.RunChronicles || null;
   const AudioStudio = window.LOM.AudioStudio || null;
   const MapBlueprints = window.LOM.MapBlueprints || null;
+  const ComboTrials = window.LOM.ComboTrials || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -56,6 +57,8 @@
   let activeManaLens = null; // null (All) or one of the 8 Mana Spirits ('wisp'|'shade'|'dryad'|'aura'|'sala'|'gnome'|'jinn'|'undine') or legacy element
   let activeCombat = null;
   let activeEncounterArtifactId = null;
+  let trialSavedWeaponClassId = null;
+  let activeComboTrialsTab = 'all';
   let renderer = null;
   let rafId = null;
   let lastTs = 0;
@@ -220,6 +223,13 @@
     bpSummary: document.getElementById('bp-summary'),
     bpTabs: document.getElementById('bp-tabs'),
     bpBody: document.getElementById('bp-body'),
+    btnComboTrials: document.getElementById('btn-combo-trials'),
+    comboTrialsModal: document.getElementById('combo-trials-modal'),
+    btnCtClose: document.getElementById('btn-ct-close'),
+    ctSummary: document.getElementById('ct-summary'),
+    ctMilestones: document.getElementById('ct-milestones'),
+    ctTabs: document.getElementById('ct-tabs'),
+    ctBody: document.getElementById('ct-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -4236,6 +4246,202 @@
 
   if (el.btnBpClose) el.btnBpClose.onclick = () => closeMapBlueprintsModal();
 
+  // ---- 2.5D Combat Mastery & Combo Trials Modal + Live Dojo Launcher ----
+  function restoreTrialTempWeapon() {
+    if (trialSavedWeaponClassId && state && state.hero && state.hero.weapon) {
+      const prevClass = trialSavedWeaponClassId;
+      trialSavedWeaponClassId = null;
+      if (state.hero.weapon.classId !== prevClass) {
+        LandMake.switchWeaponClass(state, prevClass);
+      }
+    }
+  }
+
+  function launchComboTrial(trialId) {
+    if (!ComboTrials) return;
+    const trial = ComboTrials.getTrialById(trialId);
+    if (!trial) {
+      showToast('Unknown Combo Trial.');
+      return;
+    }
+    closeComboTrialsModal();
+    restoreTrialTempWeapon();
+    if (trial.weaponClassId && state && state.hero && state.hero.weapon && state.hero.weapon.classId !== trial.weaponClassId) {
+      trialSavedWeaponClassId = state.hero.weapon.classId;
+      LandMake.switchWeaponClass(state, trial.weaponClassId);
+    }
+    audio.playSwap();
+    activeEncounterArtifactId = 'home_sparring_dojo';
+    activeCombat = new Combat25D({
+      encounterId: 'home_sparring_dojo',
+      tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, totalMana: 4, dominantElement: 'light' },
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
+      orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
+      spiritCoins: Math.max(2, state.spiritCoins || 0),
+      coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
+      comboTrialId: trial.id,
+      onComboTrialComplete: (ev) => {
+        const res = LandMake.completeComboTrial(state, ev.trialId, ev.elapsedSec);
+        if (!res || !res.ok) return;
+        autoSave();
+        renderTopStatus();
+        const rParts = [];
+        if (res.isFirstClear && res.rewards) {
+          if (res.rewards.gold > 0) rParts.push(`+${res.rewards.gold}g`);
+          if (res.rewards.spiritCoins > 0) rParts.push(`+${res.rewards.spiritCoins} 🪙 Spirit Coin`);
+          if (res.rewards.masteryXp > 0) rParts.push(`+${res.rewards.masteryXp} Mastery XP`);
+        }
+        const rewardSummary = res.isFirstClear
+          ? `🎁 First-Clear Bounty: ${rParts.join(' · ') || 'Mastery Recorded!'}`
+          : (res.isNewBest ? `⚡ New Personal Best: ${res.bestTime.toFixed(1)}s!` : `★ Cleared in ${res.clearTime.toFixed(1)}s (PB ${res.bestTime.toFixed(1)}s)`);
+        const nextTrial = res.nextTrialId ? ComboTrials.getTrialById(res.nextTrialId) : null;
+        showToast(`🎯 ${res.trial.title} CLEARED (${res.clearTime.toFixed(1)}s)!`);
+        const choices = [];
+        if (nextTrial && nextTrial.id !== res.trial.id) {
+          choices.push({
+            label: `⏭ Next Trial: ${nextTrial.icon} ${nextTrial.title}`,
+            sub: nextTrial.summary,
+            onSelect: () => launchComboTrial(nextTrial.id),
+          });
+        }
+        choices.push({
+          label: '🔄 Replay This Trial (Beat Your Best Time)',
+          sub: `Current PB: ${res.bestTime.toFixed(1)}s`,
+          onSelect: () => launchComboTrial(res.trial.id),
+        });
+        choices.push({
+          label: '🎯 Back to Combo Trials Hub',
+          sub: `${res.bonuses.cleared}/${res.bonuses.total} Trials Cleared · ${res.bonuses.icon} ${res.bonuses.title}`,
+          onSelect: () => {
+            switchScreen('home');
+            openComboTrialsModal(activeComboTrialsTab);
+          },
+        });
+        choices.push({
+          label: '🏡 Return to Home Treehouse',
+          sub: 'Keep practicing or continue your Fa\'Diel adventure.',
+          onSelect: () => switchScreen('home'),
+        });
+        showStoryModal({
+          icon: res.trial.icon || '🎯',
+          portraitSrc: 'assets/characters/hero_portrait.jpg',
+          title: `🎯 Trial Complete: ${res.trial.title}`,
+          speaker: `${res.bonuses.icon} ${res.bonuses.title} (${res.bonuses.cleared}/${res.bonuses.total} Mastered)`,
+          body: `${res.trial.summary}\n\nClear Time: ${res.clearTime.toFixed(1)}s${res.isNewBest ? ' ★ NEW BEST!' : ` (PB ${res.bestTime.toFixed(1)}s)`}\nSensei Rank Bonus: +${res.bonuses.atkBonus} Hero ATK · +${Math.round((res.bonuses.stMultBonus || 0) * 100)}% ST Gain.`,
+          rewardsText: rewardSummary,
+          choices,
+          primaryLabel: 'Continue Practicing in Dojo',
+        });
+      },
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      audio,
+    });
+    if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+    keysDown.clear();
+    switchScreen('combat');
+    showToast(`🎯 ${trial.icon} ${trial.title} — ${trial.tip}`);
+  }
+
+  function renderComboTrialsModal() {
+    if (!el.comboTrialsModal || !ComboTrials) return;
+    const sum = ComboTrials.summarizeComboTrials(state);
+    const b = sum.bonuses;
+    const ct = ComboTrials.ensureComboTrialsState(state);
+
+    if (el.ctSummary) {
+      el.ctSummary.textContent =
+        `${b.icon} ${b.title} · ${sum.cleared}/${sum.total} Trials Cleared (${sum.pct}%) · Permanent Bonus: +${b.atkBonus} ATK, +${Math.round((b.stMultBonus || 0) * 100)}% ST Gain`;
+    }
+
+    if (el.ctMilestones) {
+      const mCards = ComboTrials.SENSEI_MILESTONES.map((m) => {
+        const unlocked = sum.cleared >= m.count;
+        return `<div style="flex:1;min-width:190px;padding:7px 10px;border-radius:9px;border:1.5px solid ${unlocked ? '#40a86b' : '#cbb289'};background:${unlocked ? '#edf9f0' : '#fffdf6'};font-size:0.75rem;">` +
+          `<div style="font-weight:bold;color:${unlocked ? '#1e6e42' : '#5c4430'};">${m.icon} ${m.title} (${m.count}/12) ${unlocked ? '✓' : ''}</div>` +
+          `<div class="muted" style="font-size:0.72rem;">${m.rewardText}</div>` +
+        `</div>`;
+      }).join('');
+      el.ctMilestones.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;">${mCards}</div>`;
+    }
+
+    if (el.ctTabs) {
+      const tabDefs = [
+        { id: 'all', icon: '✦', label: `All Trials (${sum.cleared}/${sum.total})` },
+        { id: 'core', icon: '⚡', label: `Core Mechanics (${sum.byTrack.core.cleared}/${sum.byTrack.core.total})` },
+        { id: 'weapon', icon: '⚔', label: `6-Weapon Mastery (${sum.byTrack.weapon.cleared}/${sum.byTrack.weapon.total})` },
+      ];
+      el.ctTabs.innerHTML = tabDefs.map((t) =>
+        `<button class="btn ${activeComboTrialsTab === t.id ? 'btn-primary' : ''}" data-ct-tab="${t.id}" style="padding:5px 11px;font-size:0.78rem;">${t.icon} ${t.label}</button>`
+      ).join('');
+      el.ctTabs.querySelectorAll('[data-ct-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          activeComboTrialsTab = btn.getAttribute('data-ct-tab') || 'all';
+          renderComboTrialsModal();
+        };
+      });
+    }
+
+    if (el.ctBody) {
+      const trials = ComboTrials.getTrialsByTrack(activeComboTrialsTab);
+      el.ctBody.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(365px,1fr));gap:9px;">` +
+        trials.map((t) => {
+          const cleared = Boolean(ct.completed[t.id]);
+          const best = typeof ct.bestTimes[t.id] === 'number' ? `${ct.bestTimes[t.id].toFixed(1)}s` : '—';
+          const stars = '★'.repeat(t.difficulty) + '☆'.repeat(Math.max(0, 3 - t.difficulty));
+          const stepsHtml = t.steps.map((s) =>
+            `<div style="font-size:0.73rem;color:${cleared ? '#206a41' : '#4a3525'};">${cleared ? '☑' : '☐'} ${s.label}</div>`
+          ).join('');
+          const wpnTag = t.weaponClassId
+            ? `<span style="padding:1px 6px;border-radius:6px;background:#efe2c7;font-size:0.68rem;font-weight:bold;">Auto-Equips ${t.weaponClassId.toUpperCase()}</span>`
+            : `<span style="padding:1px 6px;border-radius:6px;background:#e6f2fa;font-size:0.68rem;font-weight:bold;">${t.sparringMode === 'striker' ? '🥋 Dojo Striker' : t.sparringMode === 'reaction' ? '⚡ Primed Dummy' : '🪵 Sir Strawsworth'}</span>`;
+          const rewardStr = `+${t.rewards.gold}g${t.rewards.spiritCoins ? ` · +${t.rewards.spiritCoins} 🪙` : ''} · +${t.rewards.masteryXp} XP`;
+          return `<div style="padding:10px 12px;border-radius:10px;border:2px solid ${cleared ? '#44a86e' : '#c9ae82'};background:${cleared ? '#f2fbf4' : '#fffdf7'};display:flex;flex-direction:column;gap:6px;">` +
+            `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">` +
+              `<div style="font-weight:bold;font-size:0.9rem;">${t.icon} ${t.order}. ${t.title} ${cleared ? '<span style="color:#1e7a46;">★ CLEAR</span>' : ''}</div>` +
+              `<div style="font-size:0.72rem;color:#8c632b;font-weight:bold;">${stars}</div>` +
+            `</div>` +
+            `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${wpnTag}<span class="muted" style="font-size:0.7rem;">PB: <b>${best}</b> · First-Clear: ${rewardStr}</span></div>` +
+            `<div class="muted" style="font-size:0.74rem;">${t.summary}</div>` +
+            `<div style="padding:6px 8px;border-radius:7px;background:rgba(130,96,52,0.08);display:flex;flex-direction:column;gap:2px;">${stepsHtml}</div>` +
+            `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;">` +
+              `<span class="muted" style="font-size:0.69rem;font-style:italic;">💡 ${t.tip}</span>` +
+              `<button class="btn ${cleared ? '' : 'btn-primary'}" data-ct-launch="${t.id}" style="padding:5px 12px;font-size:0.78rem;white-space:nowrap;">${cleared ? '🔄 Replay' : '▶ Launch Trial'}</button>` +
+            `</div>` +
+          `</div>`;
+        }).join('') +
+      `</div>`;
+
+      el.ctBody.querySelectorAll('[data-ct-launch]').forEach((btn) => {
+        btn.onclick = () => launchComboTrial(btn.getAttribute('data-ct-launch'));
+      });
+    }
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openComboTrialsModal(tab) {
+    if (!el.comboTrialsModal || !ComboTrials) return;
+    if (tab) activeComboTrialsTab = tab;
+    audio.playSwap();
+    renderComboTrialsModal();
+    el.comboTrialsModal.classList.remove('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeComboTrialsModal() {
+    if (!el.comboTrialsModal || el.comboTrialsModal.classList.contains('hidden')) return;
+    el.comboTrialsModal.classList.add('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnComboTrials) el.btnComboTrials.onclick = () => openComboTrialsModal('all');
+  if (el.btnCtClose) el.btnCtClose.onclick = () => closeComboTrialsModal();
+
   function openNewGamePlusModal() {
     const ngp = window.LOM && window.LOM.NewGamePlus;
     if (!ngp) return;
@@ -4939,6 +5145,7 @@
   function stopCombatLoop() {
     if (rafId) cancelAnimationFrame(rafId);
     rafId = null;
+    restoreTrialTempWeapon();
   }
 
   function handleCombatVictory() {
@@ -11112,6 +11319,7 @@
       if (target === 'build_workbench') { switchScreen('home'); openBuildWorkbenchModal('slots'); return; }
       if (target === 'star_forge') { switchScreen('home'); openStarForgeModal('forge'); return; }
       if (target === 'hall_of_fame') { switchScreen('home'); openHallOfFameModal('sandbox'); return; }
+      if (target === 'combo_trials') { switchScreen('home'); openComboTrialsModal('all'); return; }
       if (target === 'run_chronicles') { switchScreen('home'); openHallOfFameModal('chronicles'); return; }
       if (target === 'fishing_pier') { switchScreen('home'); openFishingPierModal('cast'); return; }
       if (target === 'seasonal_festivals') { switchScreen('home'); openSeasonalFestivalsModal('grounds'); return; }
@@ -11694,6 +11902,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.comboTrialsModal && !el.comboTrialsModal.classList.contains('hidden')) {
+        closeComboTrialsModal();
+        return;
+      }
       if (el.mapBlueprintsModal && !el.mapBlueprintsModal.classList.contains('hidden')) {
         closeMapBlueprintsModal();
         return;
@@ -12054,6 +12266,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.comboTrialsModal && !el.comboTrialsModal.classList.contains('hidden')) return 'pause';
         if (el.mapBlueprintsModal && !el.mapBlueprintsModal.classList.contains('hidden')) return 'pause';
         if (el.audioStudioModal && !el.audioStudioModal.classList.contains('hidden')) return 'pause';
         if (el.commandPaletteModal && !el.commandPaletteModal.classList.contains('hidden')) return 'pause';
@@ -12090,7 +12303,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.mapBlueprintsModal && !el.mapBlueprintsModal.classList.contains('hidden')) closeMapBlueprintsModal();
+        if (el.comboTrialsModal && !el.comboTrialsModal.classList.contains('hidden')) closeComboTrialsModal();
+        else if (el.mapBlueprintsModal && !el.mapBlueprintsModal.classList.contains('hidden')) closeMapBlueprintsModal();
         else if (el.audioStudioModal && !el.audioStudioModal.classList.contains('hidden')) closeAudioStudioModal();
         else if (el.commandPaletteModal && !el.commandPaletteModal.classList.contains('hidden')) closeCommandPaletteModal();
         else if (el.seasonalFestivalsModal && !el.seasonalFestivalsModal.classList.contains('hidden')) closeSeasonalFestivalsModal();

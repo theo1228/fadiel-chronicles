@@ -107,6 +107,7 @@ const loadOrder = [
   'data/run_chronicles.js',
   'data/audio_studio.js',
   'data/map_blueprints.js',
+  'data/combo_trials.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'engine/difficulty_manager.js',
@@ -116,7 +117,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, CommandPalette, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1012,6 +1013,40 @@ assertCheck(
     mainJsSrc.includes("target === 'map_blueprints'") &&
     gamepadUiSrc.includes('map-blueprints-modal'),
   '6x6 World Map Blueprint Share & Curated Layouts parity (FDMP1 Codec, 3 Valid Layouts, SVG Preview, Ownership Guard, UI & Gamepad)'
+);
+
+// 44. 2.5D Combat Mastery & Combo Trials Parity Gate (12 Trials / 2 Tracks, 6 Weapons, 3 Sensei Milestones, Live Combat25D & Renderer HUD, UI & Gamepad)
+const combatJsSrc = fs.readFileSync(path.join(srcRoot, 'engine/combat_25d.js'), 'utf8');
+const rendererJsSrc = fs.readFileSync(path.join(srcRoot, 'engine/renderer.js'), 'utf8');
+const saveSchemaSrc = fs.readFileSync(path.join(srcRoot, 'data/save_schema.js'), 'utf8');
+const ctWeaponIds = Boolean(ComboTrials)
+  ? ComboTrials.TRIALS.filter((t) => t.track === 'weapon').map((t) => t.weaponClassId)
+  : [];
+const ctAllWeaponsCovered = ['sword', 'spear', 'hammer', 'bow', 'gloves', 'staff'].every((wc) => ctWeaponIds.includes(wc));
+assertCheck(
+  Boolean(ComboTrials) &&
+    Array.isArray(ComboTrials.TRACKS) &&
+    ComboTrials.TRACKS.length === 2 &&
+    Array.isArray(ComboTrials.TRIALS) &&
+    ComboTrials.TRIALS.length === 12 &&
+    ComboTrials.TRIALS.filter((t) => t.track === 'core').length === 6 &&
+    ctAllWeaponsCovered &&
+    Array.isArray(ComboTrials.SENSEI_MILESTONES) &&
+    ComboTrials.SENSEI_MILESTONES.length === 3 &&
+    typeof ComboTrials.createTrialRuntime === 'function' &&
+    typeof ComboTrials.recordTrialEvent === 'function' &&
+    typeof ComboTrials.completeTrial === 'function' &&
+    saveSchemaSrc.includes('comboTrials') &&
+    combatJsSrc.includes('getComboTrialSnapshot') &&
+    combatJsSrc.includes('_recordTrialEvent') &&
+    rendererJsSrc.includes('getComboTrialSnapshot') &&
+    indexHtml.includes('id="combo-trials-modal"') &&
+    indexHtml.includes('id="btn-combo-trials"') &&
+    mainJsSrc.includes('launchComboTrial') &&
+    mainJsSrc.includes('openComboTrialsModal') &&
+    mainJsSrc.includes("target === 'combo_trials'") &&
+    gamepadUiSrc.includes('combo-trials-modal'),
+  '2.5D Combat Mastery & Combo Trials parity (12 Trials / 2 Tracks, 6 Weapons, 3 Sensei Milestones, Live Dojo HUD, Save v7, UI & Gamepad)'
 );
 
 // Print summary

@@ -79,6 +79,7 @@ for (const rel of [
   'data/run_chronicles.js',
   'data/audio_studio.js',
   'data/map_blueprints.js',
+  'data/combo_trials.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'data/save_schema.js',
@@ -6269,6 +6270,176 @@ check(
     bpBad.ok === false &&
     bpReapply.ok && bpReapply.appliedCount === 5,
   'map_blueprints_fdmp1_roundtrip_ownership_guard_cleared_preservation_resonances_and_svg'
+);
+
+// === 2.5D COMBAT MASTERY & COMBO TRIALS: 12 TRIALS, LIVE DOJO EXECUTION, REACTION/JUGGLE/PARRY/OVERDRIVE/BOW, MILESTONES & SAVE v7 ===
+const ComboTrials = sandbox.LOM.ComboTrials;
+const ctState = LandMake.createInitialGameState();
+const ctFreshEff = LandMake.getEffectiveHeroStats(ctState);
+const ctFreshSum = LandMake.summarizeComboTrials(ctState);
+
+// 1) Live Combat25D trial: core_finisher_charge (3-hit combo finisher + charged heavy)
+let ctCompletePayload = null;
+const ctFight1 = new Combat25D({
+  encounterId: 'home_sparring_dojo',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, totalMana: 4, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(ctState),
+  hero: ctState.hero,
+  corral: ctState.corral,
+  golem: ctState.golem,
+  comboTrialId: 'core_finisher_charge',
+  onComboTrialComplete: (ev) => { ctCompletePayload = ev; },
+});
+ctFight1.player.x = 570;
+ctFight1.player.z = 360;
+ctFight1.player.facing = 1;
+const ctDummy1 = ctFight1.enemies[0];
+// Land 3-hit combo finisher + charged heavy hit directly through Combat25D
+ctFight1.player.isChargedStrike = false;
+ctFight1._damageEnemy(ctDummy1, 12, 1, false, false, { isFinisher: true });
+ctFight1.player.isChargedStrike = true;
+ctFight1._damageEnemy(ctDummy1, 24, 1, true, false, { isCharged: true });
+const ctSnap1 = ctFight1.getComboTrialSnapshot();
+
+// 2) Live Combat25D trial: core_reaction (auto fire primer + frost-primed Sir Strawsworth -> Instrument + Heavy -> Thermal Shatter!)
+const ctFightReact = new Combat25D({
+  encounterId: 'home_sparring_dojo',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, totalMana: 4, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(ctState),
+  hero: ctState.hero,
+  corral: ctState.corral,
+  golem: ctState.golem,
+  comboTrialId: 'core_reaction',
+});
+ctFightReact.player.x = 570;
+ctFightReact.player.z = 360;
+ctFightReact.player.st = 100;
+ctFightReact.triggerInstrument();
+ctFightReact._damageEnemy(ctFightReact.enemies[0], 18, 1, true, false);
+const ctSnapReact = ctFightReact.getComboTrialSnapshot();
+
+// 3) Live Combat25D trial: core_air_juggle (Sir Strawsworth launches vertically & takes air-juggle hits!)
+const ctFightAir = new Combat25D({
+  encounterId: 'home_sparring_dojo',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, totalMana: 4, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(ctState),
+  hero: ctState.hero,
+  corral: ctState.corral,
+  golem: ctState.golem,
+  comboTrialId: 'core_air_juggle',
+});
+ctFightAir._damageEnemy(ctFightAir.enemies[0], 15, 1, true, false); // Launches dummy vy > 0
+for (let i = 0; i < 6; i++) ctFightAir.update(0.04, {}); // Clears 0.083s hitstop & lifts dummy aloft
+const ctDummyAirHeight = ctFightAir.enemies[0].y;
+ctFightAir._damageEnemy(ctFightAir.enemies[0], 10, 1, false, false);
+ctFightAir._damageEnemy(ctFightAir.enemies[0], 10, 1, false, false);
+const ctSnapAir = ctFightAir.getComboTrialSnapshot();
+
+// 4) Live Combat25D trial: core_parry (Dojo Striker spawn + Zero-KO Dojo recovery + 2 Perfect Parries)
+const ctFightParry = new Combat25D({
+  encounterId: 'home_sparring_dojo',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, totalMana: 4, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(ctState),
+  hero: ctState.hero,
+  corral: ctState.corral,
+  golem: ctState.golem,
+  comboTrialId: 'core_parry',
+});
+const ctStriker = ctFightParry.enemies[0];
+// Verify Dojo zero-KO safety
+ctFightParry.player.hp = 1;
+ctFightParry.player.invuln = 0;
+ctFightParry.player.state = 'idle';
+ctFightParry._hitPlayer(999, ctStriker, 'earth');
+const ctZeroKoAlive = ctFightParry.status === 'fighting' && ctFightParry.player.hp > 0;
+// Trigger 2 Perfect Parries
+ctFightParry.player.invuln = 0;
+ctFightParry.player.state = 'guard';
+ctFightParry.player.guardTime = 0.05;
+ctFightParry._hitPlayer(10, ctStriker, 'earth');
+ctFightParry.player.invuln = 0;
+ctFightParry.player.state = 'guard';
+ctFightParry.player.guardTime = 0.05;
+ctFightParry._hitPlayer(10, ctStriker, 'earth');
+const ctSnapParry = ctFightParry.getComboTrialSnapshot();
+
+// 5) Live Combat25D trial: core_overdrive_unite (auto ST refill + Synchro ready -> [F] Overdrive + [R] Unite Art)
+const ctFightOd = new Combat25D({
+  encounterId: 'home_sparring_dojo',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, totalMana: 4, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(ctState),
+  hero: ctState.hero,
+  corral: ctState.corral,
+  golem: ctState.golem,
+  comboTrialId: 'core_overdrive_unite',
+});
+ctFightOd.update(0.05, {});
+ctFightOd.player.st = 100;
+ctFightOd.triggerOverdrive();
+ctFightOd.player.st = 100;
+ctFightOd.triggerUniteArt();
+const ctSnapOd = ctFightOd.getComboTrialSnapshot();
+
+// 6) First-clear bounties, idempotency, PB time tracking, 4/8/12 Sensei Milestones & Save Schema v7 backfill
+const ctGold0 = ctState.gold;
+const ctCoins0 = ctState.spiritCoins;
+const ctRes1 = LandMake.completeComboTrial(ctState, 'core_finisher_charge', 14.6);
+const ctGoldAfter1 = ctState.gold;
+const ctRes1ReplaySlower = LandMake.completeComboTrial(ctState, 'core_finisher_charge', 18.2);
+const ctGoldAfterReplay = ctState.gold;
+const ctRes1ReplayFaster = LandMake.completeComboTrial(ctState, 'core_finisher_charge', 9.4);
+
+// Clear 3 more trials -> 4/12 (Dojo Disciple: +1 ATK, +5% ST)
+LandMake.completeComboTrial(ctState, 'core_shadowstep', 11.0);
+LandMake.completeComboTrial(ctState, 'core_parry', 12.0);
+LandMake.completeComboTrial(ctState, 'core_air_juggle', 10.5);
+const ctEff4 = LandMake.getEffectiveHeroStats(ctState);
+
+// Clear remaining 8 trials -> 12/12 (Grandmaster Sensei: +4 ATK, +10% ST, hasSenseiCrown)
+for (const tr of ComboTrials.TRIALS) {
+  if (!ctState.comboTrials.completed[tr.id]) {
+    LandMake.completeComboTrial(ctState, tr.id, 10.0);
+  }
+}
+const ctEff12 = LandMake.getEffectiveHeroStats(ctState);
+const ctSum12 = LandMake.summarizeComboTrials(ctState);
+
+// Save Schema v7 round-trip & legacy backfill
+const ctSerialized = LandMake.serializeGameState(ctState);
+const ctDeser = LandMake.deserializeGameState(ctSerialized, { silent: true });
+const ctLegacyObj = JSON.parse(ctSerialized);
+delete ctLegacyObj.comboTrials;
+const ctBackfilled = LandMake.deserializeGameState(JSON.stringify(ctLegacyObj), { silent: true });
+
+check(
+  ComboTrials.TRIALS.length === 12 &&
+    ComboTrials.TRACKS.length === 2 &&
+    ctFreshSum.cleared === 0 &&
+    ctFreshEff.comboTrialBonusAtk === 0 &&
+    ctCompletePayload && ctCompletePayload.trialId === 'core_finisher_charge' &&
+    ctSnap1 && ctSnap1.completed === true &&
+    ctSnapReact && ctSnapReact.completed === true &&
+    ctDummyAirHeight > 14 &&
+    ctSnapAir && ctSnapAir.completed === true &&
+    Boolean(ctStriker && ctStriker.isTrialStriker) &&
+    ctZeroKoAlive === true &&
+    ctSnapParry && ctSnapParry.completed === true &&
+    ctSnapOd && ctSnapOd.completed === true &&
+    ctRes1.ok && ctRes1.isFirstClear === true && ctGoldAfter1 === ctGold0 + 35 &&
+    ctRes1ReplaySlower.isFirstClear === false && ctGoldAfterReplay === ctGoldAfter1 && ctRes1ReplaySlower.bestTime === 14.6 &&
+    ctRes1ReplayFaster.isNewBest === true && ctRes1ReplayFaster.bestTime === 9.4 &&
+    ctState.spiritCoins > ctCoins0 &&
+    ctEff4.comboTrialBonusAtk === 1 &&
+    ctEff4.comboTrialProfile.stMultBonus === 0.05 &&
+    ctEff12.comboTrialBonusAtk === 4 &&
+    ctEff12.comboTrialProfile.stMultBonus === 0.10 &&
+    ctEff12.comboTrialProfile.hasSenseiCrown === true &&
+    ctSum12.cleared === 12 && ctSum12.pct === 100 &&
+    ctDeser.ok && ctDeser.state.schemaVersion === 7 && Object.keys(ctDeser.state.comboTrials.completed).length === 12 &&
+    ctBackfilled.ok && ctBackfilled.state.schemaVersion === 7 && Boolean(ctBackfilled.state.comboTrials) &&
+    HomeWings.BUTTON_TO_WING['btn-combo-trials'] === 'arenas' &&
+    CommandPalette.STATIC_ENTRIES.some((e) => e.id === 'fac_combo_trials'),
+  'combo_trials_12_trials_live_dojo_mechanics_striker_zero_ko_milestones_and_save_v7'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

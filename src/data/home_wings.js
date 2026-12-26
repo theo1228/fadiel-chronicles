@@ -61,6 +61,7 @@
     { id: 'btn-guild-hall', wing: 'arenas', label: 'Guild Contracts' },
     { id: 'btn-pet-colosseum', wing: 'arenas', label: 'Pet Colosseum' },
     { id: 'btn-hall-of-fame', wing: 'arenas', label: 'Hall & Sandbox' },
+    { id: 'btn-combo-trials', wing: 'arenas', label: 'Combo Trials' },
     { id: 'btn-sparring-dojo', wing: 'arenas', label: 'Sparring Dojo' },
 
     // Forge & Arcana (5)

@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const ctModal = document.getElementById('combo-trials-modal');
+        if (ctModal && !ctModal.classList.contains('hidden')) return ctModal;
         const bpModal = document.getElementById('map-blueprints-modal');
         if (bpModal && !bpModal.classList.contains('hidden')) return bpModal;
         const asModal = document.getElementById('audio-studio-modal');
