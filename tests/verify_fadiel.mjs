@@ -71,6 +71,7 @@ for (const rel of [
   'data/concert_hall.js',
   'data/star_forge.js',
   'data/hall_of_fame.js',
+  'data/fishing_pier.js',
   'data/home_wings.js',
   'data/save_schema.js',
   'data/land_make.js',
@@ -5653,11 +5654,11 @@ const hwBadgesAfter = HomeWings.computeWingBadges(hwState, { LOM: sandbox.LOM })
 check(
   HomeWings.WINGS.length === 5 &&
     hwCounts.core === 4 &&
-    hwCounts.all === 35 &&
-    hwCounts.total === 39 &&
-    hwUniqueIds.size === 39 &&
-    hwSpecificSum === 35 &&
-    HomeWings.getButtonsForWing('all').length === 35 &&
+    hwCounts.all === HomeWings.WING_BUTTONS.length &&
+    hwCounts.total === HomeWings.ALL_HEARTH_BUTTON_IDS.length &&
+    hwUniqueIds.size === HomeWings.ALL_HEARTH_BUTTON_IDS.length &&
+    hwSpecificSum === hwCounts.all &&
+    HomeWings.getButtonsForWing('all').length === hwCounts.all &&
     HomeWings.getButtonsForWing('arenas').length === hwCounts.arenas &&
     HomeWings.isButtonVisibleInWing('btn-rest', 'forge') === true &&
     HomeWings.isButtonVisibleInWing('btn-star-forge', 'forge') === true &&
@@ -5670,18 +5671,110 @@ check(
     Boolean(hwBadges.byButton['btn-star-forge']) &&
     Boolean(hwBadges.byButton['btn-home-estate']) &&
     Boolean(hwBadges.byButton['btn-skyship-fleet']) &&
+    Boolean(hwBadges.byButton['btn-fishing-pier']) &&
     Boolean(hwBadges.byButton['btn-village-theater']) &&
     Boolean(hwBadges.byButton['btn-daily-board']) &&
     Boolean(hwBadges.byButton['btn-guild-hall']) &&
     Boolean(hwBadges.byButton['btn-hall-of-fame']) &&
     hwBadges.byWing.arenas >= 2 &&
     hwBadges.byWing.forge >= 1 &&
-    hwBadges.byWing.estate >= 4 &&
+    hwBadges.byWing.estate >= 5 &&
     hwBadges.byWing.core === 1 &&
     !hwBadgesAfter.byButton['btn-home-estate'] &&
     !hwBadgesAfter.byButton['btn-festival-gift'] &&
     !hwBadgesAfter.byButton['btn-skyship-fleet'],
   'home_wings_5_tabs_39_buttons_filtering_storage_and_readonly_actionable_badges'
+);
+
+// === FA'DIEL FISHING PIER & RIVER CATCH ALMANAC: TIMING BAR, 4 SPOTS/BAITS, 12 FISH, SELL/FILLET, AQUARIUM AURA, HUD, SAVE v7, NG+ & AUDIO ===
+const FishingPier = sandbox.LOM.FishingPier;
+const fpState = LandMake.createInitialGameState();
+const fpHpBefore = fpState.hero.maxHp;
+
+// Timing evaluation checks (Perfect center, Good shoulder, Slip edge)
+const fpPerf = FishingPier.evaluateCastTiming('hillside_creek', 0.50);
+const fpGood = FishingPier.evaluateCastTiming('hillside_creek', 0.72);
+const fpSlip = FishingPier.evaluateCastTiming('hillside_creek', 0.04);
+
+// Slip cast consumes bait & returns caught: false without crash
+const fpSlipRes = LandMake.castFishingLine(fpState, { spotId: 'hillside_creek', baitId: 'river_worm', timingPos: 0.02 });
+
+// Perfect catch with deterministic rng at Astral Falls using Starlight Lure (uses Pantry Spice)
+const fpSpicesBefore = fpState.hearthKitchen.pantrySpices;
+const fpCatchRes = LandMake.castFishingLine(fpState, {
+  spotId: 'astral_falls',
+  baitId: 'starlight_lure',
+  timingPos: 0.50,
+  rng: () => 0.96, // Lands Legendary Abyssal Leviathan Eel at Crown size!
+});
+// Second cast using Orchard Berry Lure (consumes 1 produce from produceBag)
+const fpProduceBefore = Object.values(fpState.orchard.produceBag).reduce((a, b) => a + (b || 0), 0);
+const fpOrchardCatch = LandMake.castFishingLine(fpState, {
+  spotId: 'hillside_creek',
+  baitId: 'orchard_lure',
+  quickCast: true,
+  rng: () => 0.5,
+});
+const fpProduceAfter = Object.values(fpState.orchard.produceBag).reduce((a, b) => a + (b || 0), 0);
+
+// Fillet first catch for Hearth Kitchen Spices & Essence, sell second catch for Gold
+const fpSpicesBeforeFillet = fpState.hearthKitchen.pantrySpices;
+const fpFilletRes = LandMake.filletCaughtFish(fpState, fpCatchRes.fish.id);
+const fpGoldBeforeSell = fpState.gold;
+const fpSellRes = LandMake.sellCaughtFish(fpState, fpOrchardCatch.fish.id);
+
+// Discover 4 total species to trigger Creekside Angler Milestone + Feature Legendary in Aquarium
+fpState.fishingPier.discovered.moss_loach = { count: 1, bestCm: 40, crown: true };
+fpState.fishingPier.discovered.gale_mackerel = { count: 1, bestCm: 60, crown: true };
+fpState.fishingPier.discovered.prism_trout = { count: 1, bestCm: 66, crown: true };
+const fpFeatRes = LandMake.setFeaturedAquariumFish(fpState, fpCatchRes.fish.id);
+const fpStats = LandMake.getEffectiveHeroStats(fpState);
+const fpFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  heroStats: fpStats,
+  hero: fpState.hero,
+  corral: fpState.corral,
+  noEncounters: true,
+});
+const fpHud = fpFight.getFishingHudSnapshot();
+
+// Save Schema v7 backfill, NG+ carryover & Audio cues
+const fpSaved = LandMake.serializeGameState(fpState);
+const fpLegacy = JSON.parse(fpSaved);
+delete fpLegacy.fishingPier;
+const fpBackfilled = LandMake.deserializeGameState(JSON.stringify(fpLegacy), { silent: true });
+LandMake.startNewGamePlus(fpState);
+const fpAudio = new sandbox.LOM.StorybookAudio();
+fpAudio.playFishingCast();
+fpAudio.playFishingCatch(true, true);
+const fpCues = sandbox.LOM.StorybookAudio.getFishingCueList();
+
+check(
+  fpPerf === 'perfect' &&
+    fpGood === 'good' &&
+    fpSlip === 'slip' &&
+    fpSlipRes.ok && fpSlipRes.caught === false && fpSlipRes.grade === 'slip' &&
+    fpCatchRes.ok && fpCatchRes.caught === true && fpCatchRes.grade === 'perfect' &&
+    fpCatchRes.fish.id === 'abyssal_leviathan_eel' &&
+    fpCatchRes.isCrown === true &&
+    Boolean(fpCatchRes.tideBonus) &&
+    fpState.hearthKitchen.pantrySpices === fpSpicesBefore - 1 + 1 + fpFilletRes.spicesGain &&
+    fpOrchardCatch.ok && fpOrchardCatch.caught === true &&
+    fpProduceAfter === fpProduceBefore - 1 &&
+    fpFilletRes.ok && fpState.hearthKitchen.pantrySpices > fpSpicesBeforeFillet &&
+    fpSellRes.ok && fpState.gold > fpGoldBeforeSell &&
+    fpFeatRes.ok && fpFeatRes.featuredFishId === 'abyssal_leviathan_eel' &&
+    fpStats.fishingBonusAtk === 7 && // +2 (4-species milestone) + 5 (Abyssal Leviathan Eel)
+    fpStats.fishingBossDmgPct === 10 &&
+    fpState.hero.maxHp >= fpHpBefore + 15 &&
+    fpHud && fpHud.id === 'abyssal_leviathan_eel' &&
+    fpBackfilled.ok &&
+    fpBackfilled.state.schemaVersion === 7 &&
+    Boolean(fpBackfilled.state.fishingPier) &&
+    Boolean(fpState.fishingPier.discovered.abyssal_leviathan_eel) &&
+    fpCues.includes('playFishingCast') &&
+    fpCues.includes('playFishingCatch'),
+  'fishing_pier_timing_baits_12_species_fillet_sell_aquarium_hud_save_v7_ngplus_and_audio'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

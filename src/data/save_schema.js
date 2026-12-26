@@ -70,6 +70,7 @@
       ConcertHall,
       StarForge,
       HallOfFame,
+      FishingPier,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -545,6 +546,25 @@
           records: { battlesWon: 0, peakHit: 0, maxCombo: 0, totalParries: 0, totalShadowsteps: 0, totalAirJuggles: 0, totalBossesDefeated: 0, sandboxSessions: 0 },
           unlockedTitles: [],
           activeTitleId: null,
+        };
+      }
+
+      // Fa'Diel Fishing Pier & River Catch Almanac backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (FishingPier && typeof FishingPier.ensureFishingState === 'function') {
+        FishingPier.ensureFishingState(parsed);
+      } else if (!parsed.fishingPier || typeof parsed.fishingPier !== 'object') {
+        parsed.fishingPier = {
+          activeSpotId: 'hillside_creek',
+          activeBaitId: 'river_worm',
+          discovered: {},
+          creel: {},
+          featuredFishId: null,
+          totalCasts: 0,
+          totalCaught: 0,
+          perfectCatches: 0,
+          totalSold: 0,
+          totalFilleted: 0,
+          lastTideBonusDay: -1,
         };
       }
 

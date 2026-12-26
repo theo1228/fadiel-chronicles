@@ -99,6 +99,7 @@ const loadOrder = [
   'data/concert_hall.js',
   'data/star_forge.js',
   'data/hall_of_fame.js',
+  'data/fishing_pier.js',
   'data/home_wings.js',
   'engine/difficulty_manager.js',
 ];
@@ -107,7 +108,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, CodexData, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, CodexData, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -817,7 +818,7 @@ assertCheck(
     Array.isArray(HomeWings.WINGS) &&
     HomeWings.WINGS.length === 5 &&
     domCoreIds.length === 4 &&
-    domHearthIds.length === 35 &&
+    domHearthIds.length === HomeWings.WING_BUTTONS.length &&
     missingInWings.length === 0 &&
     extraInWings.length === 0 &&
     indexHtml.includes('id="home-core-actions"') &&
@@ -825,8 +826,31 @@ assertCheck(
     indexHtml.includes('id="home-hearth-actions"') &&
     mainJsSrc.includes('renderHomeWingBar') &&
     mainJsSrc.includes('selectHomeWing'),
-  'Home Hub Master Wing Bar & Quick-Launch parity (5 Wings, 4 Core + 35 Wing Buttons = 39/39 100% DOM Coverage, Live ★ Badges & Gamepad Sync)',
+  `Home Hub Master Wing Bar & Quick-Launch parity (5 Wings, 4 Core + ${domHearthIds.length} Wing Buttons = ${domAllHearthIds.length}/${domAllHearthIds.length} 100% DOM Coverage, Live ★ Badges & Gamepad Sync)`,
   missingInWings.length ? `unmapped DOM buttons: ${missingInWings.join(', ')}` : (extraInWings.length ? `missing in DOM: ${extraInWings.join(', ')}` : '')
+);
+
+// 35. Fa'Diel Fishing Pier & River Catch Almanac Parity Gate (4 Spots, 4 Baits, 12 Species incl. 2 Legendaries, 3 Milestones, UI, HUD & Gamepad)
+const fishingValid = Boolean(FishingPier) &&
+  Array.isArray(FishingPier.FISHING_SPOTS) &&
+  FishingPier.FISHING_SPOTS.length === 4 &&
+  Array.isArray(FishingPier.BAITS) &&
+  FishingPier.BAITS.length === 4 &&
+  Array.isArray(FishingPier.FISH_CATALOG) &&
+  FishingPier.FISH_CATALOG.length === 12 &&
+  FishingPier.FISH_CATALOG.filter((f) => f.isLegendary).length === 2 &&
+  FishingPier.FISH_CATALOG.every((f) => Boolean(FishingPier.SPOT_BY_ID[f.spotId]) && f.crownCm <= f.maxCm && f.minCm < f.crownCm) &&
+  Array.isArray(FishingPier.ANGLER_MILESTONES) &&
+  FishingPier.ANGLER_MILESTONES.length === 3;
+assertCheck(
+  fishingValid &&
+    indexHtml.includes('id="btn-fishing-pier"') &&
+    indexHtml.includes('id="fishing-pier-modal"') &&
+    mainJsSrc.includes('openFishingPierModal') &&
+    mainJsSrc.includes('renderFishingPierModal') &&
+    rendererSrc.includes('getFishingHudSnapshot') &&
+    gamepadUiSrc.includes('fishing-pier-modal'),
+  'Fa\'Diel Fishing Pier & River Catch Almanac parity (4 Spots, 4 Baits, 12 Fish incl. 2 Legendaries, 3 Milestones, UI, HUD & Gamepad)'
 );
 
 // Print summary

@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const fishModal = document.getElementById('fishing-pier-modal');
+        if (fishModal && !fishModal.classList.contains('hidden')) return fishModal;
         const hofModal = document.getElementById('hall-of-fame-modal');
         if (hofModal && !hofModal.classList.contains('hidden')) return hofModal;
         const sfModal = document.getElementById('star-forge-modal');

@@ -160,6 +160,11 @@
       ? require('./hall_of_fame.js')
       : (root.LOM && root.LOM.HallOfFame) || null;
 
+  const FishingPier =
+    typeof module !== 'undefined' && module.exports
+      ? require('./fishing_pier.js')
+      : (root.LOM && root.LOM.FishingPier) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -403,6 +408,19 @@
         records: { battlesWon: 0, peakHit: 0, maxCombo: 0, totalParries: 0, totalShadowsteps: 0, totalAirJuggles: 0, totalBossesDefeated: 0, sandboxSessions: 0 },
         unlockedTitles: [],
         activeTitleId: null,
+      },
+      fishingPier: FishingPier ? FishingPier.createDefaultFishingState() : {
+        activeSpotId: 'hillside_creek',
+        activeBaitId: 'river_worm',
+        discovered: {},
+        creel: {},
+        featuredFishId: null,
+        totalCasts: 0,
+        totalCaught: 0,
+        perfectCatches: 0,
+        totalSold: 0,
+        totalFilleted: 0,
+        lastTideBonusDay: -1,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -809,7 +827,10 @@
     const hofHp = (HallOfFame && typeof HallOfFame.getHallOfFameBonuses === 'function')
       ? (HallOfFame.getHallOfFameBonuses(state).hpBonus || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp + alchemyHp + villageHp + concertHp + starForgeHp + hofHp;
+    const fishingHp = (FishingPier && typeof FishingPier.getFishingBonuses === 'function')
+      ? (FishingPier.getFishingBonuses(state).hpBonus || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp + alchemyHp + villageHp + concertHp + starForgeHp + hofHp + fishingHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -1734,6 +1755,36 @@
     return HallOfFame.buildSandboxEncounter(bossId, options, Schemas);
   }
 
+  // ==================== FA'DIEL FISHING PIER & RIVER CATCH ALMANAC WRAPPERS ====================
+  function summarizeFishingPier(state) {
+    if (!FishingPier) return null;
+    return FishingPier.summarizeFishingPier(state);
+  }
+
+  function castFishingLine(state, opts) {
+    if (!FishingPier) return { ok: false, reason: 'Fishing Pier unavailable.' };
+    const res = FishingPier.castLine(state, opts);
+    if (res && res.ok && res.caught) evaluateResonances(state);
+    return res;
+  }
+
+  function sellCaughtFish(state, fishId) {
+    if (!FishingPier) return { ok: false, reason: 'Fishing Pier unavailable.' };
+    return FishingPier.sellFish(state, fishId);
+  }
+
+  function filletCaughtFish(state, fishId) {
+    if (!FishingPier) return { ok: false, reason: 'Fishing Pier unavailable.' };
+    return FishingPier.filletFish(state, fishId);
+  }
+
+  function setFeaturedAquariumFish(state, fishId) {
+    if (!FishingPier) return { ok: false, reason: 'Fishing Pier unavailable.' };
+    const res = FishingPier.setFeaturedTrophy(state, fishId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -2172,6 +2223,9 @@
     const hofBonuses = HallOfFame && typeof HallOfFame.getHallOfFameBonuses === 'function'
       ? HallOfFame.getHallOfFameBonuses(state)
       : { activeTitle: null, atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, speedBonus: 0, stMultBonus: 0, parryBonus: 0, bossDmgPct: 0 };
+    const fishingBonuses = FishingPier && typeof FishingPier.getFishingBonuses === 'function'
+      ? FishingPier.getFishingBonuses(state)
+      : { featuredFish: null, discoveredCount: 0, totalSpecies: 12, atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, lootBonusPct: 0, bossDmgPct: 0 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2198,6 +2252,7 @@
       (concertBonuses.atkBonus || 0) +
       (starForgeBonuses.atkBonus || 0) +
       (hofBonuses.atkBonus || 0) +
+      (fishingBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2289,14 +2344,18 @@
       hofBonusHp: hofBonuses.hpBonus || 0,
       hofBossDmgPct: hofBonuses.bossDmgPct || 0,
       hofProfile: hofBonuses,
+      fishingBonusAtk: fishingBonuses.atkBonus || 0,
+      fishingBonusHp: fishingBonuses.hpBonus || 0,
+      fishingBossDmgPct: fishingBonuses.bossDmgPct || 0,
+      fishingProfile: fishingBonuses,
       orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0) + (villageBonuses.orchardHealPct || 0),
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -2322,6 +2381,7 @@
         (1 + (concertBonuses.stMultBonus || 0)) *
         (1 + (starForgeBonuses.stMultBonus || 0)) *
         (1 + (hofBonuses.stMultBonus || 0)) *
+        (1 + (fishingBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -2344,7 +2404,7 @@
         (1 + (hofBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
       instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (hofBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + (estateBonuses.companionDmgPct || 0) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
@@ -3184,6 +3244,7 @@
         ConcertHall,
         StarForge,
         HallOfFame,
+        FishingPier,
       },
       options
     );
@@ -3753,6 +3814,11 @@
     recordHallOfFameBattle,
     equipHallOfFameTitle,
     buildCustomSandboxEncounter,
+    summarizeFishingPier,
+    castFishingLine,
+    sellCaughtFish,
+    filletCaughtFish,
+    setFeaturedAquariumFish,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

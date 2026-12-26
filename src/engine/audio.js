@@ -2383,6 +2383,25 @@
       this._tone(783.99, 0.30, 'sine', 0.10, null, 0.07);
     }
 
+    /** Soft rippling water plop when casting a fishing line at the Pier */
+    playFishingCast() {
+      this._tone(392.0, 0.12, 'sine', 0.09, null, 0);
+      this._tone(293.66, 0.16, 'sine', 0.08, null, 0.06);
+      this._tone(523.25, 0.18, 'triangle', 0.07, null, 0.13);
+    }
+
+    /** Joyful watercolor chime arpeggio upon reeling in a river catch (extra sparkle for Perfect/Legendary) */
+    playFishingCatch(isPerfect, isLegendary) {
+      const notes = isLegendary
+        ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98]
+        : isPerfect
+          ? [523.25, 659.25, 783.99, 1046.5]
+          : [440.0, 554.37, 659.25];
+      notes.forEach((f, i) => {
+        this._tone(f, 0.28, i % 2 === 0 ? 'triangle' : 'sine', 0.11, null, i * 0.055);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2453,6 +2472,10 @@
 
     static getHallOfFameCueList() {
       return ['playTitleUnlock', 'playSandboxBell'];
+    }
+
+    static getFishingCueList() {
+      return ['playFishingCast', 'playFishingCatch'];
     }
   }
 

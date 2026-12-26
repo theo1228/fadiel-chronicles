@@ -29,6 +29,7 @@
   const ConcertHall = window.LOM.ConcertHall || null;
   const StarForge = window.LOM.StarForge || null;
   const HallOfFame = window.LOM.HallOfFame || null;
+  const FishingPier = window.LOM.FishingPier || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
@@ -177,6 +178,12 @@
     hofSummary: document.getElementById('hof-summary'),
     hofTabs: document.getElementById('hof-tabs'),
     hofBody: document.getElementById('hof-body'),
+    btnFishingPier: document.getElementById('btn-fishing-pier'),
+    fishingPierModal: document.getElementById('fishing-pier-modal'),
+    btnFishClose: document.getElementById('btn-fish-close'),
+    fishSummary: document.getElementById('fish-summary'),
+    fishTabs: document.getElementById('fish-tabs'),
+    fishBody: document.getElementById('fish-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -9639,6 +9646,321 @@
   if (el.btnHallOfFame) el.btnHallOfFame.onclick = () => openHallOfFameModal('sandbox');
   if (el.btnHofClose) el.btnHofClose.onclick = () => closeHallOfFameModal();
 
+  // ==================== FA'DIEL FISHING PIER & RIVER CATCH ALMANAC MODAL ====================
+  let fishActiveTab = 'cast';
+  let fishCastingActive = false;
+  let fishCursorPos = 0.15;
+  let fishCursorDir = 1;
+  let fishRafId = null;
+  let fishLastFrameMs = 0;
+  let fishLastResult = null;
+
+  function stopFishingCastLoop() {
+    fishCastingActive = false;
+    if (fishRafId !== null) {
+      cancelAnimationFrame(fishRafId);
+      fishRafId = null;
+    }
+  }
+
+  function startFishingCastLoop() {
+    if (!FishingPier) return;
+    stopFishingCastLoop();
+    const sum = LandMake.summarizeFishingPier(state);
+    const spot = sum ? sum.activeSpot : FishingPier.FISHING_SPOTS[0];
+    fishCastingActive = true;
+    fishCursorPos = 0.08;
+    fishCursorDir = 1;
+    fishLastFrameMs = performance.now();
+    if (audio && typeof audio.playFishingCast === 'function') audio.playFishingCast();
+    renderFishingPierModal();
+
+    const step = (now) => {
+      if (!fishCastingActive) return;
+      const dt = Math.min(0.05, Math.max(0.004, (now - fishLastFrameMs) / 1000));
+      fishLastFrameMs = now;
+      const speed = (spot && spot.barSpeed) || 1.0;
+      fishCursorPos += fishCursorDir * speed * dt;
+      if (fishCursorPos >= 1) {
+        fishCursorPos = 1;
+        fishCursorDir = -1;
+      } else if (fishCursorPos <= 0) {
+        fishCursorPos = 0;
+        fishCursorDir = 1;
+      }
+      const marker = document.getElementById('fish-timing-cursor');
+      if (marker) marker.style.left = `${(fishCursorPos * 100).toFixed(1)}%`;
+      fishRafId = requestAnimationFrame(step);
+    };
+    fishRafId = requestAnimationFrame(step);
+  }
+
+  function resolveFishingCast(quickCast) {
+    if (!FishingPier) return;
+    const timingPos = fishCursorPos;
+    stopFishingCastLoop();
+    const fp = state.fishingPier || FishingPier.ensureFishingState(state);
+    const res = LandMake.castFishingLine(state, {
+      spotId: fp.activeSpotId,
+      baitId: fp.activeBaitId,
+      quickCast: Boolean(quickCast),
+      timingPos,
+    });
+    if (!res.ok) {
+      showToast(res.reason || 'Could not cast line.');
+      renderFishingPierModal();
+      return;
+    }
+    fishLastResult = res;
+    if (res.caught) {
+      if (audio && typeof audio.playFishingCatch === 'function') {
+        audio.playFishingCatch(res.grade === 'perfect', Boolean(res.fish && res.fish.isLegendary));
+      }
+      const crownTag = res.isCrown ? ' ★ CROWN!' : '';
+      const tideTag = res.tideBonus ? ` · 🌊 Daily Tide +${res.tideBonus.gold}g & +${res.tideBonus.spices} Spice!` : '';
+      showToast(`🎣 Caught ${res.fish.icon} ${res.fish.name} (${res.sizeCm}cm${crownTag})${tideTag}`);
+      autoSave();
+      renderHomeHub();
+      renderOverworld();
+    } else {
+      if (audio && typeof audio.playSwap === 'function') audio.playSwap();
+      showToast(res.message);
+    }
+    renderFishingPierModal();
+  }
+
+  function renderFishingPierModal() {
+    if (!el.fishingPierModal || !FishingPier || !LandMake.summarizeFishingPier) return;
+    const sum = LandMake.summarizeFishingPier(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.fishSummary) {
+      const featTxt = b.featuredFish ? `${b.featuredFish.icon} ${b.featuredFish.name} (${b.featuredFish.auraDesc})` : 'None displayed';
+      el.fishSummary.innerHTML =
+        `Almanac: <b>${b.discoveredCount}/${b.totalSpecies}</b> · Crowns: <b>★ ${b.crownCount}</b> · Creel: <b>${sum.creelTotal}</b> · Rank: <b>${b.milestoneIcon} ${b.milestoneTitle}</b> · Aquarium Aura: <b>${featTxt}</b>`;
+    }
+
+    if (el.fishTabs) {
+      const tabs = [
+        { id: 'cast', label: `🎣 Cast & Reel${sum.dailyTideReady ? ' ★' : ''}` },
+        { id: 'almanac', label: `📖 Almanac (${b.discoveredCount}/${b.totalSpecies})` },
+        { id: 'milestones', label: `🏆 Milestones & Aquarium` },
+      ];
+      el.fishTabs.innerHTML = tabs.map((t) =>
+        `<button class="btn${fishActiveTab === t.id ? ' btn-primary' : ''}" data-fish-tab="${t.id}" style="font-size:0.78rem;padding:5px 10px;">${t.label}</button>`
+      ).join('');
+      el.fishTabs.querySelectorAll('[data-fish-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          stopFishingCastLoop();
+          fishActiveTab = btn.dataset.fishTab;
+          renderFishingPierModal();
+        };
+      });
+    }
+
+    if (!el.fishBody) return;
+
+    if (fishActiveTab === 'cast') {
+      const produceBag = (state.orchard && state.orchard.produceBag) || {};
+      const totalProduce = Object.values(produceBag).reduce((a, v) => a + (v || 0), 0);
+      const spices = (state.hearthKitchen && state.hearthKitchen.pantrySpices) || 0;
+      const spot = sum.activeSpot;
+      const spotEss = (spot.elements || []).reduce((acc, elId) => acc + ((state.essences && state.essences[elId]) || 0), 0);
+      const sweetLeft = ((0.5 - spot.sweetSpotWidth * 0.42) * 100).toFixed(1);
+      const sweetW = (spot.sweetSpotWidth * 0.84 * 100).toFixed(1);
+      const goodLeft = ((0.5 - spot.sweetSpotWidth * 1.15) * 100).toFixed(1);
+      const goodW = (spot.sweetSpotWidth * 2.30 * 100).toFixed(1);
+
+      const spotHtml = FishingPier.FISHING_SPOTS.map((sp) => {
+        const active = sp.id === sum.activeSpotId;
+        return `<button class="btn${active ? ' btn-primary' : ''}" data-fish-spot="${sp.id}" style="text-align:left;padding:7px 9px;font-size:0.76rem;">
+          <div><b>${sp.icon} ${sp.name}</b></div>
+          <div class="muted" style="font-size:0.68rem;">${sp.elements.map((e) => e.toUpperCase()).join(' / ')}</div>
+        </button>`;
+      }).join('');
+
+      const baitHtml = FishingPier.BAITS.map((bt) => {
+        const active = bt.id === sum.activeBaitId;
+        let stockTxt = '∞ Free';
+        if (bt.costKind === 'produce') stockTxt = `Bag: ${totalProduce}`;
+        else if (bt.costKind === 'essence') stockTxt = `Ess: ${spotEss}`;
+        else if (bt.costKind === 'spice_or_gold') stockTxt = `Spices: ${spices} / ${bt.goldFallback}g`;
+        return `<button class="btn${active ? ' btn-primary' : ''}" data-fish-bait="${bt.id}" title="${bt.desc}" style="font-size:0.74rem;padding:5px 9px;">${bt.icon} ${bt.name} <span class="muted">(${stockTxt})</span></button>`;
+      }).join('');
+
+      const resultHtml = fishLastResult
+        ? (fishLastResult.caught
+          ? `<div style="padding:8px 10px;border-radius:8px;border:1.5px solid #2f9e44;background:rgba(235,251,238,0.92);margin-bottom:10px;font-size:0.8rem;">
+              <b>${fishLastResult.grade === 'perfect' ? '🌟 PERFECT REEL!' : '🎣 NICE CATCH!'}</b>
+              Landed <b>${fishLastResult.fish.icon} ${fishLastResult.fish.name}</b> — <b>${fishLastResult.sizeCm}cm</b>
+              ${fishLastResult.isCrown ? '<span style="color:#d9480f;font-weight:700;">★ CROWN SIZE!</span>' : ''}
+              ${fishLastResult.isNewDiscovery ? '<span style="color:#1971c2;font-weight:700;"> · NEW ALMANAC ENTRY!</span>' : ''}
+              ${fishLastResult.tideBonus ? `<div style="color:#2b8a3e;font-size:0.74rem;">🌊 Daily First-Catch Tide Bonus: +${fishLastResult.tideBonus.gold}g & +${fishLastResult.tideBonus.spices} Hearth Pantry Spice!</div>` : ''}
+            </div>`
+          : `<div style="padding:8px 10px;border-radius:8px;border:1.5px dashed #e0a526;background:#fff9db;margin-bottom:10px;font-size:0.79rem;">${fishLastResult.message}</div>`)
+        : '';
+
+      const creelItems = sum.species.filter((s) => s.inCreel > 0);
+      const creelHtml = creelItems.length > 0
+        ? creelItems.map((f) => {
+            const sellVal = f.sellGold + (f.crown ? Math.round(f.sellGold * 0.25) : 0);
+            return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;border:1px solid #d5bd8a;background:#fffdf5;margin-bottom:5px;font-size:0.77rem;flex-wrap:wrap;">
+              <div><b>${f.icon} ${f.name}</b> ×${f.inCreel} <span class="muted">(${f.rarity.toUpperCase()} · ${f.element.toUpperCase()})</span></div>
+              <div style="display:flex;gap:5px;">
+                <button class="btn" data-fish-sell="${f.id}" style="font-size:0.72rem;padding:4px 8px;">💰 Sell (+${sellVal}g)</button>
+                <button class="btn btn-primary" data-fish-fillet="${f.id}" style="font-size:0.72rem;padding:4px 8px;">🍲 Fillet (+${f.filletSpices} Spice &amp; +1 ${f.element.toUpperCase()})</button>
+              </div>
+            </div>`;
+          }).join('')
+        : '<div class="muted" style="font-size:0.76rem;">Your creel is empty — cast a line above to haul in freshwater or astral catches!</div>';
+
+      el.fishBody.innerHTML = `
+        ${sum.dailyTideReady ? '<div style="padding:6px 9px;border-radius:8px;border:1px solid #4dabf7;background:rgba(231,245,255,0.9);font-size:0.76rem;margin-bottom:8px;">🌊 <b>Daily Tide Bonus Ready:</b> Your first catch today grants <b>+25g &amp; +1 Pantry Spice</b>!</div>' : ''}
+        <div class="muted" style="font-size:0.74rem;margin-bottom:4px;"><b>1. Choose Fishing Waters:</b></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:6px;margin-bottom:8px;">${spotHtml}</div>
+        <div class="muted" style="font-size:0.74rem;margin-bottom:4px;"><b>2. Choose Bait / Lure:</b> (${sum.activeBait.desc})</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${baitHtml}</div>
+        <div style="padding:10px 12px;border-radius:10px;border:1.5px solid #4dabf7;background:${spot.bgTint};margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:0.79rem;">
+            <b>${spot.icon} ${spot.name}</b>
+            <span class="muted">${fishCastingActive ? 'Press REEL NOW (or Space) inside the Gold Sweet-Spot!' : spot.desc}</span>
+          </div>
+          <div style="position:relative;height:24px;border-radius:999px;background:rgba(22,48,74,0.82);border:1.5px solid #2b547e;overflow:hidden;margin-bottom:9px;">
+            <div style="position:absolute;top:0;bottom:0;left:${goodLeft}%;width:${goodW}%;background:rgba(81,207,102,0.36);"></div>
+            <div style="position:absolute;top:0;bottom:0;left:${sweetLeft}%;width:${sweetW}%;background:linear-gradient(90deg,#ffd43b,#fab005,#ffd43b);box-shadow:0 0 10px rgba(255,212,59,0.75);"></div>
+            <div id="fish-timing-cursor" style="position:absolute;top:2px;bottom:2px;left:${(fishCursorPos * 100).toFixed(1)}%;width:8px;margin-left:-4px;border-radius:4px;background:#fff;border:1.5px solid #c92a2a;box-shadow:0 0 6px #fff;"></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${fishCastingActive
+              ? '<button id="btn-fish-reel" class="btn btn-primary" style="font-weight:700;">⚡ REEL NOW! (Space / A)</button>'
+              : '<button id="btn-fish-cast" class="btn btn-primary">🎣 Cast Line (Timing Game)</button>'}
+            <button id="btn-fish-quick" class="btn">⚡ Quick-Cast (1-Click)</button>
+          </div>
+        </div>
+        ${resultHtml}
+        <div class="muted" style="font-size:0.75rem;margin-bottom:5px;"><b>🧺 Fishing Creel (${sum.creelTotal} held):</b> Sell for Gold or Fillet into Hearth Kitchen Spices &amp; Essences!</div>
+        ${creelHtml}
+      `;
+
+      el.fishBody.querySelectorAll('[data-fish-spot]').forEach((btn) => {
+        btn.onclick = () => {
+          stopFishingCastLoop();
+          FishingPier.ensureFishingState(state).activeSpotId = btn.dataset.fishSpot;
+          renderFishingPierModal();
+        };
+      });
+      el.fishBody.querySelectorAll('[data-fish-bait]').forEach((btn) => {
+        btn.onclick = () => {
+          FishingPier.ensureFishingState(state).activeBaitId = btn.dataset.fishBait;
+          renderFishingPierModal();
+        };
+      });
+      const btnCast = document.getElementById('btn-fish-cast');
+      if (btnCast) btnCast.onclick = () => startFishingCastLoop();
+      const btnReel = document.getElementById('btn-fish-reel');
+      if (btnReel) btnReel.onclick = () => resolveFishingCast(false);
+      const btnQuick = document.getElementById('btn-fish-quick');
+      if (btnQuick) btnQuick.onclick = () => resolveFishingCast(true);
+
+      el.fishBody.querySelectorAll('[data-fish-sell]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.sellCaughtFish(state, btn.dataset.fishSell);
+          if (res.ok) {
+            audio.playCoin();
+            showToast(`💰 Sold ${res.fish.icon} ${res.fish.name} for +${res.goldGain}g${res.crownBonus ? ` (+${res.crownBonus}g Crown Bonus)` : ''}!`);
+            autoSave();
+            renderHomeHub();
+            renderFishingPierModal();
+          } else showToast(res.reason);
+        };
+      });
+      el.fishBody.querySelectorAll('[data-fish-fillet]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.filletCaughtFish(state, btn.dataset.fishFillet);
+          if (res.ok) {
+            audio.playSpark();
+            showToast(`🍲 Filleted ${res.fish.icon} ${res.fish.name}: +${res.spicesGain} Pantry Spice & +1 ${res.essence.toUpperCase()} Essence!`);
+            autoSave();
+            renderHomeHub();
+            renderFishingPierModal();
+          } else showToast(res.reason);
+        };
+      });
+    } else if (fishActiveTab === 'almanac') {
+      const cardsHtml = sum.species.map((f) => {
+        const spot = FishingPier.SPOT_BY_ID[f.spotId];
+        return `<div style="padding:8px 10px;border-radius:9px;border:1.5px solid ${f.featured ? '#e0a526' : (f.discovered ? '#74c0fc' : '#d5bd8a')};background:${f.discovered ? '#fffdf7' : '#f3ead8'};font-size:0.76rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <b>${f.discovered ? `${f.icon} ${f.name}` : '❓ Uncharted Species'}</b>
+            <span class="muted" style="font-size:0.69rem;">${f.rarity.toUpperCase()} · ${spot ? spot.name : ''}</span>
+          </div>
+          <div class="muted" style="font-size:0.72rem;margin:3px 0;">${f.discovered ? f.flavor : 'Cast at these waters to record this species.'}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;">
+            <span style="font-size:0.72rem;">${f.discovered ? `Best: <b>${f.bestCm}cm</b> ${f.crown ? '★ CROWN' : `(Crown ≥ ${f.crownCm}cm)`} · Caught: ${f.count} · Aura: <b>${f.auraDesc}</b>` : `Aura: ${f.auraDesc}`}</span>
+            ${f.discovered
+              ? `<button class="btn${f.featured ? ' btn-primary' : ''}" data-fish-feature="${f.featured ? '' : f.id}" style="font-size:0.71rem;padding:3px 8px;">${f.featured ? '★ Displayed (Remove)' : '🐠 Display in Aquarium'}</button>`
+              : ''}
+          </div>
+        </div>`;
+      }).join('');
+      el.fishBody.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;">${cardsHtml}</div>`;
+      el.fishBody.querySelectorAll('[data-fish-feature]').forEach((btn) => {
+        btn.onclick = () => {
+          const fid = btn.dataset.fishFeature || null;
+          const res = LandMake.setFeaturedAquariumFish(state, fid);
+          if (res.ok) {
+            audio.playSwap();
+            showToast(res.fish ? `🐠 Displayed ${res.fish.icon} ${res.fish.name} in Aquarium (${res.fish.auraDesc})!` : '🐠 Cleared Aquarium Trophy display.');
+            autoSave();
+            renderHomeHub();
+            renderFishingPierModal();
+          } else showToast(res.reason);
+        };
+      });
+    } else {
+      const mHtml = sum.milestones.map((m) =>
+        `<div style="padding:8px 10px;border-radius:8px;border:1.5px solid ${m.unlocked ? '#2f9e44' : '#d5bd8a'};background:${m.unlocked ? '#ebfbee' : '#fffdf5'};margin-bottom:6px;font-size:0.79rem;">
+          <b>${m.icon} ${m.title}</b> (${m.threshold}/12 Species) — ${m.unlocked ? '<span style="color:#2b8a3e;font-weight:700;">UNLOCKED ✓</span>' : `<span class="muted">${b.discoveredCount}/${m.threshold}</span>`}
+          <div class="muted" style="font-size:0.73rem;">${m.desc}</div>
+        </div>`
+      ).join('');
+      el.fishBody.innerHTML = `
+        <div style="padding:9px 11px;border-radius:9px;border:1.5px solid #4dabf7;background:#e7f5ff;margin-bottom:10px;font-size:0.8rem;">
+          <b>🐠 Active Aquarium Showcase:</b> ${b.featuredFish ? `${b.featuredFish.icon} <b>${b.featuredFish.name}</b> — ${b.featuredFish.auraDesc}` : 'None yet — open the Almanac tab to feature any discovered catch!'}
+          <div class="muted" style="font-size:0.73rem;margin-top:3px;">Total Casts: ${sum.totalCasts} · Landed: ${sum.totalCaught} · Perfect Reels: ${sum.perfectCatches} · Sold: ${sum.totalSold} · Filleted: ${sum.totalFilleted}</div>
+        </div>
+        ${mHtml}
+      `;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openFishingPierModal(tab) {
+    if (!el.fishingPierModal || !FishingPier) return;
+    if (tab) fishActiveTab = tab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderFishingPierModal();
+    el.fishingPierModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeFishingPierModal() {
+    stopFishingCastLoop();
+    if (!el.fishingPierModal || el.fishingPierModal.classList.contains('hidden')) return;
+    el.fishingPierModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeWingBar();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnFishingPier) el.btnFishingPier.onclick = () => openFishingPierModal('cast');
+  if (el.btnFishClose) el.btnFishClose.onclick = () => closeFishingPierModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -10047,7 +10369,16 @@
         return;
       }
     }
+    if (e.code === 'Space' && fishCastingActive && el.fishingPierModal && !el.fishingPierModal.classList.contains('hidden')) {
+      e.preventDefault();
+      resolveFishingCast(false);
+      return;
+    }
     if (e.code === 'Escape') {
+      if (el.fishingPierModal && !el.fishingPierModal.classList.contains('hidden')) {
+        closeFishingPierModal();
+        return;
+      }
       if (el.hallOfFameModal && !el.hallOfFameModal.classList.contains('hidden')) {
         closeHallOfFameModal();
         return;
@@ -10384,6 +10715,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.fishingPierModal && !el.fishingPierModal.classList.contains('hidden')) return 'pause';
         if (el.hallOfFameModal && !el.hallOfFameModal.classList.contains('hidden')) return 'pause';
         if (el.starForgeModal && !el.starForgeModal.classList.contains('hidden')) return 'pause';
         if (el.concertHallModal && !el.concertHallModal.classList.contains('hidden')) return 'pause';
@@ -10414,7 +10746,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.hallOfFameModal && !el.hallOfFameModal.classList.contains('hidden')) closeHallOfFameModal();
+        if (el.fishingPierModal && !el.fishingPierModal.classList.contains('hidden')) closeFishingPierModal();
+        else if (el.hallOfFameModal && !el.hallOfFameModal.classList.contains('hidden')) closeHallOfFameModal();
         else if (el.starForgeModal && !el.starForgeModal.classList.contains('hidden')) closeStarForgeModal();
         else if (el.concertHallModal && !el.concertHallModal.classList.contains('hidden')) closeConcertHallModal();
         else if (el.villageTheaterModal && !el.villageTheaterModal.classList.contains('hidden')) closeVillageTheaterModal();

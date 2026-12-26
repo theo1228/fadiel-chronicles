@@ -9,7 +9,7 @@
       icon: '✦',
       label: 'All Wings',
       shortLabel: 'All',
-      desc: 'Show all 35 Home Treehouse Hearth arenas, workshops, estate facilities & game modes.',
+      desc: 'Show all Home Treehouse Hearth arenas, workshops, estate facilities & game modes.',
     },
     {
       id: 'arenas',
@@ -69,9 +69,10 @@
     { id: 'btn-alchemy-satchel', wing: 'forge', label: 'Alchemy Satchel' },
     { id: 'btn-constellation', wing: 'forge', label: 'Constellation' },
 
-    // Estate & Village (8)
+    // Estate & Village (9)
     { id: 'btn-home-estate', wing: 'estate', label: 'Home Estate' },
     { id: 'btn-skyship-fleet', wing: 'estate', label: 'Skyship Fleet' },
+    { id: 'btn-fishing-pier', wing: 'estate', label: 'Fishing Pier' },
     { id: 'btn-village-theater', wing: 'estate', label: 'Village & Theater' },
     { id: 'btn-concert-hall', wing: 'estate', label: 'Concert Hall' },
     { id: 'btn-daily-board', wing: 'estate', label: 'Daily Board' },
@@ -242,6 +243,16 @@
       state.skyshipFleet.activeVoyage.status === 'sailing'
     ) {
       addBadge('btn-skyship-fleet', 1, 'Skyship expedition currently underway!');
+    }
+
+    // 5b. Estate: Fishing Pier Daily First-Catch Tide Bonus ready
+    if (state.fishingPier && typeof state.fishingPier === 'object') {
+      const lastTide = typeof state.fishingPier.lastTideBonusDay === 'number'
+        ? state.fishingPier.lastTideBonusDay
+        : -1;
+      if (lastTide !== today) {
+        addBadge('btn-fishing-pier', 1, 'Daily First-Catch Tide Bonus (+25g & +1 Spice) ready!');
+      }
     }
 
     // 6. Estate: Village & Theater daily visitors waiting to chat
