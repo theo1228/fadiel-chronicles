@@ -7206,6 +7206,14 @@
     if (target === 'forge_codex') { switchScreen('home'); if (el.btnForgeCodex) el.btnForgeCodex.click(); return; }
     if (target === 'orchard') { switchScreen('home'); return; }
     if (target === 'spire') { switchScreen('home'); if (el.btnEndlessSpire) el.btnEndlessSpire.click(); return; }
+    if (target === 'guild_hall') { switchScreen('home'); openGuildHallModal('contracts'); return; }
+    if (target === 'pet_colosseum') { switchScreen('home'); openPetColosseumModal('hatchery'); return; }
+    if (target === 'home_estate') { switchScreen('home'); openHomeEstateModal('diorama'); return; }
+    if (target === 'arcana_grimoire') { switchScreen('home'); openArcanaGrimoireModal('deck'); return; }
+    if (target === 'skyship_fleet') { switchScreen('home'); openSkyshipFleetModal('chart'); return; }
+    if (target === 'alchemy_satchel') { switchScreen('home'); openAlchemySatchelModal('elixirs'); return; }
+    if (target === 'village_theater') { switchScreen('home'); openVillageTheaterModal('square'); return; }
+    if (target === 'concert_hall') { switchScreen('home'); openConcertHallModal('sequencer'); return; }
   }
 
   function renderGrandAlmanacModal() {

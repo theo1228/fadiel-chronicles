@@ -11,8 +11,8 @@
    */
 
   const ALMANAC_CATEGORIES = [
-    { id: 'all', label: '✦ All 12 Pillars' },
-    { id: 'world', label: '🗺 World & Quests' },
+    { id: 'all', label: '✦ All 20 Pillars' },
+    { id: 'world', label: '🗺 World & Village' },
     { id: 'craft', label: '⚒ Crafting & Home' },
     { id: 'combat', label: '⚔ Endgame & Combat' },
   ];
@@ -55,17 +55,29 @@
       desc: 'Permanent +6 ATK, +60 Max HP, +30% Loot + instant 750g, 5 Coins & 5 Astral Petals.',
     },
     {
+      id: 'crown_90',
+      pctThreshold: 90,
+      icon: '💠',
+      title: 'Grand Sovereign Architect',
+      bonusAtk: 8,
+      bonusHp: 80,
+      bonusLootPct: 40,
+      bonusCrit: 0.05,
+      bounty: { gold: 1000, spiritCoins: 7, jumiShards: 3, astralPetals: 0 },
+      desc: 'Permanent +8 ATK, +80 Max HP, +40% Loot, +5% Crit + instant 1000g, 7 Coins & 3 Shards.',
+    },
+    {
       id: 'crown_100',
       pctThreshold: 100,
       icon: '👑',
       title: "Eternal Sovereign of Fa'Diel",
-      bonusAtk: 10,
-      bonusHp: 100,
-      bonusLootPct: 50,
-      bonusCrit: 0.1,
+      bonusAtk: 12,
+      bonusHp: 120,
+      bonusLootPct: 55,
+      bonusCrit: 0.12,
       eternalCrown: true,
-      bounty: { gold: 1500, spiritCoins: 10, jumiShards: 0, astralPetals: 0 },
-      desc: 'Permanent +10 ATK, +100 Max HP, +50% Loot, +10% Crit, 1500g, 10 Coins & 👑 Eternal Crown!',
+      bounty: { gold: 2000, spiritCoins: 12, jumiShards: 0, astralPetals: 0 },
+      desc: 'Permanent +12 ATK, +120 Max HP, +55% Loot, +12% Crit, 2000g, 12 Coins & 👑 Eternal Crown!',
     },
   ];
 
@@ -82,6 +94,14 @@
     { id: 'labyrinth', category: 'combat', icon: '🌳', name: 'Mana Tree Labyrinth Mastery', max: 18, jumpTarget: 'labyrinth', jumpLabel: 'Labyrinth' },
     { id: 'boss_rematch', category: 'combat', icon: '👑', name: '20-Boss Rematch Gold Medals', max: 20, jumpTarget: 'rematch', jumpLabel: 'Boss Arena' },
     { id: 'spire', category: 'combat', icon: '🗼', name: 'Endless Mana Spire Peak', max: 20, jumpTarget: 'spire', jumpLabel: 'Endless Spire' },
+    { id: 'guild_hall', category: 'combat', icon: '🛡', name: 'Guild Hall Raid Trophies', max: 8, jumpTarget: 'guild_hall', jumpLabel: 'Guild Hall' },
+    { id: 'pet_colosseum', category: 'combat', icon: '🐾', name: 'Pet Species & Colosseum Cups', max: 16, jumpTarget: 'pet_colosseum', jumpLabel: 'Pet Colosseum' },
+    { id: 'home_estate', category: 'craft', icon: '🏰', name: 'Home Estate Furnishings', max: 12, jumpTarget: 'home_estate', jumpLabel: 'Home Estate' },
+    { id: 'arcana_grimoire', category: 'craft', icon: '🃏', name: 'Mystic Arcana Tarot Grimoire', max: 18, jumpTarget: 'arcana_grimoire', jumpLabel: 'Arcana Grimoire' },
+    { id: 'skyship_fleet', category: 'world', icon: '⛵', name: 'Skyship Horizon Star-Chart', max: 6, jumpTarget: 'skyship_fleet', jumpLabel: 'Skyship Fleet' },
+    { id: 'alchemy_satchel', category: 'craft', icon: '🧪', name: 'Alchemy & Relic Awakening', max: 12, jumpTarget: 'alchemy_satchel', jumpLabel: 'Alchemy Satchel' },
+    { id: 'village_theater', category: 'world', icon: '🎭', name: 'Living Village Harmony', max: 36, jumpTarget: 'village_theater', jumpLabel: 'Village Theater' },
+    { id: 'concert_hall', category: 'world', icon: '🎵', name: 'Grand Concert Hall Pieces', max: 5, jumpTarget: 'concert_hall', jumpLabel: 'Concert Hall' },
   ];
 
   function createDefaultAlmanacState() {
@@ -158,6 +178,38 @@
       return Object.values(recs).filter((r) => r && r.bestMedal === 'gold').length;
     }
     if (pillarId === 'spire') return s.endlessBestFloor || 0;
+    if (pillarId === 'guild_hall') {
+      return (s.guildHall && Array.isArray(s.guildHall.trophyIds)) ? s.guildHall.trophyIds.length : 0;
+    }
+    if (pillarId === 'pet_colosseum') {
+      const pc = s.petColosseum || {};
+      const speciesOwned = Object.values(pc.speciesStages || {}).filter((st) => st >= 1).length;
+      const ribbons = Array.isArray(pc.cupRibbons) ? pc.cupRibbons.length : 0;
+      return speciesOwned + ribbons;
+    }
+    if (pillarId === 'home_estate') {
+      return (s.homeEstate && Array.isArray(s.homeEstate.craftedIds)) ? s.homeEstate.craftedIds.length : 0;
+    }
+    if (pillarId === 'arcana_grimoire') {
+      const ranks = (s.arcanaGrimoire && s.arcanaGrimoire.cardRanks) || {};
+      return Object.values(ranks).filter((r) => r >= 1).length;
+    }
+    if (pillarId === 'skyship_fleet') {
+      return (s.skyshipFleet && Array.isArray(s.skyshipFleet.chartedRouteIds)) ? s.skyshipFleet.chartedRouteIds.length : 0;
+    }
+    if (pillarId === 'alchemy_satchel') {
+      const as = s.alchemySatchel || {};
+      const brewedProgress = Math.min(6, as.totalBrewed || 0);
+      const awakenedRelics = Object.values(as.relicAwakenings || {}).filter((lv) => lv >= 2).length;
+      return brewedProgress + awakenedRelics;
+    }
+    if (pillarId === 'village_theater') {
+      const hearts = (s.villageTheater && s.villageTheater.hearts) || {};
+      return Object.values(hearts).reduce((acc, v) => acc + (Number(v) || 0), 0);
+    }
+    if (pillarId === 'concert_hall') {
+      return (s.concertHall && Array.isArray(s.concertHall.unlockedPieces)) ? s.concertHall.unlockedPieces.length : 0;
+    }
     return 0;
   }
 
