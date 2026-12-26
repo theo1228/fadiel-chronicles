@@ -94,6 +94,7 @@ const loadOrder = [
   'data/home_estate.js',
   'data/arcana_grimoire.js',
   'data/skyship_fleet.js',
+  'data/alchemy_satchel.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -101,7 +102,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, ArcanaGrimoire, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -690,6 +691,25 @@ assertCheck(
     rendererSrc.includes('getSkyshipHudSnapshot') &&
     gamepadUiSrc.includes('skyship-fleet-modal'),
   'SS Buccaneer Skyship & Airship Expeditions parity (3 Vessels, 3 Upgrades, 6 Routes, 4 Admiral Ranks, SVG Star-Chart, UI, HUD & Gamepad)'
+);
+
+// 29. Alchemical Combat Potion Belt & Mythic Relic Awakening Parity Gate (6 Elixirs, 6 Relics Lv.1-3, 3 Milestones, Combat [5], UI, HUD & Gamepad)
+const alchemyValid = Boolean(AlchemySatchel) &&
+  Array.isArray(AlchemySatchel.ELIXIR_CATALOG) &&
+  AlchemySatchel.ELIXIR_CATALOG.length === 6 &&
+  Object.keys(AlchemySatchel.RELIC_AWAKENING_DEFS || {}).length === 6 &&
+  Object.keys(AlchemySatchel.RELIC_AWAKENING_DEFS).every((rid) => Boolean(Schemas.RELICS && Schemas.RELICS[rid]));
+assertCheck(
+  alchemyValid &&
+    Array.isArray(AlchemySatchel.ALCHEMIST_MILESTONES) &&
+    AlchemySatchel.ALCHEMIST_MILESTONES.length === 3 &&
+    indexHtml.includes('id="btn-alchemy-satchel"') &&
+    indexHtml.includes('id="alchemy-satchel-modal"') &&
+    mainJsSrc.includes('openAlchemySatchelModal') &&
+    mainJsSrc.includes('useEquippedElixir') &&
+    rendererSrc.includes('getAlchemyHudSnapshot') &&
+    gamepadUiSrc.includes('alchemy-satchel-modal'),
+  'Alchemical Combat Potion Belt & Mythic Relic Awakening parity (6 Elixirs, 6 Relics Lv.1-3, 3 Milestones, Combat [5], UI, HUD & Gamepad)'
 );
 
 // Print summary

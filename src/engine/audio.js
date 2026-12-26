@@ -2303,6 +2303,27 @@
       });
     }
 
+    /** Bubbling glass flask chime when brewing an Elixir */
+    playElixirBrew() {
+      [523.25, 698.46, 880.0, 1046.5].forEach((f, i) => {
+        this._tone(f, 0.22, 'sine', 0.10, null, i * 0.045);
+      });
+    }
+
+    /** Refreshing potion quaff chime when drinking a Combat Elixir mid-battle */
+    playElixirDrink() {
+      [440.0, 659.25, 987.77, 1318.51].forEach((f, i) => {
+        this._tone(f, 0.24, 'triangle', 0.10, null, i * 0.04);
+      });
+    }
+
+    /** Radiant golden chord when awakening a Mythic Relic to ★ / ★★ */
+    playRelicAwaken() {
+      [440.0, 554.37, 659.25, 880.0, 1108.73, 1318.51].forEach((f, i) => {
+        this._tone(f, 0.36, i % 2 === 0 ? 'triangle' : 'sine', 0.11, null, i * 0.05);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2353,6 +2374,10 @@
 
     static getSkyshipCueList() {
       return ['playSkyHorn', 'playSkyCannon', 'playShipUpgrade'];
+    }
+
+    static getAlchemyCueList() {
+      return ['playElixirBrew', 'playElixirDrink', 'playRelicAwaken'];
     }
   }
 

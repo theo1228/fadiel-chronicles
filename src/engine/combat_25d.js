@@ -243,6 +243,9 @@
       this.estateProfile = (this.heroStats && this.heroStats.estateProfile) || null;
       this.arcanaProfile = (this.heroStats && this.heroStats.arcanaProfile) || null;
       this.skyshipProfile = (this.heroStats && this.heroStats.skyshipProfile) || null;
+      this.alchemyProfile = (this.heroStats && this.heroStats.alchemyProfile) || null;
+      this.alchemySatchel = opts.alchemySatchel || null;
+      this.elixirBuff = null;
       this.skyBarrageFired = false;
       this.phoenixRebirthUsed = false;
       this.arcanaGraceCd = 0;
@@ -1513,6 +1516,29 @@
       };
     }
 
+    getAlchemyHudSnapshot() {
+      if (this.elixirBuff && this.elixirBuff.timer > 0) {
+        return {
+          active: true,
+          id: this.elixirBuff.id,
+          color: this.elixirBuff.color || '#63e6be',
+          label: `🧪 ${this.elixirBuff.icon} ${this.elixirBuff.name.toUpperCase()} ${this.elixirBuff.timer.toFixed(1)}s`,
+        };
+      }
+      const as = this.alchemySatchel;
+      const eqId = as && as.equippedElixirId;
+      const qty = eqId && as.stock ? (as.stock[eqId] || 0) : 0;
+      const AlchemySatchelRef = (typeof root !== 'undefined' && root.LOM && root.LOM.AlchemySatchel) || null;
+      const elx = eqId && AlchemySatchelRef ? AlchemySatchelRef.ELIXIR_BY_ID[eqId] : null;
+      if (!elx || qty <= 0) return null;
+      return {
+        active: false,
+        id: elx.id,
+        color: elx.color || '#63e6be',
+        label: `🧪 [5] ${elx.icon} ${elx.name.toUpperCase()} ×${qty}`,
+      };
+    }
+
     _triggerJumiProcs(triggerType, targetEnemy) {
       const jp = this.jumiProfile;
       if (!jp || !Array.isArray(jp.procs) || jp.procs.length === 0) return 0;
@@ -1689,6 +1715,67 @@
       }
       if (this.audio && this.audio.playHeal) this.audio.playHeal();
       return { ok: true, hp: this.player.hp, remaining: this.orchard.produce };
+    }
+
+    /** Consume equipped Combat Elixir / Bomb from Alchemy Satchel ([N] key or Combat Bar) */
+    useEquippedElixir() {
+      if (this.status !== 'fighting') return { ok: false, reason: 'Battle ended.' };
+      const as = this.alchemySatchel;
+      if (!as || !as.equippedElixirId) return { ok: false, reason: 'No Elixir equipped in Satchel!' };
+      const qty = (as.stock && as.stock[as.equippedElixirId]) || 0;
+      if (qty < 1) return { ok: false, reason: 'Out of equipped Elixir!' };
+      const AlchemySatchelRef = (typeof root !== 'undefined' && root.LOM && root.LOM.AlchemySatchel) || null;
+      const elx = AlchemySatchelRef && AlchemySatchelRef.ELIXIR_BY_ID[as.equippedElixirId];
+      if (!elx) return { ok: false, reason: 'Unknown Elixir.' };
+
+      as.stock[elx.id] = qty - 1;
+      as.totalUsed = (as.totalUsed || 0) + 1;
+      const pot = (this.alchemyProfile && this.alchemyProfile.potencyMult) || 1.0;
+      const p = this.player;
+
+      if (elx.kind === 'st_surge') {
+        const gain = Math.round((elx.stGain || 50) * pot);
+        p.st = Math.min(100, p.st + gain);
+        this._spawnFloatingText(p.x, p.z - 52, `${elx.icon} +${gain} ST TONIC!`, elx.color, true);
+      } else if (elx.kind === 'atk_buff') {
+        const dur = Number(((elx.durationSec || 12) * pot).toFixed(1));
+        this.elixirBuff = { id: elx.id, name: elx.name, icon: elx.icon, color: elx.color, timer: dur, atkMult: elx.atkMult || 1.35, speedMult: 1.0, critBonus: 0 };
+        this._spawnFloatingText(p.x, p.z - 54, `${elx.icon} TITAN BREW +35% ATK (${dur}s)!`, elx.color, true);
+      } else if (elx.kind === 'speed_buff') {
+        const dur = Number(((elx.durationSec || 12) * pot).toFixed(1));
+        this.elixirBuff = { id: elx.id, name: elx.name, icon: elx.icon, color: elx.color, timer: dur, atkMult: 1.0, speedMult: elx.speedMult || 1.3, critBonus: elx.critBonus || 0.15 };
+        this._spawnFloatingText(p.x, p.z - 54, `${elx.icon} GALE DRAUGHT +30% SPD (${dur}s)!`, elx.color, true);
+      } else if (elx.kind === 'heal_party') {
+        const heal = Math.round((elx.healHp || 75) * pot);
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        if (this.companion) this.healOrReviveCompanion(heal);
+        if (this.storyGuest) {
+          this.storyGuest.hp = Math.min(this.storyGuest.maxHp, this.storyGuest.hp + heal);
+          this.storyGuest.downed = false;
+        }
+        this._spawnFloatingText(p.x, p.z - 54, `${elx.icon} +${heal} HP RADIANT SALVE!`, elx.color, true);
+      } else if (elx.kind === 'stagger_bomb') {
+        const dmg = Math.round((elx.damage || 42) * pot);
+        const stag = Math.round((elx.bossStagger || 55) * pot);
+        for (const e of this.enemies) {
+          if (e.hp > 0) {
+            this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true, { breaksGuard: true });
+            if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
+              e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + stag);
+              if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
+            }
+          }
+        }
+        this._spawnFloatingText(p.x, p.z - 56, `${elx.icon} STAGGER BOMB! +${stag} STAGGER!`, elx.color, true);
+      } else if (elx.kind === 'phoenix_balm') {
+        p.hp = p.maxHp;
+        p.invuln = Math.max(p.invuln || 0, Number(((elx.invulnSec || 2.5) * pot).toFixed(2)));
+        this._spawnFloatingText(p.x, p.z - 56, `${elx.icon} PHOENIX BALM! FULL HP & INVULN!`, elx.color, true);
+      }
+
+      this._spawnBurst(p.x, p.z, 22, elx.color || '#63e6be', 18);
+      if (this.audio && this.audio.playElixirDrink) this.audio.playElixirDrink();
+      return { ok: true, elixir: elx, remaining: as.stock[elx.id] };
     }
 
     _spawnWave(idx) {
@@ -4026,6 +4113,10 @@
         }
       }
       if (p.overdriveCd > 0) p.overdriveCd = Math.max(0, p.overdriveCd - dt);
+      if (this.elixirBuff && this.elixirBuff.timer > 0) {
+        this.elixirBuff.timer = Math.max(0, this.elixirBuff.timer - dt);
+        if (this.elixirBuff.timer <= 0) this.elixirBuff = null;
+      }
       // Step 26: Classic Secret/Legend of Mana Hold-to-Charge Heavy Power Meter!
       if (inp.heavyHold && p.state !== 'special' && p.state !== 'hurt') {
         p.chargeTime = Math.min(0.60, (p.chargeTime || 0) + dt);
@@ -4162,7 +4253,7 @@
         const len = Math.hypot(mx, mz);
         const windWeather = this.weather.id === 'wind' ? 1.08 : 1.0;
         const jinnBoost = this.dominantSpiritId === 'jinn' ? 1.08 : 1.0;
-        const odSpd = p.overdriveTimer > 0 ? 1.32 : 1.0;
+        const odSpd = (p.overdriveTimer > 0 ? 1.32 : 1.0) * (this.elixirBuff && this.elixirBuff.timer > 0 ? (this.elixirBuff.speedMult || 1.0) : 1.0);
         const rushSpd = this.crystalRushTimer > 0 ? 1.22 : 1.0;
         const speedX = 218 * this.heroStats.speedMult * windWeather * jinnBoost * odSpd * rushSpd;
         const speedZ = 144 * this.heroStats.speedMult * windWeather * jinnBoost * odSpd * rushSpd;
@@ -4248,7 +4339,7 @@
       const el = this.heroState.weapon.infusedElement;
       const wc = this.heroStats.weaponClass;
       const styleMult = this.getStyleRankBonus ? this.getStyleRankBonus() : 1.0;
-      const odDmgMult = this.player.overdriveTimer > 0 ? 1.35 : 1.0;
+      const odDmgMult = (this.player.overdriveTimer > 0 ? 1.35 : 1.0) * (this.elixirBuff && this.elixirBuff.timer > 0 ? (this.elixirBuff.atkMult || 1.0) : 1.0);
       let totalDmg = Math.round(dmg * styleMult * odDmgMult);
       if (el === 'light' && (e.element === 'dark' || e.isBoss)) totalDmg += 4;
       const weakRes = TemperingMath.computeElementalWeaknessDamage(
@@ -4282,8 +4373,8 @@
       if (isHeavy && this.awakeningProfile && this.awakeningProfile.heavyDmgBonus > 0) {
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
-      // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0);
+      // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic Boss DMG bonus
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
       }
@@ -4334,7 +4425,7 @@
 
       // Step 12, 16 & 21: Lucky Critical Strike (+15% with Bow Hawk Eye!) OR Shadowstep Counter-Crit (+50% DMG!)
       const bowCrit = wc.id === 'bow' ? 0.15 : 0;
-      const critChance = (this.heroStats.critChance || 0.12) + bowCrit + (this.synchroActive ? 0.10 : 0);
+      const critChance = (this.heroStats.critChance || 0.12) + bowCrit + (this.synchroActive ? 0.10 : 0) + (this.elixirBuff && this.elixirBuff.timer > 0 ? (this.elixirBuff.critBonus || 0) : 0);
       const shadowCrit = this.player.shadowstepCritTimer > 0;
       const isCrit = shadowCrit || (!isSpecial && Math.random() < critChance);
       if (shadowCrit) this.player.shadowstepCritTimer = 0;

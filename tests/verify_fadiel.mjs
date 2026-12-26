@@ -66,6 +66,7 @@ for (const rel of [
   'data/home_estate.js',
   'data/arcana_grimoire.js',
   'data/skyship_fleet.js',
+  'data/alchemy_satchel.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -95,6 +96,7 @@ const PetColosseum = sandbox.LOM.PetColosseum;
 const HomeEstate = sandbox.LOM.HomeEstate;
 const ArcanaGrimoire = sandbox.LOM.ArcanaGrimoire;
 const SkyshipFleet = sandbox.LOM.SkyshipFleet;
+const AlchemySatchel = sandbox.LOM.AlchemySatchel;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -5278,6 +5280,79 @@ check(
     skCues.includes('playSkyCannon') &&
     skCues.includes('playShipUpgrade'),
   'skyship_fleet_voyages_upgrades_barrage_hud_save_v7_ngplus_and_audio'
+);
+
+// === ALCHEMICAL COMBAT POTION BELT & MYTHIC RELIC AWAKENING: 6 ELIXIRS, RELIC LV.1-3, MILESTONES, COMBAT USE, HUD, SAVE v7, NG+ & AUDIO ===
+const alState = LandMake.createInitialGameState();
+alState.gold = 900;
+alState.essences = { earth: 10, fire: 10, water: 10, wind: 10, light: 10, dark: 10 };
+alState.unlockedRelics.push('dragon_pendant');
+alState.hero.relicId = 'dragon_pendant';
+LandMake.evaluateResonances(alState);
+const alHpBefore = alState.hero.maxHp;
+
+// Brew 6 Elixirs -> triggers Apprentice Brewer (+15% Elixir Potency, +1 ATK, +10 HP)!
+LandMake.brewAlchemyElixir(alState, 'titan_brew');
+LandMake.brewAlchemyElixir(alState, 'stagger_bomb');
+LandMake.brewAlchemyElixir(alState, 'phoenix_balm');
+LandMake.brewAlchemyElixir(alState, 'mana_tonic');
+LandMake.brewAlchemyElixir(alState, 'gale_draught');
+LandMake.brewAlchemyElixir(alState, 'radiant_salve');
+
+// Awaken Dragon Pendant to Lv.2 & Lv.3 (Mythic ★★)
+const rAw2 = LandMake.awakenHeroRelic(alState, 'dragon_pendant');
+const rAw3 = LandMake.awakenHeroRelic(alState, 'dragon_pendant');
+const alStats = LandMake.getEffectiveHeroStats(alState);
+
+// Mid-battle Elixir consumption: Titan Brew (timed ATK buff), Stagger Bomb (AoE + Boss Stagger), Phoenix Balm (Full HP + Invuln)
+const alEnc = LandMake.buildGuildContractEncounter(alState, 'cinder_sanctuary_purge', []);
+const alFight = new Combat25D({
+  customEncounter: alEnc,
+  heroStats: alStats,
+  hero: alState.hero,
+  corral: alState.corral,
+  alchemySatchel: alState.alchemySatchel,
+});
+LandMake.equipAlchemyElixir(alState, 'titan_brew');
+const useTitan = alFight.useEquippedElixir();
+const alHudActive = alFight.getAlchemyHudSnapshot();
+LandMake.equipAlchemyElixir(alState, 'stagger_bomb');
+const useBomb = alFight.useEquippedElixir();
+const bossStagAfterBomb = alFight.enemies[0].stagger;
+alFight.player.hp = 15;
+LandMake.equipAlchemyElixir(alState, 'phoenix_balm');
+const useBalm = alFight.useEquippedElixir();
+
+// Save Schema v7 backfill, NG+ carryover & Audio cues
+const alSaved = LandMake.serializeGameState(alState);
+const alLegacy = JSON.parse(alSaved);
+delete alLegacy.alchemySatchel;
+const alBackfilled = LandMake.deserializeGameState(JSON.stringify(alLegacy), { silent: true });
+LandMake.startNewGamePlus(alState);
+const alAudio = new sandbox.LOM.StorybookAudio();
+alAudio.playElixirBrew();
+alAudio.playElixirDrink();
+alAudio.playRelicAwaken();
+const alCues = sandbox.LOM.StorybookAudio.getAlchemyCueList();
+
+check(
+  rAw2.ok && rAw3.ok && rAw3.newLevel === 3 &&
+    alState.hero.maxHp >= alHpBefore + 40 &&
+    alStats.alchemyBonusAtk >= 7 &&
+    alStats.alchemyBossDmgPct >= 12 &&
+    alStats.alchemyProfile.potencyBonusPct === 15 &&
+    useTitan.ok && alFight.elixirBuff && alFight.elixirBuff.timer > 12 &&
+    alHudActive && alHudActive.active === true && alHudActive.label.includes('TITAN BREW') &&
+    useBomb.ok && bossStagAfterBomb >= 60 &&
+    useBalm.ok && alFight.player.hp === alFight.player.maxHp && alFight.player.invuln >= 2.5 &&
+    alBackfilled.ok &&
+    alBackfilled.state.schemaVersion === 7 &&
+    Boolean(alBackfilled.state.alchemySatchel) &&
+    alState.alchemySatchel.relicAwakenings.dragon_pendant === 3 &&
+    alCues.includes('playElixirBrew') &&
+    alCues.includes('playElixirDrink') &&
+    alCues.includes('playRelicAwaken'),
+  'alchemy_satchel_elixirs_relic_awakening_combat_use_hud_save_v7_ngplus_and_audio'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

@@ -24,6 +24,7 @@
   const HomeEstate = window.LOM.HomeEstate || null;
   const ArcanaGrimoire = window.LOM.ArcanaGrimoire || null;
   const SkyshipFleet = window.LOM.SkyshipFleet || null;
+  const AlchemySatchel = window.LOM.AlchemySatchel || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -141,6 +142,12 @@
     skyshipSummary: document.getElementById('skyship-summary'),
     skyshipTabs: document.getElementById('skyship-tabs'),
     skyshipBody: document.getElementById('skyship-body'),
+    btnAlchemySatchel: document.getElementById('btn-alchemy-satchel'),
+    alchemySatchelModal: document.getElementById('alchemy-satchel-modal'),
+    btnAlchClose: document.getElementById('btn-alch-close'),
+    alchSummary: document.getElementById('alch-summary'),
+    alchTabs: document.getElementById('alch-tabs'),
+    alchBody: document.getElementById('alch-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -1408,6 +1415,7 @@
           golem: state.golem,
           storyGuest: LandMake.getStoryGuestProfile(state),
           orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -1437,6 +1445,7 @@
           golem: state.golem,
           storyGuest: LandMake.getStoryGuestProfile(state),
           orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -1466,6 +1475,7 @@
           golem: state.golem,
           storyGuest: LandMake.getStoryGuestProfile(state),
           orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -3291,6 +3301,7 @@
       golem: state.golem,
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -3350,6 +3361,7 @@
       golem: state.golem,
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -3374,6 +3386,7 @@
       golem: state.golem,
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
       spiritCoins: Math.max(2, state.spiritCoins || 0),
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -3642,6 +3655,7 @@
       golem: state.golem,
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
       spiritCoins: state.spiritCoins || 0,
       activeAllyMode: state.activeAllyMode,
       instrumentTuning: state.instrumentTuning,
@@ -4011,6 +4025,7 @@
       golem: state.golem,
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -5524,6 +5539,7 @@
       golem: state.golem,
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -5689,6 +5705,7 @@
       golem: state.golem,
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -5730,6 +5747,7 @@
       golem: state.golem,
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -6438,6 +6456,7 @@
       golem: state.golem,
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -7301,6 +7320,7 @@
       golem: state.golem,
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -8530,6 +8550,168 @@
   if (el.btnSkyshipFleet) el.btnSkyshipFleet.onclick = () => openSkyshipFleetModal('chart');
   if (el.btnSkyshipClose) el.btnSkyshipClose.onclick = () => closeSkyshipFleetModal();
 
+  // ==================== ALCHEMICAL COMBAT POTION BELT & MYTHIC RELIC AWAKENING MODAL ====================
+  let alchActiveTab = 'elixirs';
+
+  function renderAlchemySatchelModal() {
+    if (!el.alchemySatchelModal || !AlchemySatchel || !LandMake.summarizeAlchemySatchel) return;
+    const sum = LandMake.summarizeAlchemySatchel(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.alchSummary) {
+      const eqText = b.equippedElixir ? `${b.equippedElixir.icon} ${b.equippedElixir.name} (×${b.equippedStock})` : 'None';
+      el.alchSummary.innerHTML =
+        `⚗ <b>${b.alchemistTitle}</b> (Brewed: <b>${b.totalBrewed}</b> · Potency: <b>${Math.round(b.potencyMult * 100)}%</b>) · ` +
+        `Combat Belt [5]: <b>${eqText}</b> · Aura: <b>+${b.atkBonus} ATK, +${b.hpBonus} HP, +${b.bossDmgPct}% Boss DMG</b>`;
+    }
+
+    if (el.alchTabs) {
+      const tabs = [
+        { id: 'elixirs', label: `🧪 Combat Elixirs (6)` },
+        { id: 'relics', label: `🌟 Relic Awakening (6)` },
+        { id: 'milestones', label: `👑 Master Alchemist (${b.totalBrewed} Brewed)` },
+      ];
+      el.alchTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${alchActiveTab === t.id ? 'btn-primary' : ''}" data-alch-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.alchTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          alchActiveTab = btn.dataset.alchTab || 'elixirs';
+          renderAlchemySatchelModal();
+        };
+      });
+    }
+
+    if (!el.alchBody) return;
+
+    if (alchActiveTab === 'elixirs') {
+      el.alchBody.innerHTML = `
+        <div style="font-size:0.76rem;color:#5d452c;margin-bottom:8px;">
+          Press <b>[5]</b> in 2.5D Combat to drink or hurl your equipped Combat Belt Elixir! Master Alchemist Milestones boost potency up to <b>+50%</b>.
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+          ${sum.elixirs
+            .map((e) => {
+              const essHave = sum.essences[e.element] || 0;
+              const canBrew = sum.gold >= e.costGold && essHave >= 1;
+              return `<div style="border:1.5px solid ${e.isEquipped ? '#e0a800' : e.color};border-radius:10px;padding:9px 11px;background:rgba(255,250,236,0.94);display:flex;flex-direction:column;justify-content:space-between;gap:5px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <b style="font-size:0.86rem;">${e.icon} ${e.name}</b>
+                    <span style="font-size:0.72rem;font-weight:bold;color:#3d2814;">Stock: ×${e.stock}</span>
+                  </div>
+                  <div style="font-size:0.71rem;color:#5d452c;margin-top:2px;">${e.desc}</div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding-top:4px;border-top:1px dashed #d7c097;">
+                  <button class="btn ${canBrew ? 'btn-primary' : ''} alch-brew-btn" data-elx-id="${e.id}" ${canBrew ? '' : 'disabled'} style="flex:1;padding:4px 8px;font-size:0.72rem;">🧪 Brew (${e.costGold}g + 1 ${e.element.toUpperCase()})</button>
+                  <button class="btn ${e.isEquipped ? '' : 'btn-primary'} alch-equip-btn" data-elx-id="${e.id}" ${e.isEquipped ? 'disabled' : ''} style="padding:4px 9px;font-size:0.72rem;">${e.isEquipped ? '★ Belt [5]' : 'Equip [5]'}</button>
+                </div>
+              </div>`;
+            })
+            .join('')}
+        </div>`;
+      el.alchBody.querySelectorAll('.alch-brew-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.brewAlchemyElixir(state, btn.dataset.elxId);
+          if (!res || !res.ok) { showToast((res && res.reason) || 'Unable to brew Elixir.'); return; }
+          if (audio && audio.playElixirBrew) audio.playElixirBrew();
+          autoSave(); renderTopStatus(); renderHomeHub();
+          showToast(`🧪 Brewed ${res.elixir.icon} ${res.elixir.name} (Stock: ×${res.stock})!`);
+          renderAlchemySatchelModal();
+        };
+      });
+      el.alchBody.querySelectorAll('.alch-equip-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.equipAlchemyElixir(state, btn.dataset.elxId);
+          if (res && res.ok) {
+            if (audio && audio.playSwap) audio.playSwap();
+            autoSave();
+            renderAlchemySatchelModal();
+          }
+        };
+      });
+    } else if (alchActiveTab === 'relics') {
+      el.alchBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+          ${sum.relics
+            .map((r) => {
+              const essHave = sum.essences[r.element] || 0;
+              const canAw = r.unlocked && r.nextLv && sum.gold >= r.nextCostGold && essHave >= r.nextCostEss;
+              const stars = r.level === 3 ? '★★ MYTHIC' : r.level === 2 ? '★ AWAKENED' : 'BASE Lv.1';
+              return `<div style="border:1.5px solid ${r.equipped ? '#e0a800' : r.unlocked ? '#8c6d46' : '#cbb082'};border-radius:10px;padding:9px 11px;background:${r.unlocked ? 'rgba(255,250,236,0.95)' : 'rgba(244,236,220,0.65)'};display:flex;flex-direction:column;justify-content:space-between;gap:5px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <b style="font-size:0.85rem;">${r.icon} ${r.name}</b>
+                    <span style="font-size:0.68rem;padding:1px 6px;border-radius:999px;background:#2d241c;color:#ffe066;">${r.unlocked ? stars : 'LOCKED'}</span>
+                  </div>
+                  <div style="font-size:0.7rem;color:#5d452c;margin-top:2px;">Base: ${r.baseDesc}</div>
+                  <div style="font-size:0.7rem;color:#3d2814;font-weight:bold;margin-top:2px;">Awakening: ${r.awakenDesc}</div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px;border-top:1px dashed #d7c097;">
+                  ${
+                    !r.unlocked
+                      ? `<span style="font-size:0.7rem;color:#8a7254;">Craft this Relic in Home Forge first</span>`
+                      : r.nextLv
+                        ? `<span style="font-size:0.7rem;color:#6c5334;">${r.nextCostGold}g + ${r.nextCostEss} ${r.element.toUpperCase()}</span>
+                           <button class="btn ${canAw ? 'btn-primary' : ''} alch-awaken-relic-btn" data-relic-id="${r.id}" ${canAw ? '' : 'disabled'} style="padding:4px 9px;font-size:0.72rem;">🌟 Awaken Lv.${r.nextLv}</button>`
+                        : `<span style="font-size:0.72rem;font-weight:bold;color:#b8860b;">🌟 MAX MYTHIC ★★</span>`
+                  }
+                </div>
+              </div>`;
+            })
+            .join('')}
+        </div>`;
+      el.alchBody.querySelectorAll('.alch-awaken-relic-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.awakenHeroRelic(state, btn.dataset.relicId);
+          if (!res || !res.ok) { showToast((res && res.reason) || 'Unable to awaken Relic.'); return; }
+          if (audio && audio.playRelicAwaken) audio.playRelicAwaken();
+          autoSave(); renderTopStatus(); renderHomeHub();
+          showToast(`🌟 Awakened Relic to Lv.${res.newLevel}!`);
+          renderAlchemySatchelModal();
+        };
+      });
+    } else {
+      el.alchBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+          ${sum.milestones
+            .map(
+              (ms) => `<div style="border:1.5px solid ${ms.unlocked ? '#e0a800' : '#cbb082'};border-radius:10px;padding:10px;background:${ms.unlocked ? 'rgba(255,244,196,0.95)' : 'rgba(246,238,220,0.68)'};text-align:center;">
+                <div style="font-size:1.25rem;">${ms.icon}</div>
+                <div style="font-size:0.8rem;font-weight:bold;">${ms.title} (${ms.threshold})</div>
+                <div style="font-size:0.71rem;color:#5d452c;margin-top:3px;">${ms.desc}</div>
+              </div>`
+            )
+            .join('')}
+        </div>`;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openAlchemySatchelModal(tab) {
+    if (!el.alchemySatchelModal || !AlchemySatchel) return;
+    if (tab) alchActiveTab = tab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderAlchemySatchelModal();
+    el.alchemySatchelModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeAlchemySatchelModal() {
+    if (!el.alchemySatchelModal || el.alchemySatchelModal.classList.contains('hidden')) return;
+    el.alchemySatchelModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnAlchemySatchel) el.btnAlchemySatchel.onclick = () => openAlchemySatchelModal('elixirs');
+  if (el.btnAlchClose) el.btnAlchClose.onclick = () => closeAlchemySatchelModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -8939,6 +9121,10 @@
       }
     }
     if (e.code === 'Escape') {
+      if (el.alchemySatchelModal && !el.alchemySatchelModal.classList.contains('hidden')) {
+        closeAlchemySatchelModal();
+        return;
+      }
       if (el.skyshipFleetModal && !el.skyshipFleetModal.classList.contains('hidden')) {
         closeSkyshipFleetModal();
         return;
@@ -9071,6 +9257,10 @@
       if (e.code === 'Digit2') edgeActions.ability1 = true;
       if (e.code === 'Digit3') edgeActions.ability2 = true;
       if (e.code === 'Digit4') edgeActions.ability3 = true;
+      if (e.code === 'Digit5' && activeCombat) {
+        const res = activeCombat.useEquippedElixir();
+        if (!res.ok) showToast(res.reason);
+      }
       if (e.code === 'KeyN') edgeActions.backflip = true;
       if (e.code === 'KeyM') edgeActions.jump = true;
       if (e.code === 'KeyC' && activeCombat) activeCombat.cycleActiveST();
@@ -9251,6 +9441,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.alchemySatchelModal && !el.alchemySatchelModal.classList.contains('hidden')) return 'pause';
         if (el.skyshipFleetModal && !el.skyshipFleetModal.classList.contains('hidden')) return 'pause';
         if (el.arcanaGrimoireModal && !el.arcanaGrimoireModal.classList.contains('hidden')) return 'pause';
         if (el.homeEstateModal && !el.homeEstateModal.classList.contains('hidden')) return 'pause';
@@ -9276,7 +9467,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.skyshipFleetModal && !el.skyshipFleetModal.classList.contains('hidden')) closeSkyshipFleetModal();
+        if (el.alchemySatchelModal && !el.alchemySatchelModal.classList.contains('hidden')) closeAlchemySatchelModal();
+        else if (el.skyshipFleetModal && !el.skyshipFleetModal.classList.contains('hidden')) closeSkyshipFleetModal();
         else if (el.arcanaGrimoireModal && !el.arcanaGrimoireModal.classList.contains('hidden')) closeArcanaGrimoireModal();
         else if (el.homeEstateModal && !el.homeEstateModal.classList.contains('hidden')) closeHomeEstateModal();
         else if (el.petColosseumModal && !el.petColosseumModal.classList.contains('hidden')) closePetColosseumModal();

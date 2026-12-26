@@ -135,6 +135,11 @@
       ? require('./skyship_fleet.js')
       : (root.LOM && root.LOM.SkyshipFleet) || null;
 
+  const AlchemySatchel =
+    typeof module !== 'undefined' && module.exports
+      ? require('./alchemy_satchel.js')
+      : (root.LOM && root.LOM.AlchemySatchel) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -345,6 +350,13 @@
         chartedRouteIds: [],
         totalCargoHauls: 0,
         activeVoyage: null,
+      },
+      alchemySatchel: AlchemySatchel ? AlchemySatchel.createDefaultAlchemyState() : {
+        stock: {},
+        equippedElixirId: null,
+        totalBrewed: 0,
+        totalUsed: 0,
+        relicAwakenings: {},
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -736,7 +748,10 @@
     const skyshipHp = (SkyshipFleet && typeof SkyshipFleet.getSkyshipBonuses === 'function')
       ? (SkyshipFleet.getSkyshipBonuses(state).hpBonus || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp;
+    const alchemyHp = (AlchemySatchel && typeof AlchemySatchel.getAlchemyBonuses === 'function')
+      ? (AlchemySatchel.getAlchemyBonuses(state).hpBonus || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp + alchemyHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -1523,6 +1538,31 @@
     return res;
   }
 
+  // ==================== ALCHEMICAL COMBAT POTION BELT & MYTHIC RELIC AWAKENING WRAPPERS ====================
+  function summarizeAlchemySatchel(state) {
+    if (!AlchemySatchel) return null;
+    return AlchemySatchel.summarizeAlchemySatchel(state, Schemas);
+  }
+
+  function brewAlchemyElixir(state, elixirId) {
+    if (!AlchemySatchel) return { ok: false, reason: 'Alchemy Satchel unavailable.' };
+    const res = AlchemySatchel.brewElixir(state, elixirId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function equipAlchemyElixir(state, elixirId) {
+    if (!AlchemySatchel) return { ok: false, reason: 'Alchemy Satchel unavailable.' };
+    return AlchemySatchel.equipElixir(state, elixirId);
+  }
+
+  function awakenHeroRelic(state, relicId) {
+    if (!AlchemySatchel) return { ok: false, reason: 'Alchemy Satchel unavailable.' };
+    const res = AlchemySatchel.awakenRelic(state, relicId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -1946,6 +1986,9 @@
     const skyshipBonuses = SkyshipFleet && typeof SkyshipFleet.getSkyshipBonuses === 'function'
       ? SkyshipFleet.getSkyshipBonuses(state)
       : { auraActive: false, rank: 0, atkBonus: 0, defBonus: 0, hpBonus: 0, speedBonus: 0, lootBonusPct: 0, bossDmgPct: 0, stMultBonus: 0, instBonus: 0, skyBarrageStagger: 0, activeVessel: null };
+    const alchemyBonuses = AlchemySatchel && typeof AlchemySatchel.getAlchemyBonuses === 'function'
+      ? AlchemySatchel.getAlchemyBonuses(state)
+      : { potencyMult: 1.0, atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, speedBonus: 0, lootBonusPct: 0, parryBonus: 0, hpRegen: 0, bossDmgPct: 0, equippedElixir: null, equippedStock: 0 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -1967,6 +2010,7 @@
       (estateBonuses.atkBonus || 0) +
       (arcanaBonuses.atkBonus || 0) +
       (skyshipBonuses.atkBonus || 0) +
+      (alchemyBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2038,14 +2082,18 @@
       skyshipBonusHp: skyshipBonuses.hpBonus || 0,
       skyshipBossDmgPct: skyshipBonuses.bossDmgPct || 0,
       skyshipProfile: skyshipBonuses,
+      alchemyBonusAtk: alchemyBonuses.atkBonus || 0,
+      alchemyBonusHp: alchemyBonuses.hpBonus || 0,
+      alchemyBossDmgPct: alchemyBonuses.bossDmgPct || 0,
+      alchemyProfile: alchemyBonuses,
       orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0),
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -2066,6 +2114,7 @@
         (1 + (estateBonuses.stMultBonus || 0)) *
         (1 + (arcanaBonuses.stMultBonus || 0)) *
         (1 + (skyshipBonuses.stMultBonus || 0)) *
+        (1 + (alchemyBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -2081,13 +2130,14 @@
         (1 + (estateBonuses.speedBonus || 0)) *
         (1 + (arcanaBonuses.speedBonus || 0)) *
         (1 + (skyshipBonuses.speedBonus || 0)) *
+        (1 + (alchemyBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
       instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
-      parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (guestAura.parryBonus || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
+      parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + (estateBonuses.companionDmgPct || 0) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
-      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0)).toFixed(2)),
+      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0)).toFixed(2)),
       guestHpRegen: Number((guestAura.hpRegen || 0).toFixed(2)),
       noFutureMode: Boolean(state.noFutureMode),
       challengeSeals: Array.isArray(state.challengeSeals) ? state.challengeSeals.slice() : [],
@@ -2918,6 +2968,7 @@
         HomeEstate,
         ArcanaGrimoire,
         SkyshipFleet,
+        AlchemySatchel,
       },
       options
     );
@@ -3465,6 +3516,10 @@
     startSkyshipVoyage,
     chooseSkyshipAction,
     quickSailSkyship,
+    summarizeAlchemySatchel,
+    brewAlchemyElixir,
+    equipAlchemyElixir,
+    awakenHeroRelic,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

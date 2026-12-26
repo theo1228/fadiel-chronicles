@@ -3283,6 +3283,47 @@
         ctx.restore();
       }
 
+      // Alchemical Combat Potion Belt HUD Pill (stacked cleanly below all upper plaques!)
+      const alchemyHud = combat.getAlchemyHudSnapshot ? combat.getAlchemyHudSnapshot() : null;
+      if (alchemyHud) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const alchY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0) +
+          (rmPace ? 24 : 0) +
+          (spireHud ? 24 : 0) +
+          (weHud ? 24 : 0) +
+          (jumiHud ? 24 : 0) +
+          (feastHud ? 24 : 0) +
+          (labHud ? 24 : 0) +
+          (awHud ? 24 : 0) +
+          (patHud ? 24 : 0) +
+          (guildHud ? 24 : 0) +
+          (petColHud ? 24 : 0) +
+          (estateHud ? 24 : 0) +
+          (arcanaHud ? 24 : 0) +
+          (skyshipHud ? 24 : 0);
+        const alLabel = alchemyHud.label;
+        const pillW = Math.max(180, Math.min(312, alLabel.length * 6.3 + 22));
+        const pillX = this.w - pillW - 14;
+        ctx.fillStyle = alchemyHud.active ? 'rgba(18, 44, 38, 0.94)' : 'rgba(26, 30, 44, 0.90)';
+        ctx.strokeStyle = alchemyHud.color || '#63e6be';
+        ctx.lineWidth = alchemyHud.active ? 1.8 : 1.3;
+        ctx.beginPath();
+        ctx.roundRect(pillX, alchY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#e6fcf5';
+        ctx.font = 'bold 9.6px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(alLabel, pillX + pillW / 2, alchY + 13.5);
+        ctx.restore();
+      }
+
       // Step 10: Active Elemental Mana Weather Pill under Top-Right Plaque
       if (combat.weather) {
         ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';

@@ -65,6 +65,7 @@
       HomeEstate,
       ArcanaGrimoire,
       SkyshipFleet,
+      AlchemySatchel,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -477,6 +478,19 @@
           chartedRouteIds: [],
           totalCargoHauls: 0,
           activeVoyage: null,
+        };
+      }
+
+      // Alchemical Combat Potion Belt & Mythic Relic Awakening backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (AlchemySatchel && typeof AlchemySatchel.ensureAlchemyState === 'function') {
+        AlchemySatchel.ensureAlchemyState(parsed);
+      } else if (!parsed.alchemySatchel || typeof parsed.alchemySatchel !== 'object') {
+        parsed.alchemySatchel = {
+          stock: {},
+          equippedElixirId: null,
+          totalBrewed: 0,
+          totalUsed: 0,
+          relicAwakenings: {},
         };
       }
 
