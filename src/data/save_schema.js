@@ -73,6 +73,7 @@
       FishingPier,
       BuildLoadouts,
       SeasonalFestivals,
+      RunChronicles,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -593,6 +594,17 @@
           totalCelebrations: 0,
           boughtStallsByCycle: {},
           activeBlessing: null,
+        };
+      }
+
+      // Endgame Run Chronicles Archive backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (RunChronicles && typeof RunChronicles.ensureRunChroniclesState === 'function') {
+        RunChronicles.ensureRunChroniclesState(parsed);
+      } else if (!parsed.runChronicles || typeof parsed.runChronicles !== 'object') {
+        parsed.runChronicles = {
+          runs: [],
+          personalBests: { spire: null, labyrinth: null, guild: null, boss_rush: null },
+          totalArchived: 0,
         };
       }
 

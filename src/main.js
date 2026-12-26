@@ -34,6 +34,7 @@
   const OverworldOracle = window.LOM.OverworldOracle || null;
   const CombatTelemetry = window.LOM.CombatTelemetry || null;
   const SeasonalFestivals = window.LOM.SeasonalFestivals || null;
+  const RunChronicles = window.LOM.RunChronicles || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -4693,6 +4694,19 @@
     if (activeEncounterArtifactId === 'boss_rush_coliseum') {
       const rush = LandMake.completeBossRush(state, activeCombat.time, loot, activeCombat.defeatedCounts);
       if (loot.spiritCoins) state.spiritCoins = (state.spiritCoins || 0) + loot.spiritCoins;
+      if (LandMake.recordRunChronicle) {
+        const tel = activeCombat.getVictoryTelemetrySummary ? activeCombat.getVictoryTelemetrySummary() : null;
+        LandMake.recordRunChronicle(state, {
+          mode: 'boss_rush',
+          title: (activeCombat.encounter && activeCombat.encounter.title) || 'Boss Rush Coliseum',
+          outcome: 'cleared',
+          grade: (tel && tel.grade) || 'S',
+          durationSec: rush.elapsedSec || activeCombat.time || 0,
+          peakHit: st.peakHit || 0,
+          maxCombo: activeCombat.maxCombo || 0,
+          medal: (rush.medalMeta && rush.medalMeta.label) || 'CLEAR',
+        });
+      }
       checkAchievements();
       autoSave();
       const rmMeta = rush.medalMeta || { icon: '🏆', label: 'CLEAR' };
@@ -4783,6 +4797,21 @@
       renderTopStatus();
       renderHomeHub();
       if (gRes && gRes.ok) {
+        if (LandMake.recordRunChronicle) {
+          const tel = activeCombat.getVictoryTelemetrySummary ? activeCombat.getVictoryTelemetrySummary() : null;
+          LandMake.recordRunChronicle(state, {
+            mode: 'guild',
+            title: gRes.contract.name,
+            outcome: 'cleared',
+            grade: (tel && tel.grade) || 'A',
+            durationSec: activeCombat.elapsed || activeCombat.time || 0,
+            peakHit: st.peakHit || 0,
+            maxCombo: activeCombat.maxCombo || 0,
+            huntRank: (gRes.rankMeta && gRes.rankMeta.rank) || 'C',
+            affixCount: gRes.affixCount || 0,
+            seals: gRes.sealsEarned || 0,
+          });
+        }
         if (gRes.rankedUp && audio && audio.playHunterRankUp) audio.playHunterRankUp();
         else if (audio && audio.playContractStamp) audio.playContractStamp();
         const rk = gRes.rankMeta || { rank: 'C', label: 'Standard Hunt' };
@@ -4827,6 +4856,22 @@
       autoSave();
       renderTopStatus();
       if (labRes && labRes.ok && labRes.victory) {
+        if (LandMake.recordRunChronicle) {
+          const tel = activeCombat.getVictoryTelemetrySummary ? activeCombat.getVictoryTelemetrySummary() : null;
+          LandMake.recordRunChronicle(state, {
+            mode: 'labyrinth',
+            title: 'Mana Tree Labyrinth',
+            outcome: 'conquered',
+            grade: (tel && tel.grade) || 'S',
+            durationSec: activeCombat.elapsed || activeCombat.time || 0,
+            peakHit: st.peakHit || 0,
+            maxCombo: activeCombat.maxCombo || 0,
+            tier: 7,
+            boonsCount: (labRes.boonsCount || (activeCombat.labyrinthModifiers && activeCombat.labyrinthModifiers.boonCount) || 0),
+            cursesCount: (labRes.cursesCount || (activeCombat.labyrinthModifiers && activeCombat.labyrinthModifiers.curseCount) || 0),
+            petals: labRes.totalPetals || 0,
+          });
+        }
         if (audio && audio.playAstralMastery) audio.playAstralMastery();
         showStoryModal({
           icon: '🌳',
@@ -5054,6 +5099,21 @@
       renderTopStatus();
       renderHomeHub();
       if (gRes && gRes.ok) {
+        if (LandMake.recordRunChronicle) {
+          const tel = activeCombat.getVictoryTelemetrySummary ? activeCombat.getVictoryTelemetrySummary() : null;
+          LandMake.recordRunChronicle(state, {
+            mode: 'guild',
+            title: gRes.contract.name,
+            outcome: 'cleared',
+            grade: (tel && tel.grade) || 'A',
+            durationSec: activeCombat.elapsed || activeCombat.time || 0,
+            peakHit: st.peakHit || 0,
+            maxCombo: activeCombat.maxCombo || 0,
+            huntRank: (gRes.rankMeta && gRes.rankMeta.rank) || 'C',
+            affixCount: gRes.affixCount || 0,
+            seals: gRes.sealsEarned || 0,
+          });
+        }
         if (gRes.rankedUp && audio && audio.playHunterRankUp) audio.playHunterRankUp();
         else if (audio && audio.playContractStamp) audio.playContractStamp();
         const rk = gRes.rankMeta || { rank: 'C', label: 'Standard Hunt' };
@@ -5125,6 +5185,20 @@
       const dailySpireRes = activeCombat.dailySeedKey
         ? LandMake.recordDailySpireResult(state, activeCombat.endlessFloor, activeCombat.dailySeedKey)
         : null;
+      if (LandMake.recordRunChronicle) {
+        const spStats = activeCombat.stats || {};
+        LandMake.recordRunChronicle(state, {
+          mode: 'spire',
+          title: dailySpireRes ? `Daily Spire (${dailySpireRes.dateKey})` : 'Endless Mana Spire',
+          outcome: 'fallen',
+          grade: res.reachedFloor >= 15 ? 'S' : res.reachedFloor >= 8 ? 'A' : 'B',
+          durationSec: activeCombat.elapsed || activeCombat.time || 0,
+          peakHit: spStats.peakHit || 0,
+          maxCombo: activeCombat.maxCombo || 0,
+          floor: res.reachedFloor || activeCombat.endlessFloor || 1,
+          boonsCount: (activeCombat.spireBlessings || []).length,
+        });
+      }
       checkAchievements();
       LandMake.restAtHome(state);
       const msHtml = (res.newlyClaimedMilestones || []).length > 0
@@ -9698,6 +9772,8 @@
     switchScreen('combat');
   }
 
+  let hofChronicleFilter = 'all';
+
   function renderHallOfFameModal() {
     if (!el.hallOfFameModal || !HallOfFame || !LandMake.summarizeHallOfFame) return;
     const sum = LandMake.summarizeHallOfFame(state);
@@ -9713,9 +9789,11 @@
     }
 
     if (el.hofTabs) {
+      const rcCount = (state.runChronicles && Array.isArray(state.runChronicles.runs)) ? state.runChronicles.runs.length : 0;
       const tabs = [
         { id: 'sandbox', label: `🏟 Custom Boss Sandbox (20 Bosses)` },
         { id: 'titles', label: `🏆 Records & Mastery Titles (${b.unlockedCount}/${b.totalTitles})` },
+        { id: 'chronicles', label: `📜 Run Chronicles (${rcCount})` },
       ];
       el.hofTabs.innerHTML = tabs
         .map((t) => `<button class="btn ${hofActiveTab === t.id ? 'btn-primary' : ''}" data-hof-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
@@ -9776,6 +9854,71 @@
       });
       const launchBtn = document.getElementById('btn-hof-launch-sandbox');
       if (launchBtn) launchBtn.onclick = () => launchSandboxCombat();
+    } else if (hofActiveTab === 'chronicles' && RunChronicles && LandMake.summarizeRunChronicles) {
+      const rcSum = LandMake.summarizeRunChronicles(state, hofChronicleFilter);
+      const bestsHtml = rcSum.bestCards.map((bc) => `
+        <div style="padding:8px 10px;border-radius:9px;border:1.5px solid ${bc.best ? bc.color : '#d5bd8a'};background:${bc.best ? '#fffdf7' : '#f4ecd8'};font-size:0.74rem;">
+          <div style="font-weight:bold;">${bc.icon} ${bc.label}</div>
+          <div style="color:#4a351e;margin-top:3px;">${bc.summaryText}</div>
+          ${bc.best ? `<div class="muted" style="font-size:0.68rem;margin-top:2px;">Weapon: ${bc.best.weaponClass}${bc.best.buildName ? ` · ${bc.best.buildName}` : ''} · Grade ${bc.best.grade}</div>` : ''}
+        </div>
+      `).join('');
+
+      const filterHtml = rcSum.modes.map((m) =>
+        `<button class="btn${hofChronicleFilter === m.id ? ' btn-primary' : ''}" data-rc-filter="${m.id}" style="font-size:0.72rem;padding:3px 8px;">${m.icon} ${m.label}</button>`
+      ).join('');
+
+      const runsHtml = rcSum.runs.length > 0
+        ? rcSum.runs.map((run) => {
+            const meta = RunChronicles.MODE_BY_ID[run.mode] || { icon: '📜', color: '#d5bd8a' };
+            return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:9px;border:1.5px solid ${meta.color};background:#fffdf7;margin-bottom:6px;font-size:0.76rem;flex-wrap:wrap;">
+              <div>
+                <b>${meta.icon} ${run.title}</b>
+                <span style="margin-left:5px;padding:1px 6px;border-radius:999px;background:#2b1e14;color:#ffd43b;font-size:0.66rem;font-weight:700;">GRADE ${run.grade}</span>
+                <div style="color:#4a351e;font-size:0.72rem;margin-top:2px;">${RunChronicles.formatRunHeadline(run)}</div>
+                <div class="muted" style="font-size:0.68rem;">Weapon: ${run.weaponClass}${run.buildName ? ` · Build: ${run.buildName}` : ''} · Max Combo: ${run.maxCombo}</div>
+              </div>
+              <button class="btn" data-rc-copy="${run.id}" style="font-size:0.7rem;padding:4px 8px;">📋 Copy Run Card</button>
+            </div>`;
+          }).join('')
+        : '<div class="muted" style="padding:10px;text-align:center;font-size:0.77rem;">No archived runs for this filter yet! Complete a Spire climb, Labyrinth clear, Guild Contract, or Boss Rush to chronicle it here.</div>';
+
+      el.hofBody.innerHTML = `
+        <div class="muted" style="font-size:0.74rem;margin-bottom:6px;"><b>🏆 Personal-Best Endgame Plaques (Persisted Across NG+):</b></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:7px;margin-bottom:10px;">${bestsHtml}</div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+          ${filterHtml}
+          ${rcSum.totalStored > 0 ? '<button id="btn-rc-clear" class="btn" style="margin-left:auto;font-size:0.7rem;padding:3px 8px;">🗑 Clear History</button>' : ''}
+        </div>
+        ${runsHtml}
+      `;
+      el.hofBody.querySelectorAll('[data-rc-filter]').forEach((btn) => {
+        btn.onclick = () => {
+          hofChronicleFilter = btn.dataset.rcFilter || 'all';
+          renderHallOfFameModal();
+        };
+      });
+      el.hofBody.querySelectorAll('[data-rc-copy]').forEach((btn) => {
+        btn.onclick = () => {
+          const found = rcSum.runs.find((x) => x.id === btn.dataset.rcCopy);
+          if (!found) return;
+          const cardText = RunChronicles.formatRunCardText(found, (state.hero && state.hero.name) || 'Hero');
+          if (navigator && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(cardText).then(() => showToast('📋 Copied Run Chronicle Card to clipboard!')).catch(() => showToast('📜 Run Card ready!'));
+          } else {
+            showToast('📜 Run Card formatted!');
+          }
+        };
+      });
+      const clrBtn = document.getElementById('btn-rc-clear');
+      if (clrBtn) {
+        clrBtn.onclick = () => {
+          LandMake.clearRunChronicles(state);
+          autoSave();
+          showToast('🗑 Cleared recent Run Ledger (Personal Bests preserved!).');
+          renderHallOfFameModal();
+        };
+      }
     } else {
       const statCards = [
         ['⚔ Battles Won', r.battlesWon],
@@ -10601,6 +10744,7 @@
       if (target === 'build_workbench') { switchScreen('home'); openBuildWorkbenchModal('slots'); return; }
       if (target === 'star_forge') { switchScreen('home'); openStarForgeModal('forge'); return; }
       if (target === 'hall_of_fame') { switchScreen('home'); openHallOfFameModal('sandbox'); return; }
+      if (target === 'run_chronicles') { switchScreen('home'); openHallOfFameModal('chronicles'); return; }
       if (target === 'fishing_pier') { switchScreen('home'); openFishingPierModal('cast'); return; }
       if (target === 'seasonal_festivals') { switchScreen('home'); openSeasonalFestivalsModal('grounds'); return; }
       if (target === 'guild_hall') { switchScreen('home'); openGuildHallModal('contracts'); return; }

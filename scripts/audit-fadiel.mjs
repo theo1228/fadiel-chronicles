@@ -104,6 +104,7 @@ const loadOrder = [
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
   'data/seasonal_festivals.js',
+  'data/run_chronicles.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'engine/difficulty_manager.js',
@@ -113,7 +114,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, CommandPalette, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, CommandPalette, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -944,6 +945,21 @@ assertCheck(
     mainJsSrc.includes('executeCommandPaletteItem') &&
     gamepadUiSrc.includes('command-palette-modal'),
   'Quick-Command Palette (Ctrl+K / ⌘ Jump) parity (5 Categories, 33+ Static Entries, Dynamic Lands/Quests, Recent Jumps, UI & Gamepad)'
+);
+
+// 41. Endgame Run Chronicles Archive Parity Gate (4 Endgame Modes, 24-Run Cap, Personal Bests, Shareable Run Card, Save v7 & Hall of Fame Tab)
+assertCheck(
+  Boolean(RunChronicles) &&
+    RunChronicles.MAX_RUNS === 24 &&
+    Array.isArray(RunChronicles.MODES) &&
+    RunChronicles.MODES.length === 5 &&
+    typeof RunChronicles.recordEndgameRun === 'function' &&
+    typeof RunChronicles.formatRunCardText === 'function' &&
+    typeof RunChronicles.summarizeRunChronicles === 'function' &&
+    mainJsSrc.includes("hofActiveTab === 'chronicles'") &&
+    mainJsSrc.includes('recordRunChronicle') &&
+    mainJsSrc.includes("target === 'run_chronicles'"),
+  'Endgame Run Chronicles Archive parity (4 Endgame Modes, 24-Run Ledger, Personal Bests, Copy Run Card & Hall of Fame Tab)'
 );
 
 // Print summary

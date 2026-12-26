@@ -175,6 +175,11 @@
       ? require('./seasonal_festivals.js')
       : (root.LOM && root.LOM.SeasonalFestivals) || null;
 
+  const RunChronicles =
+    typeof module !== 'undefined' && module.exports
+      ? require('./run_chronicles.js')
+      : (root.LOM && root.LOM.RunChronicles) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -445,6 +450,11 @@
         totalCelebrations: 0,
         boughtStallsByCycle: {},
         activeBlessing: null,
+      },
+      runChronicles: RunChronicles ? RunChronicles.createDefaultRunChroniclesState() : {
+        runs: [],
+        personalBests: { spire: null, labyrinth: null, guild: null, boss_rush: null },
+        totalArchived: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -1889,6 +1899,22 @@
   function consumeFestivalBattle(state) {
     if (!SeasonalFestivals) return null;
     return SeasonalFestivals.consumeFestivalBattle(state);
+  }
+
+  // ==================== ENDGAME RUN CHRONICLES ARCHIVE WRAPPERS ====================
+  function recordRunChronicle(state, entry) {
+    if (!RunChronicles) return { ok: false, reason: 'Run Chronicles unavailable.' };
+    return RunChronicles.recordEndgameRun(state, entry);
+  }
+
+  function summarizeRunChronicles(state, modeFilter) {
+    if (!RunChronicles) return null;
+    return RunChronicles.summarizeRunChronicles(state, modeFilter);
+  }
+
+  function clearRunChronicles(state) {
+    if (!RunChronicles) return { ok: false };
+    return RunChronicles.clearRunHistory(state);
   }
 
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
@@ -3365,6 +3391,7 @@
         FishingPier,
         BuildLoadouts,
         SeasonalFestivals,
+        RunChronicles,
       },
       options
     );
@@ -3950,6 +3977,9 @@
     shiftFestivalSeason,
     buySeasonalStall,
     consumeFestivalBattle,
+    recordRunChronicle,
+    summarizeRunChronicles,
+    clearRunChronicles,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

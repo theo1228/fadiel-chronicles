@@ -76,6 +76,7 @@ for (const rel of [
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
   'data/seasonal_festivals.js',
+  'data/run_chronicles.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'data/save_schema.js',
@@ -6108,6 +6109,55 @@ check(
     cmdAfterRecent[0].id === 'fac_fishing' &&
     cmdAfterRecent[0].isRecent === true,
   'command_palette_categories_dynamic_lands_quests_scored_search_and_recent_jumps'
+);
+
+// === ENDGAME RUN CHRONICLES ARCHIVE: 4 MODES, 24-RUN CAP, PERSONAL BESTS, SHAREABLE CARD, SAVE v7 & NG+ ===
+const RunChronicles = sandbox.LOM.RunChronicles;
+const rcState = LandMake.createInitialGameState();
+const rcR1 = LandMake.recordRunChronicle(rcState, { mode: 'spire', title: 'Endless Mana Spire', floor: 9, boonsCount: 3, peakHit: 180, maxCombo: 22, durationSec: 120, grade: 'A' });
+const rcR2 = LandMake.recordRunChronicle(rcState, { mode: 'spire', title: 'Endless Mana Spire', floor: 16, boonsCount: 5, peakHit: 240, maxCombo: 34, durationSec: 215, grade: 'S' });
+const rcR3 = LandMake.recordRunChronicle(rcState, { mode: 'labyrinth', title: 'Mana Tree Labyrinth', outcome: 'conquered', tier: 7, boonsCount: 4, cursesCount: 2, petals: 14, durationSec: 185, grade: 'S' });
+const rcR4 = LandMake.recordRunChronicle(rcState, { mode: 'guild', title: 'Apex Duo: Flame & Tide', huntRank: 'S+', affixCount: 4, seals: 12, peakHit: 295, durationSec: 64.5, grade: 'S+' });
+const rcR5 = LandMake.recordRunChronicle(rcState, { mode: 'boss_rush', title: 'Boss Rush Coliseum', medal: 'gold', durationSec: 52.3, peakHit: 260, grade: 'S+' });
+const rcR6 = LandMake.recordRunChronicle(rcState, { mode: 'boss_rush', title: 'Boss Rush Coliseum', medal: 'silver', durationSec: 78.9, peakHit: 210, grade: 'A' });
+
+// Verify 24-run cap (6 + 20 = 26 -> trimmed to 24 while keeping guild run in ledger!)
+for (let i = 0; i < 20; i++) {
+  LandMake.recordRunChronicle(rcState, { mode: 'spire', title: `Climb #${i}`, floor: 3, boonsCount: 1, peakHit: 90, durationSec: 30, grade: 'B' });
+}
+
+const rcSumAll = LandMake.summarizeRunChronicles(rcState, 'all');
+const rcSumGuild = LandMake.summarizeRunChronicles(rcState, 'guild');
+const rcCard = RunChronicles.formatRunCardText(rcR4.run, 'Lumina');
+const rcCleared = LandMake.clearRunChronicles(rcState);
+
+// Save Schema v7 backfill & NG+ carryover
+const rcSaved = LandMake.serializeGameState(rcState);
+const rcLegacy = JSON.parse(rcSaved);
+delete rcLegacy.runChronicles;
+const rcBackfilled = LandMake.deserializeGameState(JSON.stringify(rcLegacy), { silent: true });
+LandMake.startNewGamePlus(rcState);
+
+check(
+  rcR1.ok && rcR1.isNewPersonalBest === true &&
+    rcR2.ok && rcR2.isNewPersonalBest === true &&
+    rcR3.ok && rcR4.ok && rcR5.ok &&
+    rcR6.ok && rcR6.isNewPersonalBest === false && // 78.9s slower than 52.3s PB!
+    rcSumAll.runs.length === 24 &&
+    rcSumAll.totalArchived === 26 &&
+    rcSumAll.bestCards.find((b) => b.mode === 'spire').best.floor === 16 &&
+    rcSumAll.bestCards.find((b) => b.mode === 'labyrinth').best.outcome === 'conquered' &&
+    rcSumAll.bestCards.find((b) => b.mode === 'guild').best.huntRank === 'S+' &&
+    rcSumAll.bestCards.find((b) => b.mode === 'boss_rush').best.durationSec === 52.3 &&
+    rcSumGuild.runs.length === 1 &&
+    rcCard.includes('Apex Duo: Flame & Tide') && rcCard.includes('Rank S+') &&
+    rcCleared.ok && rcCleared.preservedBests === 4 &&
+    rcState.runChronicles.runs.length === 0 &&
+    rcState.runChronicles.personalBests.spire.floor === 16 &&
+    rcBackfilled.ok &&
+    rcBackfilled.state.schemaVersion === 7 &&
+    Boolean(rcBackfilled.state.runChronicles),
+  'run_chronicles_4_modes_24_cap_personal_bests_card_clear_save_v7_and_ngplus'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);
