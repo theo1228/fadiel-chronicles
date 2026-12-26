@@ -7546,6 +7546,9 @@
     if (target === 'alchemy_satchel') { switchScreen('home'); openAlchemySatchelModal('elixirs'); return; }
     if (target === 'village_theater') { switchScreen('home'); openVillageTheaterModal('square'); return; }
     if (target === 'concert_hall') { switchScreen('home'); openConcertHallModal('sequencer'); return; }
+    if (target === 'star_forge') { switchScreen('home'); openStarForgeModal('forge'); return; }
+    if (target === 'hall_of_fame') { switchScreen('home'); openHallOfFameModal('titles'); return; }
+    if (target === 'fishing_pier') { switchScreen('home'); openFishingPierModal('cast'); return; }
   }
 
   function renderGrandAlmanacModal() {
@@ -7554,10 +7557,21 @@
     if (!sum) return;
 
     if (el.galmSummary) {
+      const spotP = sum.nextRecommendedPillar;
+      const nextC = sum.nextCrownTier;
+      const spotlightHtml = spotP
+        ? `<div style="margin-top:6px;padding:6px 9px;border-radius:8px;border:1.5px solid #e0a526;background:linear-gradient(180deg,#fff9e6,#fff2cc);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.75rem;">` +
+          `<span>🎯 <b>Fastest Path${nextC ? ` to ${nextC.icon} ${nextC.pctThreshold}% Crown` : ''}:</b> ${spotP.icon} <b>${spotP.name}</b> (${spotP.current}/${spotP.max} · ${spotP.pct}%)</span>` +
+          `<button class="btn btn-primary galm-spotlight-jump" data-jump="${spotP.jumpTarget}" style="padding:2px 9px;font-size:0.72rem;">↗ Go to ${spotP.jumpLabel}</button>` +
+          `</div>`
+        : `<div style="margin-top:6px;padding:6px 9px;border-radius:8px;border:1.5px solid #2b7a3d;background:#ebfbee;font-size:0.75rem;">👑 <b>100% Grand Chronicle Mastered!</b> Every single pillar across all of Fa'Diel is complete!</div>`;
       el.galmSummary.innerHTML =
         `Total Chronicle Completion: <b>${sum.totalPct}%</b> (${sum.completedPillars}/${sum.totalPillars} Pillars Mastered) · ` +
         `Title: <b>${sum.bonuses.icon} ${sum.bonuses.title}</b> · ` +
-        `Active Crown Bonus: <b>+${sum.bonuses.bonusAtk} ATK, +${sum.bonuses.bonusHp} HP, +${sum.bonuses.bonusLootPct}% Loot${sum.bonuses.bonusCrit ? `, +${Math.round(sum.bonuses.bonusCrit * 100)}% Crit` : ''}</b>`;
+        `Active Crown Bonus: <b>+${sum.bonuses.bonusAtk} ATK, +${sum.bonuses.bonusHp} HP, +${sum.bonuses.bonusLootPct}% Loot${sum.bonuses.bonusCrit ? `, +${Math.round(sum.bonuses.bonusCrit * 100)}% Crit` : ''}</b>` +
+        spotlightHtml;
+      const spotBtn = el.galmSummary.querySelector('.galm-spotlight-jump');
+      if (spotBtn) spotBtn.onclick = () => jumpToAlmanacPillar(spotBtn.dataset.jump);
     }
 
     if (el.galmCrownBar) {

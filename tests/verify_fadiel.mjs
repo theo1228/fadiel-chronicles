@@ -4790,18 +4790,19 @@ check(
   'spirit_sanctuary_save_v7_backfill_ngplus_carryover_and_audio_cues'
 );
 
-// === GRAND CHRONICLE UNIFIED ALMANAC v2: 20 PILLARS, 25/50/75/90/100% CROWNS, ETERNAL CROWN, NG+, SAVE v7 & AUDIO ===
+// === GRAND CHRONICLE UNIFIED ALMANAC v3: 23 PILLARS, FASTEST PATH SPOTLIGHT, 25/50/75/90/100% CROWNS, ETERNAL CROWN, NG+, SAVE v7 & AUDIO ===
 const gaState = LandMake.createInitialGameState();
 const gaInit = LandMake.summarizeGrandAlmanac(gaState);
 // Cannot claim 25% Crown before reaching 25%
 const earlyClaim = LandMake.claimGrandCrownTier(gaState, 'crown_25');
 
-// Push 5 full pillars to 100% -> 5/20 = 25.0%+
+// Push 6 full pillars to 100% -> 6/23 = 26.1%+
 gaState.endlessBestFloor = 20;
 gaState.worldEvents.chronicle.totalResolved = 12;
 gaState.hearthKitchen.cookbook.discoveredRecipes = HearthKitchen.RECIPE_CATALOG.map((r) => r.id);
 gaState.guildHall.trophyIds = GuildContracts.GUILD_CONTRACTS.map((c) => c.id);
 gaState.skyshipFleet.chartedRouteIds = SkyshipFleet.HORIZON_ROUTES.map((r) => r.id);
+gaState.concertHall.unlockedPieces = ConcertHall.CONCERT_PIECES.map((p) => p.id);
 const ga25 = LandMake.summarizeGrandAlmanac(gaState);
 const hpBeforeCrown = gaState.hero.maxHp;
 const goldBeforeCrown = gaState.gold;
@@ -4809,7 +4810,7 @@ const claim25 = LandMake.claimGrandCrownTier(gaState, 'crown_25');
 const dup25 = LandMake.claimGrandCrownTier(gaState, 'crown_25');
 const effCrown25 = LandMake.getEffectiveHeroStats(gaState);
 
-// Max all 20 pillars -> 100.0% Eternal Sovereign Crown!
+// Max all 23 pillars -> 100.0% Eternal Sovereign Crown!
 for (const id of Object.keys(Schemas.ARTIFACTS)) gaState.placedArtifacts[id] = { col: 0, row: 0 };
 gaState.completedQuests = Schemas.QUESTS.map((q) => q.id);
 gaState.jumiWorkshop.almanac.discoveredGems = Object.keys(JumiWorkshop.GEM_CATALOG);
@@ -4832,7 +4833,9 @@ for (const ac of ArcanaGrimoire.ARCANA_CATALOG) gaState.arcanaGrimoire.cardRanks
 gaState.alchemySatchel.totalBrewed = 10;
 for (const rid of Object.keys(AlchemySatchel.RELIC_AWAKENING_DEFS)) gaState.alchemySatchel.relicAwakenings[rid] = 3;
 for (const vil of VillageTheater.TOWNFOLK_CAST) gaState.villageTheater.hearts[vil.id] = 5;
-gaState.concertHall.unlockedPieces = ConcertHall.CONCERT_PIECES.map((p) => p.id);
+for (const leg of sandbox.LOM.StarForge.LEGENDARY_WEAPONS) gaState.starForge.forgedStars[leg.id] = 1;
+gaState.hallOfFame.unlockedTitles = sandbox.LOM.HallOfFame.MASTERY_TITLES.map((t) => t.id);
+for (const fi of sandbox.LOM.FishingPier.FISH_CATALOG) gaState.fishingPier.discovered[fi.id] = { count: 1, bestCm: fi.crownCm, crown: true };
 
 const ga100 = LandMake.summarizeGrandAlmanac(gaState);
 const claim90 = LandMake.claimGrandCrownTier(gaState, 'crown_90');
@@ -4850,7 +4853,9 @@ gaAudio.playCrownMilestone();
 const gaCues = sandbox.LOM.StorybookAudio.getAlmanacCueList();
 
 check(
-  gaInit.pillars.length === 20 &&
+  gaInit.pillars.length === 23 &&
+    Boolean(gaInit.nextRecommendedPillar) &&
+    gaInit.nextCrownTier && gaInit.nextCrownTier.id === 'crown_25' &&
     earlyClaim.ok === false &&
     ga25.totalPct >= 25 &&
     claim25.ok &&
@@ -4859,7 +4864,8 @@ check(
     effCrown25.grandCrownBonusAtk === 2 &&
     gaState.hero.maxHp >= hpBeforeCrown + 20 &&
     ga100.totalPct === 100 &&
-    ga100.completedPillars === 20 &&
+    ga100.completedPillars === 23 &&
+    ga100.nextRecommendedPillar === null &&
     claim90.ok &&
     claim100.ok &&
     effCrown100.hasEternalCrown === true &&
@@ -4869,7 +4875,7 @@ check(
     Boolean(gaBackfilled.state.grandAlmanac) &&
     gaState.grandAlmanac.claimedTiers.includes('crown_100') &&
     gaCues.includes('playCrownMilestone'),
-  'grand_almanac_20_pillars_5_crowns_eternal_badge_save_v7_ngplus_and_audio'
+  'grand_almanac_23_pillars_5_crowns_spotlight_eternal_badge_save_v7_ngplus_and_audio'
 );
 
 // === GUILD HALL ELEMENTAL BOSS CONTRACTS: 8 CONTRACTS, 6 AFFIXES, RANK C-S+, COMBAT ENFORCEMENT, QUARTERMASTER, RANKS, SAVE v7, NG+ & AUDIO ===

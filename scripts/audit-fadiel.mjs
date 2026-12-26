@@ -553,12 +553,12 @@ assertCheck(
   '8-Spirit Resonance Sanctuary parity (8 Spirits Lv.1-5, 4-Note Harmony Game, Harmonic Loom, 12/24/40 Milestones, Modal, HUD & Gamepad)'
 );
 
-// 23. Grand Chronicle Unified Almanac v2 & GitHub Pages Parity Gate (20 Pillars, 25/50/75/90/100% Crowns, Header/Home Buttons, Deep Jumps & pages.yml)
+// 23. Grand Chronicle Unified Almanac v3 & GitHub Pages Parity Gate (23 Pillars, 25/50/75/90/100% Crowns, Crown Spotlight, Deep Jumps & pages.yml)
 const pagesWorkflowExists = fs.existsSync(path.join(repoRoot, '.github/workflows/pages.yml'));
 assertCheck(
   Boolean(GrandAlmanac) &&
     Array.isArray(GrandAlmanac.PILLAR_DEFS) &&
-    GrandAlmanac.PILLAR_DEFS.length === 20 &&
+    GrandAlmanac.PILLAR_DEFS.length === 23 &&
     Array.isArray(GrandAlmanac.GRAND_CROWN_TIERS) &&
     GrandAlmanac.GRAND_CROWN_TIERS.length === 5 &&
     indexHtml.includes('id="btn-grand-almanac"') &&
@@ -568,9 +568,13 @@ assertCheck(
     mainJsSrc.includes('openGrandAlmanacModal') &&
     mainJsSrc.includes('jumpToAlmanacPillar') &&
     mainJsSrc.includes("target === 'concert_hall'") &&
+    mainJsSrc.includes("target === 'star_forge'") &&
+    mainJsSrc.includes("target === 'hall_of_fame'") &&
+    mainJsSrc.includes("target === 'fishing_pier'") &&
+    mainJsSrc.includes('galm-spotlight-jump') &&
     gamepadUiSrc.includes('grand-almanac-modal') &&
     pagesWorkflowExists,
-  'Grand Chronicle Unified Almanac v2 & GitHub Pages parity (20 Pillars, 25/50/75/90/100% Crowns, Deep Jumps, Title Refresh, Gamepad & pages.yml)'
+  'Grand Chronicle Unified Almanac v3 & GitHub Pages parity (23 Pillars, 25/50/75/90/100% Crowns, Spotlight, Deep Jumps, Gamepad & pages.yml)'
 );
 
 // 24. Guild Hall Elemental Boss Contracts Parity Gate (8 Contracts, Valid Bosses & Backgrounds, 6 Affixes, 5 Ranks, 6 Quartermaster Items, UI, HUD & Gamepad)

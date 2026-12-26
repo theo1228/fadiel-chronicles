@@ -2,16 +2,17 @@
   'use strict';
 
   /**
-   * Grand Chronicle Unified Almanac & Completionist Hub for Fa'Diel Chronicles.
+   * Grand Chronicle Unified Almanac v3 & Completionist Hub for Fa'Diel Chronicles.
    * Zero-build UMD/IIFE module — Save Schema v7 compatible (additive backfill).
    *
-   * Aggregates exact 0-100% progress across all 12 equal-weight gameplay pillars
-   * with category filters, 1-click deep jump targets, and 4 claimable permanent
-   * Grandmaster Crown Milestones (25% / 50% / 75% / 100% Eternal Sovereign Crown).
+   * Aggregates exact 0-100% progress across all 23 equal-weight gameplay pillars
+   * with category filters, 1-click deep jump targets, Fastest Path to Next Crown
+   * spotlight recommendations, and 5 claimable permanent Grandmaster Crown
+   * Milestones (25% / 50% / 75% / 90% / 100% Eternal Sovereign Crown).
    */
 
   const ALMANAC_CATEGORIES = [
-    { id: 'all', label: '✦ All 20 Pillars' },
+    { id: 'all', label: '✦ All 23 Pillars' },
     { id: 'world', label: '🗺 World & Village' },
     { id: 'craft', label: '⚒ Crafting & Home' },
     { id: 'combat', label: '⚔ Endgame & Combat' },
@@ -102,6 +103,9 @@
     { id: 'alchemy_satchel', category: 'craft', icon: '🧪', name: 'Alchemy & Relic Awakening', max: 12, jumpTarget: 'alchemy_satchel', jumpLabel: 'Alchemy Satchel' },
     { id: 'village_theater', category: 'world', icon: '🎭', name: 'Living Village Harmony', max: 36, jumpTarget: 'village_theater', jumpLabel: 'Village Theater' },
     { id: 'concert_hall', category: 'world', icon: '🎵', name: 'Grand Concert Hall Pieces', max: 5, jumpTarget: 'concert_hall', jumpLabel: 'Concert Hall' },
+    { id: 'star_forge', category: 'craft', icon: '✨', name: 'Celestial Star-Forge Arms', max: 6, jumpTarget: 'star_forge', jumpLabel: 'Star-Forge' },
+    { id: 'hall_of_fame', category: 'combat', icon: '🏆', name: 'Hall of Fame Mastery Titles', max: 8, jumpTarget: 'hall_of_fame', jumpLabel: 'Hall of Fame' },
+    { id: 'fishing_pier', category: 'world', icon: '🎣', name: 'River Catch Fishing Almanac', max: 12, jumpTarget: 'fishing_pier', jumpLabel: 'Fishing Pier' },
   ];
 
   function createDefaultAlmanacState() {
@@ -210,6 +214,17 @@
     if (pillarId === 'concert_hall') {
       return (s.concertHall && Array.isArray(s.concertHall.unlockedPieces)) ? s.concertHall.unlockedPieces.length : 0;
     }
+    if (pillarId === 'star_forge') {
+      const fs = (s.starForge && s.starForge.forgedStars) || {};
+      return Object.values(fs).filter((st) => st >= 1).length;
+    }
+    if (pillarId === 'hall_of_fame') {
+      return (s.hallOfFame && Array.isArray(s.hallOfFame.unlockedTitles)) ? s.hallOfFame.unlockedTitles.length : 0;
+    }
+    if (pillarId === 'fishing_pier') {
+      const disc = (s.fishingPier && s.fishingPier.discovered) || {};
+      return Object.keys(disc).length;
+    }
     return 0;
   }
 
@@ -304,10 +319,21 @@
       return Object.assign({}, t, { claimed, claimable });
     });
     const claimableCount = tiers.filter((t) => t.claimable).length;
+    const nextCrownTier = tiers.find((t) => !t.claimed) || null;
+    const incompletePillars = prog.pillars.filter((p) => !p.complete);
+    let nextRecommendedPillar = null;
+    if (incompletePillars.length > 0) {
+      const sorted = incompletePillars.slice().sort((a, b) =>
+        b.ratio - a.ratio || (a.max - a.current) - (b.max - b.current)
+      );
+      nextRecommendedPillar = sorted[0];
+    }
     return {
       ...prog,
       tiers,
       claimableCount,
+      nextCrownTier,
+      nextRecommendedPillar,
       bonuses,
       categories: ALMANAC_CATEGORIES,
     };
