@@ -233,6 +233,10 @@
       this.worldEventContext = null;
       this.worldEventElemDmgMult = 1.0;
       this.worldEventStaggerMult = 1.0;
+      this.jumiProfile = (this.heroStats && this.heroStats.jumiProfile) || null;
+      this.jumiProcCooldowns = {};
+      this.jumiProcFlashTimer = 0;
+      this.jumiProcFlashColor = '#72efdd';
       if (this.encounter && this.encounter.worldEventKind === 'rift' && this.encounter.anomaly) {
         const an = this.encounter.anomaly;
         this.worldEventContext = { kind: 'rift', anomaly: an };
@@ -536,7 +540,7 @@
       this.ambientSpiritHarvested = false;
       this.companionSyncWindow = null;
       this.lastCompanionBark = null;
-      this.stats = { damageDealt: 0, peakHit: 0, critsLanded: 0, airJuggles: 0, shadowsteps: 0, propsSmashed: 0, reactionsTriggered: 0, spiritCallsUsed: 0, parriesLanded: 0, instrumentsPlayed: 0, uniteArtsUsed: 0, spiritsCharmed: 0, totalKills: 0, xpCrystalsCollected: 0, stSparksUnlocked: 0, companionSyncFollowUps: 0 };
+      this.stats = { damageDealt: 0, peakHit: 0, critsLanded: 0, airJuggles: 0, shadowsteps: 0, propsSmashed: 0, reactionsTriggered: 0, spiritCallsUsed: 0, parriesLanded: 0, instrumentsPlayed: 0, uniteArtsUsed: 0, spiritsCharmed: 0, totalKills: 0, xpCrystalsCollected: 0, stSparksUnlocked: 0, companionSyncFollowUps: 0, jumiProcsTriggered: 0 };
       this.manaSpirit =
         (this.tileModifiers.totalMana || 0) >= 3 || this.encounter.isBossRush || this.encounter.isBossRematch || (this.storyBoon && this.storyBoon.forceSpirit)
           ? {
@@ -1272,6 +1276,84 @@
         };
       }
       return null;
+    }
+
+    getJumiHudSnapshot() {
+      const jp = this.jumiProfile;
+      if (!jp || (!jp.socketedGems?.length && !jp.activeSets?.length)) return null;
+      const sets = jp.activeSets || [];
+      const setNames = sets.slice(0, 2).map((s) => `${s.icon} ${s.name}`);
+      const label = setNames.length > 0
+        ? `💎 ${setNames.join(' · ')}`
+        : `💎 ${jp.socketedGems.length} JUMI CORE${jp.socketedGems.length === 1 ? '' : 'S'} ACTIVE`;
+      return {
+        socketedCount: jp.socketedGems ? jp.socketedGems.length : 0,
+        colors: Array.isArray(jp.colors) ? jp.colors.slice(0, 4) : [],
+        activeSets: sets.map((s) => ({ id: s.id, name: s.name, icon: s.icon, color: s.color })),
+        isSovereignCrown: Boolean(jp.isSovereignCrown),
+        flashTimer: this.jumiProcFlashTimer || 0,
+        flashColor: this.jumiProcFlashColor || '#72efdd',
+        label,
+      };
+    }
+
+    _triggerJumiProcs(triggerType, targetEnemy) {
+      const jp = this.jumiProfile;
+      if (!jp || !Array.isArray(jp.procs) || jp.procs.length === 0) return 0;
+      const cdMult = jp.procCdMult || 1.0;
+      const healBonusMult = 1 + (jp.healBonusPct || 0) / 100;
+      let fired = 0;
+
+      for (let i = 0; i < jp.procs.length; i++) {
+        const proc = jp.procs[i];
+        if (!proc || proc.trigger !== triggerType) continue;
+        const cdKey = `${proc.id}_${i}`;
+        if ((this.jumiProcCooldowns[cdKey] || 0) > 0) continue;
+
+        this.jumiProcCooldowns[cdKey] = Number(((proc.cooldownSec || 4.5) * cdMult).toFixed(2));
+        this.jumiProcFlashTimer = 0.65;
+        this.jumiProcFlashColor = proc.color || '#72efdd';
+        this.stats.jumiProcsTriggered = (this.stats.jumiProcsTriggered || 0) + 1;
+        fired += 1;
+
+        const cx = targetEnemy ? targetEnemy.x : this.player.x;
+        const cz = targetEnemy ? targetEnemy.z : this.player.z;
+        this._spawnBurst(cx, cz, 22, proc.color || '#72efdd', 16);
+        this._spawnGroundSigil(cx, cz, proc.color || '#72efdd');
+        this._spawnFloatingText(cx, cz - 62, `💎 ${proc.name}!`, proc.color || '#72efdd', true);
+        if (this.audio && this.audio.playGemProc) this.audio.playGemProc(proc.element);
+
+        if (proc.damage > 0) {
+          for (const foe of this.enemies) {
+            if (!foe || foe.hp <= 0) continue;
+            if (Math.hypot(foe.x - cx, (foe.z - cz) * 1.6) <= 155) {
+              foe.hp = Math.max(0, foe.hp - proc.damage);
+              foe.hitFlash = 0.14;
+              this.stats.damageDealt += proc.damage;
+              this._spawnFloatingText(foe.x, foe.z - 34, `${proc.icon} -${proc.damage}`, proc.color || '#ffe066', false);
+              if (foe.hp <= 0) this._handleEnemyDefeated(foe);
+            }
+          }
+        }
+        if (proc.stagger > 0) {
+          for (const foe of this.enemies) {
+            if (foe && foe.hp > 0 && foe.isBoss && foe.maxStagger > 0 && foe.breakTimer <= 0 && Math.hypot(foe.x - cx, (foe.z - cz) * 1.6) <= 170) {
+              foe.stagger = Math.min(foe.maxStagger, (foe.stagger || 0) + proc.stagger);
+              if (foe.stagger >= foe.maxStagger) this._triggerBossBreak(foe);
+            }
+          }
+        }
+        if (proc.heal > 0) {
+          const hAmt = Math.max(1, Math.round(proc.heal * healBonusMult));
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + hAmt);
+          this._spawnFloatingText(this.player.x, this.player.z - 52, `+${hAmt} HP`, '#98f5e1', false);
+        }
+        if (proc.stGain > 0) {
+          this.player.st = Math.min(100, this.player.st + proc.stGain);
+          this._spawnFloatingText(this.player.x, this.player.z - 68, `+${proc.stGain} ST`, '#ffe066', false);
+        }
+      }
+      return fired;
     }
 
     getBossRushPaceSnapshot() {
@@ -3605,6 +3687,12 @@
       }
       p.invuln = Math.max(0, p.invuln - dt);
       p.shadowstepCritTimer = Math.max(0, (p.shadowstepCritTimer || 0) - dt);
+      if (this.jumiProcFlashTimer > 0) this.jumiProcFlashTimer = Math.max(0, this.jumiProcFlashTimer - dt);
+      if (this.jumiProcCooldowns) {
+        for (const k of Object.keys(this.jumiProcCooldowns)) {
+          if (this.jumiProcCooldowns[k] > 0) this.jumiProcCooldowns[k] = Math.max(0, this.jumiProcCooldowns[k] - dt);
+        }
+      }
       if (p.overdriveTimer > 0) {
         p.overdriveTimer = Math.max(0, p.overdriveTimer - dt);
         if (Math.random() < dt * 14) {
@@ -3794,7 +3882,7 @@
           if (isFinisher || p.isDashStrike) {
             this._spawnBurst(e.x, e.z, 22, this._getWeaponColor(), 12);
           }
-          this._damageEnemy(e, dmg, p.facing, isHeavy || isFinisher || p.isDashStrike, false, { attackerX: p.x, breaksGuard: isHeavy });
+          this._damageEnemy(e, dmg, p.facing, isHeavy || isFinisher || p.isDashStrike, false, { attackerX: p.x, breaksGuard: isHeavy, isFinisher, isDashStrike: Boolean(p.isDashStrike) });
         }
       }
     }
@@ -3888,7 +3976,11 @@
       const isCrit = shadowCrit || (!isSpecial && Math.random() < critChance);
       if (shadowCrit) this.player.shadowstepCritTimer = 0;
       if (isCrit) {
-        totalDmg = Math.round(totalDmg * 1.5);
+        const jumiCritBonus = (this.jumiProfile && this.jumiProfile.critDmgBonus) || 0;
+        const shadowBonus = shadowCrit && this.jumiProfile && this.jumiProfile.shadowstepDmgMult > 1.0
+          ? this.jumiProfile.shadowstepDmgMult
+          : 1.0;
+        totalDmg = Math.round(totalDmg * (1.5 + jumiCritBonus) * shadowBonus);
         this.stats.critsLanded += 1;
       }
 
@@ -3904,7 +3996,8 @@
       if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0 && e.hp > 0) {
         const hammerMult = wc.id === 'hammer' ? 1.45 : 1.0;
         const chargeStag = isHeavy && this.player.isChargedStrike ? 1.9 : 1.0;
-        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0));
+        const jumiStagMult = (this.jumiProfile && this.jumiProfile.staggerMult) || 1.0;
+        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0) * jumiStagMult);
         e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + stagGain);
         if (e.stagger >= e.maxStagger) {
           this._triggerBossBreak(e);
@@ -3927,6 +4020,11 @@
       e.hitFlash = 0.14;
       this.comboCount += 1;
       if (this.comboCount > this.maxCombo) this.maxCombo = this.comboCount;
+      if (isCrit) this._triggerJumiProcs('crit', e);
+      if (isHeavy) this._triggerJumiProcs('heavy', e);
+      if (opts.isFinisher) this._triggerJumiProcs('finisher', e);
+      if (shadowCrit || opts.isDashStrike) this._triggerJumiProcs('shadowstep', e);
+      if (this.comboCount >= 6) this._triggerJumiProcs('combo6', e);
       this.comboTimer = 2.8;
       if (this.comboCount === 10 || this.comboCount === 15 || this.comboCount === 25) {
         const msTxt =
@@ -5202,6 +5300,7 @@
         p.invuln = 0.65;
         p.st = Math.min(100, p.st + 25);
         this.stats.parriesLanded += 1;
+        this._triggerJumiProcs('parry', attackerEnemy || null);
         const riposteDmg = Math.round((this.heroStats.totalAtk || 14) * 1.85);
         if (attackerEnemy && attackerEnemy.hp > 0) {
           this._damageEnemy(attackerEnemy, riposteDmg, p.facing, true, true, { breaksGuard: true, attackerX: p.x });
@@ -5232,6 +5331,7 @@
         const parryWin = 0.16 + swordParry + (this.heroStats.parryWindowBonus || 0);
         if (p.guardTime <= parryWin) {
           this.stats.parriesLanded += 1;
+          this._triggerJumiProcs('parry', attackerEnemy || null);
           const stBonus = swordParry > 0 ? 40 : 30;
           p.st = Math.min(100, p.st + stBonus);
           if (attackerEnemy) {

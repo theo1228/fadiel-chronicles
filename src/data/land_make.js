@@ -80,6 +80,11 @@
       ? require('./world_events.js')
       : (root.LOM && root.LOM.WorldEvents) || null;
 
+  const JumiWorkshop =
+    typeof module !== 'undefined' && module.exports
+      ? require('./jumi_workshop.js')
+      : (root.LOM && root.LOM.JumiWorkshop) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -204,6 +209,16 @@
         caravanPurchasesToday: [],
         relocatingEvents: {},
         chronicle: { totalResolved: 0, riftsStabilized: 0, caravansDefended: 0, surgesChanneled: 0, uniqueRiftsCleared: [], milestonesClaimed: [] },
+      },
+      jumiWorkshop: JumiWorkshop ? JumiWorkshop.createDefaultJumiState() : {
+        shards: 2,
+        nextGemSeq: 2,
+        gems: [{ uid: 'gem_1', gemId: 'pearl', tier: 1 }],
+        sockets: { weapon: [null, null], armor: [null, null] },
+        almanac: { discoveredGems: ['pearl'], discoveredSets: [], milestonesClaimed: [] },
+        totalPolishes: 0,
+        totalFusions: 0,
+        totalShardsFound: 2,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -555,7 +570,10 @@
     const weBonusHp = (WorldEvents && typeof WorldEvents.getChronicleBonuses === 'function')
       ? (WorldEvents.getChronicleBonuses(state).bonusHp || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp;
+    const jumiBonusHp = (JumiWorkshop && typeof JumiWorkshop.summarizeJumiBonuses === 'function')
+      ? (JumiWorkshop.summarizeJumiBonuses(state).hpBonus || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -882,6 +900,9 @@
   function completeRiftEncounter(state, anomalyId, battleLoot) {
     if (!WorldEvents) return { ok: false, reason: 'World Events module unavailable.' };
     const res = WorldEvents.completeRiftEncounter(state, anomalyId, battleLoot, Schemas);
+    if (res && res.ok && JumiWorkshop && typeof JumiWorkshop.awardJumiShards === 'function') {
+      res.jumiShardsGained = JumiWorkshop.awardJumiShards(state, 1, 'Mana Rift');
+    }
     if (res && res.newlyUnlockedMilestones && res.newlyUnlockedMilestones.length > 0) {
       evaluateResonances(state);
     }
@@ -891,9 +912,56 @@
   function completeCaravanDefense(state, battleLoot) {
     if (!WorldEvents) return { ok: false, reason: 'World Events module unavailable.' };
     const res = WorldEvents.completeCaravanDefense(state, battleLoot);
+    if (res && res.ok && JumiWorkshop && typeof JumiWorkshop.awardJumiShards === 'function') {
+      res.jumiShardsGained = JumiWorkshop.awardJumiShards(state, 1, 'Caravan Defense');
+    }
     if (res && res.newlyUnlockedMilestones && res.newlyUnlockedMilestones.length > 0) {
       evaluateResonances(state);
     }
+    return res;
+  }
+
+  // ==================== JUMI GEM-CORE WORKSHOP WRAPPERS ====================
+  function summarizeJumiWorkshop(state) {
+    if (!JumiWorkshop) return null;
+    return JumiWorkshop.summarizeWorkshop(state);
+  }
+
+  function getJumiBonuses(state) {
+    if (!JumiWorkshop) return null;
+    return JumiWorkshop.summarizeJumiBonuses(state);
+  }
+
+  function awardJumiShards(state, qty, sourceLabel) {
+    if (!JumiWorkshop) return 0;
+    return JumiWorkshop.awardJumiShards(state, qty, sourceLabel);
+  }
+
+  function cutJumiGem(state, gemId) {
+    if (!JumiWorkshop) return { ok: false, reason: 'Jumi Workshop unavailable.' };
+    const res = JumiWorkshop.cutBaseGem(state, gemId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function polishJumiGem(state, uid) {
+    if (!JumiWorkshop) return { ok: false, reason: 'Jumi Workshop unavailable.' };
+    const res = JumiWorkshop.polishGem(state, uid);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function fuseJumiGems(state, recipeId, uidA, uidB) {
+    if (!JumiWorkshop) return { ok: false, reason: 'Jumi Workshop unavailable.' };
+    const res = JumiWorkshop.fuseGems(state, recipeId, uidA, uidB);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function socketJumiGem(state, slotType, slotIdx, uid) {
+    if (!JumiWorkshop) return { ok: false, reason: 'Jumi Workshop unavailable.' };
+    const res = JumiWorkshop.socketGem(state, slotType, slotIdx, uid);
+    if (res && res.ok) evaluateResonances(state);
     return res;
   }
 
@@ -1285,6 +1353,9 @@
     const weChronicle = WorldEvents && typeof WorldEvents.getChronicleBonuses === 'function'
       ? WorldEvents.getChronicleBonuses(state)
       : { bonusAtk: 0, bonusHp: 0, bonusLootPct: 0, caravanDiscountPct: 0 };
+    const jumiBonuses = JumiWorkshop && typeof JumiWorkshop.summarizeJumiBonuses === 'function'
+      ? JumiWorkshop.summarizeJumiBonuses(state)
+      : { atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, speedBonus: 0, weaknessMultBonus: 0, critDmgBonus: 0, healBonusPct: 0, staggerMult: 1.0, shadowstepDmgMult: 1.0, procCdMult: 1.0, socketedGems: [], activeSets: [], colors: [], procs: [], isSovereignCrown: false };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -1295,6 +1366,7 @@
       bossRematchBonusAtk +
       spireBonusAtk +
       (weChronicle.bonusAtk || 0) +
+      (jumiBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -1326,12 +1398,16 @@
       worldEventsBonusAtk: weChronicle.bonusAtk || 0,
       worldEventsBonusHp: weChronicle.bonusHp || 0,
       worldEventsBonusLootPct: weChronicle.bonusLootPct || 0,
+      jumiBonusAtk: jumiBonuses.atkBonus || 0,
+      jumiBonusDef: jumiBonuses.defBonus || 0,
+      jumiBonusHp: jumiBonuses.hpBonus || 0,
+      jumiProfile: jumiBonuses,
       guestAura,
-      weaknessMult: cards.weaknessMult,
+      weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -1343,6 +1419,7 @@
         con.stMult *
         forged.weaponStMult *
         (1 + (fBonus.stMultBonus || 0)) *
+        (1 + (jumiBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -1350,6 +1427,7 @@
         (relic ? relic.speedMult || 1.0 : 1.0) *
         synSpd *
         (1 + forged.weaponSpeedBonus) *
+        (1 + (jumiBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
       instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (guestAura.instBonus || 0),
       dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (guestAura.lootBonusPct || 0),
@@ -1887,12 +1965,17 @@
       state.orchard.seeds[droppedSeedId] = (state.orchard.seeds[droppedSeedId] || 0) + 1;
     }
     let bossEggDrop = false;
+    let jumiShardsGained = 0;
     let finaleClearedNow = false;
     let superbossClearedNow = false;
     const artDef = Schemas.ARTIFACTS[artifactId];
+    const tileTotalMana = (pos && state.grid[pos.row] && state.grid[pos.row][pos.col] && state.grid[pos.row][pos.col].modifiers && state.grid[pos.row][pos.col].modifiers.totalMana) || 0;
     if ((artDef?.landType === 'boss' || artDef?.landType === 'finale' || artDef?.landType === 'secret_boss') && state.corral) {
       state.corral.eggs += 1;
       bossEggDrop = true;
+    }
+    if (JumiWorkshop && (artDef?.landType === 'boss' || artDef?.landType === 'finale' || artDef?.landType === 'secret_boss' || tileTotalMana >= 8)) {
+      jumiShardsGained = JumiWorkshop.awardJumiShards(state, 1, artDef ? artDef.landName : 'High-Mana Land');
     }
     if (artDef?.landType === 'finale') {
       state.finaleCleared = true;
@@ -1996,6 +2079,7 @@
       newlyUnlockedGuests,
       guestXpResult,
       surgeOutcome,
+      jumiShardsGained,
     };
   }
 
@@ -2144,6 +2228,7 @@
         ForgeCodex,
         DailyChallenges,
         WorldEvents,
+        JumiWorkshop,
       },
       options
     );
@@ -2477,6 +2562,7 @@
       relicId: state.hero.relicId || null,
       petSpecies: (state.corral && state.corral.activeSpecies) || 'rabite',
       golemLogic: (state.golem && state.golem.logic) || 'striker',
+      jumiSockets: JumiWorkshop && typeof JumiWorkshop.snapshotSockets === 'function' ? JumiWorkshop.snapshotSockets(state) : null,
       label: `${wc.icon} ${wc.name.split(' ')[0]}`,
     };
     state.loadoutPresets[slotId] = preset;
@@ -2503,6 +2589,10 @@
     }
     if (state.golem && preset.golemLogic && Schemas.GOLEM_LOGIC[preset.golemLogic]) {
       state.golem.logic = preset.golemLogic;
+    }
+    if (preset.jumiSockets && JumiWorkshop && typeof JumiWorkshop.restoreSockets === 'function') {
+      JumiWorkshop.restoreSockets(state, preset.jumiSockets);
+      evaluateResonances(state);
     }
     return { ok: true, slotId, preset, stats: getEffectiveHeroStats(state) };
   }
@@ -2620,6 +2710,13 @@
     buildCaravanDefenseEncounter,
     completeRiftEncounter,
     completeCaravanDefense,
+    summarizeJumiWorkshop,
+    getJumiBonuses,
+    awardJumiShards,
+    cutJumiGem,
+    polishJumiGem,
+    fuseJumiGems,
+    socketJumiGem,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

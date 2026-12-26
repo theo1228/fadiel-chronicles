@@ -778,7 +778,7 @@
       88% { opacity: 0.65; }
       100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
     }
-    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal {
+    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal {
       position: fixed;
       inset: 0;
       background: rgba(34, 24, 16, 0.68);
@@ -1050,6 +1050,7 @@
         <button id="btn-rename-weapon" class="btn">✍ Rename Weapon</button>
         <button id="btn-smart-loadout" class="btn">✨ Smart Loadout</button>
         <button id="btn-forge-codex" class="btn">📜 Forge Codex</button>
+        <button id="btn-jumi-workshop" class="btn btn-primary">💎 Jumi Gem-Cores</button>
       </div>
       <div class="muted" style="margin-top:6px;font-size:0.75rem;">
         <b>Elemental Counter Wheel (+25% WEAKNESS):</b> 🔥 Fire ↔ 💧 Water · ◆ Earth ↔ 🍃 Wind · ☀ Light ↔ ☾ Dark
@@ -1365,6 +1366,21 @@
     </div>
   </div>
 
+  <!-- JUMI GEM-CORE WORKSHOP MODAL -->
+  <div id="jumi-workshop-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Jumi Gem-Core Workshop">
+    <div class="modal-card" style="max-width:800px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">💎 Jumi Gem-Core Workshop</h2>
+          <div id="jumi-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button id="btn-jumi-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <div id="jumi-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px;"></div>
+      <div id="jumi-body" style="max-height:60vh;overflow-y:auto;padding-right:4px;display:flex;flex-direction:column;gap:9px;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -1390,17 +1406,18 @@
   <script src="src/data/quest_flowchart.js?v=52"></script>
   <script src="src/data/daily_challenges.js?v=60"></script>
   <script src="src/data/world_events.js?v=64"></script>
-  <script src="src/data/save_schema.js?v=64"></script>
-  <script src="src/data/land_make.js?v=64"></script>
+  <script src="src/data/jumi_workshop.js?v=65"></script>
+  <script src="src/data/save_schema.js?v=65"></script>
+  <script src="src/data/land_make.js?v=65"></script>
   <script src="src/engine/asset_loader.js?v=52"></script>
   <script src="src/data/biome_audio.js?v=52"></script>
-  <script src="src/engine/audio.js?v=64"></script>
+  <script src="src/engine/audio.js?v=65"></script>
   <script src="src/engine/difficulty_manager.js?v=55"></script>
   <script src="src/engine/companion_sync.js?v=52"></script>
-  <script src="src/engine/combat_25d.js?v=64"></script>
+  <script src="src/engine/combat_25d.js?v=65"></script>
   <script src="src/engine/sprites_lom.js?v=52"></script>
-  <script src="src/engine/renderer.js?v=64"></script>
-  <script src="src/engine/gamepad_ui.js?v=64"></script>
-  <script src="src/main.js?v=64"></script>
+  <script src="src/engine/renderer.js?v=65"></script>
+  <script src="src/engine/gamepad_ui.js?v=65"></script>
+  <script src="src/main.js?v=65"></script>
 </body>
 </html>

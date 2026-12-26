@@ -2091,12 +2091,38 @@
       });
     }
 
+    /** Crystalline lapidary click & harmonic shimmer when socketing a Jumi Star-Gem */
+    playGemSocket() {
+      [880.0, 1174.66, 1760.0].forEach((f, i) => {
+        this._tone(f, 0.22, 'sine', 0.09, null, i * 0.04);
+      });
+    }
+
+    /** Radiant prism arpeggio when fusing two Jumi Cores into a Mythic Star-Gem */
+    playGemFuse() {
+      [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0].forEach((f, i) => {
+        this._tone(f, 0.34, i % 2 === 0 ? 'triangle' : 'sine', 0.11, null, i * 0.045);
+      });
+    }
+
+    /** Short crystalline resonance ping when a socketed Jumi Gem Proc fires in combat */
+    playGemProc(element = 'light') {
+      const rootMap = { fire: 783.99, water: 659.25, earth: 523.25, wind: 880.0, light: 1046.5, dark: 587.33 };
+      const r = rootMap[element] || 880.0;
+      this._tone(r, 0.18, 'sine', 0.09, r * 1.25, 0);
+      this._tone(r * 1.5, 0.22, 'triangle', 0.07, null, 0.03);
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
 
     static getWorldEventCueList() {
       return ['playRiftWarp', 'playCaravanBell', 'playLeyLineSurge'];
+    }
+
+    static getJumiCueList() {
+      return ['playGemSocket', 'playGemFuse', 'playGemProc'];
     }
   }
 

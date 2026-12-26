@@ -83,6 +83,7 @@ const loadOrder = [
   'data/ring_ring_land.js',
   'data/daily_challenges.js',
   'data/world_events.js',
+  'data/jumi_workshop.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -90,7 +91,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, HomeWorkshops, InstrumentMagic, QuestFlowchart, RingRingLand, StoryArcs, StoryGuests, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, HomeWorkshops, InstrumentMagic, JumiWorkshop, QuestFlowchart, RingRingLand, StoryArcs, StoryGuests, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -413,6 +414,31 @@ assertCheck(
     rendererSrc.includes('getWorldEventHudSnapshot') &&
     gamepadUiSrc.includes('world-events-modal'),
   'Living 6x6 World Events parity (6 Elemental Rifts, Wandering Caravan, Ley-Line Surges, 3/6/12 Milestones, Almanac modal, HUD & Gamepad)'
+);
+
+// 18. Jumi Gem-Core Workshop Parity Gate (6 Base + 4 Mythic Cores, 6 Resonance Sets, 4/8/12 Milestones, Modal, HUD & Gamepad)
+const jumiBaseElements = new Set((JumiWorkshop && JumiWorkshop.BASE_GEM_IDS || []).map((id) => JumiWorkshop.GEM_CATALOG[id] && JumiWorkshop.GEM_CATALOG[id].element));
+assertCheck(
+  Boolean(JumiWorkshop) &&
+    Array.isArray(JumiWorkshop.BASE_GEM_IDS) &&
+    JumiWorkshop.BASE_GEM_IDS.length === 6 &&
+    jumiBaseElements.size === 6 &&
+    Array.isArray(JumiWorkshop.MYTHIC_GEM_IDS) &&
+    JumiWorkshop.MYTHIC_GEM_IDS.length === 4 &&
+    Object.keys(JumiWorkshop.GEM_CATALOG || {}).length === 10 &&
+    Array.isArray(JumiWorkshop.FUSION_RECIPES) &&
+    JumiWorkshop.FUSION_RECIPES.length === 4 &&
+    Array.isArray(JumiWorkshop.RESONANCE_SETS) &&
+    JumiWorkshop.RESONANCE_SETS.length === 6 &&
+    Array.isArray(JumiWorkshop.LAPIDARY_MILESTONES) &&
+    JumiWorkshop.LAPIDARY_MILESTONES.length === 3 &&
+    indexHtml.includes('id="btn-jumi-workshop"') &&
+    indexHtml.includes('id="jumi-workshop-modal"') &&
+    mainJsSrc.includes('openJumiWorkshopModal') &&
+    mainJsSrc.includes('renderJumiWorkshopModal') &&
+    rendererSrc.includes('getJumiHudSnapshot') &&
+    gamepadUiSrc.includes('jumi-workshop-modal'),
+  'Jumi Gem-Core Workshop parity (6 Base + 4 Mythic Cores, 6 Resonance Sets, 4/8/12 Milestones, Modal, HUD & Gamepad)'
 );
 
 // Print summary

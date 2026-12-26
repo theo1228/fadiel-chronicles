@@ -55,6 +55,7 @@ for (const rel of [
   'data/quest_flowchart.js',
   'data/daily_challenges.js',
   'data/world_events.js',
+  'data/jumi_workshop.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -73,6 +74,7 @@ for (const rel of [
 const SagaExpansion = sandbox.LOM.SagaExpansion;
 const DailyChallenges = sandbox.LOM.DailyChallenges;
 const WorldEvents = sandbox.LOM.WorldEvents;
+const JumiWorkshop = sandbox.LOM.JumiWorkshop;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -4192,6 +4194,142 @@ check(
     weAudioCues.includes('playCaravanBell') &&
     weAudioCues.includes('playLeyLineSurge'),
   'living_world_events_reshape_ngplus_save_v7_backfill_and_audio_cues'
+);
+
+// === JUMI GEM-CORE WORKSHOP: CUT, POLISH, TIER-INHERITING FUSION, 4 SOCKETS, 6 RESONANCE SETS, PROCS, PRESETS, NG+ & SAVE v7 ===
+const jState = LandMake.createInitialGameState();
+jState.gold = 900;
+jState.spiritCoins = 5;
+jState.essences = { earth: 10, fire: 10, water: 10, wind: 10, light: 10, dark: 10 };
+const jInitSum = LandMake.summarizeJumiWorkshop(jState);
+// Starter 2 shards + 1 Tier-1 Pearl Core
+LandMake.awardJumiShards(jState, 4, 'Test');
+const cutRuby = LandMake.cutJumiGem(jState, 'ruby');
+const cutSaph = LandMake.cutJumiGem(jState, 'sapphire');
+const cutOnyx = LandMake.cutJumiGem(jState, 'onyx');
+const cutEmerald = LandMake.cutJumiGem(jState, 'emerald');
+const cutPearl2 = LandMake.cutJumiGem(jState, 'pearl');
+const polRuby = LandMake.polishJumiGem(jState, cutRuby.gem.uid); // Ruby -> Tier 2
+const fuseAlex = LandMake.fuseJumiGems(jState, 'fuse_alexandrite', cutRuby.gem.uid, cutSaph.gem.uid); // Inherits Tier 2!
+const fuseOpal = LandMake.fuseJumiGems(jState, 'fuse_twilight_opal', cutPearl2.gem.uid, cutOnyx.gem.uid); // Tier 1
+
+check(
+  jInitSum.shards === 2 &&
+    jInitSum.gems.length === 1 &&
+    jInitSum.gems[0].gemId === 'pearl' &&
+    cutRuby.ok &&
+    cutSaph.ok &&
+    polRuby.ok &&
+    polRuby.gem.tier === 2 &&
+    fuseAlex.ok &&
+    fuseAlex.gem.gemId === 'alexandrite' &&
+    fuseAlex.inheritedTier === 2 &&
+    fuseOpal.ok &&
+    fuseOpal.gem.gemId === 'twilight_opal',
+  'jumi_workshop_starter_cut_polish_and_tier_inheriting_fusion'
+);
+
+// Socket 2 Mythics + Emerald + Starter Pearl across 4 sockets -> 4 Resonance Sets incl. Sovereign Jumi Heart + Lapidary Milestone!
+const sW0 = LandMake.socketJumiGem(jState, 'weapon', 0, fuseAlex.gem.uid);
+const sW1 = LandMake.socketJumiGem(jState, 'weapon', 1, fuseOpal.gem.uid);
+const sA0 = LandMake.socketJumiGem(jState, 'armor', 0, cutEmerald.gem.uid);
+const sA1 = LandMake.socketJumiGem(jState, 'armor', 1, 'gem_1');
+const jEff = LandMake.getEffectiveHeroStats(jState);
+const jActiveSetIds = new Set(jEff.jumiProfile.activeSets.map((s) => s.id));
+
+check(
+  sW0.ok &&
+    sW1.ok &&
+    sA0.ok &&
+    sA1.ok &&
+    jActiveSetIds.has('alexandrite_prism') &&
+    jActiveSetIds.has('onyx_eclipse') &&
+    jActiveSetIds.has('emerald_bastion') &&
+    jActiveSetIds.has('sovereign_jumi_heart') &&
+    jEff.jumiProfile.isSovereignCrown === true &&
+    jEff.jumiProfile.procCdMult === 0.8 &&
+    jEff.jumiBonusAtk > 0 &&
+    jEff.jumiBonusDef > 0 &&
+    jEff.jumiBonusHp > 0 &&
+    jState.hero.maxHp >= 110 + jEff.jumiBonusHp &&
+    jEff.jumiProfile.almanac.tier >= 2,
+  'jumi_workshop_4_sockets_resonance_sets_sovereign_crown_and_milestones'
+);
+
+// Combat procs, Sovereign cooldown scaling & HUD snapshot
+const jCombat = new Combat25D({
+  encounterId: 'moss_glade_skirmish',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'earth' },
+  heroStats: jEff,
+  hero: jState.hero,
+  corral: jState.corral,
+  golem: jState.golem,
+});
+const jHud = jCombat.getJumiHudSnapshot();
+const jFoe = jCombat.enemies[0];
+jFoe.hp = 400;
+jFoe.maxHp = 400;
+jFoe.x = jCombat.player.x + 50;
+jFoe.z = jCombat.player.z;
+const hpBeforeProc = jFoe.hp;
+const fired1 = jCombat._triggerJumiProcs('crit', jFoe);
+const fired2Immediate = jCombat._triggerJumiProcs('crit', jFoe); // On cooldown!
+check(
+  jHud &&
+    jHud.socketedCount === 4 &&
+    jHud.isSovereignCrown === true &&
+    jHud.colors.length === 4 &&
+    fired1 >= 1 &&
+    fired2Immediate === 0 &&
+    jFoe.hp < hpBeforeProc &&
+    jCombat.stats.jumiProcsTriggered >= 1 &&
+    jCombat.jumiProcFlashTimer > 0,
+  'jumi_workshop_combat_procs_cooldown_and_hud_snapshot'
+);
+
+// Loadout Preset A saves & restores all 4 Jumi sockets + Rift awards Raw Jumi Shard
+const presetSave = LandMake.saveLoadoutPreset(jState, 'A');
+LandMake.socketJumiGem(jState, 'weapon', 0, null);
+LandMake.socketJumiGem(jState, 'armor', 1, null);
+const afterClearCount = JumiWorkshop.getSocketedGems(jState).length;
+const presetLoad = LandMake.applyLoadoutPreset(jState, 'A');
+const afterRestoreCount = JumiWorkshop.getSocketedGems(jState).length;
+const shardsBeforeRift = jState.jumiWorkshop.shards;
+const riftShardRes = LandMake.completeRiftEncounter(jState, 'pyroclasm_rift', { gold: 20 });
+check(
+  presetSave.ok &&
+    afterClearCount === 2 &&
+    presetLoad.ok &&
+    afterRestoreCount === 4 &&
+    riftShardRes.jumiShardsGained === 1 &&
+    jState.jumiWorkshop.shards === shardsBeforeRift + 1,
+  'jumi_workshop_loadout_presets_and_shard_drops'
+);
+
+// Save Schema v7 backfill, NG+ carryover & Audio cues
+const jSaved = LandMake.serializeGameState(jState);
+const jLegacy = JSON.parse(jSaved);
+delete jLegacy.jumiWorkshop;
+const jBackfilled = LandMake.deserializeGameState(JSON.stringify(jLegacy), { silent: true });
+const gemCountBeforeNg = jState.jumiWorkshop.gems.length;
+LandMake.startNewGamePlus(jState);
+const jAudio = new sandbox.LOM.StorybookAudio();
+jAudio.playGemSocket();
+jAudio.playGemFuse();
+jAudio.playGemProc('fire');
+const jCues = sandbox.LOM.StorybookAudio.getJumiCueList();
+
+check(
+  jBackfilled.ok &&
+    jBackfilled.state.schemaVersion === 7 &&
+    jBackfilled.state.jumiWorkshop.shards === 2 &&
+    jBackfilled.state.jumiWorkshop.gems.length === 1 &&
+    jState.jumiWorkshop.gems.length === gemCountBeforeNg &&
+    JumiWorkshop.getSocketedGems(jState).length === 4 &&
+    jCues.includes('playGemSocket') &&
+    jCues.includes('playGemFuse') &&
+    jCues.includes('playGemProc'),
+  'jumi_workshop_save_v7_backfill_ngplus_carryover_and_audio_cues'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

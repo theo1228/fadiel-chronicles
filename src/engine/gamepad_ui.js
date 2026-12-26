@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const jw = document.getElementById('jumi-workshop-modal');
+        if (jw && !jw.classList.contains('hidden')) return jw;
         const we = document.getElementById('world-events-modal');
         if (we && !we.classList.contains('hidden')) return we;
         const db = document.getElementById('daily-board-modal');

@@ -481,6 +481,40 @@
         ctx.restore();
       }
 
+      // Jumi Gem-Core Workshop: Orbiting crystalline facets around the Hero!
+      const jumiVisual = combat.getJumiHudSnapshot ? combat.getJumiHudSnapshot() : null;
+      if (jumiVisual && jumiVisual.colors && jumiVisual.colors.length > 0) {
+        ctx.save();
+        const t = combat.time || 0;
+        const flare = jumiVisual.flashTimer > 0 ? 1 + jumiVisual.flashTimer * 0.75 : 1.0;
+        if (jumiVisual.isSovereignCrown) {
+          ctx.strokeStyle = 'rgba(255, 224, 102, 0.55)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(0, -22, 27 * flare, 10 * flare, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        const nGems = jumiVisual.colors.length;
+        for (let gi = 0; gi < nGems; gi++) {
+          const ang = t * 2.4 + (gi * Math.PI * 2) / nGems;
+          const gx = Math.cos(ang) * 24 * flare;
+          const gy = -22 + Math.sin(ang) * 9 * flare;
+          const sz = (jumiVisual.flashTimer > 0 ? 5.2 : 3.8);
+          ctx.fillStyle = jumiVisual.colors[gi] || '#72efdd';
+          ctx.strokeStyle = '#fffaf0';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(gx, gy - sz);
+          ctx.lineTo(gx + sz * 0.75, gy);
+          ctx.lineTo(gx, gy + sz);
+          ctx.lineTo(gx - sz * 0.75, gy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       // Flowing storybook scarf (Step 8 Wardrobe Palette!)
       const outfits = root.LOM && root.LOM.Schemas && root.LOM.Schemas.HERO_OUTFITS;
       const outfit = (outfits && heroState && outfits[heroState.outfitId]) || {
@@ -2890,6 +2924,38 @@
         ctx.font = 'bold 9.8px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(weLabel, pillX + pillW / 2, weY + 13.5);
+        ctx.restore();
+      }
+
+      // Jumi Gem-Core Resonance HUD Pill (stacked cleanly below all upper plaques!)
+      const jumiHud = combat.getJumiHudSnapshot ? combat.getJumiHudSnapshot() : null;
+      if (jumiHud) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const jumiY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0) +
+          (rmPace ? 24 : 0) +
+          (spireHud ? 24 : 0) +
+          (weHud ? 24 : 0);
+        const jLabel = jumiHud.label;
+        const pillW = Math.max(168, Math.min(312, jLabel.length * 6.3 + 22));
+        const pillX = this.w - pillW - 14;
+        const glowing = jumiHud.flashTimer > 0;
+        ctx.fillStyle = glowing ? 'rgba(54, 34, 72, 0.96)' : 'rgba(26, 30, 48, 0.92)';
+        ctx.strokeStyle = glowing ? jumiHud.flashColor : (jumiHud.isSovereignCrown ? '#ffe066' : '#72efdd');
+        ctx.lineWidth = glowing ? 2.1 : 1.4;
+        ctx.beginPath();
+        ctx.roundRect(pillX, jumiY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = jumiHud.isSovereignCrown ? '#fff3b0' : '#e0fbfc';
+        ctx.font = 'bold 9.8px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(jLabel, pillX + pillW / 2, jumiY + 13.5);
         ctx.restore();
       }
 

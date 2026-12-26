@@ -54,6 +54,7 @@
       ForgeCodex,
       DailyChallenges,
       WorldEvents,
+      JumiWorkshop,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -314,6 +315,22 @@
           caravanPurchasesToday: [],
           relocatingEvents: {},
           chronicle: { totalResolved: 0, riftsStabilized: 0, caravansDefended: 0, surgesChanneled: 0, uniqueRiftsCleared: [], milestonesClaimed: [] },
+        };
+      }
+
+      // Jumi Gem-Core Workshop backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (JumiWorkshop && typeof JumiWorkshop.ensureJumiState === 'function') {
+        JumiWorkshop.ensureJumiState(parsed);
+      } else if (!parsed.jumiWorkshop || typeof parsed.jumiWorkshop !== 'object') {
+        parsed.jumiWorkshop = {
+          shards: 2,
+          nextGemSeq: 2,
+          gems: [{ uid: 'gem_1', gemId: 'pearl', tier: 1 }],
+          sockets: { weapon: [null, null], armor: [null, null] },
+          almanac: { discoveredGems: ['pearl'], discoveredSets: [], milestonesClaimed: [] },
+          totalPolishes: 0,
+          totalFusions: 0,
+          totalShardsFound: 2,
         };
       }
 

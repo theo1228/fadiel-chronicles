@@ -13,6 +13,7 @@
   const LandMake = window.LOM.LandMake;
   const DailyChallenges = window.LOM.DailyChallenges || null;
   const WorldEvents = window.LOM.WorldEvents || null;
+  const JumiWorkshop = window.LOM.JumiWorkshop || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -60,6 +61,12 @@
     weActiveGrid: document.getElementById('we-active-grid'),
     weForecast: document.getElementById('we-forecast'),
     weChronicle: document.getElementById('we-chronicle'),
+    btnJumiWorkshop: document.getElementById('btn-jumi-workshop'),
+    jumiWorkshopModal: document.getElementById('jumi-workshop-modal'),
+    btnJumiClose: document.getElementById('btn-jumi-close'),
+    jumiSummary: document.getElementById('jumi-summary'),
+    jumiTabs: document.getElementById('jumi-tabs'),
+    jumiBody: document.getElementById('jumi-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -4317,7 +4324,7 @@
         speaker: `World Events Chronicle (${riftRes.chronicle.totalResolved} Resolved · ${riftRes.chronicle.title})`,
         body: 'The swirling dimensional tear seals shut in a shower of prismatic sparks, leaving rich mana crystal shards in its wake!',
         rewardsHtml:
-          `<div class="artifact-reward">🌀 Spoils: <b>+${riftRes.totalGold}g</b> · <b>+${riftRes.essenceQty} ${riftRes.essenceElement} Essence</b> · <b>+1 ${riftRes.rewardMaterial}</b> · <b>+${riftRes.spiritCoinsGained} ✨ Spirit Coin</b>!</div>` +
+          `<div class="artifact-reward">🌀 Spoils: <b>+${riftRes.totalGold}g</b> · <b>+${riftRes.essenceQty} ${riftRes.essenceElement} Essence</b> · <b>+1 ${riftRes.rewardMaterial}</b> · <b>+${riftRes.spiritCoinsGained} ✨ Spirit Coin</b>${riftRes.jumiShardsGained ? ` · <b>+${riftRes.jumiShardsGained} 💎 Raw Jumi Shard</b>` : ''}!</div>` +
           msHtml,
         btnLabel: 'Return to 6×6 World Map 🗺',
         onConfirm: () => switchScreen('overworld'),
@@ -4341,7 +4348,7 @@
         speaker: `Wandering Peddler Guild (${carRes.chronicle.totalResolved} Resolved)`,
         body: '"Splendid swordwork, traveler! Our wagons and starlight crates are safe — enjoy an extra 15% Gratitude Discount and our hidden Starlight Cache!"',
         rewardsHtml:
-          `<div class="artifact-reward">🐪 Bounty: <b>+${carRes.totalGold}g</b> · <b>+${carRes.spiritCoinsGained} ✨ Spirit Coin</b> · <b>🎁 Starlight Cache Unlocked</b> · <b>+15% Caravan Discount Today!</b></div>` +
+          `<div class="artifact-reward">🐪 Bounty: <b>+${carRes.totalGold}g</b> · <b>+${carRes.spiritCoinsGained} ✨ Spirit Coin</b>${carRes.jumiShardsGained ? ` · <b>+${carRes.jumiShardsGained} 💎 Raw Jumi Shard</b>` : ''} · <b>🎁 Starlight Cache Unlocked</b> · <b>+15% Caravan Discount Today!</b></div>` +
           msHtml,
         choices: [
           {
@@ -4421,6 +4428,9 @@
       for (const m of so.newlyUnlockedMilestones || []) {
         rewardHtml += `<div class="artifact-reward">${m.icon} <b>WORLD EVENT MILESTONE: ${m.title}!</b> ${m.desc}</div>`;
       }
+    }
+    if (outcome.jumiShardsGained > 0) {
+      rewardHtml += `<div class="artifact-reward">💎 <b>JUMI SHARD FOUND:</b> +${outcome.jumiShardsGained} Raw Jumi Shard for the Jumi Gem-Core Workshop!</div>`;
     }
     if (newArt) {
       const artThumb = newArt.iconImg
@@ -5656,6 +5666,282 @@
 
   if (el.btnWorldEventsClose) el.btnWorldEventsClose.onclick = () => closeWorldEventsModal();
 
+  // ==================== JUMI GEM-CORE WORKSHOP MODAL ====================
+  let jumiActiveTab = 'sockets';
+  let jumiSelectedSlot = { slotType: 'weapon', slotIdx: 0 };
+
+  function renderJumiWorkshopModal() {
+    if (!el.jumiWorkshopModal || !JumiWorkshop || !LandMake.summarizeJumiWorkshop) return;
+    const sum = LandMake.summarizeJumiWorkshop(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.jumiSummary) {
+      el.jumiSummary.innerHTML =
+        `Raw Shards: <b>💎 ${sum.shards}</b> · Gold: <b>${state.gold}g</b> · Spirit Coins: <b>✨ ${state.spiritCoins || 0}</b> · ` +
+        `Active Bonuses: <b>+${b.atkBonus} ATK, +${b.defBonus} DEF, +${b.hpBonus} HP, +${Math.round(b.critBonus * 100)}% Crit</b> · ` +
+        `Almanac: <b>${b.almanac.discoveredCount}/${b.almanac.totalDiscoverables}</b>`;
+    }
+
+    if (el.jumiTabs) {
+      const tabs = [
+        { id: 'sockets', label: `💎 Sockets & Satchel (${sum.gems.length})` },
+        { id: 'cut', label: `✂ Cut Base Gems (💎 ${sum.shards})` },
+        { id: 'fuse', label: '🌟 Facet Fusion (4 Mythics)' },
+        { id: 'almanac', label: `📖 Lapidary Almanac (${b.almanac.discoveredCount}/${b.almanac.totalDiscoverables})` },
+      ];
+      el.jumiTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${jumiActiveTab === t.id ? 'btn-primary' : ''}" data-jumi-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.jumiTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          jumiActiveTab = btn.dataset.jumiTab || 'sockets';
+          renderJumiWorkshopModal();
+        };
+      });
+    }
+
+    if (!el.jumiBody) return;
+
+    if (jumiActiveTab === 'sockets') {
+      const renderSlotCard = (slotType, idx) => {
+        const g = sum.sockets[slotType][idx];
+        const sel = jumiSelectedSlot.slotType === slotType && jumiSelectedSlot.slotIdx === idx;
+        const label = slotType === 'weapon' ? `⚔ Weapon Socket ${idx + 1}` : `🛡 Armor Socket ${idx + 1}`;
+        return (
+          `<div style="padding:8px 10px;border-radius:9px;border:2px solid ${sel ? '#c8553d' : (g ? g.color : '#d5bd8a')};background:${sel ? '#fff4e0' : '#fffdf6'};font-size:0.78rem;">` +
+          `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">` +
+          `<b>${label}</b>` +
+          `<button class="btn ${sel ? 'btn-primary' : ''} jumi-sel-slot" data-slot-type="${slotType}" data-slot-idx="${idx}" style="padding:2px 7px;font-size:0.7rem;">${sel ? '★ Target' : 'Select'}</button>` +
+          `</div>` +
+          (g
+            ? `<div style="margin-top:5px;"><b>${g.icon} ${g.name}</b> <span style="font-size:0.7rem;padding:1px 5px;border-radius:5px;background:#2d2018;color:${g.color};">T${g.tier} ${g.tierLabel}</span></div>` +
+              `<div class="muted" style="font-size:0.72rem;margin-top:2px;">${g.proc ? `Proc: ${g.proc.name} (${g.proc.desc})` : ''}</div>` +
+              `<button class="btn jumi-unsocket-btn" data-slot-type="${slotType}" data-slot-idx="${idx}" style="margin-top:5px;padding:2px 7px;font-size:0.7rem;">↩ Unsocket</button>`
+            : `<div class="muted" style="margin-top:6px;">Empty Socket — select this slot and click any Gem below to equip free!</div>`) +
+          `</div>`
+        );
+      };
+
+      const activeSetsHtml = b.activeSets.length > 0
+        ? b.activeSets
+            .map(
+              (s) =>
+                `<div style="padding:5px 8px;border-radius:7px;border:1.5px solid ${s.color};background:#231b35;color:#fff8ec;font-size:0.76rem;">` +
+                `<b>${s.icon} ${s.name} ACTIVE</b> — ${s.desc}` +
+                `</div>`
+            )
+            .join('')
+        : `<div class="muted" style="font-size:0.76rem;">Socket complementary pairs across Weapon &amp; Armor (e.g. Pearl + Sapphire, Ruby + Topaz, or 2 Mythic Cores) to awaken Named Jumi Resonance Sets!</div>`;
+
+      const gemCardsHtml = sum.gems.length > 0
+        ? sum.gems
+            .map((g) => {
+              const nextMeta = g.tier < 3 ? JumiWorkshop.getPolishTierMeta(g.tier + 1) : null;
+              const statsTxt = [
+                g.atk ? `+${g.atk} ATK` : '',
+                g.def ? `+${g.def} DEF` : '',
+                g.hp ? `+${g.hp} HP` : '',
+                g.crit ? `+${Math.round(g.crit * 100)}% Crit` : '',
+                g.stMult ? `+${Math.round(g.stMult * 100)}% ST` : '',
+                g.speed ? `+${Math.round(g.speed * 100)}% Spd` : '',
+              ].filter(Boolean).join(' · ');
+              const eqTag = g.equippedAt
+                ? `<span style="font-size:0.7rem;color:#2b7a3d;font-weight:bold;">Equipped (${g.equippedAt.slotType} #${g.equippedAt.slotIdx + 1})</span>`
+                : '';
+              return (
+                `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 9px;border-radius:8px;border:1.5px solid ${g.color};background:#fffdf6;font-size:0.78rem;">` +
+                `<div>` +
+                `<b>${g.icon} ${g.name}</b> <span style="font-size:0.7rem;padding:1px 5px;border-radius:5px;background:#2d2018;color:${g.color};">T${g.tier} ${g.tierLabel}</span> ${eqTag}<br>` +
+                `<span style="color:#4b3622;">${statsTxt}</span>` +
+                (g.proc ? `<br><span class="muted">⚡ ${g.proc.name}: ${g.proc.desc}</span>` : '') +
+                `</div>` +
+                `<div style="display:flex;gap:5px;flex-wrap:wrap;">` +
+                `<button class="btn btn-primary jumi-equip-btn" data-uid="${g.uid}" style="padding:4px 9px;font-size:0.73rem;">💎 Socket → ${jumiSelectedSlot.slotType === 'weapon' ? 'W' : 'A'}${jumiSelectedSlot.slotIdx + 1}</button>` +
+                (nextMeta
+                  ? `<button class="btn jumi-polish-btn" data-uid="${g.uid}" style="padding:4px 8px;font-size:0.73rem;">✨ Polish T${nextMeta.tier} (${nextMeta.goldCost}g · ${nextMeta.essenceCost} ${g.element}${nextMeta.spiritCoinCost ? ` · ${nextMeta.spiritCoinCost} Coin` : ''})</button>`
+                  : `<span style="font-size:0.72rem;color:#b87b00;font-weight:bold;padding:4px;">★ MAX T3</span>`) +
+                `</div>` +
+                `</div>`
+              );
+            })
+            .join('')
+        : `<div class="muted">No Gems in satchel yet — open the ✂ Cut Base Gems tab!</div>`;
+
+      el.jumiBody.innerHTML =
+        `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">` +
+        renderSlotCard('weapon', 0) +
+        renderSlotCard('weapon', 1) +
+        renderSlotCard('armor', 0) +
+        renderSlotCard('armor', 1) +
+        `</div>` +
+        `<div style="display:flex;flex-direction:column;gap:5px;">${activeSetsHtml}</div>` +
+        `<div style="font-weight:bold;font-size:0.82rem;margin-top:2px;">🎒 Jumi Gem Satchel (${sum.gems.length})</div>` +
+        `<div style="display:flex;flex-direction:column;gap:6px;">${gemCardsHtml}</div>`;
+
+      el.jumiBody.querySelectorAll('.jumi-sel-slot').forEach((btn) => {
+        btn.onclick = () => {
+          jumiSelectedSlot = { slotType: btn.dataset.slotType, slotIdx: Number(btn.dataset.slotIdx) };
+          renderJumiWorkshopModal();
+        };
+      });
+      el.jumiBody.querySelectorAll('.jumi-unsocket-btn').forEach((btn) => {
+        btn.onclick = () => {
+          LandMake.socketJumiGem(state, btn.dataset.slotType, Number(btn.dataset.slotIdx), null);
+          if (audio && audio.playSwap) audio.playSwap();
+          autoSave();
+          renderTopStatus();
+          if (screen === 'home') renderHomeHub();
+          renderJumiWorkshopModal();
+        };
+      });
+      el.jumiBody.querySelectorAll('.jumi-equip-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.socketJumiGem(state, jumiSelectedSlot.slotType, jumiSelectedSlot.slotIdx, btn.dataset.uid);
+          if (res.ok) {
+            if (audio && audio.playGemSocket) audio.playGemSocket();
+            if (res.newlyUnlockedSets && res.newlyUnlockedSets.length > 0) {
+              showToast(`💎 Jumi Resonance Awakened: ${res.newlyUnlockedSets.map((s) => `${s.icon} ${s.name}`).join(', ')}!`);
+            }
+            if (res.newlyUnlockedMilestones && res.newlyUnlockedMilestones.length > 0) {
+              const m = res.newlyUnlockedMilestones[0];
+              showToast(`${m.icon} Lapidary Milestone: ${m.title}! ${m.desc}`);
+            }
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            renderJumiWorkshopModal();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+      el.jumiBody.querySelectorAll('.jumi-polish-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.polishJumiGem(state, btn.dataset.uid);
+          if (res.ok) {
+            if (audio && audio.playGemSocket) audio.playGemSocket();
+            showToast(`✨ Polished ${res.gem.icon} ${res.gem.name} to Tier ${res.gem.tier} (${res.gem.tierLabel})!`);
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            renderJumiWorkshopModal();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+    } else if (jumiActiveTab === 'cut') {
+      const cutHtml = JumiWorkshop.BASE_GEM_IDS.map((gId) => {
+        const def = JumiWorkshop.GEM_CATALOG[gId];
+        const essHave = (state.essences && state.essences[def.element]) || 0;
+        const canCut = sum.shards >= 1 && (state.gold || 0) >= 30 && essHave >= 1;
+        return (
+          `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:8px;border:1.5px solid ${def.color};background:#fffdf6;font-size:0.79rem;">` +
+          `<div><b>${def.icon} ${def.name}</b> <span class="muted">(${def.element} · Have ${essHave} Essence)</span><br>` +
+          `<span class="muted">${def.flavor} · Proc: <b>${def.proc.name}</b> (${def.proc.desc})</span></div>` +
+          `<button class="btn ${canCut ? 'btn-primary' : ''} jumi-cut-btn" data-gem-id="${gId}" style="padding:5px 10px;font-size:0.75rem;">✂ Cut (1 Shard · 1 ${def.element} · 30g)</button>` +
+          `</div>`
+        );
+      }).join('');
+      el.jumiBody.innerHTML = cutHtml;
+      el.jumiBody.querySelectorAll('.jumi-cut-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.cutJumiGem(state, btn.dataset.gemId);
+          if (res.ok) {
+            if (audio && audio.playGemSocket) audio.playGemSocket();
+            showToast(`💎 Cut ${res.gem.icon} ${res.gem.name}!`);
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            renderJumiWorkshopModal();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+    } else if (jumiActiveTab === 'fuse') {
+      const fuseHtml = JumiWorkshop.FUSION_RECIPES.map((rec) => {
+        const resDef = JumiWorkshop.GEM_CATALOG[rec.resultGemId];
+        const gA = (state.jumiWorkshop && state.jumiWorkshop.gems || []).find((g) => g.gemId === rec.ingredients[0]);
+        const gB = (state.jumiWorkshop && state.jumiWorkshop.gems || []).find((g) => g.gemId === rec.ingredients[1] && (!gA || g.uid !== gA.uid));
+        const inheritTier = gA && gB ? Math.max(gA.tier, gB.tier) : 1;
+        const ready = Boolean(gA && gB && (state.gold || 0) >= rec.goldCost && (state.spiritCoins || 0) >= rec.spiritCoinCost);
+        return (
+          `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 11px;border-radius:9px;border:2px solid ${resDef.color};background:linear-gradient(135deg,#221a34,#1a2639);color:#fff8ec;font-size:0.79rem;">` +
+          `<div><b>${resDef.icon} ${resDef.name}</b> <span style="color:#ffd43b;">(MYTHIC${gA && gB ? ` → Inherits Tier ${inheritTier}` : ''})</span><br>` +
+          `<span style="color:#d6e2ff;">${rec.desc}</span><br>` +
+          `<span style="color:#b7f0d8;font-size:0.74rem;">⚡ ${resDef.proc.name}: ${resDef.proc.desc}</span></div>` +
+          `<button class="btn ${ready ? 'btn-primary' : ''} jumi-fuse-btn" data-recipe-id="${rec.id}" style="padding:5px 11px;font-size:0.76rem;">🌟 Fuse (${rec.goldCost}g · ${rec.spiritCoinCost} Coin)</button>` +
+          `</div>`
+        );
+      }).join('');
+      el.jumiBody.innerHTML = fuseHtml;
+      el.jumiBody.querySelectorAll('.jumi-fuse-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.fuseJumiGems(state, btn.dataset.recipeId);
+          if (res.ok) {
+            if (audio && audio.playGemFuse) audio.playGemFuse();
+            showToast(`🌟 FACET FUSION! Forged Tier-${res.inheritedTier} ${res.gem.icon} ${res.gem.name}!`);
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            renderJumiWorkshopModal();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+    } else {
+      const gemsGrid = Object.values(JumiWorkshop.GEM_CATALOG)
+        .map((def) => {
+          const found = sum.discoveredGems.includes(def.id);
+          return `<span style="padding:3px 7px;border-radius:7px;border:1px solid ${found ? def.color : '#cbb894'};background:${found ? '#fffdf5' : '#f1e7d2'};font-size:0.74rem;">${found ? `${def.icon} <b>${def.name}</b>` : '❓ Undiscovered Core'}</span>`;
+        })
+        .join('');
+      const setsList = JumiWorkshop.RESONANCE_SETS
+        .map((s) => {
+          const found = sum.discoveredSets.includes(s.id);
+          return `<div style="padding:5px 8px;border-radius:7px;border:1px solid ${found ? s.color : '#d5bd8a'};background:${found ? '#e9f7ec' : '#fffdf7'};font-size:0.76rem;">${found ? '✓' : '○'} <b>${s.icon} ${s.name}</b> — ${s.desc}</div>`;
+        })
+        .join('');
+      const msList = sum.milestones
+        .map((m) => `<div style="padding:4px 8px;border-radius:7px;border:1px solid ${m.unlocked ? '#2b7a3d' : '#d5bd8a'};background:${m.unlocked ? '#e7f6ea' : '#fffaf0'};font-size:0.76rem;">${m.unlocked ? '✓' : '○'} ${m.icon} <b>${m.title}</b> (${m.threshold} Discoveries): ${m.desc}</div>`)
+        .join('');
+      el.jumiBody.innerHTML =
+        `<div style="font-weight:bold;font-size:0.82rem;">💎 Discovered Jumi Cores (${sum.discoveredGems.length}/10)</div>` +
+        `<div style="display:flex;gap:5px;flex-wrap:wrap;">${gemsGrid}</div>` +
+        `<div style="font-weight:bold;font-size:0.82rem;margin-top:4px;">🌈 Named Jumi Resonance Sets (${sum.discoveredSets.length}/6)</div>` +
+        `<div style="display:flex;flex-direction:column;gap:4px;">${setsList}</div>` +
+        `<div style="font-weight:bold;font-size:0.82rem;margin-top:4px;">🏆 Permanent Lapidary Milestones</div>` +
+        `<div style="display:flex;flex-direction:column;gap:4px;">${msList}</div>`;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openJumiWorkshopModal(initialTab) {
+    if (!el.jumiWorkshopModal || !JumiWorkshop) return;
+    if (initialTab) jumiActiveTab = initialTab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderJumiWorkshopModal();
+    el.jumiWorkshopModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeJumiWorkshopModal() {
+    if (!el.jumiWorkshopModal || el.jumiWorkshopModal.classList.contains('hidden')) return;
+    el.jumiWorkshopModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnJumiWorkshop) el.btnJumiWorkshop.onclick = () => openJumiWorkshopModal('sockets');
+  if (el.btnJumiClose) el.btnJumiClose.onclick = () => closeJumiWorkshopModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -6055,6 +6341,10 @@
   // Global Keyboard Wiring (+ Milestone 4: Esc toggles Pause/Settings, H opens Home, M returns to Map, T cycles Companion Stance!)
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
+      if (el.jumiWorkshopModal && !el.jumiWorkshopModal.classList.contains('hidden')) {
+        closeJumiWorkshopModal();
+        return;
+      }
       if (el.worldEventsModal && !el.worldEventsModal.classList.contains('hidden')) {
         closeWorldEventsModal();
         return;
@@ -6327,6 +6617,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.jumiWorkshopModal && !el.jumiWorkshopModal.classList.contains('hidden')) return 'pause';
         if (el.worldEventsModal && !el.worldEventsModal.classList.contains('hidden')) return 'pause';
         if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) return 'pause';
         if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) return 'pause';
@@ -6341,7 +6632,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.worldEventsModal && !el.worldEventsModal.classList.contains('hidden')) closeWorldEventsModal();
+        if (el.jumiWorkshopModal && !el.jumiWorkshopModal.classList.contains('hidden')) closeJumiWorkshopModal();
+        else if (el.worldEventsModal && !el.worldEventsModal.classList.contains('hidden')) closeWorldEventsModal();
         else if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) closeDailyBoardModal();
         else if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) closeQuestFlowchartModal();
         else if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) closeRingLandModal();
