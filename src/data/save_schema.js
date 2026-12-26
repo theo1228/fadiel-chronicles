@@ -57,6 +57,7 @@
       JumiWorkshop,
       HearthKitchen,
       ManaLabyrinth,
+      WeaponAwakening,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -365,6 +366,18 @@
           runSeq: 1,
           mastery: { root_of_might: 0, canopy_of_vigor: 0, breeze_of_alacrity: 0, dew_of_fortune: 0, bark_of_resilience: 0, heart_of_tree: 0 },
           activeRun: null,
+        };
+      }
+
+      // Weapon Awakening Art Trees backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (WeaponAwakening && typeof WeaponAwakening.ensureAwakeningState === 'function') {
+        WeaponAwakening.ensureAwakeningState(parsed);
+      } else if (!parsed.weaponAwakening || typeof parsed.weaponAwakening !== 'object') {
+        parsed.weaponAwakening = {
+          unlocked: { sword: [], spear: [], hammer: [], bow: [], gloves: [], staff: [] },
+          activePaths: { sword: 'paladin_aegis', spear: 'skyward_dragoon', hammer: 'earthshaker_titan', bow: 'moonlight_ranger', gloves: 'cyclone_brawler', staff: 'astral_archmage' },
+          milestonesClaimed: [],
+          totalRespecs: 0,
         };
       }
 

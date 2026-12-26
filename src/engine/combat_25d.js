@@ -237,6 +237,7 @@
       this.jumiProcCooldowns = {};
       this.jumiProcFlashTimer = 0;
       this.jumiProcFlashColor = '#72efdd';
+      this.awakeningProfile = (this.heroStats && this.heroStats.awakeningProfile) || null;
 
       // Branching Mana Tree Labyrinth Boons & Cursed Relics
       this.labyrinthModifiers = (this.encounter && this.encounter.isLabyrinth && this.encounter.labyrinthModifiers) ? this.encounter.labyrinthModifiers : null;
@@ -573,7 +574,7 @@
       this.ambientSpiritHarvested = false;
       this.companionSyncWindow = null;
       this.lastCompanionBark = null;
-      this.stats = { damageDealt: 0, peakHit: 0, critsLanded: 0, airJuggles: 0, shadowsteps: 0, propsSmashed: 0, reactionsTriggered: 0, spiritCallsUsed: 0, parriesLanded: 0, instrumentsPlayed: 0, uniteArtsUsed: 0, spiritsCharmed: 0, totalKills: 0, xpCrystalsCollected: 0, stSparksUnlocked: 0, companionSyncFollowUps: 0, jumiProcsTriggered: 0 };
+      this.stats = { damageDealt: 0, peakHit: 0, critsLanded: 0, airJuggles: 0, shadowsteps: 0, propsSmashed: 0, reactionsTriggered: 0, spiritCallsUsed: 0, parriesLanded: 0, instrumentsPlayed: 0, uniteArtsUsed: 0, spiritsCharmed: 0, totalKills: 0, xpCrystalsCollected: 0, stSparksUnlocked: 0, companionSyncFollowUps: 0, jumiProcsTriggered: 0, awakenedFinishersUsed: 0 };
       this.manaSpirit =
         (this.tileModifiers.totalMana || 0) >= 3 || this.encounter.isBossRush || this.encounter.isBossRematch || (this.storyBoon && this.storyBoon.forceSpirit)
           ? {
@@ -1129,7 +1130,11 @@
     }
 
     updateHeroStats(newStats, toastText) {
-      if (newStats) this.heroStats = newStats;
+      if (newStats) {
+        this.heroStats = newStats;
+        this.jumiProfile = newStats.jumiProfile || this.jumiProfile;
+        this.awakeningProfile = newStats.awakeningProfile || null;
+      }
       if (toastText) {
         this._spawnFloatingText(this.player.x, this.player.z - 54, toastText, '#ffe8a3', false);
       }
@@ -1356,6 +1361,22 @@
         boonCount: lm.boonCount || 0,
         curseCount: lm.curseCount || 0,
         label: `🌳 LABYRINTH T${tier}/7 · ✨${lm.boonCount || 0}B${cursePart}`,
+      };
+    }
+
+    getAwakeningHudSnapshot() {
+      const ap = this.awakeningProfile;
+      if (!ap || (ap.activePathUnlocked || 0) <= 0) return null;
+      const tierBadge = ap.hasFinisher ? '★T3' : `T${ap.activePathUnlocked}`;
+      return {
+        classId: ap.classId,
+        pathId: ap.pathId,
+        pathName: ap.pathName,
+        pathIcon: ap.pathIcon || '⚡',
+        color: ap.color || '#ffe066',
+        unlockedCount: ap.activePathUnlocked,
+        hasFinisher: Boolean(ap.hasFinisher),
+        label: `${ap.pathIcon || '⚡'} ${ap.pathName.toUpperCase()} (${tierBadge})`,
       };
     }
 
@@ -2298,6 +2319,103 @@
       }
       if (p.comboStep === 3) {
         this._triggerElementalFinisher(p);
+        this._triggerAwakenedFinisher(p);
+      }
+      return true;
+    }
+
+    /** Weapon Awakening Tier-3 Evolved 3rd-Hit Combo Finisher */
+    _triggerAwakenedFinisher(p) {
+      const ap = this.awakeningProfile;
+      const fin = ap && ap.evolvedFinisher;
+      if (!fin) return false;
+      this.stats.awakenedFinishersUsed = (this.stats.awakenedFinishersUsed || 0) + 1;
+      const baseDmg = Math.max(8, Math.round((this.heroStats.totalAtk || 14) * (fin.dmgMult || 1.1)));
+      const col = fin.color || '#ffe066';
+      this._spawnGroundSigil(p.x + p.facing * 24, p.z, col);
+      this._spawnBurst(p.x + p.facing * 26, p.z, 22, col, 18);
+      this._spawnFloatingText(p.x, p.z - 70, `★ ${fin.icon} ${fin.name}!`, col, true);
+      if (this.audio && this.audio.playAwakenedFinisher) this.audio.playAwakenedFinisher();
+
+      if (fin.stGain) {
+        p.st = Math.min(100, p.st + fin.stGain);
+      }
+      if (fin.heal) {
+        p.hp = Math.min(p.maxHp, p.hp + fin.heal);
+        this._spawnFloatingText(p.x, p.z - 52, `+${fin.heal} HP`, '#98f5e1', false);
+      }
+
+      if (fin.kind === 'twin_projectile') {
+        for (const offsetZ of [-16, 16]) {
+          this.projectiles.push({
+            fromPlayer: true,
+            piercing: true,
+            hitIds: new Set(),
+            x: p.x + p.facing * 26,
+            z: clamp(p.z + offsetZ, ARENA.minZ, ARENA.maxZ),
+            vx: p.facing * 430,
+            vz: 0,
+            dmg: baseDmg,
+            color: col,
+            glyph: fin.icon,
+            life: 0.95,
+          });
+        }
+      } else if (fin.kind === 'triple_fan') {
+        for (const vz of [-65, 0, 65]) {
+          this.projectiles.push({
+            fromPlayer: true,
+            piercing: false,
+            hitIds: new Set(),
+            x: p.x + p.facing * 24,
+            z: p.z,
+            vx: p.facing * 460,
+            vz,
+            dmg: baseDmg,
+            color: col,
+            glyph: fin.icon,
+            life: 0.9,
+          });
+        }
+      } else if (fin.kind === 'pierce_beam') {
+        this.projectiles.push({
+          fromPlayer: true,
+          piercing: true,
+          hitIds: new Set(),
+          x: p.x + p.facing * 28,
+          z: p.z,
+          vx: p.facing * 520,
+          vz: 0,
+          dmg: baseDmg,
+          color: col,
+          glyph: fin.icon,
+          life: 1.0,
+        });
+      } else {
+        // AoE shockwave / launch / burn_nova / aoe_heal_stagger
+        const cx = p.x + p.facing * 42;
+        for (const foe of this.enemies) {
+          if (!foe || foe.hp <= 0) continue;
+          if (Math.hypot(foe.x - cx, (foe.z - p.z) * 1.4) <= 175) {
+            foe.hp = Math.max(0, foe.hp - baseDmg);
+            foe.hitFlash = 0.14;
+            this.stats.damageDealt += baseDmg;
+            if (fin.kind === 'launch_aoe' && !foe.isBoss) {
+              foe.vy = Math.max(foe.vy || 0, 290);
+              foe.state = 'stun';
+              foe.stateTimer = Math.max(foe.stateTimer || 0, 0.55);
+            }
+            if (fin.kind === 'burn_nova') {
+              foe.burnTimer = Math.max(foe.burnTimer || 0, 3.0);
+              foe.burnTick = Math.min(foe.burnTick || 0.55, 0.55);
+            }
+            if (fin.stagger && foe.isBoss && foe.maxStagger > 0 && foe.breakTimer <= 0 && foe.hp > 0) {
+              foe.stagger = Math.min(foe.maxStagger, (foe.stagger || 0) + fin.stagger);
+              if (foe.stagger >= foe.maxStagger) this._triggerBossBreak(foe);
+            }
+            if (foe.hp <= 0) this._handleEnemyDefeated(foe);
+          }
+        }
       }
       return true;
     }
@@ -4009,12 +4127,17 @@
       // Step 15 & 21: Beat-'em-Up Air-Juggle Bonus (+25% DMG, +50% with Spear passive!) & +3 ST
       const isAirJuggle = !e.isBoss && e.y > 14;
       if (isAirJuggle) {
-        totalDmg = Math.round(totalDmg * (wc.id === 'spear' ? 1.50 : 1.25));
+        const awAir = (this.awakeningProfile && this.awakeningProfile.airJuggleBonus) || 0;
+        totalDmg = Math.round(totalDmg * ((wc.id === 'spear' ? 1.50 : 1.25) + awAir));
         this.stats.airJuggles = (this.stats.airJuggles || 0) + 1;
         this.player.st = Math.min(100, this.player.st + 3);
       }
       if (wc.id === 'spear' && this.player.isDashStrike) {
-        totalDmg = Math.round(totalDmg * 1.25);
+        const awDash = (this.awakeningProfile && this.awakeningProfile.dashStrikeBonus) || 0;
+        totalDmg = Math.round(totalDmg * (1.25 + awDash));
+      }
+      if (isHeavy && this.awakeningProfile && this.awakeningProfile.heavyDmgBonus > 0) {
+        totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
       // Forge Material Traits: Dragonbone / Adamantite Boss & Elite Slayer + Mythril / Adamantite ST surge + Lorimar Chill + Obsidian Burn
       const hitTraits = this.heroStats && this.heroStats.forgeTraits;
@@ -4042,10 +4165,11 @@
       if (shadowCrit) this.player.shadowstepCritTimer = 0;
       if (isCrit) {
         const jumiCritBonus = (this.jumiProfile && this.jumiProfile.critDmgBonus) || 0;
+        const awCritBonus = (this.awakeningProfile && this.awakeningProfile.critDmgBonus) || 0;
         const shadowBonus = shadowCrit && this.jumiProfile && this.jumiProfile.shadowstepDmgMult > 1.0
           ? this.jumiProfile.shadowstepDmgMult
           : 1.0;
-        totalDmg = Math.round(totalDmg * (1.5 + jumiCritBonus) * shadowBonus);
+        totalDmg = Math.round(totalDmg * (1.5 + jumiCritBonus + awCritBonus) * shadowBonus);
         this.stats.critsLanded += 1;
       }
 
@@ -4063,7 +4187,8 @@
         const chargeStag = isHeavy && this.player.isChargedStrike ? 1.9 : 1.0;
         const jumiStagMult = (this.jumiProfile && this.jumiProfile.staggerMult) || 1.0;
         const labStagMult = this.labyrinthStaggerMult || 1.0;
-        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0) * jumiStagMult * labStagMult);
+        const awStagMult = (this.awakeningProfile && this.awakeningProfile.staggerMult) || 1.0;
+        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0) * jumiStagMult * labStagMult * awStagMult);
         e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + stagGain);
         if (e.stagger >= e.maxStagger) {
           this._triggerBossBreak(e);
@@ -5398,6 +5523,10 @@
         if (p.guardTime <= parryWin) {
           this.stats.parriesLanded += 1;
           this._triggerJumiProcs('parry', attackerEnemy || null);
+          if (this.awakeningProfile && this.awakeningProfile.parryHeal > 0) {
+            p.hp = Math.min(p.maxHp, p.hp + this.awakeningProfile.parryHeal);
+            this._spawnFloatingText(p.x, p.z - 64, `+${this.awakeningProfile.parryHeal} HP 🛡`, '#98f5e1', false);
+          }
           const stBonus = swordParry > 0 ? 40 : 30;
           p.st = Math.min(100, p.st + stBonus);
           if (attackerEnemy) {

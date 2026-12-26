@@ -58,6 +58,7 @@ for (const rel of [
   'data/jumi_workshop.js',
   'data/hearth_kitchen.js',
   'data/mana_labyrinth.js',
+  'data/weapon_awakening.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -79,6 +80,7 @@ const WorldEvents = sandbox.LOM.WorldEvents;
 const JumiWorkshop = sandbox.LOM.JumiWorkshop;
 const HearthKitchen = sandbox.LOM.HearthKitchen;
 const ManaLabyrinth = sandbox.LOM.ManaLabyrinth;
+const WeaponAwakening = sandbox.LOM.WeaponAwakening;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -4572,6 +4574,107 @@ check(
     lCues.includes('playCurseAccept') &&
     lCues.includes('playAstralMastery'),
   'mana_labyrinth_save_v7_backfill_ngplus_carryover_and_audio_cues'
+);
+
+// === WEAPON AWAKENING ART TREES: 36 NODES, STARTER AP, PREREQS, RESPEC, EVOLVED FINISHERS, HOT-SWAP, PRESETS, GRAND ARMS & SAVE v7 ===
+const awState = LandMake.createInitialGameState();
+// Starter 1 AP at Lv.1 allows immediate Tier 1 unlock, blocks skipping to Tier 2 or exceeding AP budget, and Free Respec refunds cleanly!
+const awSkipFail = LandMake.unlockWeaponAwakeningNode(awState, 'sword', 'sword_a2');
+const awSwordT1 = LandMake.unlockWeaponAwakeningNode(awState, 'sword', 'sword_a1');
+const awNoApFail = LandMake.unlockWeaponAwakeningNode(awState, 'sword', 'sword_a2');
+const awRespec = LandMake.respecWeaponAwakening(awState, 'sword');
+check(
+  awSkipFail.ok === false &&
+    awSwordT1.ok === true &&
+    awSwordT1.apRemaining === 0 &&
+    awNoApFail.ok === false &&
+    awRespec.ok === true &&
+    awRespec.refunded === 1,
+  'weapon_awakening_starter_ap_prerequisites_and_free_respec'
+);
+
+// Raise Sword & Bow Mastery to Lv.4 -> unlock full 3-tier paths -> verify Tier-3 Evolved Finisher & live [Q]/[E] hot-swap HUD pill!
+awState.weaponMastery.sword = 100; // Lv.5 -> 5 AP
+awState.weaponMastery.bow = 100;   // Lv.5 -> 5 AP
+LandMake.unlockWeaponAwakeningNode(awState, 'sword', 'sword_a1');
+LandMake.unlockWeaponAwakeningNode(awState, 'sword', 'sword_a2');
+const awSwordT3 = LandMake.unlockWeaponAwakeningNode(awState, 'sword', 'sword_a3');
+LandMake.unlockWeaponAwakeningNode(awState, 'bow', 'bow_a1');
+LandMake.unlockWeaponAwakeningNode(awState, 'bow', 'bow_a2');
+const awBowT3 = LandMake.unlockWeaponAwakeningNode(awState, 'bow', 'bow_a3');
+// 6 total nodes unlocked across Sword + Bow -> Grand Arms Disciple Milestone (+1 ATK, +5% ST, +10% Mastery XP)!
+const xpWithGrand = LandMake.addWeaponMasteryXp(awState, 'spear', 25);
+
+const awCombat = new Combat25D({
+  encounterId: 'moss_glade_skirmish',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'earth' },
+  heroStats: LandMake.getEffectiveHeroStats(awState),
+  hero: awState.hero,
+  corral: awState.corral,
+  golem: awState.golem,
+});
+const hudSword = awCombat.getAwakeningHudSnapshot();
+const awFoe = awCombat.enemies[0];
+awFoe.hp = 400;
+awFoe.maxHp = 400;
+awFoe.x = awCombat.player.x + 50;
+awFoe.z = awCombat.player.z;
+const foeHpBeforeFin = awFoe.hp;
+const finFired = awCombat._triggerAwakenedFinisher(awCombat.player);
+// Hot-swap to Bow mid-combat via updateHeroStats -> Awakening HUD pill switches immediately to Moonlight Ranger!
+LandMake.switchWeaponClass(awState, 'bow');
+awCombat.updateHeroStats(LandMake.getEffectiveHeroStats(awState), 'Bow!');
+const hudBow = awCombat.getAwakeningHudSnapshot();
+const projBeforeBowFin = awCombat.projectiles.length;
+awCombat._triggerAwakenedFinisher(awCombat.player);
+const projAfterBowFin = awCombat.projectiles.length;
+
+check(
+  awSwordT3.ok &&
+    awBowT3.ok &&
+    awBowT3.newlyUnlockedMilestones.some((m) => m.id === 'arms_disciple') &&
+    xpWithGrand.xpApplied === 28 &&
+    hudSword && hudSword.pathId === 'paladin_aegis' && hudSword.hasFinisher === true &&
+    finFired === true &&
+    awFoe.hp < foeHpBeforeFin &&
+    awCombat.stats.awakenedFinishersUsed === 2 &&
+    hudBow && hudBow.pathId === 'moonlight_ranger' && hudBow.hasFinisher === true &&
+    projAfterBowFin === projBeforeBowFin + 3,
+  'weapon_awakening_evolved_finishers_live_hotswap_and_grand_arms_milestone'
+);
+
+// Loadout Preset A saves & restores Active Path switches cleanly
+LandMake.setWeaponAwakeningPath(awState, 'sword', 'tempest_blade');
+const awPresetSave = LandMake.saveLoadoutPreset(awState, 'A');
+LandMake.setWeaponAwakeningPath(awState, 'sword', 'paladin_aegis');
+const awPresetLoad = LandMake.applyLoadoutPreset(awState, 'A');
+const restoredSwordPath = awState.weaponAwakening.activePaths.sword;
+
+// Save Schema v7 backfill, NG+ carryover & Audio cues
+const awSaved = LandMake.serializeGameState(awState);
+const awLegacy = JSON.parse(awSaved);
+delete awLegacy.weaponAwakening;
+const awBackfilled = LandMake.deserializeGameState(JSON.stringify(awLegacy), { silent: true });
+const unlockedBeforeNg = WeaponAwakening.getTotalUnlockedCount(awState);
+LandMake.startNewGamePlus(awState);
+const awAudio = new sandbox.LOM.StorybookAudio();
+awAudio.playAwakeningUnlock();
+awAudio.playAwakenedFinisher();
+awAudio.playAwakeningRespec();
+const awCues = sandbox.LOM.StorybookAudio.getAwakeningCueList();
+
+check(
+  awPresetSave.ok &&
+    awPresetLoad.ok &&
+    restoredSwordPath === 'tempest_blade' &&
+    awBackfilled.ok &&
+    awBackfilled.state.schemaVersion === 7 &&
+    Boolean(awBackfilled.state.weaponAwakening) &&
+    WeaponAwakening.getTotalUnlockedCount(awState) === unlockedBeforeNg &&
+    awCues.includes('playAwakeningUnlock') &&
+    awCues.includes('playAwakenedFinisher') &&
+    awCues.includes('playAwakeningRespec'),
+  'weapon_awakening_presets_save_v7_backfill_ngplus_and_audio_cues'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

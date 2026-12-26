@@ -95,6 +95,11 @@
       ? require('./mana_labyrinth.js')
       : (root.LOM && root.LOM.ManaLabyrinth) || null;
 
+  const WeaponAwakening =
+    typeof module !== 'undefined' && module.exports
+      ? require('./weapon_awakening.js')
+      : (root.LOM && root.LOM.WeaponAwakening) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -249,6 +254,12 @@
         runSeq: 1,
         mastery: { root_of_might: 0, canopy_of_vigor: 0, breeze_of_alacrity: 0, dew_of_fortune: 0, bark_of_resilience: 0, heart_of_tree: 0 },
         activeRun: null,
+      },
+      weaponAwakening: WeaponAwakening ? WeaponAwakening.createDefaultAwakeningState() : {
+        unlocked: { sword: [], spear: [], hammer: [], bow: [], gloves: [], staff: [] },
+        activePaths: { sword: 'paladin_aegis', spear: 'skyward_dragoon', hammer: 'earthshaker_titan', bow: 'moonlight_ranger', gloves: 'cyclone_brawler', staff: 'astral_archmage' },
+        milestonesClaimed: [],
+        totalRespecs: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -615,7 +626,11 @@
     const labMasteryHp = (ManaLabyrinth && typeof ManaLabyrinth.getMasteryBonuses === 'function')
       ? (ManaLabyrinth.getMasteryBonuses(state).hpBonus || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp;
+    const activeWClass = (state.hero && state.hero.weapon && state.hero.weapon.classId) || 'sword';
+    const awakeningHp = (WeaponAwakening && typeof WeaponAwakening.getActiveAwakeningProfile === 'function')
+      ? (WeaponAwakening.getActiveAwakeningProfile(state, activeWClass).hpBonus || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -673,14 +688,18 @@
 
   function addWeaponMasteryXp(state, classId, xpGain = 25) {
     if (!state.weaponMastery) state.weaponMastery = { sword: 0, spear: 0, hammer: 0, bow: 0, gloves: 0, staff: 0 };
+    const grandPct = WeaponAwakening && typeof WeaponAwakening.getGrandArmsBonuses === 'function'
+      ? (WeaponAwakening.getGrandArmsBonuses(state).masteryXpBonusPct || 0)
+      : 0;
+    const effXp = Math.max(1, Math.round(xpGain * (1 + grandPct / 100)));
     const before = getWeaponMasteryLevel(state, classId);
-    state.weaponMastery[classId] = Math.min(3000, (state.weaponMastery[classId] || 0) + xpGain);
+    state.weaponMastery[classId] = Math.min(3000, (state.weaponMastery[classId] || 0) + effXp);
     const after = getWeaponMasteryLevel(state, classId);
     if (after > before) {
       const wc = Schemas.WEAPON_CLASSES[classId];
       state.diary.push(`⚔ ${wc ? wc.name : classId} Mastery rose to Lv.${after}/25!`);
     }
-    return { level: after, leveledUp: after > before };
+    return { level: after, leveledUp: after > before, xpApplied: effXp };
   }
 
   function cycleExpeditionDepth(state) {
@@ -1127,6 +1146,40 @@
     return res;
   }
 
+  // ==================== WEAPON AWAKENING ART TREES WRAPPERS ====================
+  function summarizeWeaponAwakening(state) {
+    if (!WeaponAwakening) return null;
+    return WeaponAwakening.summarizeAwakening(state, getWeaponMasteryLevel);
+  }
+
+  function getWeaponAwakeningProfile(state, classId) {
+    if (!WeaponAwakening) return null;
+    const cid = classId || (state && state.hero && state.hero.weapon && state.hero.weapon.classId) || 'sword';
+    return WeaponAwakening.getActiveAwakeningProfile(state, cid);
+  }
+
+  function unlockWeaponAwakeningNode(state, classId, nodeId) {
+    if (!WeaponAwakening) return { ok: false, reason: 'Weapon Awakening unavailable.' };
+    const masteryLv = getWeaponMasteryLevel(state, classId);
+    const res = WeaponAwakening.unlockNode(state, classId, nodeId, masteryLv);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function setWeaponAwakeningPath(state, classId, pathId) {
+    if (!WeaponAwakening) return { ok: false, reason: 'Weapon Awakening unavailable.' };
+    const res = WeaponAwakening.setActivePath(state, classId, pathId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function respecWeaponAwakening(state, classId) {
+    if (!WeaponAwakening) return { ok: false, reason: 'Weapon Awakening unavailable.' };
+    const res = WeaponAwakening.respecWeapon(state, classId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -1526,6 +1579,9 @@
     const labMastery = ManaLabyrinth && typeof ManaLabyrinth.getMasteryBonuses === 'function'
       ? ManaLabyrinth.getMasteryBonuses(state)
       : { atkBonus: 0, defBonus: 0, hpBonus: 0, stMultBonus: 0, lootBonusPct: 0 };
+    const awakeningProf = WeaponAwakening && typeof WeaponAwakening.getActiveAwakeningProfile === 'function'
+      ? WeaponAwakening.getActiveAwakeningProfile(state, w.classId)
+      : { atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, critDmgBonus: 0, stMultBonus: 0, speedBonus: 0, weaknessMultBonus: 0, parryWindowBonus: 0, parryHeal: 0, instBonus: 0, hpRegen: 0, staggerMult: 1.0, airJuggleBonus: 0, dashStrikeBonus: 0, heavyDmgBonus: 0, activePathUnlocked: 0, hasFinisher: false, evolvedFinisher: null };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -1539,6 +1595,7 @@
       (jumiBonuses.atkBonus || 0) +
       (kitchenBonuses.atkBonus || 0) +
       (labMastery.atkBonus || 0) +
+      (awakeningProf.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -1580,14 +1637,18 @@
       labyrinthBonusAtk: labMastery.atkBonus || 0,
       labyrinthBonusDef: labMastery.defBonus || 0,
       labyrinthBonusHp: labMastery.hpBonus || 0,
+      awakeningBonusAtk: awakeningProf.atkBonus || 0,
+      awakeningBonusDef: awakeningProf.defBonus || 0,
+      awakeningBonusHp: awakeningProf.hpBonus || 0,
+      awakeningProfile: awakeningProf,
       orchardHealBonusPct: kitchenBonuses.orchardHealBonusPct || 0,
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
-      weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0)).toFixed(2)),
+      weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -1602,6 +1663,7 @@
         (1 + (jumiBonuses.stMultBonus || 0)) *
         (1 + (kitchenBonuses.stMultBonus || 0)) *
         (1 + (labMastery.stMultBonus || 0)) *
+        (1 + (awakeningProf.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -1611,13 +1673,14 @@
         (1 + forged.weaponSpeedBonus) *
         (1 + (jumiBonuses.speedBonus || 0)) *
         (1 + (kitchenBonuses.speedBonus || 0)) *
+        (1 + (awakeningProf.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
-      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (guestAura.instBonus || 0),
+      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (guestAura.instBonus || 0),
       dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
-      parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (guestAura.parryBonus || 0),
+      parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0)),
       overdriveBonusSec: con.odSecBonus,
-      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0)).toFixed(2)),
+      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0)).toFixed(2)),
       guestHpRegen: Number((guestAura.hpRegen || 0).toFixed(2)),
       noFutureMode: Boolean(state.noFutureMode),
       challengeSeals: Array.isArray(state.challengeSeals) ? state.challengeSeals.slice() : [],
@@ -2424,6 +2487,7 @@
         JumiWorkshop,
         HearthKitchen,
         ManaLabyrinth,
+        WeaponAwakening,
       },
       options
     );
@@ -2758,6 +2822,7 @@
       petSpecies: (state.corral && state.corral.activeSpecies) || 'rabite',
       golemLogic: (state.golem && state.golem.logic) || 'striker',
       jumiSockets: JumiWorkshop && typeof JumiWorkshop.snapshotSockets === 'function' ? JumiWorkshop.snapshotSockets(state) : null,
+      awakeningPaths: WeaponAwakening && typeof WeaponAwakening.snapshotActivePaths === 'function' ? WeaponAwakening.snapshotActivePaths(state) : null,
       label: `${wc.icon} ${wc.name.split(' ')[0]}`,
     };
     state.loadoutPresets[slotId] = preset;
@@ -2787,6 +2852,10 @@
     }
     if (preset.jumiSockets && JumiWorkshop && typeof JumiWorkshop.restoreSockets === 'function') {
       JumiWorkshop.restoreSockets(state, preset.jumiSockets);
+      evaluateResonances(state);
+    }
+    if (preset.awakeningPaths && WeaponAwakening && typeof WeaponAwakening.restoreActivePaths === 'function') {
+      WeaponAwakening.restoreActivePaths(state, preset.awakeningPaths);
       evaluateResonances(state);
     }
     return { ok: true, slotId, preset, stats: getEffectiveHeroStats(state) };
@@ -2926,6 +2995,11 @@
     retreatLabyrinthRun,
     failLabyrinthRun,
     upgradeLabyrinthMastery,
+    summarizeWeaponAwakening,
+    getWeaponAwakeningProfile,
+    unlockWeaponAwakeningNode,
+    setWeaponAwakeningPath,
+    respecWeaponAwakening,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

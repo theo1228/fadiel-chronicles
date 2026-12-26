@@ -2155,6 +2155,27 @@
       });
     }
 
+    /** Crisp blade-resonance chord when unlocking a Weapon Awakening node */
+    playAwakeningUnlock() {
+      [587.33, 739.99, 880.0, 1174.66].forEach((f, i) => {
+        this._tone(f, 0.28, 'triangle', 0.11, null, i * 0.045);
+      });
+    }
+
+    /** Dramatic soaring brass-chime flare when unleashing a Tier-3 Evolved 3rd-Hit Finisher */
+    playAwakenedFinisher() {
+      [659.25, 987.77, 1318.51, 1567.98].forEach((f, i) => {
+        this._tone(f, 0.24, i === 0 ? 'sawtooth' : 'triangle', 0.09, f * 1.04, i * 0.03);
+      });
+    }
+
+    /** Clean crystalline reset sweep when freely respeccing a Weapon Awakening Tree */
+    playAwakeningRespec() {
+      [880.0, 659.25, 523.25].forEach((f, i) => {
+        this._tone(f, 0.18, 'sine', 0.08, null, i * 0.04);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2173,6 +2194,10 @@
 
     static getLabyrinthCueList() {
       return ['playLabyrinthStep', 'playCurseAccept', 'playAstralMastery'];
+    }
+
+    static getAwakeningCueList() {
+      return ['playAwakeningUnlock', 'playAwakenedFinisher', 'playAwakeningRespec'];
     }
   }
 

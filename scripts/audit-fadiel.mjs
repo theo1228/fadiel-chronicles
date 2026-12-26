@@ -86,6 +86,7 @@ const loadOrder = [
   'data/jumi_workshop.js',
   'data/hearth_kitchen.js',
   'data/mana_labyrinth.js',
+  'data/weapon_awakening.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -93,7 +94,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, HearthKitchen, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, QuestFlowchart, RingRingLand, StoryArcs, StoryGuests, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, HearthKitchen, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, QuestFlowchart, RingRingLand, StoryArcs, StoryGuests, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -485,6 +486,33 @@ assertCheck(
     rendererSrc.includes('getLabyrinthHudSnapshot') &&
     gamepadUiSrc.includes('mana-labyrinth-modal'),
   'Branching Mana Tree Labyrinth parity (7-Tier SVG Map, 8 Boons, 6 Curses, 6 Mastery Nodes, Modal, HUD & Gamepad)'
+);
+
+// 21. Weapon Awakening Art Trees Parity Gate (6 Weapons x 2 Paths x 3 Tiers = 36 Nodes, Grand Arms 6/12/24, Modal, HUD & Gamepad)
+const awNodeCount = WeaponAwakening
+  ? WeaponAwakening.WEAPON_IDS.reduce((acc, cid) => {
+      const tree = WeaponAwakening.AWAKENING_TREES[cid];
+      return acc + Object.values(tree.paths).reduce((pAcc, p) => pAcc + p.nodes.length, 0);
+    }, 0)
+  : 0;
+const awPathsPerWeaponOk = Boolean(WeaponAwakening) && WeaponAwakening.WEAPON_IDS.every((cid) => {
+  const ps = Object.values(WeaponAwakening.AWAKENING_TREES[cid].paths);
+  return ps.length === 2 && ps.every((p) => p.nodes.length === 3 && Boolean(p.nodes[2].finisher));
+});
+assertCheck(
+  Boolean(WeaponAwakening) &&
+    WeaponAwakening.WEAPON_IDS.length === 6 &&
+    awNodeCount === 36 &&
+    awPathsPerWeaponOk &&
+    Array.isArray(WeaponAwakening.GRAND_ARMS_MILESTONES) &&
+    WeaponAwakening.GRAND_ARMS_MILESTONES.length === 3 &&
+    indexHtml.includes('id="btn-weapon-awakening"') &&
+    indexHtml.includes('id="weapon-awakening-modal"') &&
+    mainJsSrc.includes('openWeaponAwakeningModal') &&
+    mainJsSrc.includes('renderWeaponAwakeningModal') &&
+    rendererSrc.includes('getAwakeningHudSnapshot') &&
+    gamepadUiSrc.includes('weapon-awakening-modal'),
+  'Weapon Awakening Art Trees parity (6 Weapons x 2 Paths x 3 Tiers = 36 Nodes, Evolved Finishers, Grand Arms 6/12/24, Modal, HUD & Gamepad)'
 );
 
 // Print summary

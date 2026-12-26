@@ -16,6 +16,7 @@
   const JumiWorkshop = window.LOM.JumiWorkshop || null;
   const HearthKitchen = window.LOM.HearthKitchen || null;
   const ManaLabyrinth = window.LOM.ManaLabyrinth || null;
+  const WeaponAwakening = window.LOM.WeaponAwakening || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -82,6 +83,13 @@
     labSummary: document.getElementById('lab-summary'),
     labTabs: document.getElementById('lab-tabs'),
     labBody: document.getElementById('lab-body'),
+    btnWeaponAwakening: document.getElementById('btn-weapon-awakening'),
+    weaponAwakeningModal: document.getElementById('weapon-awakening-modal'),
+    btnAwClose: document.getElementById('btn-aw-close'),
+    awSummary: document.getElementById('aw-summary'),
+    awWeaponTabs: document.getElementById('aw-weapon-tabs'),
+    awBody: document.getElementById('aw-body'),
+    awGrandBar: document.getElementById('aw-grand-bar'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -6580,6 +6588,164 @@
   if (el.btnManaLabyrinth) el.btnManaLabyrinth.onclick = () => openManaLabyrinthModal('map');
   if (el.btnLabClose) el.btnLabClose.onclick = () => closeManaLabyrinthModal();
 
+  // ==================== WEAPON AWAKENING ART TREES MODAL ====================
+  let awSelectedClassId = 'sword';
+
+  function renderWeaponAwakeningModal() {
+    if (!el.weaponAwakeningModal || !WeaponAwakening || !LandMake.summarizeWeaponAwakening) return;
+    const sum = LandMake.summarizeWeaponAwakening(state);
+    if (!sum) return;
+    if (!sum.weapons[awSelectedClassId]) awSelectedClassId = (state.hero && state.hero.weapon && state.hero.weapon.classId) || 'sword';
+    const wInfo = sum.weapons[awSelectedClassId];
+    const ga = sum.grandArms;
+
+    if (el.awSummary) {
+      el.awSummary.innerHTML =
+        `${wInfo.icon} <b>${wInfo.name}</b> (Mastery Lv.${wInfo.masteryLv}) · ` +
+        `Awakening Points: <b>⚡ ${wInfo.apRemaining} Free</b> (${wInfo.apSpent}/${wInfo.apBudget} Spent · Max 6) · ` +
+        `Active Path: <b>${wInfo.profile.pathIcon} ${wInfo.profile.pathName}</b>`;
+    }
+
+    if (el.awWeaponTabs) {
+      el.awWeaponTabs.innerHTML = WeaponAwakening.WEAPON_IDS
+        .map((cid) => {
+          const w = sum.weapons[cid];
+          const eqMark = state.hero && state.hero.weapon && state.hero.weapon.classId === cid ? ' ★' : '';
+          return `<button class="btn ${awSelectedClassId === cid ? 'btn-primary' : ''}" data-aw-cid="${cid}" style="padding:4px 9px;font-size:0.76rem;">${w.icon} ${w.name.split(' ').slice(-1)[0]}${eqMark} (${w.apSpent}/6)</button>`;
+        })
+        .join('') +
+        `<button id="btn-aw-respec" class="btn" style="margin-left:auto;padding:4px 9px;font-size:0.75rem;">↩ Free Respec (${wInfo.apSpent} AP)</button>`;
+      el.awWeaponTabs.querySelectorAll('button[data-aw-cid]').forEach((btn) => {
+        btn.onclick = () => {
+          awSelectedClassId = btn.dataset.awCid;
+          renderWeaponAwakeningModal();
+        };
+      });
+      const respecBtn = document.getElementById('btn-aw-respec');
+      if (respecBtn) {
+        respecBtn.onclick = () => {
+          if (wInfo.apSpent === 0) { showToast('No Awakening Points spent on this weapon yet.'); return; }
+          const res = LandMake.respecWeaponAwakening(state, awSelectedClassId);
+          if (res.ok) {
+            if (audio && audio.playAwakeningRespec) audio.playAwakeningRespec();
+            showToast(`↩ Refunded ${res.refunded} AP for ${wInfo.name}!`);
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            renderWeaponAwakeningModal();
+          }
+        };
+      }
+    }
+
+    if (el.awBody) {
+      const pathCards = wInfo.paths
+        .map((p) => {
+          const nodeList = p.nodes
+            .map((n) => {
+              const prevUnlocked = n.tier === 1 || p.nodes.some((x) => x.tier === n.tier - 1 && x.unlocked);
+              const canUnlock = !n.unlocked && prevUnlocked && wInfo.apRemaining >= 1;
+              return (
+                `<div style="padding:7px 9px;border-radius:8px;border:1.5px solid ${n.unlocked ? p.color : '#cbb894'};background:${n.unlocked ? 'rgba(42,30,52,0.92)' : '#fffdf6'};color:${n.unlocked ? '#fff8ec' : '#3d2c1e'};font-size:0.77rem;">` +
+                `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">` +
+                `<b>T${n.tier} · ${n.name}${n.finisher ? ' ★' : ''}</b>` +
+                (n.unlocked
+                  ? `<span style="color:${p.color};font-weight:bold;font-size:0.72rem;">✓ Awakened</span>`
+                  : `<button class="btn ${canUnlock ? 'btn-primary' : ''} aw-unlock-btn" data-node-id="${n.id}" style="padding:2px 8px;font-size:0.71rem;">⚡ Awaken (1 AP)</button>`) +
+                `</div>` +
+                `<div style="margin-top:3px;font-size:0.73rem;opacity:${n.unlocked ? 0.92 : 0.8};">${n.desc}</div>` +
+                `</div>`
+              );
+            })
+            .join('');
+          return (
+            `<div style="padding:10px;border-radius:10px;border:2px solid ${p.active ? p.color : '#d5bd8a'};background:${p.active ? '#fff9ea' : '#f8f2e4'};">` +
+            `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">` +
+            `<div><b>${p.icon} ${p.name}</b><br><span class="muted" style="font-size:0.73rem;">${p.desc}</span></div>` +
+            (p.active
+              ? `<span style="background:#2b7a3d;color:#fff;padding:2px 8px;border-radius:999px;font-size:0.71rem;font-weight:bold;white-space:nowrap;">★ ACTIVE</span>`
+              : `<button class="btn btn-primary aw-set-path-btn" data-path-id="${p.id}" style="padding:3px 9px;font-size:0.72rem;white-space:nowrap;">Activate Path</button>`) +
+            `</div>` +
+            `<div style="display:flex;flex-direction:column;gap:6px;">${nodeList}</div>` +
+            `</div>`
+          );
+        })
+        .join('');
+      el.awBody.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">${pathCards}</div>`;
+
+      el.awBody.querySelectorAll('.aw-unlock-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.unlockWeaponAwakeningNode(state, awSelectedClassId, btn.dataset.nodeId);
+          if (res.ok) {
+            if (audio && audio.playAwakeningUnlock) audio.playAwakeningUnlock();
+            showToast(`⚡ Awakened ${res.node.name} (${res.path.name} T${res.node.tier})!`);
+            if (res.newlyUnlockedMilestones && res.newlyUnlockedMilestones.length > 0) {
+              const m = res.newlyUnlockedMilestones[0];
+              showToast(`${m.icon} Grand Arms Master: ${m.title}! ${m.desc}`);
+            }
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            renderWeaponAwakeningModal();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+      el.awBody.querySelectorAll('.aw-set-path-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.setWeaponAwakeningPath(state, awSelectedClassId, btn.dataset.pathId);
+          if (res.ok) {
+            if (audio && audio.playSwap) audio.playSwap();
+            showToast(`${res.path.icon} Activated ${res.path.name} for ${wInfo.name}!`);
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            renderWeaponAwakeningModal();
+          }
+        };
+      });
+    }
+
+    if (el.awGrandBar) {
+      const msChips = sum.milestones
+        .map(
+          (m) =>
+            `<span style="display:inline-block;padding:2px 7px;margin:2px 4px 0 0;border-radius:7px;border:1px solid ${m.unlocked ? '#2b7a3d' : '#d5bd8a'};background:${m.unlocked ? '#e7f6ea' : '#fffdf7'};font-size:0.72rem;">` +
+            `${m.unlocked ? '✓' : '○'} ${m.icon} <b>${m.title}</b> (${m.threshold}/36): +${m.bonusAtk} ATK, +${Math.round(m.bonusStMult * 100)}% ST, +${m.masteryXpBonusPct}% Mastery XP` +
+            `</span>`
+        )
+        .join('');
+      el.awGrandBar.innerHTML =
+        `<div><b>🏆 Grand Arms Master:</b> <b>${ga.totalUnlocked}/36</b> Awakening Nodes Unlocked (${ga.icon} ${ga.title})</div>` +
+        `<div style="margin-top:3px;">${msChips}</div>`;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openWeaponAwakeningModal(classId) {
+    if (!el.weaponAwakeningModal || !WeaponAwakening) return;
+    awSelectedClassId = classId || (state.hero && state.hero.weapon && state.hero.weapon.classId) || 'sword';
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderWeaponAwakeningModal();
+    el.weaponAwakeningModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeWeaponAwakeningModal() {
+    if (!el.weaponAwakeningModal || el.weaponAwakeningModal.classList.contains('hidden')) return;
+    el.weaponAwakeningModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnWeaponAwakening) el.btnWeaponAwakening.onclick = () => openWeaponAwakeningModal();
+  if (el.btnAwClose) el.btnAwClose.onclick = () => closeWeaponAwakeningModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -6979,6 +7145,10 @@
   // Global Keyboard Wiring (+ Milestone 4: Esc toggles Pause/Settings, H opens Home, M returns to Map, T cycles Companion Stance!)
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
+      if (el.weaponAwakeningModal && !el.weaponAwakeningModal.classList.contains('hidden')) {
+        closeWeaponAwakeningModal();
+        return;
+      }
       if (el.manaLabyrinthModal && !el.manaLabyrinthModal.classList.contains('hidden')) {
         closeManaLabyrinthModal();
         return;
@@ -7263,6 +7433,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.weaponAwakeningModal && !el.weaponAwakeningModal.classList.contains('hidden')) return 'pause';
         if (el.manaLabyrinthModal && !el.manaLabyrinthModal.classList.contains('hidden')) return 'pause';
         if (el.hearthKitchenModal && !el.hearthKitchenModal.classList.contains('hidden')) return 'pause';
         if (el.jumiWorkshopModal && !el.jumiWorkshopModal.classList.contains('hidden')) return 'pause';
@@ -7280,7 +7451,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.manaLabyrinthModal && !el.manaLabyrinthModal.classList.contains('hidden')) closeManaLabyrinthModal();
+        if (el.weaponAwakeningModal && !el.weaponAwakeningModal.classList.contains('hidden')) closeWeaponAwakeningModal();
+        else if (el.manaLabyrinthModal && !el.manaLabyrinthModal.classList.contains('hidden')) closeManaLabyrinthModal();
         else if (el.hearthKitchenModal && !el.hearthKitchenModal.classList.contains('hidden')) closeHearthKitchenModal();
         else if (el.jumiWorkshopModal && !el.jumiWorkshopModal.classList.contains('hidden')) closeJumiWorkshopModal();
         else if (el.worldEventsModal && !el.worldEventsModal.classList.contains('hidden')) closeWorldEventsModal();
