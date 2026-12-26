@@ -70,10 +70,11 @@
     { id: 'btn-alchemy-satchel', wing: 'forge', label: 'Alchemy Satchel' },
     { id: 'btn-constellation', wing: 'forge', label: 'Constellation' },
 
-    // Estate & Village (9)
+    // Estate & Village (10)
     { id: 'btn-home-estate', wing: 'estate', label: 'Home Estate' },
     { id: 'btn-skyship-fleet', wing: 'estate', label: 'Skyship Fleet' },
     { id: 'btn-fishing-pier', wing: 'estate', label: 'Fishing Pier' },
+    { id: 'btn-seasonal-festivals', wing: 'estate', label: 'Seasonal Festivals' },
     { id: 'btn-village-theater', wing: 'estate', label: 'Village & Theater' },
     { id: 'btn-concert-hall', wing: 'estate', label: 'Concert Hall' },
     { id: 'btn-daily-board', wing: 'estate', label: 'Daily Board' },
@@ -261,6 +262,14 @@
         : -1;
       if (lastTide !== today) {
         addBadge('btn-fishing-pier', 1, 'Daily First-Catch Tide Bonus (+25g & +1 Spice) ready!');
+      }
+    }
+
+    // 5c. Estate: Seasonal Festivals free Stamp & Blessing ready for current season cycle
+    if (state.seasonalFestivals && typeof state.seasonalFestivals === 'object') {
+      const cycleIdx = Math.floor(Math.max(0, today) / 7) + Math.floor(state.seasonalFestivals.seasonOffset || 0);
+      if (state.seasonalFestivals.lastCelebratedCycle !== cycleIdx) {
+        addBadge('btn-seasonal-festivals', 1, 'Seasonal Festival Blessing & Stamp Card ready!');
       }
     }
 

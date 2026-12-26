@@ -33,6 +33,7 @@
   const BuildLoadouts = window.LOM.BuildLoadouts || null;
   const OverworldOracle = window.LOM.OverworldOracle || null;
   const CombatTelemetry = window.LOM.CombatTelemetry || null;
+  const SeasonalFestivals = window.LOM.SeasonalFestivals || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
@@ -193,6 +194,12 @@
     bwSummary: document.getElementById('bw-summary'),
     bwTabs: document.getElementById('bw-tabs'),
     bwBody: document.getElementById('bw-body'),
+    btnSeasonalFestivals: document.getElementById('btn-seasonal-festivals'),
+    seasonalFestivalsModal: document.getElementById('seasonal-festivals-modal'),
+    btnFestClose: document.getElementById('btn-fest-close'),
+    festSummary: document.getElementById('fest-summary'),
+    festTabs: document.getElementById('fest-tabs'),
+    festBody: document.getElementById('fest-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -4663,6 +4670,9 @@
         ],
       });
       return;
+    }
+    if (activeEncounterArtifactId !== 'custom_sandbox' && LandMake.consumeFestivalBattle) {
+      LandMake.consumeFestivalBattle(state);
     }
     if (DailyChallenges) {
       LandMake.recordDailyProgress(state, 'win_battles', 1);
@@ -10369,6 +10379,163 @@
   if (el.btnBuildWorkbench) el.btnBuildWorkbench.onclick = () => openBuildWorkbenchModal('slots');
   if (el.btnBwClose) el.btnBwClose.onclick = () => closeBuildWorkbenchModal();
 
+  // ==================== FA'DIEL SEASONAL FESTIVALS & MANA CALENDAR MODAL ====================
+  let festActiveTab = 'grounds';
+
+  function renderSeasonalFestivalsModal() {
+    if (!el.seasonalFestivalsModal || !SeasonalFestivals || !LandMake.summarizeSeasonalFestivals) return;
+    const sum = LandMake.summarizeSeasonalFestivals(state);
+    if (!sum) return;
+    const s = sum.season;
+    const b = sum.bonuses;
+
+    if (el.festSummary) {
+      const blTxt = b.activeSeason
+        ? `${b.activeSeason.icon} ${b.activeSeason.blessingName} (${b.battlesLeft} battles left)`
+        : 'None active';
+      el.festSummary.innerHTML =
+        `Current Season: <b>${s.icon} ${s.name} (${s.seasonLabel} · Day ${sum.dayInSeason}/7)</b> · Stamp Card: <b>${b.uniqueCount}/${b.totalSeasons}</b> · Celebrations: <b>${b.totalCelebrations}</b> · Blessing: <b>${blTxt}</b>`;
+    }
+
+    if (el.festTabs) {
+      const tabs = [
+        { id: 'grounds', label: `🏮 Festival Grounds & Booths${sum.stampReady ? ' ★' : ''}` },
+        { id: 'stamps', label: `📜 4-Season Stamp Card (${b.uniqueCount}/4)` },
+      ];
+      el.festTabs.innerHTML = tabs.map((t) =>
+        `<button class="btn${festActiveTab === t.id ? ' btn-primary' : ''}" data-fest-tab="${t.id}" style="font-size:0.78rem;padding:5px 10px;">${t.label}</button>`
+      ).join('');
+      el.festTabs.querySelectorAll('[data-fest-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          festActiveTab = btn.dataset.festTab;
+          renderSeasonalFestivalsModal();
+        };
+      });
+    }
+
+    if (!el.festBody) return;
+
+    if (festActiveTab === 'grounds') {
+      const stallsHtml = sum.stalls.map((st) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:9px;border:1.5px solid ${st.bought ? '#3e7c47' : '#d5bd8a'};background:${st.bought ? '#eef9f0' : '#fffdf7'};font-size:0.78rem;flex-wrap:wrap;">
+          <div>
+            <b>${st.icon} ${st.name}</b>
+            <div class="muted" style="font-size:0.72rem;">${st.desc}</div>
+          </div>
+          ${st.bought
+            ? '<span style="color:#2b8a3e;font-weight:700;font-size:0.74rem;">Visited ✓</span>'
+            : `<button class="btn btn-primary" data-fest-stall="${st.id}" style="font-size:0.74rem;padding:4px 10px;">💰 Buy (${st.costGold}g)</button>`}
+        </div>
+      `).join('');
+
+      el.festBody.innerHTML = `
+        <div style="padding:11px 13px;border-radius:10px;border:2px solid ${s.color};background:${s.bgTint};margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+            <b style="font-size:0.96rem;">${s.icon} ${s.name} — ${s.seasonLabel} Festival</b>
+            <span class="muted" style="font-size:0.73rem;">Next natural turn in ${sum.daysUntilNext} Mana Day${sum.daysUntilNext === 1 ? '' : 's'} · Gold: <b>${state.gold || 0}g</b></span>
+          </div>
+          <div class="muted" style="font-size:0.76rem;font-style:italic;margin-bottom:7px;">"${s.flavor}"</div>
+          <div style="font-size:0.78rem;margin-bottom:8px;"><b>Seasonal Blessing:</b> ${s.icon} <b>${s.blessingName}</b> — ${s.blessingDesc}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${sum.stampReady
+              ? `<button id="btn-fest-celebrate" class="btn btn-primary">🎉 Celebrate &amp; Stamp Season (Free Gift + 3-Battle Blessing!)</button>`
+              : `<button class="btn" disabled style="opacity:0.75;">✓ Celebrated This Cycle</button>`}
+            <button id="btn-fest-shift" class="btn" title="Light the Seasonal Lantern to invite the next Season right away!">🏮 Lantern Season Shift (${sum.lanternCost}g)</button>
+          </div>
+        </div>
+        <div class="muted" style="font-size:0.75rem;margin-bottom:6px;"><b>🎪 Rotating ${s.seasonLabel} Festival Booths (1 visit each per cycle):</b></div>
+        <div style="display:flex;flex-direction:column;gap:7px;">${stallsHtml}</div>
+      `;
+
+      const celBtn = document.getElementById('btn-fest-celebrate');
+      if (celBtn) {
+        celBtn.onclick = () => {
+          const res = LandMake.celebrateSeasonalFestival(state);
+          if (res.ok) {
+            if (audio && typeof audio.playSeasonStamp === 'function') audio.playSeasonStamp();
+            showToast(`${res.season.icon} Celebrated ${res.season.name}! +${res.giftGold}g & ${res.season.blessingName} active!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderSeasonalFestivalsModal();
+          } else showToast(res.reason);
+        };
+      }
+      const shiftBtn = document.getElementById('btn-fest-shift');
+      if (shiftBtn) {
+        shiftBtn.onclick = () => {
+          const res = LandMake.shiftFestivalSeason(state);
+          if (res.ok) {
+            if (audio && typeof audio.playFestivalBell === 'function') audio.playFestivalBell();
+            showToast(`🏮 Lantern lit! Fa'Diel welcomes ${res.season.icon} ${res.season.name}!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderSeasonalFestivalsModal();
+          } else showToast(res.reason);
+        };
+      }
+      el.festBody.querySelectorAll('[data-fest-stall]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.buySeasonalStall(state, btn.dataset.festStall);
+          if (res.ok) {
+            if (audio && typeof audio.playFestivalBell === 'function') audio.playFestivalBell();
+            showToast(`${res.stall.icon} Purchased ${res.stall.name}! (${res.stall.desc})`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderSeasonalFestivalsModal();
+          } else showToast(res.reason);
+        };
+      });
+    } else {
+      const cardHtml = sum.stampCard.map((sc) => `
+        <div style="padding:10px;border-radius:9px;border:2px solid ${sc.stamped ? sc.color : '#d5bd8a'};background:${sc.stamped ? '#fffdf7' : '#f4ecd8'};text-align:center;font-size:0.78rem;">
+          <div style="font-size:1.5rem;">${sc.icon}</div>
+          <div><b>${sc.seasonLabel}</b></div>
+          <div class="muted" style="font-size:0.7rem;">${sc.name}</div>
+          <div style="margin-top:5px;font-weight:700;color:${sc.stamped ? '#2b8a3e' : '#7a654a'};">${sc.stamped ? '★ STAMPED' : (sc.isCurrent ? '✨ Open Now!' : 'Unstamped')}</div>
+        </div>
+      `).join('');
+      const msHtml = sum.milestones.map((m) => `
+        <div style="padding:8px 10px;border-radius:8px;border:1.5px solid ${m.unlocked ? '#2f9e44' : '#d5bd8a'};background:${m.unlocked ? '#ebfbee' : '#fffdf5'};margin-bottom:6px;font-size:0.78rem;">
+          <b>${m.icon} ${m.title}</b> — ${m.unlocked ? '<span style="color:#2b8a3e;font-weight:700;">UNLOCKED ✓</span>' : '<span class="muted">Locked</span>'}
+          <div class="muted" style="font-size:0.72rem;">${m.desc}</div>
+        </div>
+      `).join('');
+      el.festBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:12px;">${cardHtml}</div>
+        <div class="muted" style="font-size:0.75rem;margin-bottom:6px;"><b>🏆 Permanent Master of Seasons Milestones:</b></div>
+        ${msHtml}
+      `;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openSeasonalFestivalsModal(tab) {
+    if (!el.seasonalFestivalsModal || !SeasonalFestivals) return;
+    if (tab) festActiveTab = tab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderSeasonalFestivalsModal();
+    el.seasonalFestivalsModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeSeasonalFestivalsModal() {
+    if (!el.seasonalFestivalsModal || el.seasonalFestivalsModal.classList.contains('hidden')) return;
+    el.seasonalFestivalsModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeWingBar();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnSeasonalFestivals) el.btnSeasonalFestivals.onclick = () => openSeasonalFestivalsModal('grounds');
+  if (el.btnFestClose) el.btnFestClose.onclick = () => closeSeasonalFestivalsModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -10783,6 +10950,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.seasonalFestivalsModal && !el.seasonalFestivalsModal.classList.contains('hidden')) {
+        closeSeasonalFestivalsModal();
+        return;
+      }
       if (el.buildWorkbenchModal && !el.buildWorkbenchModal.classList.contains('hidden')) {
         closeBuildWorkbenchModal();
         return;
@@ -11127,6 +11298,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.seasonalFestivalsModal && !el.seasonalFestivalsModal.classList.contains('hidden')) return 'pause';
         if (el.buildWorkbenchModal && !el.buildWorkbenchModal.classList.contains('hidden')) return 'pause';
         if (el.fishingPierModal && !el.fishingPierModal.classList.contains('hidden')) return 'pause';
         if (el.hallOfFameModal && !el.hallOfFameModal.classList.contains('hidden')) return 'pause';
@@ -11159,7 +11331,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.buildWorkbenchModal && !el.buildWorkbenchModal.classList.contains('hidden')) closeBuildWorkbenchModal();
+        if (el.seasonalFestivalsModal && !el.seasonalFestivalsModal.classList.contains('hidden')) closeSeasonalFestivalsModal();
+        else if (el.buildWorkbenchModal && !el.buildWorkbenchModal.classList.contains('hidden')) closeBuildWorkbenchModal();
         else if (el.fishingPierModal && !el.fishingPierModal.classList.contains('hidden')) closeFishingPierModal();
         else if (el.hallOfFameModal && !el.hallOfFameModal.classList.contains('hidden')) closeHallOfFameModal();
         else if (el.starForgeModal && !el.starForgeModal.classList.contains('hidden')) closeStarForgeModal();

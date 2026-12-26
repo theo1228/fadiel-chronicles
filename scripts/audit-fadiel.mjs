@@ -103,6 +103,7 @@ const loadOrder = [
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
+  'data/seasonal_festivals.js',
   'data/home_wings.js',
   'engine/difficulty_manager.js',
 ];
@@ -111,7 +112,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -906,6 +907,24 @@ assertCheck(
     rendererSrc.includes('getStyleRankSnapshot') &&
     mainJsSrc.includes('formatVictoryTelemetryHtml'),
   '2.5D Combat Visual Juice & Victory Telemetry parity (Element Slash Ribbons, Boss Phase Cut-In, Style Medallion Ring, Victory Card & reducedFlash)'
+);
+
+// 39. Fa'Diel Seasonal Festivals & Mana Calendar Almanac Parity Gate (4 Seasons, 12 Stalls, 3 Milestones, Lantern Shift, UI, HUD & Gamepad)
+const festValid = Boolean(SeasonalFestivals) &&
+  Array.isArray(SeasonalFestivals.SEASONS) &&
+  SeasonalFestivals.SEASONS.length === 4 &&
+  SeasonalFestivals.SEASONS.every((s) => Array.isArray(s.stalls) && s.stalls.length === 3 && Boolean(s.blessing)) &&
+  Array.isArray(SeasonalFestivals.SEASON_MILESTONES) &&
+  SeasonalFestivals.SEASON_MILESTONES.length === 3;
+assertCheck(
+  festValid &&
+    indexHtml.includes('id="btn-seasonal-festivals"') &&
+    indexHtml.includes('id="seasonal-festivals-modal"') &&
+    mainJsSrc.includes('openSeasonalFestivalsModal') &&
+    mainJsSrc.includes('renderSeasonalFestivalsModal') &&
+    rendererSrc.includes('getFestivalHudSnapshot') &&
+    gamepadUiSrc.includes('seasonal-festivals-modal'),
+  'Fa\'Diel Seasonal Festivals & Mana Calendar parity (4 Seasons, 12 Stalls, 3 Milestones, Blessings, UI, HUD & Gamepad)'
 );
 
 // Print summary

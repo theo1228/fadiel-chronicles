@@ -75,6 +75,7 @@ for (const rel of [
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
+  'data/seasonal_festivals.js',
   'data/home_wings.js',
   'data/save_schema.js',
   'data/land_make.js',
@@ -5690,6 +5691,7 @@ check(
     Boolean(hwBadges.byButton['btn-home-estate']) &&
     Boolean(hwBadges.byButton['btn-skyship-fleet']) &&
     Boolean(hwBadges.byButton['btn-fishing-pier']) &&
+    Boolean(hwBadges.byButton['btn-seasonal-festivals']) &&
     Boolean(hwBadges.byButton['btn-village-theater']) &&
     Boolean(hwBadges.byButton['btn-daily-board']) &&
     Boolean(hwBadges.byButton['btn-guild-hall']) &&
@@ -6002,6 +6004,71 @@ check(
     vjHtml.includes('Battle Telemetry Breakdown') &&
     vjHtml.includes('GRADE S+'),
   'combat_visual_juice_slash_ribbons_boss_phase_cutin_style_medallion_and_victory_telemetry'
+);
+
+// === FA'DIEL SEASONAL FESTIVALS & MANA CALENDAR ALMANAC: 4 SEASONS, 12 STALLS, BLESSING DECAY, LANTERN SHIFT, STAMP CARD, HUD, SAVE v7, NG+ & AUDIO ===
+const SeasonalFestivals = sandbox.LOM.SeasonalFestivals;
+const festState = LandMake.createInitialGameState();
+festState.gold = 500;
+const festHpBefore = festState.hero.maxHp;
+
+// Cycle 0: Blossom Moon Fair (Spring) -> celebrate, buy Dewdrop Jumi Shard stall, verify duplicate blocked
+const festSum0 = LandMake.summarizeSeasonalFestivals(festState);
+const festCel0 = LandMake.celebrateSeasonalFestival(festState);
+const festCelDup = LandMake.celebrateSeasonalFestival(festState);
+const festShardsBefore = festState.jumiWorkshop.shards;
+const festBuy0 = LandMake.buySeasonalStall(festState, 'blossom_shard');
+const festBuyDup = LandMake.buySeasonalStall(festState, 'blossom_shard');
+
+// Shift Season via Lantern (35g) -> Sunfire Forge Jubilee (Summer) -> celebrate -> unlocks 2-Season Milestone (+2 ATK, +15 HP) + Solar Anvil (+4 ATK, +8% Boss DMG)
+const festShift1 = LandMake.shiftFestivalSeason(festState);
+const festCel1 = LandMake.celebrateSeasonalFestival(festState);
+const festStatsSum = LandMake.getEffectiveHeroStats(festState);
+const festFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  heroStats: festStatsSum,
+  hero: festState.hero,
+  corral: festState.corral,
+  noEncounters: true,
+});
+const festHud = festFight.getFestivalHudSnapshot();
+
+// Consume 3 battles -> blessing expires cleanly
+LandMake.consumeFestivalBattle(festState);
+LandMake.consumeFestivalBattle(festState);
+const festExpRes = LandMake.consumeFestivalBattle(festState);
+
+// Save Schema v7 backfill, NG+ carryover & Audio cues
+const festSaved = LandMake.serializeGameState(festState);
+const festLegacy = JSON.parse(festSaved);
+delete festLegacy.seasonalFestivals;
+const festBackfilled = LandMake.deserializeGameState(JSON.stringify(festLegacy), { silent: true });
+LandMake.startNewGamePlus(festState);
+const festAudio = new sandbox.LOM.StorybookAudio();
+festAudio.playFestivalBell();
+festAudio.playSeasonStamp();
+const festCues = sandbox.LOM.StorybookAudio.getFestivalCueList();
+
+check(
+  festSum0.season.id === 'blossom_moon' &&
+    festCel0.ok && festCel0.isFirstSeasonStamp === true &&
+    festCelDup.ok === false &&
+    festBuy0.ok && festState.jumiWorkshop.shards === festShardsBefore + 1 &&
+    festBuyDup.ok === false &&
+    festShift1.ok && festShift1.season.id === 'sunfire_forge' &&
+    festCel1.ok &&
+    festStatsSum.festivalBonusAtk === 6 && // +2 (2-Season Milestone) + 4 (Solar Anvil Blessing)
+    festStatsSum.festivalBossDmgPct === 8 &&
+    festState.hero.maxHp >= festHpBefore + 15 &&
+    festHud && festHud.id === 'sunfire_forge' && festHud.battlesLeft === 3 &&
+    festExpRes && festExpRes.expired === true && festState.seasonalFestivals.activeBlessing === null &&
+    festBackfilled.ok &&
+    festBackfilled.state.schemaVersion === 7 &&
+    Boolean(festBackfilled.state.seasonalFestivals) &&
+    festState.seasonalFestivals.stampedSeasons.length === 2 &&
+    festCues.includes('playFestivalBell') &&
+    festCues.includes('playSeasonStamp'),
+  'seasonal_festivals_4_seasons_stalls_lantern_shift_blessing_hud_save_v7_ngplus_and_audio'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

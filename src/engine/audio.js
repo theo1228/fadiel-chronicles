@@ -2415,6 +2415,20 @@
       });
     }
 
+    /** Cheerful lantern chime when visiting a Festival Booth or shifting Seasons */
+    playFestivalBell() {
+      [587.33, 783.99, 1046.5].forEach((f, i) => {
+        this._tone(f, 0.28, 'sine', 0.10, null, i * 0.06);
+      });
+    }
+
+    /** Celebratory seasonal fanfare when stamping the 4-Season Stamp Card & activating a Blessing */
+    playSeasonStamp() {
+      [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => {
+        this._tone(f, 0.34, i % 2 === 0 ? 'triangle' : 'sine', 0.11, null, i * 0.055);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2493,6 +2507,10 @@
 
     static getBuildLoadoutCueList() {
       return ['playLoadoutSave', 'playLoadoutEquip'];
+    }
+
+    static getFestivalCueList() {
+      return ['playFestivalBell', 'playSeasonStamp'];
     }
   }
 

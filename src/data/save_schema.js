@@ -72,6 +72,7 @@
       HallOfFame,
       FishingPier,
       BuildLoadouts,
+      SeasonalFestivals,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -578,6 +579,20 @@
           activeProfileId: null,
           lastArchetypeId: null,
           totalApplies: 0,
+        };
+      }
+
+      // Fa'Diel Seasonal Festivals & Mana Calendar Almanac backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (SeasonalFestivals && typeof SeasonalFestivals.ensureFestivalState === 'function') {
+        SeasonalFestivals.ensureFestivalState(parsed);
+      } else if (!parsed.seasonalFestivals || typeof parsed.seasonalFestivals !== 'object') {
+        parsed.seasonalFestivals = {
+          seasonOffset: 0,
+          stampedSeasons: [],
+          lastCelebratedCycle: -1,
+          totalCelebrations: 0,
+          boughtStallsByCycle: {},
+          activeBlessing: null,
         };
       }
 

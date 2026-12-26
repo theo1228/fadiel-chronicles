@@ -255,6 +255,7 @@
       this.hofProfile = (this.heroStats && this.heroStats.hofProfile) || null;
       this.fishingProfile = (this.heroStats && this.heroStats.fishingProfile) || null;
       this.buildProfile = (this.heroStats && this.heroStats.buildProfile) || null;
+      this.festivalProfile = (this.heroStats && this.heroStats.festivalProfile) || null;
       this.sandboxOptions = (this.encounter && this.encounter.isSandbox && this.encounter.sandboxOptions) || null;
       this.starConduitCd = 0;
       this.alchemySatchel = opts.alchemySatchel || null;
@@ -1689,6 +1690,18 @@
       const bp = this.buildProfile;
       if (!bp || !bp.label) return null;
       return bp;
+    }
+
+    getFestivalHudSnapshot() {
+      const fp = this.festivalProfile;
+      if (!fp || !fp.activeSeason || !(fp.battlesLeft > 0)) return null;
+      const s = fp.activeSeason;
+      return {
+        id: s.id,
+        color: s.color || '#ff87b2',
+        battlesLeft: fp.battlesLeft,
+        label: `🏮 ${s.icon} ${s.blessingName.toUpperCase()} (${fp.battlesLeft})`,
+      };
     }
 
     _triggerJumiProcs(triggerType, targetEnemy) {
@@ -4542,7 +4555,7 @@
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
       // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert + Star-Forge + HoF Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0);
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
       }

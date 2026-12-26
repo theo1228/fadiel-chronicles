@@ -170,6 +170,11 @@
       ? require('./build_loadouts.js')
       : (root.LOM && root.LOM.BuildLoadouts) || null;
 
+  const SeasonalFestivals =
+    typeof module !== 'undefined' && module.exports
+      ? require('./seasonal_festivals.js')
+      : (root.LOM && root.LOM.SeasonalFestivals) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -432,6 +437,14 @@
         activeProfileId: null,
         lastArchetypeId: null,
         totalApplies: 0,
+      },
+      seasonalFestivals: SeasonalFestivals ? SeasonalFestivals.createDefaultFestivalState() : {
+        seasonOffset: 0,
+        stampedSeasons: [],
+        lastCelebratedCycle: -1,
+        totalCelebrations: 0,
+        boughtStallsByCycle: {},
+        activeBlessing: null,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -841,7 +854,10 @@
     const fishingHp = (FishingPier && typeof FishingPier.getFishingBonuses === 'function')
       ? (FishingPier.getFishingBonuses(state).hpBonus || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp + alchemyHp + villageHp + concertHp + starForgeHp + hofHp + fishingHp;
+    const festivalHp = (SeasonalFestivals && typeof SeasonalFestivals.getFestivalBonuses === 'function')
+      ? (SeasonalFestivals.getFestivalBonuses(state).hpBonus || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp + alchemyHp + villageHp + concertHp + starForgeHp + hofHp + fishingHp + festivalHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -1847,6 +1863,34 @@
     return BuildLoadouts.applyAutoArchetype(state, archetypeId, _getBuildLoadoutDeps());
   }
 
+  // ==================== FA'DIEL SEASONAL FESTIVALS & MANA CALENDAR WRAPPERS ====================
+  function summarizeSeasonalFestivals(state) {
+    if (!SeasonalFestivals) return null;
+    return SeasonalFestivals.summarizeSeasonalFestivals(state);
+  }
+
+  function celebrateSeasonalFestival(state) {
+    if (!SeasonalFestivals) return { ok: false, reason: 'Seasonal Festivals unavailable.' };
+    const res = SeasonalFestivals.celebrateCurrentSeason(state);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function shiftFestivalSeason(state) {
+    if (!SeasonalFestivals) return { ok: false, reason: 'Seasonal Festivals unavailable.' };
+    return SeasonalFestivals.advanceSeasonLantern(state);
+  }
+
+  function buySeasonalStall(state, stallId) {
+    if (!SeasonalFestivals) return { ok: false, reason: 'Seasonal Festivals unavailable.' };
+    return SeasonalFestivals.buyFestivalStall(state, stallId);
+  }
+
+  function consumeFestivalBattle(state) {
+    if (!SeasonalFestivals) return null;
+    return SeasonalFestivals.consumeFestivalBattle(state);
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -2288,6 +2332,9 @@
     const fishingBonuses = FishingPier && typeof FishingPier.getFishingBonuses === 'function'
       ? FishingPier.getFishingBonuses(state)
       : { featuredFish: null, discoveredCount: 0, totalSpecies: 12, atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, lootBonusPct: 0, bossDmgPct: 0 };
+    const festivalBonuses = SeasonalFestivals && typeof SeasonalFestivals.getFestivalBonuses === 'function'
+      ? SeasonalFestivals.getFestivalBonuses(state)
+      : { activeSeason: null, battlesLeft: 0, uniqueCount: 0, atkBonus: 0, hpBonus: 0, lootBonusPct: 0, critBonus: 0, stMultBonus: 0, instBonus: 0, hpRegen: 0, orchardHealPct: 0, bossDmgPct: 0 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2315,6 +2362,7 @@
       (starForgeBonuses.atkBonus || 0) +
       (hofBonuses.atkBonus || 0) +
       (fishingBonuses.atkBonus || 0) +
+      (festivalBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2410,17 +2458,21 @@
       fishingBonusHp: fishingBonuses.hpBonus || 0,
       fishingBossDmgPct: fishingBonuses.bossDmgPct || 0,
       fishingProfile: fishingBonuses,
+      festivalBonusAtk: festivalBonuses.atkBonus || 0,
+      festivalBonusHp: festivalBonuses.hpBonus || 0,
+      festivalBossDmgPct: festivalBonuses.bossDmgPct || 0,
+      festivalProfile: festivalBonuses,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
-      orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0) + (villageBonuses.orchardHealPct || 0),
+      orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0) + (villageBonuses.orchardHealPct || 0) + (festivalBonuses.orchardHealPct || 0),
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
       totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -2447,6 +2499,7 @@
         (1 + (starForgeBonuses.stMultBonus || 0)) *
         (1 + (hofBonuses.stMultBonus || 0)) *
         (1 + (fishingBonuses.stMultBonus || 0)) *
+        (1 + (festivalBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -2468,12 +2521,12 @@
         (1 + (starForgeBonuses.speedBonus || 0)) *
         (1 + (hofBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
-      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
+      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (guestAura.instBonus || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (hofBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + (estateBonuses.companionDmgPct || 0) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
-      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0) + (villageBonuses.hpRegen || 0) + (concertBonuses.hpRegen || 0)).toFixed(2)),
+      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0) + (villageBonuses.hpRegen || 0) + (concertBonuses.hpRegen || 0) + (festivalBonuses.hpRegen || 0)).toFixed(2)),
       guestHpRegen: Number((guestAura.hpRegen || 0).toFixed(2)),
       noFutureMode: Boolean(state.noFutureMode),
       challengeSeals: Array.isArray(state.challengeSeals) ? state.challengeSeals.slice() : [],
@@ -3311,6 +3364,7 @@
         HallOfFame,
         FishingPier,
         BuildLoadouts,
+        SeasonalFestivals,
       },
       options
     );
@@ -3891,6 +3945,11 @@
     renameMasterBuildProfile,
     clearMasterBuildProfile,
     applyMasterAutoArchetype,
+    summarizeSeasonalFestivals,
+    celebrateSeasonalFestival,
+    shiftFestivalSeason,
+    buySeasonalStall,
+    consumeFestivalBattle,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

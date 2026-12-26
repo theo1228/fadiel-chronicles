@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const festModal = document.getElementById('seasonal-festivals-modal');
+        if (festModal && !festModal.classList.contains('hidden')) return festModal;
         const bwModal = document.getElementById('build-workbench-modal');
         if (bwModal && !bwModal.classList.contains('hidden')) return bwModal;
         const fishModal = document.getElementById('fishing-pier-modal');
