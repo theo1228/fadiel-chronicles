@@ -2113,6 +2113,27 @@
       this._tone(r * 1.5, 0.22, 'triangle', 0.07, null, 0.03);
     }
 
+    /** Cozy Hearth simmering bubble & warm woodwind triad when cooking a dish */
+    playKitchenSimmer() {
+      [392.0, 493.88, 587.33, 783.99].forEach((f, i) => {
+        this._tone(f, 0.22, 'triangle', 0.09, null, i * 0.055);
+      });
+    }
+
+    /** Sparkling celesta fanfare when rolling a ★ Masterpiece dish */
+    playMasterpieceChime() {
+      [587.33, 739.99, 880.0, 1174.66, 1479.98, 1760.0].forEach((f, i) => {
+        this._tone(f, 0.30, i % 2 === 0 ? 'triangle' : 'sine', 0.11, null, i * 0.045);
+      });
+    }
+
+    /** Cheerful tavern bell & warm harp cadence when serving a Party Feast */
+    playFeastServe() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        this._tone(f, 0.28, 'sine', 0.10, null, i * 0.05);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2123,6 +2144,10 @@
 
     static getJumiCueList() {
       return ['playGemSocket', 'playGemFuse', 'playGemProc'];
+    }
+
+    static getKitchenCueList() {
+      return ['playKitchenSimmer', 'playMasterpieceChime', 'playFeastServe'];
     }
   }
 

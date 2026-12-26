@@ -14,6 +14,7 @@
   const DailyChallenges = window.LOM.DailyChallenges || null;
   const WorldEvents = window.LOM.WorldEvents || null;
   const JumiWorkshop = window.LOM.JumiWorkshop || null;
+  const HearthKitchen = window.LOM.HearthKitchen || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -67,6 +68,13 @@
     jumiSummary: document.getElementById('jumi-summary'),
     jumiTabs: document.getElementById('jumi-tabs'),
     jumiBody: document.getElementById('jumi-body'),
+    btnHearthKitchen: document.getElementById('btn-hearth-kitchen'),
+    btnOrchardKitchen: document.getElementById('btn-orchard-kitchen'),
+    hearthKitchenModal: document.getElementById('hearth-kitchen-modal'),
+    btnKitchenClose: document.getElementById('btn-kitchen-close'),
+    kitchenSummary: document.getElementById('kitchen-summary'),
+    kitchenTabs: document.getElementById('kitchen-tabs'),
+    kitchenBody: document.getElementById('kitchen-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -5942,6 +5950,236 @@
   if (el.btnJumiWorkshop) el.btnJumiWorkshop.onclick = () => openJumiWorkshopModal('sockets');
   if (el.btnJumiClose) el.btnJumiClose.onclick = () => closeJumiWorkshopModal();
 
+  // ==================== STORYBOOK HEARTH KITCHEN & FEAST MODAL ====================
+  let kitchenActiveTab = 'recipes';
+  let kitchenExpProduce = 'dialaurel';
+  let kitchenExpElement = 'fire';
+
+  function renderHearthKitchenModal() {
+    if (!el.hearthKitchenModal || !HearthKitchen || !LandMake.summarizeHearthKitchen) return;
+    const sum = LandMake.summarizeHearthKitchen(state);
+    if (!sum) return;
+    const dayObj = LandMake.getManaDay(state);
+
+    if (el.kitchenSummary) {
+      const activeTxt = sum.activeFeast
+        ? `<b>${sum.activeFeast.masterpiece ? '★ ' : ''}${sum.activeFeast.icon} ${sum.activeFeast.name} (${sum.activeFeast.battlesRemaining}B)</b>`
+        : 'None';
+      el.kitchenSummary.innerHTML =
+        `Active Feast: ${activeTxt} · Gold: <b>${state.gold}g</b> · Pantry Spices: <b>🧂 ${sum.pantrySpices}</b> · ` +
+        `Today's Mana Day: <b>${dayObj.icon} ${dayObj.name}</b> (+35% ★ Masterpiece on ${dayObj.element} dishes!) · ` +
+        `Chef: <b>${sum.chef.icon} ${sum.chef.title}</b> (${sum.chef.discoveredCount}/${sum.chef.totalRecipes})`;
+    }
+
+    if (el.kitchenTabs) {
+      const tabs = [
+        { id: 'recipes', label: '📖 Recipes (10)' },
+        { id: 'experimental', label: '🧪 Experimental Pot' },
+        { id: 'bento', label: `🍱 Bento Satchel (${sum.bento.length})` },
+        { id: 'cookbook', label: `👨‍🍳 Cookbook & Milestones (${sum.chef.discoveredCount}/10)` },
+      ];
+      el.kitchenTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${kitchenActiveTab === t.id ? 'btn-primary' : ''}" data-kit-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.kitchenTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          kitchenActiveTab = btn.dataset.kitTab || 'recipes';
+          renderHearthKitchenModal();
+        };
+      });
+    }
+
+    if (!el.kitchenBody) return;
+
+    const activeBanner = sum.activeFeast
+      ? `<div style="padding:8px 10px;border-radius:9px;border:2px solid ${sum.activeFeast.masterpiece ? '#ffe066' : sum.activeFeast.color};background:linear-gradient(135deg,#382516,#261b14);color:#fff8ec;font-size:0.79rem;">` +
+        `<b>🍲 ACTIVE PARTY FEAST: ${sum.activeFeast.masterpiece ? '★ MASTERPIECE ' : ''}${sum.activeFeast.icon} ${sum.activeFeast.name}</b> — <b>${sum.activeFeast.battlesRemaining}</b> Battle(s) Remaining` +
+        `</div>`
+      : `<div style="padding:7px 9px;border-radius:8px;border:1px dashed #c99d4b;background:#fffaf0;font-size:0.77rem;" class="muted">No active Party Feast yet — cook a recipe or serve a packed Bento to buff Hero + Pet/Golem + Story Guest!</div>`;
+
+    if (kitchenActiveTab === 'recipes') {
+      const cardsHtml = sum.recipes
+        .map((r) => {
+          const essHave = (state.essences && state.essences[r.element]) || 0;
+          const hasIng = r.produceCount >= 1 || r.canUseSpice;
+          const canCook = hasIng && essHave >= 1 && (state.gold || 0) >= r.goldCost;
+          const ingTag = r.produceCount >= 1
+            ? `Have ${r.produceCount} ${r.produceId}`
+            : r.canUseSpice
+              ? `Uses 1 🧂 Pantry Spice`
+              : `Need 1 ${r.produceId}`;
+          const dayMatch = dayObj && dayObj.element === r.element;
+          return (
+            `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:9px;border:1.5px solid ${r.color};background:${r.tier === 'grand' ? '#fff9ea' : '#fffdf6'};font-size:0.78rem;">` +
+            `<div style="max-width:500px;">` +
+            `<b>${r.icon} ${r.name}</b> <span style="font-size:0.69rem;padding:1px 5px;border-radius:5px;background:#3d2c1e;color:#fff5dc;">${r.tier === 'grand' ? 'GRAND 5B' : 'EVERYDAY 3B'}</span> ` +
+            `${dayMatch ? '<span style="color:#b85c00;font-weight:bold;font-size:0.71rem;">★ Mana Day Bonus!</span>' : ''}<br>` +
+            `<span style="color:#4b3622;">${r.desc}</span><br>` +
+            `<span class="muted">${ingTag} · 1 ${r.element} Essence (Have ${essHave}) · ${r.goldCost}g · ★ Masterpiece ${r.masterpieceChancePct}%</span>` +
+            `</div>` +
+            `<div style="display:flex;gap:5px;flex-wrap:wrap;">` +
+            `<button class="btn ${canCook ? 'btn-primary' : ''} kit-cook-serve" data-recipe-id="${r.id}" style="padding:4px 9px;font-size:0.73rem;">🍲 Cook &amp; Serve</button>` +
+            `<button class="btn kit-cook-bento" data-recipe-id="${r.id}" style="padding:4px 8px;font-size:0.73rem;">🍱 Pack Bento</button>` +
+            `</div>` +
+            `</div>`
+          );
+        })
+        .join('');
+      el.kitchenBody.innerHTML = activeBanner + `<div style="display:flex;flex-direction:column;gap:6px;">${cardsHtml}</div>`;
+
+      const runCook = (recipeId, packBento) => {
+        const res = LandMake.cookKitchenRecipe(state, recipeId, { packBento });
+        if (res.ok) {
+          if (res.masterpiece && audio && audio.playMasterpieceChime) audio.playMasterpieceChime();
+          else if (!packBento && audio && audio.playFeastServe) audio.playFeastServe();
+          else if (audio && audio.playKitchenSimmer) audio.playKitchenSimmer();
+          showToast(
+            packBento
+              ? `🍱 Packed ${res.masterpiece ? '★ Masterpiece ' : ''}${res.recipe.icon} ${res.recipe.name} (${res.battles}B)!`
+              : `🍲 Served ${res.masterpiece ? '★ Masterpiece ' : ''}${res.recipe.icon} ${res.recipe.name} (${res.battles}B) — Full HP & Party Bonded!`
+          );
+          if (res.newlyUnlockedMilestones && res.newlyUnlockedMilestones.length > 0) {
+            const m = res.newlyUnlockedMilestones[0];
+            showToast(`${m.icon} Star Chef Milestone: ${m.title}! ${m.desc}`);
+          }
+          autoSave();
+          renderTopStatus();
+          if (screen === 'home') renderHomeHub();
+          renderHearthKitchenModal();
+        } else {
+          showToast(res.reason);
+        }
+      };
+      el.kitchenBody.querySelectorAll('.kit-cook-serve').forEach((btn) => {
+        btn.onclick = () => runCook(btn.dataset.recipeId, false);
+      });
+      el.kitchenBody.querySelectorAll('.kit-cook-bento').forEach((btn) => {
+        btn.onclick = () => runCook(btn.dataset.recipeId, true);
+      });
+    } else if (kitchenActiveTab === 'experimental') {
+      const HomeWs = window.LOM && window.LOM.HomeWorkshops;
+      const prodIds = HomeWs ? Object.keys(HomeWs.PRODUCE_CATALOG) : sum.recipes.map((r) => r.produceId);
+      const bag = (state.orchard && state.orchard.produceBag) || {};
+      const prodBtns = prodIds
+        .map((pid) => {
+          const pd = HomeWs && HomeWs.PRODUCE_CATALOG[pid];
+          return `<button class="btn ${kitchenExpProduce === pid ? 'btn-primary' : ''} kit-exp-prod" data-prod="${pid}" style="padding:3px 7px;font-size:0.73rem;">${pd ? pd.icon : '🍑'} ${pd ? pd.name : pid} (${bag[pid] || 0})</button>`;
+        })
+        .join('');
+      const elBtns = (Schemas.ELEMENTS || ['fire', 'water', 'earth', 'wind', 'light', 'dark'])
+        .map((eId) => {
+          const em = Schemas.ELEMENT_META[eId];
+          const cnt = (state.essences && state.essences[eId]) || 0;
+          return `<button class="btn ${kitchenExpElement === eId ? 'btn-primary' : ''} kit-exp-el" data-el="${eId}" style="padding:3px 8px;font-size:0.73rem;">${em ? em.icon : ''} ${em ? em.label : eId} (${cnt})</button>`;
+        })
+        .join('');
+      el.kitchenBody.innerHTML =
+        activeBanner +
+        `<div style="padding:10px;border-radius:9px;border:1.5px solid #c99d4b;background:#fffdf5;font-size:0.79rem;">` +
+        `<div><b>1. Pick an Orchard Produce Variety:</b></div>` +
+        `<div style="display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 10px;">${prodBtns}</div>` +
+        `<div><b>2. Pick an Elemental Essence:</b></div>` +
+        `<div style="display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 10px;">${elBtns}</div>` +
+        `<div class="muted" style="margin-bottom:8px;">Mismatched pairings never waste ingredients — the Hearth whispers a hint!</div>` +
+        `<div style="display:flex;gap:8px;flex-wrap:wrap;">` +
+        `<button id="btn-kit-exp-serve" class="btn btn-primary">🍲 Simmer &amp; Serve</button>` +
+        `<button id="btn-kit-exp-bento" class="btn">🍱 Simmer &amp; Pack Bento</button>` +
+        `</div>` +
+        `</div>`;
+
+      el.kitchenBody.querySelectorAll('.kit-exp-prod').forEach((b) => {
+        b.onclick = () => { kitchenExpProduce = b.dataset.prod; renderHearthKitchenModal(); };
+      });
+      el.kitchenBody.querySelectorAll('.kit-exp-el').forEach((b) => {
+        b.onclick = () => { kitchenExpElement = b.dataset.el; renderHearthKitchenModal(); };
+      });
+      const runExp = (packBento) => {
+        const res = LandMake.cookKitchenExperimental(state, kitchenExpProduce, kitchenExpElement, { packBento });
+        if (res.ok) {
+          if (res.masterpiece && audio && audio.playMasterpieceChime) audio.playMasterpieceChime();
+          else if (audio && audio.playFeastServe) audio.playFeastServe();
+          showToast(`✨ Discovered & ${packBento ? 'Packed' : 'Served'} ${res.recipe.icon} ${res.recipe.name}!`);
+          autoSave();
+          renderTopStatus();
+          if (screen === 'home') renderHomeHub();
+          renderHearthKitchenModal();
+        } else {
+          showToast(res.reason);
+        }
+      };
+      const bServe = document.getElementById('btn-kit-exp-serve');
+      if (bServe) bServe.onclick = () => runExp(false);
+      const bBento = document.getElementById('btn-kit-exp-bento');
+      if (bBento) bBento.onclick = () => runExp(true);
+    } else if (kitchenActiveTab === 'bento') {
+      const bentoCards = sum.bento.length > 0
+        ? sum.bento
+            .map(
+              (b) =>
+                `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:8px;border:1.5px solid ${b.color};background:#fffdf6;font-size:0.79rem;">` +
+                `<div><b>${b.masterpiece ? '★ Masterpiece ' : ''}${b.icon} ${b.name}</b> <span class="muted">(${b.battles} Battles)</span><br><span class="muted">${b.desc}</span></div>` +
+                `<button class="btn btn-primary kit-serve-bento" data-bento-uid="${b.uid}" style="padding:5px 11px;font-size:0.75rem;">🍲 Serve Feast Now</button>` +
+                `</div>`
+            )
+            .join('')
+        : `<div class="muted" style="padding:12px;text-align:center;">Your Bento Satchel is empty — pack dishes from the Recipes tab to carry before tough Bosses or Endless Spire runs!</div>`;
+      el.kitchenBody.innerHTML = activeBanner + `<div style="display:flex;flex-direction:column;gap:6px;">${bentoCards}</div>`;
+      el.kitchenBody.querySelectorAll('.kit-serve-bento').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.serveKitchenBento(state, btn.dataset.bentoUid);
+          if (res.ok) {
+            if (audio && audio.playFeastServe) audio.playFeastServe();
+            showToast(`🍲 Served ${res.masterpiece ? '★ Masterpiece ' : ''}${res.recipe.icon} ${res.recipe.name} — Party Full Healed & Bonded!`);
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            renderHearthKitchenModal();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+    } else {
+      const recChips = sum.recipes
+        .map((r) => `<span style="padding:3px 7px;border-radius:7px;border:1px solid ${r.discovered ? r.color : '#cbb894'};background:${r.discovered ? '#fffdf5' : '#f1e7d2'};font-size:0.74rem;">${r.discovered ? `${r.icon} <b>${r.name}</b>` : `❓ ${r.tier === 'grand' ? 'Grand Hybrid Dish' : 'Everyday Dish'}`}</span>`)
+        .join('');
+      const msList = sum.milestones
+        .map((m) => `<div style="padding:5px 8px;border-radius:7px;border:1px solid ${m.unlocked ? '#2b7a3d' : '#d5bd8a'};background:${m.unlocked ? '#e7f6ea' : '#fffaf0'};font-size:0.76rem;">${m.unlocked ? '✓' : '○'} ${m.icon} <b>${m.title}</b> (${m.threshold}/10 Recipes): ${m.desc}</div>`)
+        .join('');
+      el.kitchenBody.innerHTML =
+        activeBanner +
+        `<div style="font-weight:bold;font-size:0.82rem;">📖 Discovered Recipes (${sum.chef.discoveredCount}/10) · Cooked: ${sum.totalCooked} · ★ Masterpieces: ${sum.totalMasterpieces}</div>` +
+        `<div style="display:flex;gap:5px;flex-wrap:wrap;">${recChips}</div>` +
+        `<div style="font-weight:bold;font-size:0.82rem;margin-top:4px;">🏆 Permanent Star Chef Milestones</div>` +
+        `<div style="display:flex;flex-direction:column;gap:4px;">${msList}</div>`;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openHearthKitchenModal(initialTab) {
+    if (!el.hearthKitchenModal || !HearthKitchen) return;
+    if (initialTab) kitchenActiveTab = initialTab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderHearthKitchenModal();
+    el.hearthKitchenModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeHearthKitchenModal() {
+    if (!el.hearthKitchenModal || el.hearthKitchenModal.classList.contains('hidden')) return;
+    el.hearthKitchenModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnHearthKitchen) el.btnHearthKitchen.onclick = () => openHearthKitchenModal('recipes');
+  if (el.btnOrchardKitchen) el.btnOrchardKitchen.onclick = () => openHearthKitchenModal('recipes');
+  if (el.btnKitchenClose) el.btnKitchenClose.onclick = () => closeHearthKitchenModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -6341,6 +6579,10 @@
   // Global Keyboard Wiring (+ Milestone 4: Esc toggles Pause/Settings, H opens Home, M returns to Map, T cycles Companion Stance!)
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
+      if (el.hearthKitchenModal && !el.hearthKitchenModal.classList.contains('hidden')) {
+        closeHearthKitchenModal();
+        return;
+      }
       if (el.jumiWorkshopModal && !el.jumiWorkshopModal.classList.contains('hidden')) {
         closeJumiWorkshopModal();
         return;
@@ -6617,6 +6859,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.hearthKitchenModal && !el.hearthKitchenModal.classList.contains('hidden')) return 'pause';
         if (el.jumiWorkshopModal && !el.jumiWorkshopModal.classList.contains('hidden')) return 'pause';
         if (el.worldEventsModal && !el.worldEventsModal.classList.contains('hidden')) return 'pause';
         if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) return 'pause';
@@ -6632,7 +6875,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.jumiWorkshopModal && !el.jumiWorkshopModal.classList.contains('hidden')) closeJumiWorkshopModal();
+        if (el.hearthKitchenModal && !el.hearthKitchenModal.classList.contains('hidden')) closeHearthKitchenModal();
+        else if (el.jumiWorkshopModal && !el.jumiWorkshopModal.classList.contains('hidden')) closeJumiWorkshopModal();
         else if (el.worldEventsModal && !el.worldEventsModal.classList.contains('hidden')) closeWorldEventsModal();
         else if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) closeDailyBoardModal();
         else if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) closeQuestFlowchartModal();

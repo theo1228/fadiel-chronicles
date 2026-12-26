@@ -55,6 +55,7 @@
       DailyChallenges,
       WorldEvents,
       JumiWorkshop,
+      HearthKitchen,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -331,6 +332,22 @@
           totalPolishes: 0,
           totalFusions: 0,
           totalShardsFound: 2,
+        };
+      }
+
+      // Storybook Hearth Kitchen & Feast backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (HearthKitchen && typeof HearthKitchen.ensureKitchenState === 'function') {
+        HearthKitchen.ensureKitchenState(parsed);
+      } else if (!parsed.hearthKitchen || typeof parsed.hearthKitchen !== 'object') {
+        parsed.hearthKitchen = {
+          pantrySpices: 2,
+          nextBentoSeq: 2,
+          activeFeast: null,
+          bento: [{ uid: 'bento_1', recipeId: 'bellgrape_honey_tart', masterpiece: false, battles: 3 }],
+          cookbook: { discoveredRecipes: ['bellgrape_honey_tart'], milestonesClaimed: [] },
+          totalCooked: 0,
+          totalMasterpieces: 0,
+          totalFeastsServed: 0,
         };
       }
 

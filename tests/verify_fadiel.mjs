@@ -56,6 +56,7 @@ for (const rel of [
   'data/daily_challenges.js',
   'data/world_events.js',
   'data/jumi_workshop.js',
+  'data/hearth_kitchen.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -75,6 +76,7 @@ const SagaExpansion = sandbox.LOM.SagaExpansion;
 const DailyChallenges = sandbox.LOM.DailyChallenges;
 const WorldEvents = sandbox.LOM.WorldEvents;
 const JumiWorkshop = sandbox.LOM.JumiWorkshop;
+const HearthKitchen = sandbox.LOM.HearthKitchen;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -4330,6 +4332,124 @@ check(
     jCues.includes('playGemFuse') &&
     jCues.includes('playGemProc'),
   'jumi_workshop_save_v7_backfill_ngplus_carryover_and_audio_cues'
+);
+
+// === STORYBOOK HEARTH KITCHEN & FEAST SYSTEM: 10 RECIPES, EXPERIMENTAL POT, MASTERPIECE, BENTO, MILESTONES, COMBAT HUD & SAVE v7 ===
+const kState = LandMake.createInitialGameState();
+kState.gold = 500;
+kState.essences = { earth: 6, fire: 6, water: 6, wind: 6, light: 6, dark: 6 };
+kState.hero.hp = 40;
+kState.corral.petBond = 1;
+const kGuestUnlock = sandbox.LOM.StoryGuests.ensureGuestState(kState);
+kGuestUnlock.unlocked.push('sir_kettleton');
+kGuestUnlock.activeGuestId = 'sir_kettleton';
+kGuestUnlock.bondXp.sir_kettleton = 0;
+
+const kInitSum = LandMake.summarizeHearthKitchen(kState);
+const servedStarter = LandMake.serveKitchenBento(kState, 'bento_1');
+check(
+  kInitSum.pantrySpices === 2 &&
+    kInitSum.bento.length === 1 &&
+    kInitSum.bento[0].recipeId === 'bellgrape_honey_tart' &&
+    servedStarter.ok &&
+    kState.hero.hp === kState.hero.maxHp &&
+    kState.corral.petBond === 2 &&
+    kState.storyGuests.bondXp.sir_kettleton >= 15 &&
+    kState.hearthKitchen.activeFeast &&
+    kState.hearthKitchen.activeFeast.battlesRemaining === 3,
+  'hearth_kitchen_starter_bento_serve_bonding_and_full_heal'
+);
+
+// Experimental Pot: mismatch saves ingredients & hints; matching Masterpiece scales buffs +25% & +1 battle!
+const expMismatch = LandMake.cookKitchenExperimental(kState, 'dialaurel', 'water');
+const spicesAfterMismatch = kState.hearthKitchen.pantrySpices;
+const expMasterpiece = LandMake.cookKitchenExperimental(kState, 'dialaurel', 'fire', { packBento: true, forceMasterpiece: true });
+const cookCarrot = LandMake.cookKitchenRecipe(kState, 'golden_carrot_potage', { packBento: false, forceMasterpiece: true });
+check(
+  expMismatch.ok === false &&
+    expMismatch.mismatch === true &&
+    spicesAfterMismatch === 2 &&
+    expMasterpiece.ok &&
+    expMasterpiece.packed === true &&
+    expMasterpiece.masterpiece === true &&
+    expMasterpiece.battles === 4 &&
+    cookCarrot.ok &&
+    cookCarrot.masterpiece === true &&
+    cookCarrot.battles === 4 &&
+    cookCarrot.activeFeast.buffs.hpBonus === 23,
+  'hearth_kitchen_experimental_pot_safe_mismatch_masterpiece_and_bento'
+);
+
+// 3 recipes discovered -> Hearth Apprentice Milestone (+1 ATK, +10 HP, +10% Orchard Fruit Heal) + Combat HUD Pill
+const kEff = LandMake.getEffectiveHeroStats(kState);
+const kCombat = new Combat25D({
+  encounterId: 'moss_glade_skirmish',
+  tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 0, dominantElement: 'earth' },
+  heroStats: kEff,
+  hero: kState.hero,
+  corral: kState.corral,
+  golem: kState.golem,
+  orchard: { produce: 2 },
+});
+const kFeastHud = kCombat.getFeastHudSnapshot();
+kCombat.player.hp = 50;
+const kFruitRes = kCombat.useOrchardFruit();
+check(
+  kEff.orchardHealBonusPct === 10 &&
+    kEff.kitchenBonusAtk >= 1 &&
+    kEff.kitchenBonusHp >= 33 &&
+    kFeastHud &&
+    kFeastHud.masterpiece === true &&
+    kFeastHud.battlesRemaining === 4 &&
+    kFruitRes.ok &&
+    kCombat.player.hp === 100,
+  'hearth_kitchen_star_chef_milestones_combat_hud_and_orchard_heal'
+);
+
+// Battle tick spares Sparring Dojo, decrements on real clear & expires cleanly
+const dojoTick = LandMake.consumeFeastBattle(kState, { isDojo: true });
+LandMake.placeArtifact(kState, 'mailbox', 2, 2);
+LandMake.placeArtifact(kState, 'mossy_stone', 3, 2);
+const enc1 = LandMake.completeEncounter(kState, 'mossy_stone', { gold: 20, xp: 20 });
+LandMake.consumeFeastBattle(kState);
+LandMake.consumeFeastBattle(kState);
+const expTick = LandMake.consumeFeastBattle(kState);
+check(
+  dojoTick.consumed === false &&
+    dojoTick.remaining === 4 &&
+    enc1.feastTick &&
+    enc1.feastTick.consumed === true &&
+    enc1.feastTick.remaining === 3 &&
+    expTick.expired === true &&
+    kState.hearthKitchen.activeFeast === null,
+  'hearth_kitchen_battle_tick_spares_dojo_and_expires_cleanly'
+);
+
+// Save Schema v7 backfill, NG+ carryover & Audio cues
+const kSaved = LandMake.serializeGameState(kState);
+const kLegacy = JSON.parse(kSaved);
+delete kLegacy.hearthKitchen;
+const kBackfilled = LandMake.deserializeGameState(JSON.stringify(kLegacy), { silent: true });
+const discBeforeNg = kState.hearthKitchen.cookbook.discoveredRecipes.length;
+const bentoBeforeNg = kState.hearthKitchen.bento.length;
+LandMake.startNewGamePlus(kState);
+const kAudio = new sandbox.LOM.StorybookAudio();
+kAudio.playKitchenSimmer();
+kAudio.playMasterpieceChime();
+kAudio.playFeastServe();
+const kCues = sandbox.LOM.StorybookAudio.getKitchenCueList();
+
+check(
+  kBackfilled.ok &&
+    kBackfilled.state.schemaVersion === 7 &&
+    kBackfilled.state.hearthKitchen.pantrySpices === 2 &&
+    kBackfilled.state.hearthKitchen.bento.length === 1 &&
+    kState.hearthKitchen.cookbook.discoveredRecipes.length === discBeforeNg &&
+    kState.hearthKitchen.bento.length === bentoBeforeNg &&
+    kCues.includes('playKitchenSimmer') &&
+    kCues.includes('playMasterpieceChime') &&
+    kCues.includes('playFeastServe'),
+  'hearth_kitchen_save_v7_backfill_ngplus_carryover_and_audio_cues'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

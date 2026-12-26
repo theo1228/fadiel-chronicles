@@ -85,6 +85,11 @@
       ? require('./jumi_workshop.js')
       : (root.LOM && root.LOM.JumiWorkshop) || null;
 
+  const HearthKitchen =
+    typeof module !== 'undefined' && module.exports
+      ? require('./hearth_kitchen.js')
+      : (root.LOM && root.LOM.HearthKitchen) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -219,6 +224,16 @@
         totalPolishes: 0,
         totalFusions: 0,
         totalShardsFound: 2,
+      },
+      hearthKitchen: HearthKitchen ? HearthKitchen.createDefaultKitchenState() : {
+        pantrySpices: 2,
+        nextBentoSeq: 2,
+        activeFeast: null,
+        bento: [{ uid: 'bento_1', recipeId: 'bellgrape_honey_tart', masterpiece: false, battles: 3 }],
+        cookbook: { discoveredRecipes: ['bellgrape_honey_tart'], milestonesClaimed: [] },
+        totalCooked: 0,
+        totalMasterpieces: 0,
+        totalFeastsServed: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -573,7 +588,10 @@
     const jumiBonusHp = (JumiWorkshop && typeof JumiWorkshop.summarizeJumiBonuses === 'function')
       ? (JumiWorkshop.summarizeJumiBonuses(state).hpBonus || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp;
+    const kitchenBonusHp = (HearthKitchen && typeof HearthKitchen.summarizeKitchenBonuses === 'function')
+      ? (HearthKitchen.summarizeKitchenBonuses(state).hpBonus || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -821,6 +839,7 @@
     }
 
     advanceManaDay(state);
+    consumeFeastBattle(state);
     if (DailyChallenges && typeof DailyChallenges.recordDailyProgress === 'function') {
       DailyChallenges.recordDailyProgress(state, 'spire_floor', reachedFloor);
     }
@@ -903,7 +922,10 @@
     if (res && res.ok && JumiWorkshop && typeof JumiWorkshop.awardJumiShards === 'function') {
       res.jumiShardsGained = JumiWorkshop.awardJumiShards(state, 1, 'Mana Rift');
     }
-    if (res && res.newlyUnlockedMilestones && res.newlyUnlockedMilestones.length > 0) {
+    if (res && res.ok && HearthKitchen && typeof HearthKitchen.consumeFeastBattle === 'function') {
+      res.feastTick = HearthKitchen.consumeFeastBattle(state);
+    }
+    if ((res && res.newlyUnlockedMilestones && res.newlyUnlockedMilestones.length > 0) || (res && res.feastTick && res.feastTick.expired)) {
       evaluateResonances(state);
     }
     return res;
@@ -915,7 +937,10 @@
     if (res && res.ok && JumiWorkshop && typeof JumiWorkshop.awardJumiShards === 'function') {
       res.jumiShardsGained = JumiWorkshop.awardJumiShards(state, 1, 'Caravan Defense');
     }
-    if (res && res.newlyUnlockedMilestones && res.newlyUnlockedMilestones.length > 0) {
+    if (res && res.ok && HearthKitchen && typeof HearthKitchen.consumeFeastBattle === 'function') {
+      res.feastTick = HearthKitchen.consumeFeastBattle(state);
+    }
+    if ((res && res.newlyUnlockedMilestones && res.newlyUnlockedMilestones.length > 0) || (res && res.feastTick && res.feastTick.expired)) {
       evaluateResonances(state);
     }
     return res;
@@ -962,6 +987,66 @@
     if (!JumiWorkshop) return { ok: false, reason: 'Jumi Workshop unavailable.' };
     const res = JumiWorkshop.socketGem(state, slotType, slotIdx, uid);
     if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  // ==================== STORYBOOK HEARTH KITCHEN WRAPPERS ====================
+  function summarizeHearthKitchen(state) {
+    if (!HearthKitchen) return null;
+    const day = getManaDay(state);
+    return HearthKitchen.summarizeKitchen(state, day && day.element);
+  }
+
+  function getKitchenBonuses(state) {
+    if (!HearthKitchen) return null;
+    return HearthKitchen.summarizeKitchenBonuses(state);
+  }
+
+  function cookKitchenRecipe(state, recipeId, opts) {
+    if (!HearthKitchen) return { ok: false, reason: 'Hearth Kitchen unavailable.' };
+    const day = getManaDay(state);
+    const res = HearthKitchen.cookRecipe(
+      state,
+      recipeId,
+      Object.assign({ manaDayElement: day && day.element, StoryGuests }, opts || {})
+    );
+    if (res && res.ok) {
+      evaluateResonances(state);
+      if (!res.packed && state.hero) state.hero.hp = state.hero.maxHp;
+    }
+    return res;
+  }
+
+  function cookKitchenExperimental(state, produceId, element, opts) {
+    if (!HearthKitchen) return { ok: false, reason: 'Hearth Kitchen unavailable.' };
+    const day = getManaDay(state);
+    const res = HearthKitchen.cookExperimental(
+      state,
+      produceId,
+      element,
+      Object.assign({ manaDayElement: day && day.element, StoryGuests }, opts || {})
+    );
+    if (res && res.ok) {
+      evaluateResonances(state);
+      if (!res.packed && state.hero) state.hero.hp = state.hero.maxHp;
+    }
+    return res;
+  }
+
+  function serveKitchenBento(state, uid) {
+    if (!HearthKitchen) return { ok: false, reason: 'Hearth Kitchen unavailable.' };
+    const res = HearthKitchen.serveBento(state, uid, StoryGuests);
+    if (res && res.ok) {
+      evaluateResonances(state);
+      if (state.hero) state.hero.hp = state.hero.maxHp;
+    }
+    return res;
+  }
+
+  function consumeFeastBattle(state, opts) {
+    if (!HearthKitchen) return { consumed: false, remaining: 0 };
+    const res = HearthKitchen.consumeFeastBattle(state, opts);
+    if (res && res.expired) evaluateResonances(state);
     return res;
   }
 
@@ -1113,6 +1198,7 @@
       state.essences[eId] = (state.essences[eId] || 0) + qty;
     }
     advanceManaDay(state);
+    consumeFeastBattle(state);
     state.diary.push(
       `🏆 Conquered Sir Kettleton's Boss Rush Coliseum in ${rounded}s — ${medalMeta.icon} ${medalMeta.label} Medal (+${totalGold}g & Star Quartz${firstGold ? ' + 3 ✨ Spirit Coins First-Gold Bounty!' : ''})!`
     );
@@ -1249,6 +1335,7 @@
       ? { goldCount: summary.goldCount, bonusAtk: summary.bonusAtk, deltaAtk: summary.bonusAtk - prevSummary.bonusAtk }
       : null;
 
+    consumeFeastBattle(state);
     state.diary.push(
       `👑 Rematched ${bossDef.name} in ${rounded}s — ${medalMeta.icon} ${medalMeta.label} Medal${firstGold ? ' (+1 ✨ Spirit Coin & +40g First-Gold Bounty!)' : ''}!`
     );
@@ -1356,6 +1443,9 @@
     const jumiBonuses = JumiWorkshop && typeof JumiWorkshop.summarizeJumiBonuses === 'function'
       ? JumiWorkshop.summarizeJumiBonuses(state)
       : { atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, speedBonus: 0, weaknessMultBonus: 0, critDmgBonus: 0, healBonusPct: 0, staggerMult: 1.0, shadowstepDmgMult: 1.0, procCdMult: 1.0, socketedGems: [], activeSets: [], colors: [], procs: [], isSovereignCrown: false };
+    const kitchenBonuses = HearthKitchen && typeof HearthKitchen.summarizeKitchenBonuses === 'function'
+      ? HearthKitchen.summarizeKitchenBonuses(state)
+      : { atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, speedBonus: 0, lootBonusPct: 0, xpBonusPct: 0, hpRegen: 0, allyAtkMultBonus: 0, guestBondXpPct: 0, orchardHealBonusPct: 0, activeFeast: null };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -1367,6 +1457,7 @@
       spireBonusAtk +
       (weChronicle.bonusAtk || 0) +
       (jumiBonuses.atkBonus || 0) +
+      (kitchenBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -1402,12 +1493,17 @@
       jumiBonusDef: jumiBonuses.defBonus || 0,
       jumiBonusHp: jumiBonuses.hpBonus || 0,
       jumiProfile: jumiBonuses,
+      kitchenBonusAtk: kitchenBonuses.atkBonus || 0,
+      kitchenBonusDef: kitchenBonuses.defBonus || 0,
+      kitchenBonusHp: kitchenBonuses.hpBonus || 0,
+      orchardHealBonusPct: kitchenBonuses.orchardHealBonusPct || 0,
+      activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -1420,6 +1516,7 @@
         forged.weaponStMult *
         (1 + (fBonus.stMultBonus || 0)) *
         (1 + (jumiBonuses.stMultBonus || 0)) *
+        (1 + (kitchenBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -1428,13 +1525,14 @@
         synSpd *
         (1 + forged.weaponSpeedBonus) *
         (1 + (jumiBonuses.speedBonus || 0)) *
+        (1 + (kitchenBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
       instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (guestAura.lootBonusPct || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (guestAura.parryBonus || 0),
-      allyAtkMult: con.allyAtkMult,
+      allyAtkMult: con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0)),
       overdriveBonusSec: con.odSecBonus,
-      hpRegen: relic ? relic.hpRegen || 0 : 0,
+      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0)).toFixed(2)),
       guestHpRegen: Number((guestAura.hpRegen || 0).toFixed(2)),
       noFutureMode: Boolean(state.noFutureMode),
       challengeSeals: Array.isArray(state.challengeSeals) ? state.challengeSeals.slice() : [],
@@ -1999,7 +2097,11 @@
     const sagaRewardMult = wtMeta.rewardMult * edMeta.rewardMult * cycleMult * (state.ngPlusMode && state.ngPlusMode !== 'normal' ? ngProfile.goldMult : 1.0);
     state.gold += Math.round((loot.gold || 0) * goldMult * luckyMult * sagaRewardMult);
     if (loot.spiritCoins) state.spiritCoins = (state.spiritCoins || 0) + loot.spiritCoins;
-    const levelOutcome = addHeroXp(state, (loot.xp || 25) * (state.noFutureMode ? 1.5 : 1.0) * sagaRewardMult);
+    const kitchenPreTick = HearthKitchen && typeof HearthKitchen.summarizeKitchenBonuses === 'function'
+      ? HearthKitchen.summarizeKitchenBonuses(state)
+      : { xpBonusPct: 0, guestBondXpPct: 0 };
+    const feastXpMult = 1 + (kitchenPreTick.xpBonusPct || 0) / 100;
+    const levelOutcome = addHeroXp(state, (loot.xp || 25) * (state.noFutureMode ? 1.5 : 1.0) * sagaRewardMult * feastXpMult);
     for (const [mId, qty] of Object.entries(loot.materials || {})) {
       state.materials[mId] = (state.materials[mId] || 0) + qty;
     }
@@ -2059,12 +2161,17 @@
         state.diary.push(`Recruited Story Guest ${gDef.icon} ${gDef.name} (${gDef.roleLabel})! ${gDef.barkJoin}`);
       }
       if (state.storyGuests && state.storyGuests.activeGuestId) {
-        guestXpResult = StoryGuests.awardGuestBattleXp(state, state.storyGuests.activeGuestId, 30);
+        const guestXpAmt = Math.round(30 * (1 + (kitchenPreTick.guestBondXpPct || 0) / 100));
+        guestXpResult = StoryGuests.awardGuestBattleXp(state, state.storyGuests.activeGuestId, guestXpAmt);
         if (guestXpResult && guestXpResult.leveledUp) {
           state.diary.push(`${guestXpResult.guestName} bonded up to Guest Lv.${guestXpResult.level}!`);
         }
       }
     }
+    const feastTick = HearthKitchen && typeof HearthKitchen.consumeFeastBattle === 'function'
+      ? HearthKitchen.consumeFeastBattle(state)
+      : { consumed: false, remaining: 0 };
+    if (feastTick && feastTick.expired) evaluateResonances(state);
     return {
       questCompleted: quest,
       awardedArtifact,
@@ -2080,6 +2187,7 @@
       guestXpResult,
       surgeOutcome,
       jumiShardsGained,
+      feastTick,
     };
   }
 
@@ -2229,6 +2337,7 @@
         DailyChallenges,
         WorldEvents,
         JumiWorkshop,
+        HearthKitchen,
       },
       options
     );
@@ -2717,6 +2826,12 @@
     polishJumiGem,
     fuseJumiGems,
     socketJumiGem,
+    summarizeHearthKitchen,
+    getKitchenBonuses,
+    cookKitchenRecipe,
+    cookKitchenExperimental,
+    serveKitchenBento,
+    consumeFeastBattle,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

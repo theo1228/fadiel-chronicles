@@ -84,6 +84,7 @@ const loadOrder = [
   'data/daily_challenges.js',
   'data/world_events.js',
   'data/jumi_workshop.js',
+  'data/hearth_kitchen.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -91,7 +92,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, HomeWorkshops, InstrumentMagic, JumiWorkshop, QuestFlowchart, RingRingLand, StoryArcs, StoryGuests, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, HearthKitchen, HomeWorkshops, InstrumentMagic, JumiWorkshop, QuestFlowchart, RingRingLand, StoryArcs, StoryGuests, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -439,6 +440,27 @@ assertCheck(
     rendererSrc.includes('getJumiHudSnapshot') &&
     gamepadUiSrc.includes('jumi-workshop-modal'),
   'Jumi Gem-Core Workshop parity (6 Base + 4 Mythic Cores, 6 Resonance Sets, 4/8/12 Milestones, Modal, HUD & Gamepad)'
+);
+
+// 19. Storybook Hearth Kitchen & Feast Parity Gate (10 Recipes across all 10 Orchard Varieties, 3/6/10 Star Chef Milestones, Modal, HUD & Gamepad)
+const kitchenProduceIds = new Set((HearthKitchen && HearthKitchen.RECIPE_CATALOG || []).map((r) => r.produceId));
+const kitchenProducesValid = Boolean(HearthKitchen && HomeWorkshops) && HearthKitchen.RECIPE_CATALOG.every((r) => Boolean(HomeWorkshops.PRODUCE_CATALOG[r.produceId]));
+assertCheck(
+  Boolean(HearthKitchen) &&
+    Array.isArray(HearthKitchen.RECIPE_CATALOG) &&
+    HearthKitchen.RECIPE_CATALOG.length === 10 &&
+    kitchenProduceIds.size === 10 &&
+    kitchenProducesValid &&
+    Array.isArray(HearthKitchen.STAR_CHEF_MILESTONES) &&
+    HearthKitchen.STAR_CHEF_MILESTONES.length === 3 &&
+    indexHtml.includes('id="btn-hearth-kitchen"') &&
+    indexHtml.includes('id="btn-orchard-kitchen"') &&
+    indexHtml.includes('id="hearth-kitchen-modal"') &&
+    mainJsSrc.includes('openHearthKitchenModal') &&
+    mainJsSrc.includes('renderHearthKitchenModal') &&
+    rendererSrc.includes('getFeastHudSnapshot') &&
+    gamepadUiSrc.includes('hearth-kitchen-modal'),
+  'Storybook Hearth Kitchen parity (10 Orchard Recipes, Experimental Pot, Bento, 3/6/10 Star Chef Milestones, Modal, HUD & Gamepad)'
 );
 
 // Print summary

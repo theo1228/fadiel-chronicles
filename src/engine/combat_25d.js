@@ -1297,6 +1297,21 @@
       };
     }
 
+    getFeastHudSnapshot() {
+      const f = this.heroStats && this.heroStats.activeFeast;
+      if (!f || (f.battlesRemaining || 0) <= 0) return null;
+      const star = f.masterpiece ? '★ ' : '';
+      return {
+        recipeId: f.recipeId,
+        name: f.name,
+        icon: f.icon || '🍲',
+        color: f.color || '#ffd43b',
+        masterpiece: Boolean(f.masterpiece),
+        battlesRemaining: f.battlesRemaining,
+        label: `🍲 ${star}${f.icon || ''} ${f.name} · ${f.battlesRemaining}B`,
+      };
+    }
+
     _triggerJumiProcs(triggerType, targetEnemy) {
       const jp = this.jumiProfile;
       if (!jp || !Array.isArray(jp.procs) || jp.procs.length === 0) return 0;
@@ -1449,7 +1464,8 @@
         return { ok: false, reason: 'No Orchard Produce left!' };
       }
       this.orchard.produce -= 1;
-      const healAmt = 45;
+      const healBonusPct = (this.heroStats && this.heroStats.orchardHealBonusPct) || 0;
+      const healAmt = Math.round(45 * (1 + healBonusPct / 100));
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
       this._spawnBurst(this.player.x, this.player.z, 20, '#6ad191', 14);
       this._spawnFloatingText(this.player.x, this.player.z - 48, `+${healAmt} HP 🍇`, '#7ef2a6', true);

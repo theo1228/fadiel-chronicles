@@ -2959,6 +2959,38 @@
         ctx.restore();
       }
 
+      // Storybook Hearth Kitchen Active Party Feast HUD Pill (stacked cleanly below all upper plaques!)
+      const feastHud = combat.getFeastHudSnapshot ? combat.getFeastHudSnapshot() : null;
+      if (feastHud) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const feastY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0) +
+          (rmPace ? 24 : 0) +
+          (spireHud ? 24 : 0) +
+          (weHud ? 24 : 0) +
+          (jumiHud ? 24 : 0);
+        const fLabel = feastHud.label;
+        const pillW = Math.max(168, Math.min(312, fLabel.length * 6.3 + 22));
+        const pillX = this.w - pillW - 14;
+        ctx.fillStyle = feastHud.masterpiece ? 'rgba(62, 38, 16, 0.94)' : 'rgba(46, 30, 18, 0.92)';
+        ctx.strokeStyle = feastHud.masterpiece ? '#ffe066' : (feastHud.color || '#f4a261');
+        ctx.lineWidth = feastHud.masterpiece ? 1.9 : 1.4;
+        ctx.beginPath();
+        ctx.roundRect(pillX, feastY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff5dc';
+        ctx.font = 'bold 9.8px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(fLabel, pillX + pillW / 2, feastY + 13.5);
+        ctx.restore();
+      }
+
       // Step 10: Active Elemental Mana Weather Pill under Top-Right Plaque
       if (combat.weather) {
         ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';
