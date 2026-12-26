@@ -67,6 +67,7 @@
       SkyshipFleet,
       AlchemySatchel,
       VillageTheater,
+      ConcertHall,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -507,6 +508,19 @@
           totalChats: 0,
           totalFavors: 0,
           theaterReplays: 0,
+        };
+      }
+
+      // Fa'Diel Grand Concert Hall & Custom Melody Sequencer backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (ConcertHall && typeof ConcertHall.ensureConcertState === 'function') {
+        ConcertHall.ensureConcertState(parsed);
+      } else if (!parsed.concertHall || typeof parsed.concertHall !== 'object') {
+        parsed.concertHall = {
+          customMotif: { instrumentId: 'harp', steps: [0, 2, 3, 4, 3, 2, 1, 0] },
+          unlockedPieces: [],
+          bestGrades: {},
+          activeEncoreId: null,
+          totalRecitals: 0,
         };
       }
 

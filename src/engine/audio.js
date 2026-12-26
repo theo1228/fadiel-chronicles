@@ -2338,6 +2338,24 @@
       });
     }
 
+    /** Plays the player's 8-step custom Concert Hall motif using the chosen Mana Instrument timbre */
+    playConcertMotif(steps, waveType) {
+      const freqs = [523.25, 587.33, 659.25, 783.99, 880.0];
+      const wave = waveType || 'triangle';
+      (Array.isArray(steps) ? steps : [0, 2, 3, 4]).forEach((noteIdx, i) => {
+        if (typeof noteIdx === 'number' && noteIdx >= 0 && freqs[noteIdx]) {
+          this._tone(freqs[noteIdx], 0.24, wave, 0.11, null, i * 0.13);
+        }
+      });
+    }
+
+    /** Grand standing-ovation arpeggio upon completing a Concert Hall Recital */
+    playConcertOvation() {
+      [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((f, i) => {
+        this._tone(f, 0.36, i % 2 === 0 ? 'triangle' : 'sine', 0.11, null, i * 0.05);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2396,6 +2414,10 @@
 
     static getVillageCueList() {
       return ['playVillageChime', 'playTheaterCurtain'];
+    }
+
+    static getConcertCueList() {
+      return ['playConcertMotif', 'playConcertOvation'];
     }
   }
 

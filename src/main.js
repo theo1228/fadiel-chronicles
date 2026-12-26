@@ -26,6 +26,7 @@
   const SkyshipFleet = window.LOM.SkyshipFleet || null;
   const AlchemySatchel = window.LOM.AlchemySatchel || null;
   const VillageTheater = window.LOM.VillageTheater || null;
+  const ConcertHall = window.LOM.ConcertHall || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -155,6 +156,12 @@
     vilSummary: document.getElementById('vil-summary'),
     vilTabs: document.getElementById('vil-tabs'),
     vilBody: document.getElementById('vil-body'),
+    btnConcertHall: document.getElementById('btn-concert-hall'),
+    concertHallModal: document.getElementById('concert-hall-modal'),
+    btnConClose: document.getElementById('btn-con-close'),
+    conSummary: document.getElementById('con-summary'),
+    conTabs: document.getElementById('con-tabs'),
+    conBody: document.getElementById('con-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -8933,6 +8940,207 @@
   if (el.btnVillageTheater) el.btnVillageTheater.onclick = () => openVillageTheaterModal('square');
   if (el.btnVilClose) el.btnVilClose.onclick = () => closeVillageTheaterModal();
 
+  // ==================== FA'DIEL GRAND CONCERT HALL & CUSTOM MELODY SEQUENCER MODAL ====================
+  let conActiveTab = 'sequencer';
+
+  function renderConcertHallModal() {
+    if (!el.concertHallModal || !ConcertHall || !LandMake.summarizeConcertHall) return;
+    const sum = LandMake.summarizeConcertHall(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.conSummary) {
+      const enText = b.activeEncore ? `${b.activeEncore.icon} ${b.activeEncore.name}` : 'None (Perform a Piece & Equip!)';
+      el.conSummary.innerHTML =
+        `🎼 <b>${b.maestroTitle}</b> (Recitals: <b>${b.totalRecitals}</b> · Pieces: <b>${b.unlockedCount}/${b.totalPieces}</b>) · ` +
+        `Active Encore: <b>${enText}</b> · Motif Harmony: <b>${sum.harmony.score}/100 (Rank ${sum.harmony.grade})</b>`;
+    }
+
+    if (el.conTabs) {
+      const tabs = [
+        { id: 'sequencer', label: `🎹 8-Step Sequencer (Rank ${sum.harmony.grade})` },
+        { id: 'recitals', label: `🎼 Concert Recitals (${b.unlockedCount}/${b.totalPieces})` },
+        { id: 'maestro', label: `👑 Maestro Milestones (${b.totalRecitals})` },
+      ];
+      el.conTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${conActiveTab === t.id ? 'btn-primary' : ''}" data-con-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.conTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          conActiveTab = btn.dataset.conTab || 'sequencer';
+          renderConcertHallModal();
+        };
+      });
+    }
+
+    if (!el.conBody) return;
+
+    if (conActiveTab === 'sequencer') {
+      const curInst = ConcertHall.INSTRUMENT_BY_ID[sum.motif.instrumentId] || sum.instruments[0];
+      const instBar = sum.instruments
+        .map(
+          (ins) => `<button class="btn ${ins.id === curInst.id ? 'btn-primary' : ''} con-inst-btn" data-inst-id="${ins.id}" style="padding:3px 8px;font-size:0.72rem;">${ins.icon} ${ins.name}</button>`
+        )
+        .join('');
+      const presetBar = sum.presets
+        .map(
+          (pr) => `<button class="btn con-preset-btn" data-preset-id="${pr.id}" style="padding:3px 8px;font-size:0.71rem;">${pr.icon} ${pr.name}</button>`
+        )
+        .join('');
+
+      const rows = sum.scaleNotes
+        .slice()
+        .reverse()
+        .map((note) => {
+          const cells = sum.motif.steps
+            .map((val, stepIdx) => {
+              const on = val === note.idx;
+              return `<button class="btn con-cell-btn" data-step="${stepIdx}" data-note="${note.idx}" style="padding:6px 4px;font-size:0.72rem;background:${on ? note.color : 'rgba(245,238,220,0.85)'};color:${on ? '#1e140c' : '#8a7254'};font-weight:bold;border-color:${on ? '#2d241c' : '#cbb082'};">
+                ${on ? note.label : '·'}
+              </button>`;
+            })
+            .join('');
+          return `<div style="display:grid;grid-template-columns:46px repeat(8,1fr);gap:4px;align-items:center;margin-bottom:4px;">
+            <span style="font-size:0.72rem;font-weight:bold;color:#4a3520;">${note.label}</span>
+            ${cells}
+          </div>`;
+        })
+        .join('');
+
+      el.conBody.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">${instBar}</div>
+          <button id="btn-con-play-motif" class="btn btn-primary" style="padding:5px 12px;font-size:0.78rem;">▶ Play Motif</button>
+        </div>
+        <div style="border:1.5px solid ${curInst.color};border-radius:10px;padding:10px;background:rgba(255,250,236,0.95);margin-bottom:9px;">
+          <div style="font-size:0.74rem;color:#5d452c;margin-bottom:6px;">
+            Click any step to compose! Active Notes: <b>${sum.harmony.activeCount}/8</b> · Variety: <b>${sum.harmony.uniqueNotes}/5</b> · Harmony Score: <b>${sum.harmony.score}/100 (Rank ${sum.harmony.grade})</b>
+          </div>
+          ${rows}
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <b style="font-size:0.74rem;">Presets:</b> ${presetBar}
+        </div>`;
+
+      el.conBody.querySelectorAll('.con-inst-btn').forEach((btn) => {
+        btn.onclick = () => {
+          LandMake.setConcertMotifInstrument(state, btn.dataset.instId);
+          autoSave();
+          renderConcertHallModal();
+        };
+      });
+      el.conBody.querySelectorAll('.con-cell-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const stepIdx = Number(btn.dataset.step);
+          const noteIdx = Number(btn.dataset.note);
+          const cur = sum.motif.steps[stepIdx];
+          LandMake.setConcertMotifStep(state, stepIdx, cur === noteIdx ? -1 : noteIdx);
+          if (cur !== noteIdx && audio && audio.playConcertMotif) {
+            audio.playConcertMotif([noteIdx], curInst.wave);
+          }
+          autoSave();
+          renderConcertHallModal();
+        };
+      });
+      el.conBody.querySelectorAll('.con-preset-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.applyConcertPresetMotif(state, btn.dataset.presetId);
+          if (res && res.ok) {
+            const ins = ConcertHall.INSTRUMENT_BY_ID[res.motif.instrumentId] || curInst;
+            if (audio && audio.playConcertMotif) audio.playConcertMotif(res.motif.steps, ins.wave);
+            autoSave();
+            renderConcertHallModal();
+          }
+        };
+      });
+      const playBtn = document.getElementById('btn-con-play-motif');
+      if (playBtn) {
+        playBtn.onclick = () => {
+          if (audio && audio.playConcertMotif) audio.playConcertMotif(sum.motif.steps, curInst.wave);
+        };
+      }
+    } else if (conActiveTab === 'recitals') {
+      el.conBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+          ${sum.pieces
+            .map(
+              (p) => `<div style="border:1.5px solid ${p.isActiveEncore ? '#e0a800' : p.color};border-radius:10px;padding:9px 11px;background:rgba(255,250,236,0.95);display:flex;flex-direction:column;justify-content:space-between;gap:5px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <b style="font-size:0.86rem;">${p.icon} ${p.name}</b>
+                    <span style="font-size:0.7rem;font-weight:bold;color:#3d2814;">${p.bestGrade ? `Best: Rank ${p.bestGrade}` : '1st Clear: +1 ✨ Coin!'}</span>
+                  </div>
+                  <div style="font-size:0.71rem;color:#5d452c;margin-top:2px;">Encore Buff: <b>${p.encoreDesc}</b></div>
+                </div>
+                <div style="display:flex;gap:6px;padding-top:4px;border-top:1px dashed #d7c097;">
+                  <button class="btn btn-primary con-perform-btn" data-piece-id="${p.id}" style="flex:1;padding:4px 8px;font-size:0.72rem;">🎵 Perform Recital</button>
+                  <button class="btn ${p.isActiveEncore ? '' : 'btn-primary'} con-encore-btn" data-piece-id="${p.id}" ${!p.unlocked || p.isActiveEncore ? 'disabled' : ''} style="padding:4px 8px;font-size:0.72rem;">${p.isActiveEncore ? '★ Active' : p.unlocked ? 'Set Encore' : '🔒'}</button>
+                </div>
+              </div>`
+            )
+            .join('')}
+        </div>`;
+      el.conBody.querySelectorAll('.con-perform-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.performConcertRecital(state, btn.dataset.pieceId);
+          if (!res || !res.ok) return;
+          if (audio && audio.playConcertOvation) audio.playConcertOvation();
+          autoSave(); renderTopStatus(); renderHomeHub();
+          showToast(`🎵 ${res.piece.icon} ${res.piece.name} [Rank ${res.grade}]! +${res.goldGain}g${res.spiritCoinBonus ? ' + 1 ✨ Spirit Coin!' : ''}`);
+          renderConcertHallModal();
+        };
+      });
+      el.conBody.querySelectorAll('.con-encore-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.setConcertEncore(state, btn.dataset.pieceId);
+          if (res && res.ok) {
+            if (audio && audio.playConcertOvation) audio.playConcertOvation();
+            autoSave(); renderTopStatus(); renderHomeHub();
+            showToast(`🎼 Active Encore: ${res.piece.icon} ${res.piece.name}!`);
+            renderConcertHallModal();
+          }
+        };
+      });
+    } else {
+      el.conBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+          ${sum.milestones
+            .map(
+              (ms) => `<div style="border:1.5px solid ${ms.unlocked ? '#e0a800' : '#cbb082'};border-radius:10px;padding:10px;background:${ms.unlocked ? 'rgba(255,244,196,0.95)' : 'rgba(246,238,220,0.68)'};text-align:center;">
+                <div style="font-size:1.25rem;">${ms.icon}</div>
+                <div style="font-size:0.8rem;font-weight:bold;">${ms.title} (${ms.threshold})</div>
+                <div style="font-size:0.71rem;color:#5d452c;margin-top:3px;">${ms.desc}</div>
+              </div>`
+            )
+            .join('')}
+        </div>`;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openConcertHallModal(tab) {
+    if (!el.concertHallModal || !ConcertHall) return;
+    if (tab) conActiveTab = tab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderConcertHallModal();
+    el.concertHallModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeConcertHallModal() {
+    if (!el.concertHallModal || el.concertHallModal.classList.contains('hidden')) return;
+    el.concertHallModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnConcertHall) el.btnConcertHall.onclick = () => openConcertHallModal('sequencer');
+  if (el.btnConClose) el.btnConClose.onclick = () => closeConcertHallModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -9342,6 +9550,10 @@
       }
     }
     if (e.code === 'Escape') {
+      if (el.concertHallModal && !el.concertHallModal.classList.contains('hidden')) {
+        closeConcertHallModal();
+        return;
+      }
       if (el.villageTheaterModal && !el.villageTheaterModal.classList.contains('hidden')) {
         closeVillageTheaterModal();
         return;
@@ -9666,6 +9878,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.concertHallModal && !el.concertHallModal.classList.contains('hidden')) return 'pause';
         if (el.villageTheaterModal && !el.villageTheaterModal.classList.contains('hidden')) return 'pause';
         if (el.alchemySatchelModal && !el.alchemySatchelModal.classList.contains('hidden')) return 'pause';
         if (el.skyshipFleetModal && !el.skyshipFleetModal.classList.contains('hidden')) return 'pause';
@@ -9693,7 +9906,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.villageTheaterModal && !el.villageTheaterModal.classList.contains('hidden')) closeVillageTheaterModal();
+        if (el.concertHallModal && !el.concertHallModal.classList.contains('hidden')) closeConcertHallModal();
+        else if (el.villageTheaterModal && !el.villageTheaterModal.classList.contains('hidden')) closeVillageTheaterModal();
         else if (el.alchemySatchelModal && !el.alchemySatchelModal.classList.contains('hidden')) closeAlchemySatchelModal();
         else if (el.skyshipFleetModal && !el.skyshipFleetModal.classList.contains('hidden')) closeSkyshipFleetModal();
         else if (el.arcanaGrimoireModal && !el.arcanaGrimoireModal.classList.contains('hidden')) closeArcanaGrimoireModal();

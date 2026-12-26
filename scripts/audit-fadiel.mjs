@@ -96,6 +96,7 @@ const loadOrder = [
   'data/skyship_fleet.js',
   'data/alchemy_satchel.js',
   'data/village_theater.js',
+  'data/concert_hall.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -103,7 +104,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, CodexData, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, CodexData, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -734,6 +735,28 @@ assertCheck(
     rendererSrc.includes('getVillageHudSnapshot') &&
     gamepadUiSrc.includes('village-theater-modal'),
   'Living Home Village & Cactus Storybook Theater parity (12 Townfolk, 3 Daily Visitors, 100 Poems & 35 Crossroads Theater, UI, HUD & Gamepad)'
+);
+
+// 31. Fa'Diel Grand Concert Hall & Custom Melody Sequencer Parity Gate (6 Instruments, 8-Step Sequencer, 3 Presets, 5 Pieces, 3 Milestones, UI, HUD & Gamepad)
+assertCheck(
+  Boolean(ConcertHall) &&
+    Array.isArray(ConcertHall.INSTRUMENTS) &&
+    ConcertHall.INSTRUMENTS.length === 6 &&
+    Array.isArray(ConcertHall.SCALE_NOTES) &&
+    ConcertHall.SCALE_NOTES.length === 5 &&
+    Array.isArray(ConcertHall.PRESET_MOTIFS) &&
+    ConcertHall.PRESET_MOTIFS.length === 3 &&
+    Array.isArray(ConcertHall.CONCERT_PIECES) &&
+    ConcertHall.CONCERT_PIECES.length === 5 &&
+    Array.isArray(ConcertHall.MAESTRO_MILESTONES) &&
+    ConcertHall.MAESTRO_MILESTONES.length === 3 &&
+    indexHtml.includes('id="btn-concert-hall"') &&
+    indexHtml.includes('id="concert-hall-modal"') &&
+    mainJsSrc.includes('openConcertHallModal') &&
+    mainJsSrc.includes('renderConcertHallModal') &&
+    rendererSrc.includes('getConcertHudSnapshot') &&
+    gamepadUiSrc.includes('concert-hall-modal'),
+  'Fa\'Diel Grand Concert Hall & Custom Melody Sequencer parity (6 Instruments, 8-Step Sequencer, 5 Pieces, 3 Milestones, UI, HUD & Gamepad)'
 );
 
 // Print summary

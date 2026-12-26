@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const ch = document.getElementById('concert-hall-modal');
+        if (ch && !ch.classList.contains('hidden')) return ch;
         const vt = document.getElementById('village-theater-modal');
         if (vt && !vt.classList.contains('hidden')) return vt;
         const as = document.getElementById('alchemy-satchel-modal');

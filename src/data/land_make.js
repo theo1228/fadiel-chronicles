@@ -145,6 +145,11 @@
       ? require('./village_theater.js')
       : (root.LOM && root.LOM.VillageTheater) || null;
 
+  const ConcertHall =
+    typeof module !== 'undefined' && module.exports
+      ? require('./concert_hall.js')
+      : (root.LOM && root.LOM.ConcertHall) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -371,6 +376,13 @@
         totalChats: 0,
         totalFavors: 0,
         theaterReplays: 0,
+      },
+      concertHall: ConcertHall ? ConcertHall.createDefaultConcertState() : {
+        customMotif: { instrumentId: 'harp', steps: [0, 2, 3, 4, 3, 2, 1, 0] },
+        unlockedPieces: [],
+        bestGrades: {},
+        activeEncoreId: null,
+        totalRecitals: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -768,7 +780,10 @@
     const villageHp = (VillageTheater && typeof VillageTheater.getVillageBonuses === 'function')
       ? (VillageTheater.getVillageBonuses(state).hpBonus || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp + alchemyHp + villageHp;
+    const concertHp = (ConcertHall && typeof ConcertHall.getConcertBonuses === 'function')
+      ? (ConcertHall.getConcertBonuses(state).hpBonus || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp + alchemyHp + villageHp + concertHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -1608,6 +1623,41 @@
     return res;
   }
 
+  // ==================== FA'DIEL GRAND CONCERT HALL & MELODY SEQUENCER WRAPPERS ====================
+  function summarizeConcertHall(state) {
+    if (!ConcertHall) return null;
+    return ConcertHall.summarizeConcertHall(state);
+  }
+
+  function setConcertMotifStep(state, stepIdx, noteIdx) {
+    if (!ConcertHall) return { ok: false, reason: 'Concert Hall unavailable.' };
+    return ConcertHall.setMotifStep(state, stepIdx, noteIdx);
+  }
+
+  function setConcertMotifInstrument(state, instrumentId) {
+    if (!ConcertHall) return { ok: false, reason: 'Concert Hall unavailable.' };
+    return ConcertHall.setMotifInstrument(state, instrumentId);
+  }
+
+  function applyConcertPresetMotif(state, presetId) {
+    if (!ConcertHall) return { ok: false, reason: 'Concert Hall unavailable.' };
+    return ConcertHall.applyPresetMotif(state, presetId);
+  }
+
+  function performConcertRecital(state, pieceId) {
+    if (!ConcertHall) return { ok: false, reason: 'Concert Hall unavailable.' };
+    const res = ConcertHall.performConcertPiece(state, pieceId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function setConcertEncore(state, pieceId) {
+    if (!ConcertHall) return { ok: false, reason: 'Concert Hall unavailable.' };
+    const res = ConcertHall.setActiveEncore(state, pieceId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -2037,6 +2087,9 @@
     const villageBonuses = VillageTheater && typeof VillageTheater.getVillageBonuses === 'function'
       ? VillageTheater.getVillageBonuses(state)
       : { totalHearts: 0, maxHearts: 60, activeVillager: null, atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, speedBonus: 0, instBonus: 0, hpRegen: 0, lootBonusPct: 0, orchardHealPct: 0, bossDmgPct: 0 };
+    const concertBonuses = ConcertHall && typeof ConcertHall.getConcertBonuses === 'function'
+      ? ConcertHall.getConcertBonuses(state)
+      : { totalRecitals: 0, activeEncore: null, atkBonus: 0, hpBonus: 0, instBonus: 0, stMultBonus: 0, speedBonus: 0, critBonus: 0, hpRegen: 0, lootBonusPct: 0, bossDmgPct: 0 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2060,6 +2113,7 @@
       (skyshipBonuses.atkBonus || 0) +
       (alchemyBonuses.atkBonus || 0) +
       (villageBonuses.atkBonus || 0) +
+      (concertBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2139,6 +2193,10 @@
       villageBonusHp: villageBonuses.hpBonus || 0,
       villageBossDmgPct: villageBonuses.bossDmgPct || 0,
       villageProfile: villageBonuses,
+      concertBonusAtk: concertBonuses.atkBonus || 0,
+      concertBonusHp: concertBonuses.hpBonus || 0,
+      concertBossDmgPct: concertBonuses.bossDmgPct || 0,
+      concertProfile: concertBonuses,
       orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0) + (villageBonuses.orchardHealPct || 0),
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
@@ -2146,7 +2204,7 @@
       cardElement: cards.cardElement,
       totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -2169,6 +2227,7 @@
         (1 + (skyshipBonuses.stMultBonus || 0)) *
         (1 + (alchemyBonuses.stMultBonus || 0)) *
         (1 + (villageBonuses.stMultBonus || 0)) *
+        (1 + (concertBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -2186,13 +2245,14 @@
         (1 + (skyshipBonuses.speedBonus || 0)) *
         (1 + (alchemyBonuses.speedBonus || 0)) *
         (1 + (villageBonuses.speedBonus || 0)) *
+        (1 + (concertBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
-      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
+      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (guestAura.instBonus || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + (estateBonuses.companionDmgPct || 0) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
-      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0) + (villageBonuses.hpRegen || 0)).toFixed(2)),
+      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0) + (villageBonuses.hpRegen || 0) + (concertBonuses.hpRegen || 0)).toFixed(2)),
       guestHpRegen: Number((guestAura.hpRegen || 0).toFixed(2)),
       noFutureMode: Boolean(state.noFutureMode),
       challengeSeals: Array.isArray(state.challengeSeals) ? state.challengeSeals.slice() : [],
@@ -3025,6 +3085,7 @@
         SkyshipFleet,
         AlchemySatchel,
         VillageTheater,
+        ConcertHall,
       },
       options
     );
@@ -3580,6 +3641,12 @@
     chatVillageVisitor,
     fulfillVillageFavor,
     setVillageBlessing,
+    summarizeConcertHall,
+    setConcertMotifStep,
+    setConcertMotifInstrument,
+    applyConcertPresetMotif,
+    performConcertRecital,
+    setConcertEncore,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

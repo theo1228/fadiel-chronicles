@@ -68,6 +68,7 @@ for (const rel of [
   'data/skyship_fleet.js',
   'data/alchemy_satchel.js',
   'data/village_theater.js',
+  'data/concert_hall.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -99,6 +100,7 @@ const ArcanaGrimoire = sandbox.LOM.ArcanaGrimoire;
 const SkyshipFleet = sandbox.LOM.SkyshipFleet;
 const AlchemySatchel = sandbox.LOM.AlchemySatchel;
 const VillageTheater = sandbox.LOM.VillageTheater;
+const ConcertHall = sandbox.LOM.ConcertHall;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -5417,6 +5419,56 @@ check(
     vtCues.includes('playVillageChime') &&
     vtCues.includes('playTheaterCurtain'),
   'village_theater_100_poems_35_crossroads_save_v7_ngplus_and_audio'
+);
+
+// === FA'DIEL GRAND CONCERT HALL & CUSTOM MELODY SEQUENCER: 8-STEP SEQUENCER, 5 PIECES, ENCORE HUD, MAESTRO MILESTONES, SAVE v7, NG+ & AUDIO ===
+const chState = LandMake.createInitialGameState();
+const coinsBeforeCon = chState.spiritCoins || 0;
+const setInst = LandMake.setConcertMotifInstrument(chState, 'cello');
+const setStep = LandMake.setConcertMotifStep(chState, 0, 4);
+const applyPre = LandMake.applyConcertPresetMotif(chState, 'mana_lullaby');
+const rec1 = LandMake.performConcertRecital(chState, 'hillside_overture');
+const rec2 = LandMake.performConcertRecital(chState, 'lullaby_of_dew');
+const rec3 = LandMake.performConcertRecital(chState, 'sovereign_requiem'); // 3rd recital -> Village Minstrel Milestone!
+const setEn = LandMake.setConcertEncore(chState, 'sovereign_requiem');
+const chStats = LandMake.getEffectiveHeroStats(chState);
+
+// Combat HUD snapshot reflects Active Encore
+const chFight = new Combat25D({
+  encounterId: 'whispering_woods_glade',
+  heroStats: chStats,
+  hero: chState.hero,
+  corral: chState.corral,
+});
+const chHud = chFight.getConcertHudSnapshot();
+
+// Save Schema v7 backfill, NG+ carryover & Audio cues
+const chSaved = LandMake.serializeGameState(chState);
+const chLegacy = JSON.parse(chSaved);
+delete chLegacy.concertHall;
+const chBackfilled = LandMake.deserializeGameState(JSON.stringify(chLegacy), { silent: true });
+LandMake.startNewGamePlus(chState);
+const chAudio = new sandbox.LOM.StorybookAudio();
+chAudio.playConcertMotif([0, 2, 3, 4], 'triangle');
+chAudio.playConcertOvation();
+const chCues = sandbox.LOM.StorybookAudio.getConcertCueList();
+
+check(
+  setInst.ok && setStep.ok && applyPre.ok &&
+    rec1.ok && rec1.grade === 'S' && rec1.spiritCoinBonus === 1 &&
+    rec2.ok && rec3.ok &&
+    chState.spiritCoins >= coinsBeforeCon + 3 &&
+    setEn.ok &&
+    chStats.concertBonusAtk >= 4 &&
+    chStats.concertBonusHp >= 12 &&
+    chHud && chHud.id === 'sovereign_requiem' && chHud.label.includes('SOVEREIGN MANA REQUIEM') &&
+    chBackfilled.ok &&
+    chBackfilled.state.schemaVersion === 7 &&
+    Boolean(chBackfilled.state.concertHall) &&
+    chState.concertHall.unlockedPieces.includes('sovereign_requiem') &&
+    chCues.includes('playConcertMotif') &&
+    chCues.includes('playConcertOvation'),
+  'concert_hall_sequencer_recitals_encore_hud_save_v7_ngplus_and_audio'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);
