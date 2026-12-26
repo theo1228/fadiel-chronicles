@@ -32,6 +32,7 @@
   const FishingPier = window.LOM.FishingPier || null;
   const BuildLoadouts = window.LOM.BuildLoadouts || null;
   const OverworldOracle = window.LOM.OverworldOracle || null;
+  const CombatTelemetry = window.LOM.CombatTelemetry || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
@@ -4631,6 +4632,10 @@
         audio.playTitleUnlock();
       }
     }
+    const victoryTelHtml =
+      CombatTelemetry && activeCombat && typeof activeCombat.getVictoryTelemetrySummary === 'function'
+        ? CombatTelemetry.formatVictoryTelemetryHtml(activeCombat.getVictoryTelemetrySummary())
+        : '';
     if (activeEncounterArtifactId === 'custom_sandbox' && activeCombat) {
       autoSave();
       renderTopStatus();
@@ -4640,6 +4645,7 @@
         title: '🏆 SANDBOX DRILL COMPLETE!',
         speaker: `Custom Boss Arena — Peak Hit: ${st.peakHit || 0} · Max Combo: ${activeCombat.maxCombo || 0} · Parries: ${st.parriesLanded || 0}`,
         body: 'Training telemetry recorded to your Combat Hall of Fame! Adjust modifiers or pick a new Boss to keep mastering your combos.',
+        rewardsHtml: victoryTelHtml,
         choices: [
           {
             label: '🏆 Return to Hall & Sandbox',
@@ -4681,7 +4687,7 @@
         body: rush.firstGold
           ? '"Extraordinary speed! First-time 🥇 Gold Coliseum Bounty claimed — tea and golden scones for the champion!"'
           : '"Splendid choreography! Tea and scones for the reigning champions of Fa\'Diel!"',
-        rewardsHtml: `<div class="artifact-reward">${rmMeta.icon} Rewards: <b>+${rush.totalGold}g</b> · <b>+1 💎 Star Quartz</b> · <b>+1 🥚 Mystery Egg</b>${rush.firstGold ? ' · <b>+3 ✨ Spirit Coins</b> (1st Gold Bounty!)' : ''}!</div>`,
+        rewardsHtml: `<div class="artifact-reward">${rmMeta.icon} Rewards: <b>+${rush.totalGold}g</b> · <b>+1 💎 Star Quartz</b> · <b>+1 🥚 Mystery Egg</b>${rush.firstGold ? ' · <b>+3 ✨ Spirit Coins</b> (1st Gold Bounty!)' : ''}!</div>` + victoryTelHtml,
         btnLabel: 'Return to Home Hub 🏡',
         onConfirm: () => switchScreen('home'),
       });
@@ -5008,7 +5014,7 @@
       body: quest
         ? `"${quest.outroLine}"`
         : 'The glade falls peaceful once more. Mochi does a celebratory backflip!',
-      rewardsHtml: rewardHtml,
+      rewardsHtml: rewardHtml + victoryTelHtml,
       choices: victoryChoices,
       btnLabel: '',
       onCancel: () => {

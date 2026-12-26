@@ -102,6 +102,7 @@ const loadOrder = [
   'data/fishing_pier.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
+  'data/combat_telemetry.js',
   'data/home_wings.js',
   'engine/difficulty_manager.js',
 ];
@@ -110,7 +111,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, BuildLoadouts, CodexData, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -889,6 +890,22 @@ assertCheck(
     mainJsSrc.includes('highlightOracleMove') &&
     mainJsSrc.includes('executeOraclePlacement'),
   'Overworld Resonance Oracle & 6x6 Star-Chart Advisor parity (Top-3 Placement Ranking, Expedition Radar, Pulsing Beacon & UI)'
+);
+
+// 38. 2.5D Combat Visual Juice & Victory Telemetry Breakdown Parity Gate (7 Element Ribbon Palettes, 6 Style Tiers, Boss Phase Cut-In, Victory Card & reducedFlash)
+assertCheck(
+  Boolean(CombatTelemetry) &&
+    Object.keys(CombatTelemetry.ELEMENT_RIBBON_PALETTES || {}).length === 7 &&
+    Array.isArray(CombatTelemetry.STYLE_TIERS) &&
+    CombatTelemetry.STYLE_TIERS.length === 6 &&
+    typeof CombatTelemetry.createSlashRibbonSpec === 'function' &&
+    typeof CombatTelemetry.buildVictoryTelemetry === 'function' &&
+    typeof CombatTelemetry.formatVictoryTelemetryHtml === 'function' &&
+    rendererSrc.includes('_drawSlashRibbons') &&
+    rendererSrc.includes('bossPhaseCutIn') &&
+    rendererSrc.includes('getStyleRankSnapshot') &&
+    mainJsSrc.includes('formatVictoryTelemetryHtml'),
+  '2.5D Combat Visual Juice & Victory Telemetry parity (Element Slash Ribbons, Boss Phase Cut-In, Style Medallion Ring, Victory Card & reducedFlash)'
 );
 
 // Print summary

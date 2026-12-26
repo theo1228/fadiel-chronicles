@@ -74,6 +74,7 @@ for (const rel of [
   'data/fishing_pier.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
+  'data/combat_telemetry.js',
   'data/home_wings.js',
   'data/save_schema.js',
   'data/land_make.js',
@@ -5937,6 +5938,70 @@ check(
     typeof ooSumAfter.headline === 'string' &&
     ooSumAfter.headline.length > 0,
   'overworld_oracle_readonly_resonance_quest_ranking_and_expedition_radar'
+);
+
+// === 2.5D COMBAT VISUAL JUICE & VICTORY TELEMETRY BREAKDOWN: SLASH RIBBONS, BOSS PHASE CUT-IN, STYLE MEDALLION & VICTORY CARD ===
+const CombatTelemetry = sandbox.LOM.CombatTelemetry;
+const vjState = LandMake.createInitialGameState();
+vjState.hero.weapon.infusedElement = 'fire';
+const vjStats = LandMake.getEffectiveHeroStats(vjState);
+const vjFight = new Combat25D({
+  customEncounter: LandMake.buildCustomSandboxEncounter('lord_brambelot', {}),
+  heroStats: vjStats,
+  hero: vjState.hero,
+  corral: vjState.corral,
+  noEncounters: true,
+});
+
+// Trigger light & charged heavy attacks -> verify Fire-tinted slash ribbons spawn and decay cleanly
+vjFight.triggerLightAttack();
+vjFight.player.state = 'idle';
+vjFight.player.stateTimer = 0;
+vjFight.triggerHeavyAttack(true);
+const vjRibbonsSpawned = vjFight.slashRibbons.length;
+const vjFirstRibbonWash = vjFight.slashRibbons[0] && vjFight.slashRibbons[0].washColor;
+for (let i = 0; i < 12; i++) vjFight.update(0.04, {}); // Advance 0.48s past maxLife (0.34s)
+const vjRibbonsAfterDecay = vjFight.slashRibbons.length;
+
+// Push boss below Phase II threshold -> verify Boss Phase Portrait Cut-In triggers with portrait & decays
+const vjBoss = vjFight.enemies.find((e) => e.isBoss);
+if (vjBoss) {
+  vjBoss.hp = Math.floor(vjBoss.maxHp * 0.45);
+  vjFight._damageEnemy(vjBoss, 15, 1, false, false);
+}
+const vjCutIn = vjFight.bossPhaseCutIn;
+
+// Verify Style Rank Medallion Snapshot & Victory Telemetry Breakdown
+vjFight.comboCount = 24;
+vjFight.maxCombo = 24;
+vjFight.elapsed = 12.5;
+vjFight.stats.damageDealt = 1250;
+vjFight.stats.peakHit = 188;
+vjFight.stats.parriesLanded = 4;
+vjFight.stats.shadowsteps = 3;
+vjFight.stats.reactionsTriggered = 2;
+const vjStyle = vjFight.getStyleRankSnapshot();
+const vjTel = vjFight.getVictoryTelemetrySummary();
+const vjHtml = CombatTelemetry.formatVictoryTelemetryHtml(vjTel);
+
+check(
+  vjRibbonsSpawned === 2 &&
+    vjFirstRibbonWash === CombatTelemetry.ELEMENT_RIBBON_PALETTES.fire.wash &&
+    vjRibbonsAfterDecay === 0 &&
+    Boolean(vjCutIn) &&
+    vjCutIn.phaseNum === 2 &&
+    Boolean(vjCutIn.portrait) &&
+    vjStyle.rank === 'S' &&
+    vjStyle.active === true &&
+    vjStyle.progress > 0 &&
+    vjTel &&
+    vjTel.grade === 'S+' &&
+    vjTel.dps === 100 &&
+    vjTel.peakHit === 188 &&
+    vjTel.mvp && vjTel.mvp.title === 'Parry Virtuoso' &&
+    vjHtml.includes('Battle Telemetry Breakdown') &&
+    vjHtml.includes('GRADE S+'),
+  'combat_visual_juice_slash_ribbons_boss_phase_cutin_style_medallion_and_victory_telemetry'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

@@ -44,6 +44,11 @@
       ? require('../data/home_workshops.js')
       : root.LOM.HomeWorkshops;
 
+  const CombatTelemetry =
+    typeof module !== 'undefined' && module.exports
+      ? require('../data/combat_telemetry.js')
+      : root.LOM && root.LOM.CombatTelemetry;
+
   const DungeonExpeditions =
     typeof module !== 'undefined' && module.exports
       ? require('../data/dungeon_expeditions.js')
@@ -319,6 +324,8 @@
       this.onSpireDraftReady = typeof opts.onSpireDraftReady === 'function' ? opts.onSpireDraftReady : null;
       this.waveBannerTimer = 1.6;
       this.bossIntro = null;
+      this.bossPhaseCutIn = null;
+      this.slashRibbons = [];
       this.time = 0;
       this.regenAccum = 0;
       this.hitstop = 0;
@@ -664,6 +671,52 @@
       if (this.comboCount >= 7) return 1.2;
       if (this.comboCount >= 4) return 1.1;
       return 1.0;
+    }
+
+    getStyleRankSnapshot() {
+      if (CombatTelemetry && typeof CombatTelemetry.computeStyleRankSnapshot === 'function') {
+        return CombatTelemetry.computeStyleRankSnapshot(this.comboCount);
+      }
+      return { rank: 'D', combo: this.comboCount || 0, color: '#adb5bd', feverPct: 0, label: 'Warmup', progress: 0, active: false };
+    }
+
+    getVictoryTelemetrySummary() {
+      if (CombatTelemetry && typeof CombatTelemetry.buildVictoryTelemetry === 'function') {
+        return CombatTelemetry.buildVictoryTelemetry(this);
+      }
+      return null;
+    }
+
+    _spawnSlashRibbon(actor, kind, comboStep) {
+      if (!actor || !CombatTelemetry || typeof CombatTelemetry.createSlashRibbonSpec !== 'function') return;
+      const el = (this.heroState && this.heroState.weapon && this.heroState.weapon.infusedElement) || 'none';
+      const spec = CombatTelemetry.createSlashRibbonSpec({
+        x: actor.x + (actor.facing || 1) * 14,
+        y: actor.y || 0,
+        z: actor.z || 0,
+        facing: actor.facing || 1,
+        element: el,
+        kind: kind || 'light',
+        comboStep: comboStep || 1,
+      });
+      this.slashRibbons.push(spec);
+      if (this.slashRibbons.length > 16) this.slashRibbons.shift();
+    }
+
+    _triggerBossPhaseCutIn(enemy, phaseNum, bannerText) {
+      if (!enemy) return;
+      const elMeta = (Schemas && Schemas.ELEMENT_META && Schemas.ELEMENT_META[enemy.element]) || { icon: '👑', label: 'Astral', color: '#ffd43b' };
+      this.bossPhaseCutIn = {
+        name: enemy.name || 'Boss',
+        portrait: enemy.portrait || null,
+        phaseNum: phaseNum || 2,
+        phaseLabel: bannerText || `PHASE ${phaseNum === 3 ? 'III' : 'II'} AWAKENING`,
+        elementIcon: elMeta.icon,
+        elementLabel: elMeta.label,
+        elementColor: elMeta.color || '#ffd43b',
+        timer: 2.3,
+        maxTimer: 2.3,
+      };
     }
 
     /** Step 11: Synchro Link scales with Pet Bond Hearts (1..5 -> +11%..+25% ATK & +16%..+30% ST) */
@@ -2615,6 +2668,7 @@
         range: p.comboStep === 3 ? wc.lightRange + 16 : wc.lightRange,
         color: this._getWeaponColor(),
       };
+      this._spawnSlashRibbon(p, p.comboStep === 3 ? 'finisher' : 'light', p.comboStep);
       if (wc.id === 'bow') {
         const dmg = Math.round(this.heroStats.totalAtk * (p.comboStep === 3 ? 1.25 : 0.95) * (this.synchroActive ? 1.1 : 1.0));
         this.projectiles.push({
@@ -2889,6 +2943,7 @@
         this._spawnBurst(p.x, p.z, 20, '#ffd166', 12);
         this._spawnFloatingText(p.x, p.z - 54, '⚡ PLUNGE SLAM!', '#ffd166', true);
       }
+      this._spawnSlashRibbon(p, isCharged ? 'charged' : 'heavy', 3);
       if (wc.id === 'bow') {
         const dmg = Math.round(this.heroStats.totalAtk * (isCharged ? 1.65 : 1.15) * (this.synchroActive ? 1.1 : 1.0));
         for (const ang of isCharged ? [-0.28, -0.14, 0, 0.14, 0.28] : [-0.20, 0, 0.20]) {
@@ -3782,6 +3837,16 @@
       if (this.bossIntro && this.bossIntro.timer > 0) {
         this.bossIntro.timer = Math.max(0, this.bossIntro.timer - step);
         if (this.bossIntro.timer <= 0) this.bossIntro = null;
+      }
+      if (this.bossPhaseCutIn && this.bossPhaseCutIn.timer > 0) {
+        this.bossPhaseCutIn.timer = Math.max(0, this.bossPhaseCutIn.timer - step);
+        if (this.bossPhaseCutIn.timer <= 0) this.bossPhaseCutIn = null;
+      }
+      if (this.slashRibbons && this.slashRibbons.length > 0) {
+        for (let i = this.slashRibbons.length - 1; i >= 0; i--) {
+          this.slashRibbons[i].life -= step;
+          if (this.slashRibbons[i].life <= 0) this.slashRibbons.splice(i, 1);
+        }
       }
       if (this.shake > 0) this.shake = Math.max(0, this.shake - step * 32);
       if (this.zoomPulse > 0) this.zoomPulse = Math.max(0, this.zoomPulse - step * 0.24);
@@ -4722,6 +4787,7 @@
         this.shake = 10;
         this.specialBannerTimer = 1.6;
         this.specialBannerText = (shift && shift.banner) || (e.isSuperboss ? '🌟 PHASE II: PRISM BLINK! 🌟' : '✦ PHASE II: CELESTIAL GALE! ✦');
+        this._triggerBossPhaseCutIn(e, 2, this.specialBannerText);
         if (this.audio) {
           this.audio.playBossRoar();
           if (this.audio.playBossPhaseShift) this.audio.playBossPhaseShift(2, e.element);
@@ -4740,6 +4806,7 @@
         this.shake = 12;
         this.specialBannerTimer = 1.6;
         this.specialBannerText = (shift && shift.banner) || (e.isSuperboss ? '💎 PHASE III: JUMI OVERDRIVE! 💎' : '🌳 PHASE III: MANA TREE AWAKENING! 🌳');
+        this._triggerBossPhaseCutIn(e, 3, this.specialBannerText);
         if (this.audio) {
           this.audio.playBossRoar();
           if (this.audio.playBossPhaseShift) this.audio.playBossPhaseShift(3, e.element);
@@ -4758,6 +4825,7 @@
         this.shake = 10;
         this.specialBannerTimer = 1.6;
         this.specialBannerText = (shift && shift.banner) || '👑 PHASE II: CRIMSON ENCORE! 👑';
+        this._triggerBossPhaseCutIn(e, 2, this.specialBannerText);
         if (this.audio) {
           this.audio.playBossRoar();
           if (this.audio.playBossPhaseShift) this.audio.playBossPhaseShift(2, e.element);

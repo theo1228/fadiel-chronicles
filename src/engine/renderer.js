@@ -159,6 +159,7 @@
       // Particles, Elemental Mana Weather & parabolic floating damage numbers
       this._drawBiomeAtmosphere(ctx, combat);
       this._drawWeather(ctx, combat);
+      this._drawSlashRibbons(ctx, combat);
       this._drawParticles(ctx, combat.particles);
       this._drawFloatingTexts(ctx, combat.floatingTexts);
 
@@ -198,6 +199,46 @@
       }
 
       ctx.restore();
+    }
+
+    _drawSlashRibbons(ctx, combat) {
+      const ribbons = combat && combat.slashRibbons;
+      if (!Array.isArray(ribbons) || ribbons.length === 0) return;
+      const reducedFlash = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
+      for (const rb of ribbons) {
+        const t = Math.max(0, Math.min(1, rb.life / (rb.maxLife || 0.25)));
+        const alphaScale = reducedFlash ? 0.55 : 0.92;
+        const cx = rb.x;
+        const cy = rb.z - (rb.y || 0) - 26;
+        const ccw = rb.facing === -1;
+        ctx.save();
+        ctx.lineCap = 'round';
+        // Outer elemental watercolor wash
+        ctx.globalAlpha = t * 0.52 * alphaScale;
+        ctx.strokeStyle = rb.washColor || '#e0a526';
+        ctx.lineWidth = (rb.width || 10) * (0.65 + t * 0.55);
+        ctx.beginPath();
+        ctx.arc(cx, cy, rb.radius || 44, rb.startAngle, rb.endAngle, ccw);
+        ctx.stroke();
+        // Bright ink-cream inner core
+        ctx.globalAlpha = t * 0.85 * alphaScale;
+        ctx.strokeStyle = rb.coreColor || '#fffdf5';
+        ctx.lineWidth = Math.max(2.2, (rb.width || 10) * 0.34 * t);
+        ctx.beginPath();
+        ctx.arc(cx, cy, (rb.radius || 44) + 2, rb.startAngle, rb.endAngle, ccw);
+        ctx.stroke();
+        // Leading-edge tip spark
+        if (!reducedFlash) {
+          const tipX = cx + Math.cos(rb.endAngle) * (rb.radius || 44);
+          const tipY = cy + Math.sin(rb.endAngle) * (rb.radius || 44);
+          ctx.globalAlpha = t * 0.9;
+          ctx.fillStyle = rb.glowColor || '#ffe066';
+          ctx.beginPath();
+          ctx.arc(tipX, tipY, rb.kind === 'charged' || rb.kind === 'finisher' ? 5.2 * t : 3.2 * t, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
     }
 
     _drawAmbientMotes(ctx, t, primaryEl, combat) {
@@ -2506,9 +2547,10 @@
         ctx.restore();
       }
 
-      // Step 4 & 17: Combo Counter, Style Rank Fever Multiplier & No Future Mode Indicator
+      // Step 4 & 17: Combo Counter, Animated Style Rank Medallion Ring & Fever Multiplier
       if (combat.comboCount >= 2) {
         const feverBonus = combat.getStyleRankBonus ? Math.round((combat.getStyleRankBonus() - 1) * 100) : 0;
+        const styleSnap = combat.getStyleRankSnapshot ? combat.getStyleRankSnapshot() : null;
         const badgeW = feverBonus > 0 ? 238 : 178;
         ctx.fillStyle = 'rgba(42, 26, 18, 0.88)';
         ctx.strokeStyle = combat.comboCount >= 12 ? '#ffe066' : combat.comboCount >= 7 ? '#72efdd' : '#f4a261';
@@ -2521,6 +2563,32 @@
         ctx.font = 'bold 12px Georgia, serif';
         const feverStr = feverBonus > 0 ? ` (+${feverBonus}% FEVER!)` : '';
         ctx.fillText(`${combat.comboCount} HIT · ${combat.getStyleRank()}${feverStr}`, 24, 110);
+
+        if (styleSnap && styleSnap.active) {
+          ctx.save();
+          const mx = 14 + badgeW + 22;
+          const my = 105;
+          const r = 15;
+          ctx.fillStyle = 'rgba(34, 22, 16, 0.92)';
+          ctx.beginPath();
+          ctx.arc(mx, my, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 245, 220, 0.22)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(mx, my, r - 2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = styleSnap.color || '#ffd43b';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(mx, my, r - 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.08, styleSnap.progress));
+          ctx.stroke();
+          ctx.fillStyle = styleSnap.color || '#ffd43b';
+          ctx.font = 'bold 11px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(styleSnap.rank, mx, my + 4);
+          ctx.restore();
+        }
       }
       const isNoFuture = Boolean((combat.heroStats && combat.heroStats.noFutureMode) || combat.ngPlusMode === 'no_future');
       const isNightmare = !isNoFuture && combat.ngPlusMode === 'nightmare';
@@ -3781,6 +3849,55 @@
         ctx.fillStyle = '#72efdd';
         ctx.font = 'bold 12px sans-serif';
         ctx.fillText(`Elemental Counter Hint: Weak vs ${bi.weakIcon} ${bi.weakLabel} (+25% DMG)`, tx, bannerY + 71);
+        ctx.restore();
+      } else if (combat.bossPhaseCutIn && combat.bossPhaseCutIn.timer > 0) {
+        // Boss Phase II/III Theatrical Watercolor Portrait Cut-In Banner (respects reducedFlash)
+        const pc = combat.bossPhaseCutIn;
+        const reducedFlash = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
+        const age = pc.maxTimer - pc.timer;
+        const slideIn = reducedFlash ? 1 : Math.min(1, age / 0.24);
+        const fadeOut = Math.min(1, pc.timer / 0.35);
+        ctx.save();
+        ctx.globalAlpha = fadeOut * (reducedFlash ? 0.9 : 1);
+        const bannerY = 126;
+        const slideX = (1 - slideIn) * 150;
+        ctx.translate(slideX, 0);
+        const grad = ctx.createLinearGradient(this.w, bannerY, 0, bannerY);
+        grad.addColorStop(0, 'rgba(32, 16, 38, 0.94)');
+        grad.addColorStop(0.72, 'rgba(58, 24, 52, 0.88)');
+        grad.addColorStop(1, 'rgba(32, 16, 38, 0.0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, bannerY, this.w, 78);
+        ctx.fillStyle = pc.elementColor || '#ffd43b';
+        ctx.fillRect(this.w * 0.18, bannerY, this.w * 0.82, 2.5);
+        ctx.fillRect(this.w * 0.18, bannerY + 76, this.w * 0.82, 2.5);
+
+        const pImg = pc.portrait ? this._getBgImage(pc.portrait) : null;
+        const rx = this.w - 42;
+        if (pImg) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(this.w - 102, bannerY + 6, 66, 66, 10);
+          ctx.clip();
+          ctx.drawImage(pImg, this.w - 102, bannerY + 6, 66, 66);
+          ctx.restore();
+          ctx.strokeStyle = pc.elementColor || '#ffd43b';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.roundRect(this.w - 102, bannerY + 6, 66, 66, 10);
+          ctx.stroke();
+        }
+        ctx.textAlign = 'right';
+        const textX = pImg ? this.w - 116 : rx;
+        ctx.fillStyle = pc.elementColor || '#ffd43b';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(`${pc.elementIcon} PHASE ${pc.phaseNum === 3 ? 'III' : 'II'} SHIFT · ${pc.elementLabel.toUpperCase()} ATTUNEMENT`, textX, bannerY + 23);
+        ctx.fillStyle = '#fff8eb';
+        ctx.font = 'bold 21px Georgia, serif';
+        ctx.fillText(pc.name, textX, bannerY + 49);
+        ctx.fillStyle = '#ffe066';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(pc.phaseLabel, textX, bannerY + 68);
         ctx.restore();
       } else if ((combat.sparkBannerTimer || 0) > 0) {
         // Celebratory Legend of Mana Mid-Combat "SPARK!" New ST Unlock Pop-Up!
