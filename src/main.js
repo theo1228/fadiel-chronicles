@@ -31,6 +31,7 @@
   const HallOfFame = window.LOM.HallOfFame || null;
   const FishingPier = window.LOM.FishingPier || null;
   const BuildLoadouts = window.LOM.BuildLoadouts || null;
+  const OverworldOracle = window.LOM.OverworldOracle || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
@@ -198,6 +199,7 @@
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
+    overworldOracle: document.getElementById('overworld-oracle'),
     worldCompletion: document.getElementById('world-completion'),
     overworldResonances: document.getElementById('overworld-resonances'),
     questSidebar: document.getElementById('overworld-quests'),
@@ -641,6 +643,8 @@
   }
 
   // ==================== OVERWORLD (6x6 LAND MAKE) ====================
+  let oracleHighlightCoord = null;
+  let oracleActiveTab = 'auto';
 
   function renderOverworld() {
     if (LandMake.syncWorldEvents) LandMake.syncWorldEvents(state);
@@ -941,6 +945,10 @@
           updatePlacementAuraPreview();
         };
 
+        if (oracleHighlightCoord && oracleHighlightCoord.col === c && oracleHighlightCoord.row === r) {
+          cell.classList.add('oracle-beacon');
+        }
+
         el.gridContainer.appendChild(cell);
       }
     }
@@ -949,10 +957,156 @@
     renderLeyLines();
     updatePlacementAuraPreview();
     renderTileInspector();
+    renderOverworldOracle();
     renderOverworldQuests();
     renderWorldResonances();
     renderQuickTravel();
     requestAnimationFrame(fitOverworldGridToViewport);
+  }
+
+  function highlightOracleMove(artifactId, col, row) {
+    if (artifactId && Array.isArray(state.inventoryArtifacts) && state.inventoryArtifacts.includes(artifactId)) {
+      selectedArtifactId = artifactId;
+    }
+    inspectedCoord = { col, row };
+    oracleHighlightCoord = { col, row };
+    if (audio && typeof audio.playSwap === 'function') audio.playSwap();
+    renderOverworld();
+    syncOverworldCursorDOM();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function executeOraclePlacement(artifactId, col, row) {
+    if (!artifactId) return;
+    oracleHighlightCoord = null;
+    inspectedCoord = { col, row };
+    const res = LandMake.placeArtifact(state, artifactId, col, row);
+    if (!res.ok) {
+      showToast(res.reason || 'Cannot place Artifact there.');
+      renderOverworld();
+      return;
+    }
+    if (res.unlockedResonances && res.unlockedResonances.length > 0) {
+      audio.playResonance();
+      if (gamepadUI) gamepadUI.rumble(110, 0.45, 0.55);
+      const rNames = res.unlockedResonances.map((r) => `${r.icon} ${r.name}`).join(', ');
+      showToast(`🌳 World Resonance Awakened: ${rNames}!`);
+    } else {
+      audio.playArtifactPlace();
+      if (gamepadUI) gamepadUI.rumble(65, 0.20, 0.38);
+      const art = Schemas.ARTIFACTS[artifactId];
+      showToast(`✨ ${art ? art.landName : artifactId} manifested at (${col + 1},${row + 1})!`);
+    }
+    if (res.unlockedQuests && res.unlockedQuests.length > 0) {
+      const q = res.unlockedQuests[0];
+      showStoryModal({
+        icon: q.npcIcon,
+        portraitSrc: q.npcPortrait,
+        title: `Quest Awakened: ${q.title}`,
+        speaker: `${q.npcName} — ${q.npcRole}`,
+        body: `"${q.introLine}"`,
+        rewardsHtml: `<b>Click ${Schemas.ARTIFACTS[q.targetArtifactId].landName} on the map</b> to begin this episode!`,
+        btnLabel: 'To the Map!',
+      });
+    }
+    autoSave();
+    checkAchievements();
+    renderOverworld();
+    renderTopStatus();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function renderOverworldOracle() {
+    if (!el.overworldOracle || !OverworldOracle) return;
+    const sum = OverworldOracle.summarizeOracle(state, { LandMake, Schemas });
+    const mode = oracleActiveTab === 'auto'
+      ? (sum.placements.length > 0 ? 'place' : 'expedition')
+      : oracleActiveTab;
+
+    const tabBar = `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px;align-items:center;">
+      <button class="btn${mode === 'place' ? ' btn-primary' : ''}" data-oracle-tab="place" style="font-size:0.72rem;padding:3px 8px;">🗺 Place (${sum.placements.length})</button>
+      <button class="btn${mode === 'expedition' ? ' btn-primary' : ''}" data-oracle-tab="expedition" style="font-size:0.72rem;padding:3px 8px;">⚔ Adventures (${sum.expeditions.length})</button>
+      <span class="muted" style="font-size:0.7rem;margin-left:auto;">Resonances: <b>${sum.activeResCount}/${sum.totalResCount}</b></span>
+    </div>`;
+
+    let bodyHtml = '';
+    if (mode === 'place') {
+      if (sum.placements.length === 0) {
+        bodyHtml = '<div class="muted" style="font-size:0.75rem;">Satchel empty! Clear a Land Quest or check <b>⚔ Adventures</b> to earn new Artifacts.</div>';
+      } else {
+        bodyHtml = sum.placements.map((rec, i) => `
+          <div class="oracle-row${i === 0 ? ' oracle-top' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+              <b>#${rec.rank} ${rec.artifact.icon} ${rec.artifact.landName} → (${rec.col + 1},${rec.row + 1})</b>
+              <span class="muted" style="font-size:0.68rem;">✦ ${rec.projectedMana} Mana</span>
+            </div>
+            <div style="color:#4a351e;font-size:0.72rem;margin:3px 0 5px;">${rec.reasons.join(' · ')}</div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <button class="btn" data-oracle-hl="${rec.artifactId}|${rec.col}|${rec.row}" style="font-size:0.7rem;padding:3px 8px;">🎯 Highlight</button>
+              <button class="btn btn-primary" data-oracle-place="${rec.artifactId}|${rec.col}|${rec.row}" style="font-size:0.7rem;padding:3px 9px;">✨ Place Now</button>
+            </div>
+          </div>
+        `).join('');
+      }
+    } else {
+      if (sum.expeditions.length === 0) {
+        bodyHtml = '<div class="muted" style="font-size:0.75rem;">Manifest a playable Land from your Artifact Satchel to unlock adventures!</div>';
+      } else {
+        bodyHtml = sum.expeditions.map((exp, i) => `
+          <div class="oracle-row${i === 0 ? ' oracle-top' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+              <b>#${exp.rank} ${exp.artifact.icon} ${exp.artifact.landName} (${exp.col + 1},${exp.row + 1})</b>
+              <span class="muted" style="font-size:0.68rem;">+${exp.lootPct}% Loot</span>
+            </div>
+            <div style="color:#4a351e;font-size:0.72rem;margin:3px 0 5px;">${exp.tags.join(' · ')}</div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <button class="btn" data-oracle-focus="${exp.col}|${exp.row}" style="font-size:0.7rem;padding:3px 8px;">🎯 Focus</button>
+              <button class="btn btn-primary" data-oracle-enter="${exp.col}|${exp.row}" style="font-size:0.7rem;padding:3px 9px;">⚔ Enter</button>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    el.overworldOracle.innerHTML = tabBar + bodyHtml;
+
+    el.overworldOracle.querySelectorAll('[data-oracle-tab]').forEach((btn) => {
+      btn.onclick = () => {
+        oracleActiveTab = btn.dataset.oracleTab;
+        renderOverworldOracle();
+      };
+    });
+    el.overworldOracle.querySelectorAll('[data-oracle-hl]').forEach((btn) => {
+      btn.onclick = () => {
+        const [artId, cStr, rStr] = btn.dataset.oracleHl.split('|');
+        highlightOracleMove(artId, Number(cStr), Number(rStr));
+      };
+    });
+    el.overworldOracle.querySelectorAll('[data-oracle-place]').forEach((btn) => {
+      btn.onclick = () => {
+        const [artId, cStr, rStr] = btn.dataset.oraclePlace.split('|');
+        executeOraclePlacement(artId, Number(cStr), Number(rStr));
+      };
+    });
+    el.overworldOracle.querySelectorAll('[data-oracle-focus]').forEach((btn) => {
+      btn.onclick = () => {
+        const [cStr, rStr] = btn.dataset.oracleFocus.split('|');
+        highlightOracleMove(null, Number(cStr), Number(rStr));
+      };
+    });
+    el.overworldOracle.querySelectorAll('[data-oracle-enter]').forEach((btn) => {
+      btn.onclick = () => {
+        const [cStr, rStr] = btn.dataset.oracleEnter.split('|');
+        const c = Number(cStr);
+        const r = Number(rStr);
+        const tile = state.grid && state.grid[r] && state.grid[r][c];
+        if (tile && tile.artifactId) {
+          inspectedCoord = { col: c, row: r };
+          oracleHighlightCoord = null;
+          promptEnterDungeon(tile);
+        }
+      };
+    });
   }
 
   function renderWorldEventsTicker() {

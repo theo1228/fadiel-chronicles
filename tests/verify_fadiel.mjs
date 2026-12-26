@@ -73,6 +73,7 @@ for (const rel of [
   'data/hall_of_fame.js',
   'data/fishing_pier.js',
   'data/build_loadouts.js',
+  'data/overworld_oracle.js',
   'data/home_wings.js',
   'data/save_schema.js',
   'data/land_make.js',
@@ -5894,6 +5895,42 @@ check(
     bwCues.includes('playLoadoutSave') &&
     bwCues.includes('playLoadoutEquip'),
   'build_loadouts_4_slots_12_systems_diff_auto_archetypes_hud_save_v7_ngplus_and_audio'
+);
+
+// === OVERWORLD RESONANCE ORACLE & 6x6 STAR-CHART ADVISOR: TOP-3 PLACEMENT RANKING, RESONANCE & QUEST SCORING, EXPEDITION RADAR & READ-ONLY SAFETY ===
+const OverworldOracle = sandbox.LOM.OverworldOracle;
+const ooState = LandMake.createInitialGameState();
+// Place Home at (2,2), put mossy_stone + flame_crystal in satchel -> placing mossy_stone adjacent to mailbox awakens Hearth Meadow + unlocks Teapot's Lost Whistle!
+LandMake.placeArtifact(ooState, 'mailbox', 2, 2);
+if (!ooState.inventoryArtifacts.includes('mossy_stone')) ooState.inventoryArtifacts.push('mossy_stone');
+if (!ooState.inventoryArtifacts.includes('flame_crystal')) ooState.inventoryArtifacts.push('flame_crystal');
+
+const ooSnapBefore = JSON.stringify(ooState);
+const ooSum = OverworldOracle.summarizeOracle(ooState, { LandMake, Schemas });
+const ooSnapAfter = JSON.stringify(ooState);
+const ooBest = ooSum.bestPlacement;
+const ooBestIsAdjToHome = Boolean(ooBest && (Math.abs(ooBest.col - 2) + Math.abs(ooBest.row - 2) === 1));
+
+// Execute the top recommendation and verify Expedition Radar immediately highlights the newly placed Quest/Unclear Land!
+const ooPlaceRes = LandMake.placeArtifact(ooState, ooBest.artifactId, ooBest.col, ooBest.row);
+const ooExpAfter = OverworldOracle.recommendExpeditions(ooState, { LandMake, Schemas }, 3);
+const ooSumAfter = OverworldOracle.summarizeOracle(ooState, { LandMake, Schemas });
+
+check(
+  ooSnapBefore === ooSnapAfter &&
+    ooSum.placements.length >= 2 &&
+    Boolean(ooBest) &&
+    ooBest.rank === 1 &&
+    ooBest.artifactId === 'mossy_stone' &&
+    ooBestIsAdjToHome &&
+    ooBest.newResonances.length >= 1 &&
+    ooBest.unlockedQuests.length >= 1 &&
+    ooPlaceRes.ok &&
+    ooExpAfter.length >= 1 &&
+    ooExpAfter[0].artifactId === 'mossy_stone' &&
+    typeof ooSumAfter.headline === 'string' &&
+    ooSumAfter.headline.length > 0,
+  'overworld_oracle_readonly_resonance_quest_ranking_and_expedition_radar'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

@@ -763,6 +763,28 @@
     .wing-hidden {
       display: none !important;
     }
+    /* Overworld Resonance Oracle & Pulsing 6x6 Star-Chart Tile Beacon */
+    @keyframes oracleBeaconPulse {
+      0%, 100% { box-shadow: 0 0 0 2px #f59f00, 0 0 14px rgba(245, 159, 0, 0.72), inset 0 0 12px rgba(255, 224, 102, 0.55); }
+      50% { box-shadow: 0 0 0 4px #ffd43b, 0 0 22px rgba(255, 212, 59, 0.95), inset 0 0 18px rgba(255, 243, 191, 0.85); }
+    }
+    .grid-cell.oracle-beacon {
+      border-color: #f59f00 !important;
+      animation: oracleBeaconPulse 1.35s ease-in-out infinite;
+      z-index: 4;
+    }
+    .oracle-row {
+      padding: 7px 9px;
+      border-radius: 9px;
+      border: 1.5px solid #d5bd8a;
+      background: rgba(255, 252, 240, 0.92);
+      margin-bottom: 6px;
+      font-size: 0.76rem;
+    }
+    .oracle-row.oracle-top {
+      border-color: #e0a526;
+      background: linear-gradient(180deg, rgba(255, 250, 228, 0.98), rgba(255, 242, 200, 0.9));
+    }
     /* Console Single-Room District Mode: clean, zero-scroll, centered room layout for Xbox Controller! */
     #home-view.district-mode {
       grid-template-columns: 1fr;
@@ -1029,6 +1051,9 @@
     <section class="panel">
       <h2>✦ Elemental Mana Inspector</h2>
       <div id="tile-inspector"></div>
+      <hr style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
+      <h2>🧭 Resonance Oracle &amp; Star-Chart</h2>
+      <div id="overworld-oracle"></div>
       <hr style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
       <h2>🌳 World Resonances &amp; Mastery</h2>
       <div id="world-completion" style="font-size:0.84rem;margin-bottom:8px;"></div>
@@ -1781,6 +1806,7 @@
   <script src="src/data/hall_of_fame.js?v=81"></script>
   <script src="src/data/fishing_pier.js?v=83"></script>
   <script src="src/data/build_loadouts.js?v=84"></script>
+  <script src="src/data/overworld_oracle.js?v=85"></script>
   <script src="src/data/home_wings.js?v=84"></script>
   <script src="src/data/save_schema.js?v=84"></script>
   <script src="src/data/land_make.js?v=84"></script>
@@ -1793,6 +1819,6 @@
   <script src="src/engine/sprites_lom.js?v=52"></script>
   <script src="src/engine/renderer.js?v=84"></script>
   <script src="src/engine/gamepad_ui.js?v=84"></script>
-  <script src="src/main.js?v=84"></script>
+  <script src="src/main.js?v=85"></script>
 </body>
 </html>

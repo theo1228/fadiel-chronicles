@@ -101,6 +101,7 @@ const loadOrder = [
   'data/hall_of_fame.js',
   'data/fishing_pier.js',
   'data/build_loadouts.js',
+  'data/overworld_oracle.js',
   'data/home_wings.js',
   'engine/difficulty_manager.js',
 ];
@@ -109,7 +110,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, BuildLoadouts, CodexData, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, BuildLoadouts, CodexData, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -870,6 +871,20 @@ assertCheck(
     rendererSrc.includes('getBuildLoadoutHudSnapshot') &&
     gamepadUiSrc.includes('build-workbench-modal'),
   'Master Build Loadout Profiles & Build Workbench parity (4 Slots, 3 Auto-Build Archetypes, Stat Diff, UI, HUD & Gamepad)'
+);
+
+// 37. Overworld Resonance Oracle & 6x6 Star-Chart Advisor Parity Gate (Non-Mutating Placement Ranking, Expedition Radar, Beacon & UI)
+assertCheck(
+  Boolean(OverworldOracle) &&
+    typeof OverworldOracle.recommendPlacements === 'function' &&
+    typeof OverworldOracle.recommendExpeditions === 'function' &&
+    typeof OverworldOracle.summarizeOracle === 'function' &&
+    indexHtml.includes('id="overworld-oracle"') &&
+    indexHtml.includes('.oracle-beacon') &&
+    mainJsSrc.includes('renderOverworldOracle') &&
+    mainJsSrc.includes('highlightOracleMove') &&
+    mainJsSrc.includes('executeOraclePlacement'),
+  'Overworld Resonance Oracle & 6x6 Star-Chart Advisor parity (Top-3 Placement Ranking, Expedition Radar, Pulsing Beacon & UI)'
 );
 
 // Print summary
