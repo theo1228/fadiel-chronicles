@@ -97,6 +97,7 @@ const loadOrder = [
   'data/alchemy_satchel.js',
   'data/village_theater.js',
   'data/concert_hall.js',
+  'data/star_forge.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -104,7 +105,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, CodexData, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, BiomeAudio, CodexData, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HearthKitchen, HomeEstate, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, PetColosseum, QuestFlowchart, RingRingLand, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -758,6 +759,26 @@ assertCheck(
     rendererSrc.includes('getConcertHudSnapshot') &&
     gamepadUiSrc.includes('concert-hall-modal'),
   'Fa\'Diel Grand Concert Hall & Custom Melody Sequencer parity (6 Instruments, 8-Step Sequencer, 5 Pieces, 3 Milestones, UI, HUD & Gamepad)'
+);
+
+// 32. Celestial Star-Forge & 6 Legendary Named Weapons Parity Gate (6 Weapons x 6 Classes, Valid Materials, ★1-★3 Infusion, 3 Milestones, UI, HUD & Gamepad)
+const sfClasses = ['sword', 'spear', 'hammer', 'bow', 'gloves', 'staff'];
+const starForgeValid = Boolean(StarForge) &&
+  Array.isArray(StarForge.LEGENDARY_WEAPONS) &&
+  StarForge.LEGENDARY_WEAPONS.length === 6 &&
+  sfClasses.every((cls) => Boolean(StarForge.WEAPON_BY_CLASS[cls])) &&
+  StarForge.LEGENDARY_WEAPONS.every((w) => Boolean(Schemas.MATERIALS && Schemas.MATERIALS[w.costMaterial]) && Boolean(w.passiveId));
+assertCheck(
+  starForgeValid &&
+    Array.isArray(StarForge.STAR_FORGE_MILESTONES) &&
+    StarForge.STAR_FORGE_MILESTONES.length === 3 &&
+    indexHtml.includes('id="btn-star-forge"') &&
+    indexHtml.includes('id="star-forge-modal"') &&
+    mainJsSrc.includes('openStarForgeModal') &&
+    mainJsSrc.includes('renderStarForgeModal') &&
+    rendererSrc.includes('getStarForgeHudSnapshot') &&
+    gamepadUiSrc.includes('star-forge-modal'),
+  'Celestial Star-Forge & 6 Legendary Named Weapons parity (6 Weapons x 6 Classes, ★1-★3 Infusion, Passives, Milestones, UI, HUD & Gamepad)'
 );
 
 // Print summary

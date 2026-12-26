@@ -68,6 +68,7 @@
       AlchemySatchel,
       VillageTheater,
       ConcertHall,
+      StarForge,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -521,6 +522,17 @@
           bestGrades: {},
           activeEncoreId: null,
           totalRecitals: 0,
+        };
+      }
+
+      // Celestial Star-Forge & 6 Legendary Named Weapons backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (StarForge && typeof StarForge.ensureStarForgeState === 'function') {
+        StarForge.ensureStarForgeState(parsed);
+      } else if (!parsed.starForge || typeof parsed.starForge !== 'object') {
+        parsed.starForge = {
+          forgedStars: {},
+          equippedByClass: {},
+          totalInfusions: 0,
         };
       }
 

@@ -150,6 +150,11 @@
       ? require('./concert_hall.js')
       : (root.LOM && root.LOM.ConcertHall) || null;
 
+  const StarForge =
+    typeof module !== 'undefined' && module.exports
+      ? require('./star_forge.js')
+      : (root.LOM && root.LOM.StarForge) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -383,6 +388,11 @@
         bestGrades: {},
         activeEncoreId: null,
         totalRecitals: 0,
+      },
+      starForge: StarForge ? StarForge.createDefaultStarForgeState() : {
+        forgedStars: {},
+        equippedByClass: {},
+        totalInfusions: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -783,7 +793,10 @@
     const concertHp = (ConcertHall && typeof ConcertHall.getConcertBonuses === 'function')
       ? (ConcertHall.getConcertBonuses(state).hpBonus || 0)
       : 0;
-    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp + alchemyHp + villageHp + concertHp;
+    const starForgeHp = (StarForge && typeof StarForge.getStarForgeBonuses === 'function')
+      ? (StarForge.getStarForgeBonuses(state, activeWClass).hpBonus || 0)
+      : 0;
+    const targetMaxHp = 110 + lvBonusHp + sum.hpBonus + (relic ? relic.hpBonus || 0 : 0) + sb.hpBonus + armorHpBonus + weBonusHp + jumiBonusHp + kitchenBonusHp + labMasteryHp + awakeningHp + sanctuaryHp + crownHp + guildHp + petColHp + estateHp + arcanaHp + skyshipHp + alchemyHp + villageHp + concertHp + starForgeHp;
     if (state.hero) {
       const delta = targetMaxHp - state.hero.maxHp;
       state.hero.maxHp = targetMaxHp;
@@ -1658,6 +1671,33 @@
     return res;
   }
 
+  // ==================== CELESTIAL STAR-FORGE & 6 LEGENDARY WEAPONS WRAPPERS ====================
+  function summarizeStarForge(state) {
+    if (!StarForge) return null;
+    return StarForge.summarizeStarForge(state);
+  }
+
+  function forgeStarWeapon(state, weaponId) {
+    if (!StarForge) return { ok: false, reason: 'Star-Forge unavailable.' };
+    const res = StarForge.forgeLegendaryWeapon(state, weaponId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function infuseStarWeapon(state, weaponId) {
+    if (!StarForge) return { ok: false, reason: 'Star-Forge unavailable.' };
+    const res = StarForge.infuseLegendaryWeapon(state, weaponId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
+  function toggleStarWeaponEquip(state, weaponId) {
+    if (!StarForge) return { ok: false, reason: 'Star-Forge unavailable.' };
+    const res = StarForge.toggleEquipLegendary(state, weaponId);
+    if (res && res.ok) evaluateResonances(state);
+    return res;
+  }
+
   /** Step 16: Track lifetime combat feats (Shadowsteps, Air Juggles, Smashed Props) */
   function recordCombatFeats(state, delta) {
     if (!state.combatFeats) state.combatFeats = { shadowsteps: 0, airJuggles: 0, propsSmashed: 0 };
@@ -2090,6 +2130,9 @@
     const concertBonuses = ConcertHall && typeof ConcertHall.getConcertBonuses === 'function'
       ? ConcertHall.getConcertBonuses(state)
       : { totalRecitals: 0, activeEncore: null, atkBonus: 0, hpBonus: 0, instBonus: 0, stMultBonus: 0, speedBonus: 0, critBonus: 0, hpRegen: 0, lootBonusPct: 0, bossDmgPct: 0 };
+    const starForgeBonuses = StarForge && typeof StarForge.getStarForgeBonuses === 'function'
+      ? StarForge.getStarForgeBonuses(state, w.classId)
+      : { forgedCount: 0, activeWeapon: null, atkBonus: 0, hpBonus: 0, bossDmgPct: 0, critBonus: 0, speedBonus: 0, instBonus: 0, stMultBonus: 0 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2114,6 +2157,7 @@
       (alchemyBonuses.atkBonus || 0) +
       (villageBonuses.atkBonus || 0) +
       (concertBonuses.atkBonus || 0) +
+      (starForgeBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2197,6 +2241,10 @@
       concertBonusHp: concertBonuses.hpBonus || 0,
       concertBossDmgPct: concertBonuses.bossDmgPct || 0,
       concertProfile: concertBonuses,
+      starForgeBonusAtk: starForgeBonuses.atkBonus || 0,
+      starForgeBonusHp: starForgeBonuses.hpBonus || 0,
+      starForgeBossDmgPct: starForgeBonuses.bossDmgPct || 0,
+      starForgeProfile: starForgeBonuses,
       orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0) + (villageBonuses.orchardHealPct || 0),
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
@@ -2204,7 +2252,7 @@
       cardElement: cards.cardElement,
       totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -2228,6 +2276,7 @@
         (1 + (alchemyBonuses.stMultBonus || 0)) *
         (1 + (villageBonuses.stMultBonus || 0)) *
         (1 + (concertBonuses.stMultBonus || 0)) *
+        (1 + (starForgeBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -2246,8 +2295,9 @@
         (1 + (alchemyBonuses.speedBonus || 0)) *
         (1 + (villageBonuses.speedBonus || 0)) *
         (1 + (concertBonuses.speedBonus || 0)) *
+        (1 + (starForgeBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
-      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (guestAura.instBonus || 0),
+      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (guestAura.instBonus || 0),
       dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + (estateBonuses.companionDmgPct || 0) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
@@ -3086,6 +3136,7 @@
         AlchemySatchel,
         VillageTheater,
         ConcertHall,
+        StarForge,
       },
       options
     );
@@ -3647,6 +3698,10 @@
     applyConcertPresetMotif,
     performConcertRecital,
     setConcertEncore,
+    summarizeStarForge,
+    forgeStarWeapon,
+    infuseStarWeapon,
+    toggleStarWeaponEquip,
     evaluateResonances,
     getActiveResonancePairs,
     evaluateAchievements,

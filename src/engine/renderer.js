@@ -3409,6 +3409,50 @@
         ctx.restore();
       }
 
+      // Celestial Star-Forge Active Legendary Weapon HUD Pill (stacked cleanly below all upper plaques!)
+      const starForgeHud = combat.getStarForgeHudSnapshot ? combat.getStarForgeHudSnapshot() : null;
+      if (starForgeHud) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const sfY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0) +
+          (rmPace ? 24 : 0) +
+          (spireHud ? 24 : 0) +
+          (weHud ? 24 : 0) +
+          (jumiHud ? 24 : 0) +
+          (feastHud ? 24 : 0) +
+          (labHud ? 24 : 0) +
+          (awHud ? 24 : 0) +
+          (patHud ? 24 : 0) +
+          (guildHud ? 24 : 0) +
+          (petColHud ? 24 : 0) +
+          (estateHud ? 24 : 0) +
+          (arcanaHud ? 24 : 0) +
+          (skyshipHud ? 24 : 0) +
+          (alchemyHud ? 24 : 0) +
+          (villageHud ? 24 : 0) +
+          (concertHud ? 24 : 0);
+        const sfLabel = starForgeHud.label;
+        const pillW = Math.max(185, Math.min(312, sfLabel.length * 6.3 + 22));
+        const pillX = this.w - pillW - 14;
+        ctx.fillStyle = 'rgba(42, 32, 16, 0.94)';
+        ctx.strokeStyle = starForgeHud.color || '#ffe066';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(pillX, sfY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff9db';
+        ctx.font = 'bold 9.6px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(sfLabel, pillX + pillW / 2, sfY + 13.5);
+        ctx.restore();
+      }
+
       // Step 10: Active Elemental Mana Weather Pill under Top-Right Plaque
       if (combat.weather) {
         ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';

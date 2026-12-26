@@ -69,6 +69,7 @@ for (const rel of [
   'data/alchemy_satchel.js',
   'data/village_theater.js',
   'data/concert_hall.js',
+  'data/star_forge.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -101,6 +102,7 @@ const SkyshipFleet = sandbox.LOM.SkyshipFleet;
 const AlchemySatchel = sandbox.LOM.AlchemySatchel;
 const VillageTheater = sandbox.LOM.VillageTheater;
 const ConcertHall = sandbox.LOM.ConcertHall;
+const StarForge = sandbox.LOM.StarForge;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
 const SagaEpilogue = sandbox.LOM.SagaEpilogue;
 const GrandChronicle = sandbox.LOM.GrandChronicle;
@@ -5482,6 +5484,67 @@ check(
     chCues.includes('playConcertMotif') &&
     chCues.includes('playConcertOvation'),
   'concert_hall_sequencer_recitals_encore_hud_save_v7_ngplus_and_audio'
+);
+
+// === CELESTIAL STAR-FORGE & 6 LEGENDARY NAMED WEAPONS: FORGE, ★1-★3 INFUSION, LIVE PASSIVES, HOT-SWAP HUD, SAVE v7, NG+ & AUDIO ===
+const sfState = LandMake.createInitialGameState();
+sfState.gold = 1200;
+sfState.spiritCoins = 5;
+sfState.materials.star_quartz = 4;
+sfState.essences = { earth: 10, fire: 10, water: 10, wind: 10, light: 10, dark: 10 };
+const sfHpBefore = sfState.hero.maxHp;
+
+const fgBlade = LandMake.forgeStarWeapon(sfState, 'mana_blade');
+const fgMjolnir = LandMake.forgeStarWeapon(sfState, 'mjolnir');
+const inf2 = LandMake.infuseStarWeapon(sfState, 'mana_blade');
+const inf3 = LandMake.infuseStarWeapon(sfState, 'mana_blade');
+const sfStatsSword = LandMake.getEffectiveHeroStats(sfState);
+
+// Combat: Mana Blade ★3 heals +9 HP on Heavy strike & displays HUD pill; hot-swap to Hammer switches HUD to Mjolnir!
+const sfEnc = LandMake.buildGuildContractEncounter(sfState, 'cinder_sanctuary_purge', []);
+const sfFight = new Combat25D({
+  customEncounter: sfEnc,
+  heroStats: sfStatsSword,
+  hero: sfState.hero,
+  corral: sfState.corral,
+});
+const sfHudBlade = sfFight.getStarForgeHudSnapshot();
+sfFight.player.hp = 50;
+sfFight._damageEnemy(sfFight.enemies[0], 25, 1, true, false);
+const hpAfterManaBladeWave = sfFight.player.hp;
+
+// Hot-swap to Hammer -> Mjolnir ★1 activates immediately!
+LandMake.switchWeaponClass(sfState, 'hammer');
+sfFight.updateHeroStats(LandMake.getEffectiveHeroStats(sfState));
+const sfHudMjolnir = sfFight.getStarForgeHudSnapshot();
+
+// Save Schema v7 backfill, NG+ carryover & Audio cues
+const sfSaved = LandMake.serializeGameState(sfState);
+const sfLegacy = JSON.parse(sfSaved);
+delete sfLegacy.starForge;
+const sfBackfilled = LandMake.deserializeGameState(JSON.stringify(sfLegacy), { silent: true });
+LandMake.startNewGamePlus(sfState);
+const sfAudio = new sandbox.LOM.StorybookAudio();
+sfAudio.playStarForge();
+sfAudio.playStarInfuse();
+const sfCues = sandbox.LOM.StorybookAudio.getStarForgeCueList();
+
+check(
+  fgBlade.ok && fgMjolnir.ok &&
+    inf2.ok && inf3.ok && inf3.newStars === 3 &&
+    sfState.hero.maxHp >= sfHpBefore + 20 &&
+    sfStatsSword.starForgeBonusAtk >= 20 &&
+    sfStatsSword.starForgeBossDmgPct >= 5 &&
+    sfHudBlade && sfHudBlade.id === 'mana_blade' && sfHudBlade.stars === 3 &&
+    hpAfterManaBladeWave === 59 &&
+    sfHudMjolnir && sfHudMjolnir.id === 'mjolnir' && sfHudMjolnir.stars === 1 &&
+    sfBackfilled.ok &&
+    sfBackfilled.state.schemaVersion === 7 &&
+    Boolean(sfBackfilled.state.starForge) &&
+    sfState.starForge.forgedStars.mana_blade === 3 &&
+    sfCues.includes('playStarForge') &&
+    sfCues.includes('playStarInfuse'),
+  'star_forge_6_legendary_weapons_infusion_passives_hotswap_hud_save_v7_ngplus_and_audio'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

@@ -27,6 +27,7 @@
   const AlchemySatchel = window.LOM.AlchemySatchel || null;
   const VillageTheater = window.LOM.VillageTheater || null;
   const ConcertHall = window.LOM.ConcertHall || null;
+  const StarForge = window.LOM.StarForge || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -162,6 +163,12 @@
     conSummary: document.getElementById('con-summary'),
     conTabs: document.getElementById('con-tabs'),
     conBody: document.getElementById('con-body'),
+    btnStarForge: document.getElementById('btn-star-forge'),
+    starForgeModal: document.getElementById('star-forge-modal'),
+    btnSfClose: document.getElementById('btn-sf-close'),
+    sfSummary: document.getElementById('sf-summary'),
+    sfTabs: document.getElementById('sf-tabs'),
+    sfBody: document.getElementById('sf-body'),
     quickTravelBar: document.getElementById('quick-travel-bar'),
     satchelList: document.getElementById('satchel-list'),
     inspectorBox: document.getElementById('tile-inspector'),
@@ -9149,6 +9156,146 @@
   if (el.btnConcertHall) el.btnConcertHall.onclick = () => openConcertHallModal('sequencer');
   if (el.btnConClose) el.btnConClose.onclick = () => closeConcertHallModal();
 
+  // ==================== CELESTIAL STAR-FORGE & 6 LEGENDARY WEAPONS MODAL ====================
+  let sfActiveTab = 'weapons';
+
+  function renderStarForgeModal() {
+    if (!el.starForgeModal || !StarForge || !LandMake.summarizeStarForge) return;
+    const sum = LandMake.summarizeStarForge(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.sfSummary) {
+      const awText = b.activeWeapon ? `${b.activeWeapon.icon} ${b.activeWeapon.name} ★${b.activeWeapon.stars}` : `None equipped for ${sum.activeWeaponClassId.toUpperCase()}`;
+      el.sfSummary.innerHTML =
+        `✨ Forged: <b>${b.forgedCount}/${b.totalWeapons}</b> (<b>${b.smithTitle}</b>) · Active (${sum.activeWeaponClassId.toUpperCase()}): <b>${awText}</b> · ` +
+        `Total Bonus: <b>+${b.atkBonus} ATK, +${b.hpBonus} HP, +${b.bossDmgPct}% Boss DMG</b>`;
+    }
+
+    if (el.sfTabs) {
+      const tabs = [
+        { id: 'weapons', label: `✨ 6 Legendary Arms (${b.forgedCount}/6)` },
+        { id: 'milestones', label: `👑 Star-Forge Mastery` },
+      ];
+      el.sfTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${sfActiveTab === t.id ? 'btn-primary' : ''}" data-sf-tab="${t.id}" style="padding:4px 10px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.sfTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          sfActiveTab = btn.dataset.sfTab || 'weapons';
+          renderStarForgeModal();
+        };
+      });
+    }
+
+    if (!el.sfBody) return;
+
+    if (sfActiveTab === 'weapons') {
+      el.sfBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:9px;">
+          ${sum.weapons
+            .map((w) => {
+              const matHave = sum.materials[w.costMaterial] || 0;
+              const essHave = sum.essences[w.element] || 0;
+              const canForge = !w.forged && sum.gold >= w.costGold && matHave >= 1 && essHave >= w.costEssenceQty && sum.spiritCoins >= w.costSpiritCoins;
+              const canInfuse = w.forged && w.nextStars && sum.gold >= w.infuseGold && essHave >= w.infuseEss;
+              const curAtk = w.baseAtkBonus + Math.max(0, w.stars - 1) * w.perStarAtk;
+              return `<div style="border:1.5px solid ${w.equipped ? '#e0a800' : w.forged ? w.color : '#cbb082'};border-radius:10px;padding:9px 11px;background:${w.forged ? 'rgba(255,250,236,0.96)' : 'rgba(244,236,220,0.70)'};display:flex;flex-direction:column;justify-content:space-between;gap:5px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <b style="font-size:0.88rem;">${w.icon} ${w.name} ${w.forged ? `★${w.stars}` : ''}</b>
+                    <span style="font-size:0.68rem;padding:1px 6px;border-radius:999px;background:#2d241c;color:${w.color};">${w.weaponClassId.toUpperCase()}</span>
+                  </div>
+                  <div style="font-size:0.7rem;color:#6c5334;">${w.subtitle} · <b>+${curAtk} ATK</b></div>
+                  <div style="font-size:0.71rem;color:#3d2814;margin-top:3px;"><b>${w.passiveName}:</b> ${w.passiveDesc}</div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;padding-top:5px;border-top:1px dashed #d7c097;">
+                  ${
+                    !w.forged
+                      ? `<span style="font-size:0.68rem;color:#6c5334;">${w.costGold}g · 1 ${w.costMaterial.replace('_', ' ')} · ${w.costEssenceQty} ${w.element.toUpperCase()} · 1 ✨ Coin</span>
+                         <button class="btn ${canForge ? 'btn-primary' : ''} sf-forge-btn" data-wid="${w.id}" ${canForge ? '' : 'disabled'} style="padding:4px 9px;font-size:0.72rem;">✨ Forge</button>`
+                      : `<button class="btn ${w.equipped ? '' : 'btn-primary'} sf-equip-btn" data-wid="${w.id}" style="padding:3px 8px;font-size:0.71rem;">${w.equipped ? '★ Equipped' : 'Equip'}</button>
+                         ${
+                           w.nextStars
+                             ? `<button class="btn ${canInfuse ? 'btn-primary' : ''} sf-infuse-btn" data-wid="${w.id}" ${canInfuse ? '' : 'disabled'} style="padding:3px 8px;font-size:0.71rem;">🌟 ★${w.nextStars} (${w.infuseGold}g + ${w.infuseEss} ${w.element.toUpperCase()})</button>`
+                             : `<span style="font-size:0.71rem;font-weight:bold;color:#b8860b;">👑 ★3 CELESTIAL MAX</span>`
+                         }`
+                  }
+                </div>
+              </div>`;
+            })
+            .join('')}
+        </div>`;
+      el.sfBody.querySelectorAll('.sf-forge-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.forgeStarWeapon(state, btn.dataset.wid);
+          if (!res || !res.ok) { showToast((res && res.reason) || 'Unable to forge weapon.'); return; }
+          if (audio && audio.playStarForge) audio.playStarForge();
+          autoSave(); renderTopStatus(); renderHomeHub();
+          showToast(`✨ Forged Legendary ${res.weapon.icon} ${res.weapon.name} ★1!`);
+          renderStarForgeModal();
+        };
+      });
+      el.sfBody.querySelectorAll('.sf-infuse-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.infuseStarWeapon(state, btn.dataset.wid);
+          if (!res || !res.ok) { showToast((res && res.reason) || 'Unable to infuse weapon.'); return; }
+          if (audio && audio.playStarInfuse) audio.playStarInfuse();
+          autoSave(); renderTopStatus(); renderHomeHub();
+          showToast(`🌟 ${res.weapon.icon} ${res.weapon.name} ascended to ★${res.newStars}!`);
+          renderStarForgeModal();
+        };
+      });
+      el.sfBody.querySelectorAll('.sf-equip-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.toggleStarWeaponEquip(state, btn.dataset.wid);
+          if (res && res.ok) {
+            if (audio && audio.playSwap) audio.playSwap();
+            autoSave(); renderTopStatus(); renderHomeHub();
+            renderStarForgeModal();
+          }
+        };
+      });
+    } else {
+      el.sfBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+          ${sum.milestones
+            .map(
+              (ms) => `<div style="border:1.5px solid ${ms.unlocked ? '#e0a800' : '#cbb082'};border-radius:10px;padding:10px;background:${ms.unlocked ? 'rgba(255,244,196,0.95)' : 'rgba(246,238,220,0.68)'};text-align:center;">
+                <div style="font-size:1.25rem;">${ms.icon}</div>
+                <div style="font-size:0.8rem;font-weight:bold;">${ms.title} (${ms.threshold}/6)</div>
+                <div style="font-size:0.71rem;color:#5d452c;margin-top:3px;">${ms.desc}</div>
+              </div>`
+            )
+            .join('')}
+        </div>`;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openStarForgeModal(tab) {
+    if (!el.starForgeModal || !StarForge) return;
+    if (tab) sfActiveTab = tab;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    renderStarForgeModal();
+    el.starForgeModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeStarForgeModal() {
+    if (!el.starForgeModal || el.starForgeModal.classList.contains('hidden')) return;
+    el.starForgeModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnStarForge) el.btnStarForge.onclick = () => openStarForgeModal('weapons');
+  if (el.btnSfClose) el.btnSfClose.onclick = () => closeStarForgeModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -9558,6 +9705,10 @@
       }
     }
     if (e.code === 'Escape') {
+      if (el.starForgeModal && !el.starForgeModal.classList.contains('hidden')) {
+        closeStarForgeModal();
+        return;
+      }
       if (el.concertHallModal && !el.concertHallModal.classList.contains('hidden')) {
         closeConcertHallModal();
         return;
@@ -9886,6 +10037,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.starForgeModal && !el.starForgeModal.classList.contains('hidden')) return 'pause';
         if (el.concertHallModal && !el.concertHallModal.classList.contains('hidden')) return 'pause';
         if (el.villageTheaterModal && !el.villageTheaterModal.classList.contains('hidden')) return 'pause';
         if (el.alchemySatchelModal && !el.alchemySatchelModal.classList.contains('hidden')) return 'pause';
@@ -9914,7 +10066,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.concertHallModal && !el.concertHallModal.classList.contains('hidden')) closeConcertHallModal();
+        if (el.starForgeModal && !el.starForgeModal.classList.contains('hidden')) closeStarForgeModal();
+        else if (el.concertHallModal && !el.concertHallModal.classList.contains('hidden')) closeConcertHallModal();
         else if (el.villageTheaterModal && !el.villageTheaterModal.classList.contains('hidden')) closeVillageTheaterModal();
         else if (el.alchemySatchelModal && !el.alchemySatchelModal.classList.contains('hidden')) closeAlchemySatchelModal();
         else if (el.skyshipFleetModal && !el.skyshipFleetModal.classList.contains('hidden')) closeSkyshipFleetModal();

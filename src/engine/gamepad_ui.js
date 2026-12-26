@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const sfModal = document.getElementById('star-forge-modal');
+        if (sfModal && !sfModal.classList.contains('hidden')) return sfModal;
         const ch = document.getElementById('concert-hall-modal');
         if (ch && !ch.classList.contains('hidden')) return ch;
         const vt = document.getElementById('village-theater-modal');

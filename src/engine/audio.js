@@ -2356,6 +2356,20 @@
       });
     }
 
+    /** Radiant celestial anvil fanfare when forging a Legendary Named Weapon */
+    playStarForge() {
+      [392.0, 587.33, 783.99, 1046.5, 1318.51, 1567.98, 2093.0].forEach((f, i) => {
+        this._tone(f, 0.42, i % 2 === 0 ? 'triangle' : 'sine', 0.12, null, i * 0.05);
+      });
+    }
+
+    /** Starlight resonance bell when Star-Infusing a Legendary Weapon (★1->★2->★3) */
+    playStarInfuse() {
+      [587.33, 880.0, 1174.66, 1760.0].forEach((f, i) => {
+        this._tone(f, 0.30, 'sine', 0.11, null, i * 0.05);
+      });
+    }
+
     static getCueList() {
       return ['playGuestUniteFanfare', 'playOvercharge', 'playBossPhaseShift', 'playGuestRecruit'];
     }
@@ -2418,6 +2432,10 @@
 
     static getConcertCueList() {
       return ['playConcertMotif', 'playConcertOvation'];
+    }
+
+    static getStarForgeCueList() {
+      return ['playStarForge', 'playStarInfuse'];
     }
   }
 

@@ -246,6 +246,8 @@
       this.alchemyProfile = (this.heroStats && this.heroStats.alchemyProfile) || null;
       this.villageProfile = (this.heroStats && this.heroStats.villageProfile) || null;
       this.concertProfile = (this.heroStats && this.heroStats.concertProfile) || null;
+      this.starForgeProfile = (this.heroStats && this.heroStats.starForgeProfile) || null;
+      this.starConduitCd = 0;
       this.alchemySatchel = opts.alchemySatchel || null;
       this.elixirBuff = null;
       this.skyBarrageFired = false;
@@ -1189,6 +1191,7 @@
         this.heroStats = newStats;
         this.jumiProfile = newStats.jumiProfile || this.jumiProfile;
         this.awakeningProfile = newStats.awakeningProfile || null;
+        this.starForgeProfile = newStats.starForgeProfile || null;
       }
       if (toastText) {
         this._spawnFloatingText(this.player.x, this.player.z - 54, toastText, '#ffe8a3', false);
@@ -1564,6 +1567,20 @@
         icon: en.icon,
         color: en.color || '#b197fc',
         label: `🎵 ENCORE: ${en.icon} ${en.name.toUpperCase()}`,
+      };
+    }
+
+    getStarForgeHudSnapshot() {
+      const sf = this.starForgeProfile;
+      if (!sf || !sf.activeWeapon) return null;
+      const aw = sf.activeWeapon;
+      return {
+        id: aw.id,
+        name: aw.name,
+        icon: aw.icon,
+        stars: aw.stars || 1,
+        color: aw.color || '#ffe066',
+        label: `✨ LEGENDARY: ${aw.icon} ${aw.name.toUpperCase()} ★${aw.stars || 1}`,
       };
     }
 
@@ -4401,10 +4418,35 @@
       if (isHeavy && this.awakeningProfile && this.awakeningProfile.heavyDmgBonus > 0) {
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
-      // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0);
+      // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert + Star-Forge Boss DMG bonus
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
+      }
+      // Celestial Star-Forge 6 Legendary Weapon Live Passives
+      const legW = this.starForgeProfile && this.starForgeProfile.activeWeapon;
+      if (legW) {
+        const st = legW.stars || 1;
+        if (legW.passiveId === 'radiant_wave' && (isHeavy || isSpecial)) {
+          if (e.isBoss || e.element === 'dark') totalDmg = Math.round(totalDmg * 1.22);
+          const rHeal = st >= 3 ? 9 : st === 2 ? 6 : 4;
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + rHeal);
+        } else if (legW.passiveId === 'armor_pierce' && (this.player.isDashStrike || isAirJuggle)) {
+          totalDmg = Math.round(totalDmg * 1.20);
+        } else if (legW.passiveId === 'ignis_flurry') {
+          e.burnTimer = Math.max(e.burnTimer || 0, 2.5);
+          e.burnTick = Math.min(e.burnTick || 0.6, 0.6);
+          if ((this.comboCount || 0) >= 10) {
+            const cBoost = st >= 3 ? 0.30 : st === 2 ? 0.22 : 0.15;
+            totalDmg = Math.round(totalDmg * (1 + cBoost));
+          }
+        } else if (legW.passiveId === 'astral_conduit' && isSpecial && (this.time || 0) >= (this.starConduitCd || 0)) {
+          this.starConduitCd = (this.time || 0) + 2.5;
+          const stRef = st >= 3 ? 22 : st === 2 ? 16 : 12;
+          const hpRef = st >= 3 ? 22 : st === 2 ? 15 : 10;
+          this.player.st = Math.min(100, this.player.st + stRef);
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + hpRef);
+        }
       }
       // Skyship Cannons Opening Sky-Barrage (1x/battle bonus Boss Stagger on first Boss strike!)
       if (e.isBoss && !this.skyBarrageFired && e.maxStagger > 0 && e.breakTimer <= 0 && this.skyshipProfile && this.skyshipProfile.skyBarrageStagger > 0) {
@@ -4463,8 +4505,15 @@
         const shadowBonus = shadowCrit && this.jumiProfile && this.jumiProfile.shadowstepDmgMult > 1.0
           ? this.jumiProfile.shadowstepDmgMult
           : 1.0;
-        totalDmg = Math.round(totalDmg * (1.5 + jumiCritBonus + awCritBonus) * shadowBonus);
+        const legCritBonus = (legW && legW.passiveId === 'starlight_crit')
+          ? ((legW.stars || 1) >= 3 ? 0.50 : (legW.stars || 1) === 2 ? 0.35 : 0.25)
+          : 0;
+        totalDmg = Math.round(totalDmg * (1.5 + jumiCritBonus + awCritBonus + legCritBonus) * shadowBonus);
         this.stats.critsLanded += 1;
+        if (legW && legW.passiveId === 'starlight_crit') {
+          const bowSt = (legW.stars || 1) >= 3 ? 9 : (legW.stars || 1) === 2 ? 6 : 4;
+          this.player.st = Math.min(100, this.player.st + bowSt);
+        }
         if (aProcs && aProcs.jester_crit_st) {
           const stBonus = aProcs.jester_crit_st >= 3 ? 12 : aProcs.jester_crit_st === 2 ? 8 : 5;
           this.player.st = Math.min(100, this.player.st + stBonus);
@@ -4475,7 +4524,7 @@
       const isBroken = e.isBoss && e.breakTimer > 0;
       if (isBroken) {
         totalDmg = Math.round(totalDmg * 1.5);
-      } else if (!e.isDummy && !isHeavy && !isCrit && !isWeakness && !isSpecial) {
+      } else if (!e.isDummy && !isHeavy && !isCrit && !isWeakness && !isSpecial && !(legW && legW.passiveId === 'armor_pierce')) {
         // Basic light-attack spam faces armor toughness — rewarding Heavy Guard-Breaks, Parry, Crit & Elemental Weakness!
         const armorMult = (e.isBoss || e.isElite) ? 0.58 : 0.68;
         totalDmg = Math.max(1, Math.round(totalDmg * armorMult));
@@ -4487,7 +4536,10 @@
         const labStagMult = this.labyrinthStaggerMult || 1.0;
         const awStagMult = (this.awakeningProfile && this.awakeningProfile.staggerMult) || 1.0;
         const sanctStagMult = (this.sanctuaryProfile && this.sanctuaryProfile.staggerMult) || 1.0;
-        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0) * jumiStagMult * labStagMult * awStagMult * sanctStagMult);
+        const legStagMult = (legW && legW.passiveId === 'thunder_break')
+          ? ((legW.stars || 1) >= 3 ? 1.65 : (legW.stars || 1) === 2 ? 1.50 : 1.35)
+          : 1.0;
+        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0) * jumiStagMult * labStagMult * awStagMult * sanctStagMult * legStagMult);
         e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + stagGain);
         if (e.stagger >= e.maxStagger) {
           this._triggerBossBreak(e);
