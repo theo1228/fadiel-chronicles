@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const tmModal = document.getElementById('treasure-museum-modal');
+        if (tmModal && !tmModal.classList.contains('hidden')) return tmModal;
         const lcModal = document.getElementById('lore-compendium-modal');
         if (lcModal && !lcModal.classList.contains('hidden')) return lcModal;
         const psModal = document.getElementById('photo-studio-modal');

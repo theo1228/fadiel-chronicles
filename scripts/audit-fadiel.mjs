@@ -111,6 +111,7 @@ const loadOrder = [
   'data/companion_tactics.js',
   'data/photo_studio.js',
   'data/lore_compendium.js',
+  'data/treasure_museum.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'engine/difficulty_manager.js',
@@ -120,7 +121,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1141,6 +1142,36 @@ assertCheck(
     mainJsSrc.includes("target === 'lore_compendium'") &&
     gamepadUiSrc.includes('lore-compendium-modal'),
   'Fa\'Diel World Atlas & Cross-Referenced Lore Encyclopedia parity (104 Entries / 6 Chapters, 5 Scholar Ranks, Search, Cross-Refs, UI & Gamepad)'
+);
+
+// 48. Fa'Diel Artifact Museum & Grand Exhibition Hall Parity Gate (106 Exhibits across 6 Galleries, 3 Pedestals, SVG Hall, 5 Ranks, 3 Milestones, Daily Stipend, Save v7, UI & Gamepad)
+const tmSampleCat = TreasureMuseum ? TreasureMuseum.buildMuseumCatalog({}, { LOM: sandbox.LOM }) : null;
+assertCheck(
+  Boolean(TreasureMuseum) &&
+    TreasureMuseum.MAX_FEATURED === 3 &&
+    Array.isArray(TreasureMuseum.GALLERIES) &&
+    TreasureMuseum.GALLERIES.length === 7 &&
+    Array.isArray(TreasureMuseum.MUSEUM_RANKS) &&
+    TreasureMuseum.MUSEUM_RANKS.length === 5 &&
+    Array.isArray(TreasureMuseum.CURATOR_MILESTONES) &&
+    TreasureMuseum.CURATOR_MILESTONES.length === 3 &&
+    Boolean(tmSampleCat) &&
+    tmSampleCat.total === 106 &&
+    tmSampleCat.byGallery.artifacts.total === 36 &&
+    tmSampleCat.byGallery.bosses.total === 20 &&
+    tmSampleCat.byGallery.star_forge.total === 6 &&
+    tmSampleCat.byGallery.fishing.total === 12 &&
+    tmSampleCat.byGallery.arcana.total === 18 &&
+    tmSampleCat.byGallery.curios.total === 14 &&
+    typeof TreasureMuseum.buildMuseumHallSvg === 'function' &&
+    typeof TreasureMuseum.claimVisitorStipend === 'function' &&
+    saveSchemaSrc.includes('treasureMuseum') &&
+    indexHtml.includes('id="treasure-museum-modal"') &&
+    indexHtml.includes('id="btn-treasure-museum"') &&
+    mainJsSrc.includes('openTreasureMuseumModal') &&
+    mainJsSrc.includes("target === 'treasure_museum'") &&
+    gamepadUiSrc.includes('treasure-museum-modal'),
+  'Fa\'Diel Artifact Museum & Grand Exhibition Hall parity (106 Exhibits / 6 Galleries, 3 Pedestals, SVG Hall, Stipend, Milestones, Save v7, UI & Gamepad)'
 );
 
 // Print summary

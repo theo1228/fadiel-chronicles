@@ -76,6 +76,7 @@
       RunChronicles,
       ComboTrials,
       CompanionTactics,
+      TreasureMuseum,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -631,6 +632,18 @@
           approach: 0,
           activeGambits: [],
           activePresetId: 'balanced_classic',
+        };
+      }
+
+      // Fa'Diel Artifact Museum & Grand Exhibition Hall backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (TreasureMuseum && typeof TreasureMuseum.ensureMuseumState === 'function') {
+        TreasureMuseum.ensureMuseumState(parsed);
+      } else if (!parsed.treasureMuseum || typeof parsed.treasureMuseum !== 'object') {
+        parsed.treasureMuseum = {
+          featuredIds: [],
+          lastStipendDay: -1,
+          totalVisitors: 0,
+          totalStipendGold: 0,
         };
       }
 

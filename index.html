@@ -1155,6 +1155,7 @@
         <button id="btn-rename-hero" class="btn">✍ Name Hero</button>
         <button id="btn-wardrobe" class="btn">👗 Wardrobe</button>
         <button id="btn-photo-studio" class="btn btn-primary">📸 Photo Studio</button>
+        <button id="btn-treasure-museum" class="btn btn-primary">🏺 Artifact Museum</button>
         <button id="btn-jukebox" class="btn">🎵 Jukebox</button>
         <button id="btn-expedition-depth" class="btn">🗺 Depth: 6-Room</button>
         <button id="btn-world-tier" class="btn">📖 World Tier I</button>
@@ -1932,6 +1933,26 @@
     </div>
   </div>
 
+  <!-- FA'DIEL ARTIFACT MUSEUM & GRAND EXHIBITION HALL MODAL -->
+  <div id="treasure-museum-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Fa'Diel Artifact Museum & Grand Exhibition Hall">
+    <div class="modal-card" style="max-width:900px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">🏺 Fa'Diel Artifact Museum &amp; Grand Exhibition Hall</h2>
+          <div id="tm-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button id="btn-tm-stipend" class="btn btn-primary" style="padding:5px 11px;font-size:0.78rem;">🎟 Collect Stipend</button>
+          <button id="btn-tm-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+        </div>
+      </div>
+      <div id="tm-hall" style="margin-bottom:9px;"></div>
+      <div id="tm-milestones" style="margin-bottom:9px;"></div>
+      <div id="tm-tabs" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:9px;"></div>
+      <div id="tm-body" style="max-height:44vh;overflow-y:auto;padding-right:4px;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -1985,10 +2006,11 @@
   <script src="src/data/companion_tactics.js?v=95"></script>
   <script src="src/data/photo_studio.js?v=96"></script>
   <script src="src/data/lore_compendium.js?v=97"></script>
-  <script src="src/data/command_palette.js?v=98"></script>
-  <script src="src/data/home_wings.js?v=97"></script>
-  <script src="src/data/save_schema.js?v=95"></script>
-  <script src="src/data/land_make.js?v=95"></script>
+  <script src="src/data/treasure_museum.js?v=99"></script>
+  <script src="src/data/command_palette.js?v=99"></script>
+  <script src="src/data/home_wings.js?v=99"></script>
+  <script src="src/data/save_schema.js?v=99"></script>
+  <script src="src/data/land_make.js?v=99"></script>
   <script src="src/engine/asset_loader.js?v=52"></script>
   <script src="src/data/biome_audio.js?v=52"></script>
   <script src="src/engine/audio.js?v=88"></script>
@@ -1997,7 +2019,7 @@
   <script src="src/engine/combat_25d.js?v=95"></script>
   <script src="src/engine/sprites_lom.js?v=52"></script>
   <script src="src/engine/renderer.js?v=95"></script>
-  <script src="src/engine/gamepad_ui.js?v=97"></script>
-  <script src="src/main.js?v=98"></script>
+  <script src="src/engine/gamepad_ui.js?v=99"></script>
+  <script src="src/main.js?v=99"></script>
 </body>
 </html>

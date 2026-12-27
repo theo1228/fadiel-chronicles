@@ -41,6 +41,7 @@
   const CompanionTactics = window.LOM.CompanionTactics || null;
   const PhotoStudio = window.LOM.PhotoStudio || null;
   const LoreCompendium = window.LOM.LoreCompendium || null;
+  const TreasureMuseum = window.LOM.TreasureMuseum || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -68,6 +69,7 @@
   let activeLoreFilter = 'all';
   let activeLoreQuery = '';
   let activeLoreEntryId = 'land:mailbox';
+  let activeMuseumGallery = 'all';
   let renderer = null;
   let rafId = null;
   let lastTs = 0;
@@ -266,6 +268,15 @@
     lcChapters: document.getElementById('lc-chapters'),
     lcList: document.getElementById('lc-list'),
     lcDetail: document.getElementById('lc-detail'),
+    btnTreasureMuseum: document.getElementById('btn-treasure-museum'),
+    treasureMuseumModal: document.getElementById('treasure-museum-modal'),
+    btnTmClose: document.getElementById('btn-tm-close'),
+    btnTmStipend: document.getElementById('btn-tm-stipend'),
+    tmSummary: document.getElementById('tm-summary'),
+    tmHall: document.getElementById('tm-hall'),
+    tmMilestones: document.getElementById('tm-milestones'),
+    tmTabs: document.getElementById('tm-tabs'),
+    tmBody: document.getElementById('tm-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -5049,6 +5060,137 @@
         navigator.clipboard.writeText(text).then(() => showToast('📋 Copied Fa\'Diel Scholar Summary!')).catch(() => showToast('📋 Scholar Summary Ready!'));
       } else {
         showToast(`📖 ${cat.scholarRank.icon} ${cat.scholarRank.title} (${cat.discovered}/${cat.total})`);
+      }
+    };
+  }
+
+  // ---- Fa'Diel Artifact Museum & Grand Exhibition Hall Modal ----
+  function renderTreasureMuseumModal() {
+    if (!el.treasureMuseumModal || !TreasureMuseum) return;
+    const sum = LandMake.summarizeTreasureMuseum(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.tmSummary) {
+      el.tmSummary.textContent =
+        `${b.rank.icon} ${b.rank.title} · ${b.discovered}/${b.total} Exhibits (${b.pct}%) · ` +
+        `Prestige ${b.prestige}${b.pedestalBoostPct > 0 ? ` (+${b.pedestalBoostPct}% Pedestals)` : ''} · ` +
+        `Curator Perks: +${b.defBonus} DEF, +${b.lootBonusPct}% Loot · Visitors: ${sum.museum.totalVisitors}`;
+    }
+
+    if (el.btnTmStipend) {
+      el.btnTmStipend.disabled = !b.stipendReady;
+      el.btnTmStipend.textContent = b.stipendReady
+        ? `🎟 Collect Stipend (+${b.projectedGold}g${b.projectedCoins ? ' · +1 🪙' : ''})`
+        : '✓ Stipend Collected Today';
+    }
+
+    if (el.tmHall) {
+      el.tmHall.innerHTML = sum.hallSvg;
+    }
+
+    if (el.tmMilestones) {
+      el.tmMilestones.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;">` +
+        sum.milestones.map((m) => {
+          const unlocked = b.pct >= m.pctThreshold;
+          return `<div style="flex:1;min-width:190px;padding:6px 10px;border-radius:9px;border:1.5px solid ${unlocked ? '#40a86b' : '#cbb289'};background:${unlocked ? '#edf9f0' : '#fffdf6'};font-size:0.74rem;">` +
+            `<div style="font-weight:bold;color:${unlocked ? '#1e6e42' : '#5c4430'};">${m.icon} ${m.title} (${m.pctThreshold}%) ${unlocked ? '✓' : ''}</div>` +
+            `<div class="muted" style="font-size:0.71rem;">${m.rewardText}</div>` +
+          `</div>`;
+        }).join('') +
+      `</div>`;
+    }
+
+    if (el.tmTabs) {
+      el.tmTabs.innerHTML = sum.galleries.map((g) => {
+        const cnt = g.id === 'all'
+          ? `${b.discovered}/${b.total}`
+          : `${sum.catalog.byGallery[g.id].discovered}/${sum.catalog.byGallery[g.id].total}`;
+        return `<button class="btn ${activeMuseumGallery === g.id ? 'btn-primary' : ''}" data-tm-gal="${g.id}" style="padding:4px 9px;font-size:0.74rem;">${g.icon} ${g.shortLabel} (${cnt})</button>`;
+      }).join('');
+      el.tmTabs.querySelectorAll('[data-tm-gal]').forEach((btn) => {
+        btn.onclick = () => {
+          activeMuseumGallery = btn.getAttribute('data-tm-gal') || 'all';
+          renderTreasureMuseumModal();
+        };
+      });
+    }
+
+    if (el.tmBody) {
+      const list = activeMuseumGallery === 'all'
+        ? sum.catalog.exhibits
+        : sum.catalog.exhibits.filter((ex) => ex.gallery === activeMuseumGallery);
+      const featSet = new Set(b.featuredIds);
+      el.tmBody.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:8px;">` +
+        list.map((ex) => {
+          const isPinned = featSet.has(ex.id);
+          const thumbHtml = ex.image && ex.discovered
+            ? `<img src="${ex.image}" alt="${ex.name}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1.5px solid #c6a66e;flex:0 0 42px;" onerror="this.style.display='none';" />`
+            : `<div style="width:42px;height:42px;border-radius:8px;border:1.5px solid #cbb289;background:${ex.discovered ? '#fff5da' : '#eee5d3'};display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex:0 0 42px;">${ex.discovered ? ex.icon : '🔒'}</div>`;
+          return `<div style="padding:8px 10px;border-radius:10px;border:2px solid ${isPinned ? '#e6a817' : ex.discovered ? '#8bb892' : '#d5c4a3'};background:${isPinned ? '#fff9e6' : ex.discovered ? '#f6fbf6' : '#faf6ee'};opacity:${ex.discovered ? 1 : 0.72};display:flex;flex-direction:column;gap:5px;">` +
+            `<div style="display:flex;gap:8px;align-items:center;">` +
+              thumbHtml +
+              `<div style="min-width:0;flex:1;">` +
+                `<div style="font-weight:bold;font-size:0.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${ex.name}</div>` +
+                `<div class="muted" style="font-size:0.7rem;">${ex.subtitle} · <b>${ex.badge}</b></div>` +
+              `</div>` +
+            `</div>` +
+            `<div class="muted" style="font-size:0.71rem;font-style:italic;">${ex.note}</div>` +
+            `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;">` +
+              `<span class="muted" style="font-size:0.68rem;">✦ +${ex.prestigeValue} Prestige</span>` +
+              (ex.discovered
+                ? `<button class="btn ${isPinned ? '' : 'btn-primary'}" data-tm-pin="${ex.id}" style="padding:3px 9px;font-size:0.71rem;">${isPinned ? '✕ Unpin' : '📌 Pin Pedestal'}</button>`
+                : `<span class="muted" style="font-size:0.7rem;">Discover to Exhibit</span>`) +
+            `</div>` +
+          `</div>`;
+        }).join('') +
+      `</div>`;
+
+      el.tmBody.querySelectorAll('[data-tm-pin]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.toggleMuseumFeaturedExhibit(state, btn.getAttribute('data-tm-pin'));
+          if (res.ok) {
+            audio.playCard();
+            autoSave();
+            showToast(res.action === 'pinned' ? `📌 Pinned ${res.exhibit.icon} ${res.exhibit.name} to Grand Pedestal!` : `Unpinned ${res.exhibit.name}.`);
+            renderTreasureMuseumModal();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+    }
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openTreasureMuseumModal(galleryId) {
+    if (!el.treasureMuseumModal || !TreasureMuseum) return;
+    if (galleryId) activeMuseumGallery = galleryId;
+    audio.playSwap();
+    renderTreasureMuseumModal();
+    el.treasureMuseumModal.classList.remove('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeTreasureMuseumModal() {
+    if (!el.treasureMuseumModal || el.treasureMuseumModal.classList.contains('hidden')) return;
+    el.treasureMuseumModal.classList.add('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnTreasureMuseum) el.btnTreasureMuseum.onclick = () => openTreasureMuseumModal('all');
+  if (el.btnTmClose) el.btnTmClose.onclick = () => closeTreasureMuseumModal();
+  if (el.btnTmStipend) {
+    el.btnTmStipend.onclick = () => {
+      const res = LandMake.claimMuseumVisitorStipend(state);
+      if (res.ok) {
+        audio.playResonance();
+        autoSave();
+        renderTopStatus();
+        showToast(`🎟 ${res.visitors} Museum Visitors donated +${res.gold}g${res.spiritCoins ? ` & +${res.spiritCoins} 🪙 Spirit Coin` : ''}!`);
+        renderTreasureMuseumModal();
+      } else {
+        showToast(res.reason);
       }
     };
   }
@@ -11971,6 +12113,7 @@
       if (target === 'concert_hall') { switchScreen('home'); openConcertHallModal('sequencer'); return; }
       if (target === 'audio_studio') { openAudioStudioModal('mixer'); return; }
       if (target === 'photo_studio') { openPhotoStudioModal('compose'); return; }
+      if (target === 'treasure_museum') { switchScreen('home'); openTreasureMuseumModal('all'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -12542,6 +12685,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.treasureMuseumModal && !el.treasureMuseumModal.classList.contains('hidden')) {
+        closeTreasureMuseumModal();
+        return;
+      }
       if (el.loreCompendiumModal && !el.loreCompendiumModal.classList.contains('hidden')) {
         closeLoreCompendiumModal();
         return;
@@ -12918,6 +13065,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.treasureMuseumModal && !el.treasureMuseumModal.classList.contains('hidden')) return 'pause';
         if (el.loreCompendiumModal && !el.loreCompendiumModal.classList.contains('hidden')) return 'pause';
         if (el.photoStudioModal && !el.photoStudioModal.classList.contains('hidden')) return 'pause';
         if (el.companionTacticsModal && !el.companionTacticsModal.classList.contains('hidden')) return 'pause';
@@ -12958,7 +13106,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.loreCompendiumModal && !el.loreCompendiumModal.classList.contains('hidden')) closeLoreCompendiumModal();
+        if (el.treasureMuseumModal && !el.treasureMuseumModal.classList.contains('hidden')) closeTreasureMuseumModal();
+        else if (el.loreCompendiumModal && !el.loreCompendiumModal.classList.contains('hidden')) closeLoreCompendiumModal();
         else if (el.photoStudioModal && !el.photoStudioModal.classList.contains('hidden')) closePhotoStudioModal();
         else if (el.companionTacticsModal && !el.companionTacticsModal.classList.contains('hidden')) closeCompanionTacticsModal();
         else if (el.comboTrialsModal && !el.comboTrialsModal.classList.contains('hidden')) closeComboTrialsModal();

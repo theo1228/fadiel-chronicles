@@ -83,6 +83,7 @@ for (const rel of [
   'data/companion_tactics.js',
   'data/photo_studio.js',
   'data/lore_compendium.js',
+  'data/treasure_museum.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'data/save_schema.js',
@@ -6674,6 +6675,78 @@ check(
     HomeWings.BUTTON_TO_WING['btn-lore-compendium'] === 'modes' &&
     CommandPalette.STATIC_ENTRIES.some((e) => e.id === 'fac_lore_compendium'),
   'lore_compendium_104_entries_6_chapters_read_only_live_discovery_cross_refs_search_and_ranks'
+);
+
+// === FA'DIEL ARTIFACT MUSEUM & GRAND EXHIBITION HALL: 106 EXHIBITS / 6 GALLERIES, 3 PEDESTALS, SVG HALL, STIPEND, CURATOR MILESTONES & SAVE v7 ===
+const TreasureMuseum = sandbox.LOM.TreasureMuseum;
+const tmState = LandMake.createInitialGameState();
+const tmFreshEff = LandMake.getEffectiveHeroStats(tmState);
+const tmFreshSum = LandMake.summarizeTreasureMuseum(tmState);
+
+// Ownership guard: cannot pin undiscovered boss
+const tmPinLocked = LandMake.toggleMuseumFeaturedExhibit(tmState, 'boss:arch_dragon_aurelion');
+
+// Populate 55+ exhibits (>= 50% -> Master Archivist: +2 DEF, +10% Loot & +1 Spirit Coin stipend!)
+for (const aid of Object.keys(Schemas.ARTIFACTS)) tmState.placedArtifacts[aid] = { col: 0, row: 0 };
+for (const b of Object.values(Schemas.ENEMIES).filter((e) => e.isBoss)) tmState.bestiary[b.id] = 1;
+const tmMidSum = LandMake.summarizeTreasureMuseum(tmState);
+const tmBasePrestige = tmMidSum.bonuses.basePrestige;
+
+// Pin 3 pedestals -> +45% Prestige boost, 4th rejected
+const tmPin1 = LandMake.toggleMuseumFeaturedExhibit(tmState, 'art:mailbox');
+const tmPin2 = LandMake.toggleMuseumFeaturedExhibit(tmState, 'boss:lord_brambelot');
+const tmPin3 = LandMake.toggleMuseumFeaturedExhibit(tmState, 'boss:arch_dragon_aurelion');
+const tmPin4 = LandMake.toggleMuseumFeaturedExhibit(tmState, 'art:mossy_stone');
+const tmPinnedSum = LandMake.summarizeTreasureMuseum(tmState);
+const tmEff50 = LandMake.getEffectiveHeroStats(tmState);
+
+// Claim daily visitor stipend -> Gold + 1 Spirit Coin; same-day duplicate blocked; next Mana Day succeeds
+const tmGold0 = tmState.gold;
+const tmCoins0 = tmState.spiritCoins;
+const tmStip1 = LandMake.claimMuseumVisitorStipend(tmState);
+const tmStipDup = LandMake.claimMuseumVisitorStipend(tmState);
+tmState.daysPassed = (tmState.daysPassed || 0) + 1;
+const tmStipNext = LandMake.claimMuseumVisitorStipend(tmState);
+
+// Reach >= 85% -> Grand Museum Patron (+3 DEF, +15% Loot)
+for (const w of StarForge.LEGENDARY_WEAPONS) tmState.starForge.forgedStars[w.id] = 2;
+for (const f of FishingPier.FISH_CATALOG) tmState.fishingPier.discovered[f.id] = { count: 1, bestCm: f.crownCm, crown: true };
+for (const c of ArcanaGrimoire.ARCANA_CATALOG) tmState.arcanaGrimoire.cardRanks[c.id] = 2;
+const tmEff85 = LandMake.getEffectiveHeroStats(tmState);
+
+// Save Schema v7 round-trip & legacy backfill
+const tmSer = LandMake.serializeGameState(tmState);
+const tmDeser = LandMake.deserializeGameState(tmSer, { silent: true });
+const tmLeg = JSON.parse(tmSer);
+delete tmLeg.treasureMuseum;
+const tmBackfilled = LandMake.deserializeGameState(JSON.stringify(tmLeg), { silent: true });
+
+check(
+  tmFreshSum.catalog.total === 106 &&
+    tmFreshSum.catalog.byGallery.artifacts.total === 36 &&
+    tmFreshSum.catalog.byGallery.bosses.total === 20 &&
+    tmFreshSum.catalog.byGallery.star_forge.total === 6 &&
+    tmFreshSum.catalog.byGallery.fishing.total === 12 &&
+    tmFreshSum.catalog.byGallery.arcana.total === 18 &&
+    tmFreshSum.catalog.byGallery.curios.total === 14 &&
+    tmFreshEff.museumBonusDef === 0 &&
+    tmFreshEff.museumBonusLootPct === 0 &&
+    tmPinLocked.ok === false &&
+    tmPin1.ok && tmPin2.ok && tmPin3.ok && tmPin4.ok === false &&
+    tmPinnedSum.bonuses.pedestalBoostPct === 45 &&
+    tmPinnedSum.bonuses.prestige === Math.round(tmBasePrestige * 1.45) &&
+    tmPinnedSum.hallSvg.startsWith('<svg') && tmPinnedSum.hallSvg.includes('Lord Brambelot') &&
+    tmEff50.museumBonusDef === 2 && tmEff50.museumBonusLootPct === 10 &&
+    tmStip1.ok && tmStip1.gold >= 20 && tmStip1.spiritCoins === 1 &&
+    tmState.gold > tmGold0 && tmState.spiritCoins >= tmCoins0 + 1 &&
+    tmStipDup.ok === false &&
+    tmStipNext.ok &&
+    tmEff85.museumBonusDef === 3 && tmEff85.museumBonusLootPct === 15 &&
+    tmDeser.ok && tmDeser.state.schemaVersion === 7 && tmDeser.state.treasureMuseum.featuredIds.length === 3 &&
+    tmBackfilled.ok && tmBackfilled.state.schemaVersion === 7 && Array.isArray(tmBackfilled.state.treasureMuseum.featuredIds) &&
+    HomeWings.BUTTON_TO_WING['btn-treasure-museum'] === 'estate' &&
+    CommandPalette.STATIC_ENTRIES.some((e) => e.id === 'fac_treasure_museum'),
+  'treasure_museum_106_exhibits_6_galleries_3_pedestals_svg_hall_stipend_curator_milestones_and_save_v7'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);
