@@ -109,6 +109,7 @@ const loadOrder = [
   'data/map_blueprints.js',
   'data/combo_trials.js',
   'data/companion_tactics.js',
+  'data/photo_studio.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'engine/difficulty_manager.js',
@@ -118,7 +119,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1072,6 +1073,35 @@ assertCheck(
     mainJsSrc.includes("target === 'companion_tactics'") &&
     gamepadUiSrc.includes('companion-tactics-modal'),
   'Secret of Mana Action-Grid & Companion AI Tactics parity (5×5 Grid, 6 Gambits/3 Slots, 4 Presets, Live AI & HUD, Save v7, UI & Gamepad)'
+);
+
+// 46. Storybook Diorama & Postcard Photo Studio Parity Gate (31 Stages, 20 Boss Cameos, 6 Poses, 6 Weathers, 4 Frames, 4 Presets, 12-Slot Album, SVG/PNG Export, UI & Gamepad)
+const psStages = PhotoStudio ? PhotoStudio.getStageCatalog(Schemas) : [];
+const psBosses = PhotoStudio ? PhotoStudio.getBossCatalog(Schemas) : [];
+const psSpirits = PhotoStudio ? PhotoStudio.getSpiritCatalog(Schemas) : [];
+const psPresetsValid = Boolean(PhotoStudio) &&
+  Array.isArray(PhotoStudio.PRESETS) &&
+  PhotoStudio.PRESETS.length === 4 &&
+  PhotoStudio.PRESETS.every((pr) => psStages.some((st) => st.id === pr.stageId));
+assertCheck(
+  Boolean(PhotoStudio) &&
+    psStages.length === 31 &&
+    psBosses.length === 20 &&
+    psSpirits.length === 8 &&
+    PhotoStudio.POSES.length === 6 &&
+    PhotoStudio.WEATHERS.length === 6 &&
+    PhotoStudio.FRAMES.length === 4 &&
+    PhotoStudio.MAX_ALBUM_SLOTS === 12 &&
+    psPresetsValid &&
+    typeof PhotoStudio.renderPostcardToCanvas === 'function' &&
+    typeof PhotoStudio.buildPostcardSvg === 'function' &&
+    indexHtml.includes('id="photo-studio-modal"') &&
+    indexHtml.includes('id="photo-studio-canvas"') &&
+    indexHtml.includes('id="btn-photo-studio"') &&
+    mainJsSrc.includes('openPhotoStudioModal') &&
+    mainJsSrc.includes("target === 'photo_studio'") &&
+    gamepadUiSrc.includes('photo-studio-modal'),
+  'Storybook Diorama & Postcard Photo Studio parity (31 Stages, 20 Bosses, 6 Poses, 6 Weathers, 4 Frames, 4 Presets, 12-Slot Album, UI & Gamepad)'
 );
 
 // Print summary

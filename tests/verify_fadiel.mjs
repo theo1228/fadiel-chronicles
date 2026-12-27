@@ -81,6 +81,7 @@ for (const rel of [
   'data/map_blueprints.js',
   'data/combo_trials.js',
   'data/companion_tactics.js',
+  'data/photo_studio.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'data/save_schema.js',
@@ -6558,6 +6559,70 @@ check(
     HomeWings.BUTTON_TO_WING['btn-companion-tactics'] === 'arenas' &&
     CommandPalette.STATIC_ENTRIES.some((e) => e.id === 'fac_companion_tactics'),
   'companion_tactics_5x5_action_grid_6_gambits_4_presets_live_ai_procs_hud_and_save_v7'
+);
+
+// === STORYBOOK DIORAMA & POSTCARD PHOTO STUDIO: 31 STAGES, 20 BOSSES, 6 POSES, 4 FRAMES, 4 PRESETS, RANDOMIZER, 12-SLOT ALBUM & SVG EXPORT ===
+const PhotoStudio = sandbox.LOM.PhotoStudio;
+const psState = LandMake.createInitialGameState();
+const psStages = PhotoStudio.getStageCatalog(Schemas);
+const psBosses = PhotoStudio.getBossCatalog(Schemas);
+const psSpirits = PhotoStudio.getSpiritCatalog(Schemas);
+const psDefault = PhotoStudio.createDefaultScene(psState, Schemas);
+const psSanitized = PhotoStudio.normalizeScene({
+  stageId: 'invalid_stage_id',
+  outfitId: 'invalid_outfit',
+  weaponClassId: 'invalid_weapon',
+  poseId: 'invalid_pose',
+  bossId: 'invalid_boss',
+  frameId: 'invalid_frame',
+  caption: '  Custom Sunset Postcard!  ',
+}, Schemas);
+const psRand = PhotoStudio.createRandomScene(Schemas, 12345);
+const psSvg = PhotoStudio.buildPostcardSvg(
+  Object.assign({}, PhotoStudio.PRESET_BY_ID.dragon_summit, { heroName: 'Lumina' }),
+  Schemas
+);
+
+const psMockStore = {
+  _map: {},
+  getItem(k) { return Object.prototype.hasOwnProperty.call(this._map, k) ? this._map[k] : null; },
+  setItem(k, v) { this._map[k] = String(v); },
+};
+let psFirstEntryId = null;
+for (let i = 0; i < 15; i++) {
+  const saved = PhotoStudio.savePostcardToAlbum(
+    Object.assign({}, psDefault, { caption: `Postcard #${i + 1}` }),
+    Schemas,
+    psMockStore
+  );
+  if (i === 14) psFirstEntryId = saved.entry.id;
+}
+const psAlbumFull = PhotoStudio.loadAlbum(psMockStore);
+const psAfterDel = PhotoStudio.deletePostcardFromAlbum(psFirstEntryId, psMockStore);
+
+check(
+  psStages.length === 31 &&
+    psBosses.length === 20 &&
+    psSpirits.length === 8 &&
+    PhotoStudio.POSES.length === 6 &&
+    PhotoStudio.WEATHERS.length === 6 &&
+    PhotoStudio.FRAMES.length === 4 &&
+    PhotoStudio.PRESETS.length === 4 &&
+    psSanitized.stageId === psStages[0].id &&
+    psSanitized.outfitId === 'classic' &&
+    psSanitized.weaponClassId === 'sword' &&
+    psSanitized.bossId === 'none' &&
+    psSanitized.caption === 'Custom Sunset Postcard!' &&
+    psStages.some((s) => s.id === psRand.stageId) &&
+    psSvg.startsWith('<svg') &&
+    psSvg.includes('Arch-Dragon Aurelion') &&
+    psSvg.includes('Lumina') &&
+    psAlbumFull.length === 12 &&
+    psAlbumFull[0].scene.caption === 'Postcard #15' &&
+    psAfterDel.ok && psAfterDel.count === 11 &&
+    HomeWings.BUTTON_TO_WING['btn-photo-studio'] === 'estate' &&
+    CommandPalette.STATIC_ENTRIES.some((e) => e.id === 'fac_photo_studio'),
+  'photo_studio_31_stages_20_bosses_6_poses_4_frames_presets_randomizer_12_slot_album_and_svg'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

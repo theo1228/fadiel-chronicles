@@ -39,6 +39,7 @@
   const MapBlueprints = window.LOM.MapBlueprints || null;
   const ComboTrials = window.LOM.ComboTrials || null;
   const CompanionTactics = window.LOM.CompanionTactics || null;
+  const PhotoStudio = window.LOM.PhotoStudio || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -60,6 +61,8 @@
   let activeEncounterArtifactId = null;
   let trialSavedWeaponClassId = null;
   let activeComboTrialsTab = 'all';
+  let activePhotoScene = null;
+  let activePhotoTab = 'compose';
   let renderer = null;
   let rafId = null;
   let lastTs = 0;
@@ -237,6 +240,17 @@
     tacSummary: document.getElementById('tac-summary'),
     tacPresets: document.getElementById('tac-presets'),
     tacBody: document.getElementById('tac-body'),
+    btnPhotoStudio: document.getElementById('btn-photo-studio'),
+    photoStudioModal: document.getElementById('photo-studio-modal'),
+    btnPsClose: document.getElementById('btn-ps-close'),
+    psSummary: document.getElementById('ps-summary'),
+    psCanvas: document.getElementById('photo-studio-canvas'),
+    btnPsSave: document.getElementById('btn-ps-save'),
+    btnPsPng: document.getElementById('btn-ps-png'),
+    btnPsSvg: document.getElementById('btn-ps-svg'),
+    btnPsRandom: document.getElementById('btn-ps-random'),
+    psTabs: document.getElementById('ps-tabs'),
+    psBody: document.getElementById('ps-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -4629,6 +4643,224 @@
 
   if (el.btnCompanionTactics) el.btnCompanionTactics.onclick = () => openCompanionTacticsModal();
   if (el.btnTacClose) el.btnTacClose.onclick = () => closeCompanionTacticsModal();
+
+  // ---- Storybook Diorama & Postcard Photo Studio Modal ----
+  function renderPhotoStudioCanvas() {
+    if (!PhotoStudio || !el.psCanvas) return;
+    if (!activePhotoScene) activePhotoScene = PhotoStudio.createDefaultScene(state, Schemas);
+    const ctx = el.psCanvas.getContext('2d');
+    PhotoStudio.renderPostcardToCanvas(ctx, activePhotoScene, {
+      LOM: window.LOM,
+      Schemas,
+      SpritesLoM: window.LOM.SpritesLoM,
+      Assets: window.LOM.Assets,
+    });
+  }
+
+  function downloadPhotoSvg() {
+    if (!PhotoStudio || !activePhotoScene) return;
+    const svg = PhotoStudio.buildPostcardSvg(activePhotoScene, Schemas);
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `fadiel-postcard-${activePhotoScene.stageId || 'scene'}.svg`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('🖼 Exported Storybook Postcard (.svg)!');
+  }
+
+  function downloadPhotoPng() {
+    if (!PhotoStudio || !el.psCanvas) return;
+    renderPhotoStudioCanvas();
+    try {
+      const dataUrl = el.psCanvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `fadiel-postcard-${(activePhotoScene && activePhotoScene.stageId) || 'scene'}.png`;
+      a.click();
+      showToast('⬇ Downloaded Storybook Postcard (.png)!');
+    } catch (_) {
+      downloadPhotoSvg();
+      showToast('🖼 Browser file:// security blocked PNG — exported crisp SVG Postcard instead!');
+    }
+  }
+
+  function renderPhotoStudioModal() {
+    if (!el.photoStudioModal || !PhotoStudio) return;
+    if (!activePhotoScene) activePhotoScene = PhotoStudio.createDefaultScene(state, Schemas);
+    activePhotoScene = PhotoStudio.normalizeScene(activePhotoScene, Schemas);
+    const stages = PhotoStudio.getStageCatalog(Schemas);
+    const bosses = PhotoStudio.getBossCatalog(Schemas);
+    const spirits = PhotoStudio.getSpiritCatalog(Schemas);
+    const album = PhotoStudio.loadAlbum();
+    const curStage = stages.find((s) => s.id === activePhotoScene.stageId) || stages[0];
+
+    if (el.psSummary) {
+      el.psSummary.textContent =
+        `${stages.length} Painted Stages · ${bosses.length} Boss Cameos · Active: ${curStage ? curStage.label : 'Stage'} · Album ${album.length}/${PhotoStudio.MAX_ALBUM_SLOTS}`;
+    }
+
+    renderPhotoStudioCanvas();
+
+    if (el.psTabs) {
+      const tabs = [
+        { id: 'compose', icon: '🎨', label: 'Compose Diorama' },
+        { id: 'presets', icon: '✨', label: `Curated Presets (${PhotoStudio.PRESETS.length})` },
+        { id: 'album',   icon: '🖼', label: `Photo Album (${album.length}/${PhotoStudio.MAX_ALBUM_SLOTS})` },
+      ];
+      el.psTabs.innerHTML = tabs.map((t) =>
+        `<button class="btn ${activePhotoTab === t.id ? 'btn-primary' : ''}" data-ps-tab="${t.id}" style="padding:5px 11px;font-size:0.78rem;">${t.icon} ${t.label}</button>`
+      ).join('');
+      el.psTabs.querySelectorAll('[data-ps-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          activePhotoTab = btn.getAttribute('data-ps-tab') || 'compose';
+          renderPhotoStudioModal();
+        };
+      });
+    }
+
+    if (el.psBody) {
+      if (activePhotoTab === 'presets') {
+        el.psBody.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:9px;">` +
+          PhotoStudio.PRESETS.map((pr) =>
+            `<div style="padding:9px 11px;border-radius:10px;border:1.5px solid #c9ae82;background:#fffdf7;display:flex;justify-content:space-between;align-items:center;gap:8px;">` +
+              `<div><div style="font-weight:bold;font-size:0.86rem;">${pr.icon} ${pr.name}</div><div class="muted" style="font-size:0.73rem;">“${pr.caption}”</div></div>` +
+              `<button class="btn btn-primary" data-ps-preset="${pr.id}" style="padding:5px 11px;font-size:0.76rem;white-space:nowrap;">✨ Load Scene</button>` +
+            `</div>`
+          ).join('') +
+        `</div>`;
+        el.psBody.querySelectorAll('[data-ps-preset]').forEach((btn) => {
+          btn.onclick = () => {
+            const pr = PhotoStudio.PRESET_BY_ID[btn.getAttribute('data-ps-preset')];
+            if (!pr) return;
+            activePhotoScene = PhotoStudio.normalizeScene(Object.assign({}, pr, { heroName: state.hero.name || 'Storybook Hero' }), Schemas);
+            audio.playCard();
+            showToast(`✨ Loaded Postcard Preset: ${pr.icon} ${pr.name}`);
+            renderPhotoStudioModal();
+          };
+        });
+      } else if (activePhotoTab === 'album') {
+        el.psBody.innerHTML = album.length === 0
+          ? `<div class="muted" style="padding:12px;border-radius:10px;border:1.5px dashed #cbb289;text-align:center;">Your Storybook Photo Album is empty — compose a diorama and click <b>📸 Save to Album</b>!</div>`
+          : `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:8px;">` +
+              album.map((entry) => {
+                const stObj = stages.find((s) => s.id === entry.scene.stageId);
+                const frObj = PhotoStudio.FRAME_BY_ID[entry.scene.frameId] || PhotoStudio.FRAMES[0];
+                return `<div style="padding:9px 11px;border-radius:10px;border:1.5px solid #c9ae82;background:#fffdf7;display:flex;flex-direction:column;gap:5px;">` +
+                  `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">` +
+                    `<b style="font-size:0.84rem;">${frObj.icon} ${stObj ? stObj.label : entry.scene.stageId}</b>` +
+                    `<span class="muted" style="font-size:0.7rem;">${entry.savedAt || ''}</span>` +
+                  `</div>` +
+                  `<div class="muted" style="font-size:0.74rem;font-style:italic;">“${entry.scene.caption}”</div>` +
+                  `<div style="display:flex;gap:6px;justify-content:flex-end;">` +
+                    `<button class="btn btn-primary" data-ps-load="${entry.id}" style="padding:4px 10px;font-size:0.73rem;">🎨 Load in Studio</button>` +
+                    `<button class="btn" data-ps-del="${entry.id}" style="padding:4px 9px;font-size:0.73rem;">🗑 Delete</button>` +
+                  `</div>` +
+                `</div>`;
+              }).join('') +
+            `</div>`;
+        el.psBody.querySelectorAll('[data-ps-load]').forEach((btn) => {
+          btn.onclick = () => {
+            const found = album.find((x) => x.id === btn.getAttribute('data-ps-load'));
+            if (!found) return;
+            activePhotoScene = PhotoStudio.normalizeScene(found.scene, Schemas);
+            activePhotoTab = 'compose';
+            audio.playSwap();
+            showToast('📸 Loaded Postcard from Album!');
+            renderPhotoStudioModal();
+          };
+        });
+        el.psBody.querySelectorAll('[data-ps-del]').forEach((btn) => {
+          btn.onclick = () => {
+            PhotoStudio.deletePostcardFromAlbum(btn.getAttribute('data-ps-del'));
+            audio.playSwap();
+            renderPhotoStudioModal();
+          };
+        });
+      } else {
+        const opt = (val, lbl, cur) => `<option value="${val}" ${cur === val ? 'selected' : ''}>${lbl}</option>`;
+        const outfits = Object.values(Schemas.HERO_OUTFITS || {});
+        const weapons = Object.values(Schemas.WEAPON_CLASSES || {});
+        el.psBody.innerHTML =
+          `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;font-size:0.78rem;">` +
+            `<label style="display:flex;flex-direction:column;gap:3px;"><b>🗺 Land Stage (${stages.length})</b><select id="ps-sel-stage" style="padding:5px;border-radius:6px;border:1px solid #c6a66e;">${stages.map((s) => opt(s.id, s.label, activePhotoScene.stageId)).join('')}</select></label>` +
+            `<label style="display:flex;flex-direction:column;gap:3px;"><b>🧥 Hero Outfit</b><select id="ps-sel-outfit" style="padding:5px;border-radius:6px;border:1px solid #c6a66e;">${outfits.map((o) => opt(o.id, `${o.icon} ${o.name}`, activePhotoScene.outfitId)).join('')}</select></label>` +
+            `<label style="display:flex;flex-direction:column;gap:3px;"><b>⚔ Held Weapon</b><select id="ps-sel-weapon" style="padding:5px;border-radius:6px;border:1px solid #c6a66e;">${weapons.map((w) => opt(w.id, `${w.icon} ${w.name}`, activePhotoScene.weaponClassId)).join('')}</select></label>` +
+            `<label style="display:flex;flex-direction:column;gap:3px;"><b>⚡ Hero Pose</b><select id="ps-sel-pose" style="padding:5px;border-radius:6px;border:1px solid #c6a66e;">${PhotoStudio.POSES.map((p) => opt(p.id, `${p.icon} ${p.label}`, activePhotoScene.poseId)).join('')}</select></label>` +
+            `<label style="display:flex;flex-direction:column;gap:3px;"><b>🐾 Pet Companion</b><select id="ps-sel-pet" style="padding:5px;border-radius:6px;border:1px solid #c6a66e;">${opt('none', '— Hidden —', activePhotoScene.showPet ? activePhotoScene.petSpecies : 'none')}${opt('rabite', '🐰 Rabite', activePhotoScene.showPet ? activePhotoScene.petSpecies : 'none')}${opt('polter_box', '🎁 Polter Box', activePhotoScene.showPet ? activePhotoScene.petSpecies : 'none')}${opt('land_dragon', '🐉 Land Dragon', activePhotoScene.showPet ? activePhotoScene.petSpecies : 'none')}</select></label>` +
+            `<label style="display:flex;flex-direction:column;gap:3px;"><b>✨ Mana Spirit Cameo</b><select id="ps-sel-spirit" style="padding:5px;border-radius:6px;border:1px solid #c6a66e;">${opt('none', '— None —', activePhotoScene.spiritId)}${spirits.map((sp) => opt(sp.id, `${sp.icon} ${sp.label}`, activePhotoScene.spiritId)).join('')}</select></label>` +
+            `<label style="display:flex;flex-direction:column;gap:3px;"><b>👑 Boss Portrait Cameo (${bosses.length})</b><select id="ps-sel-boss" style="padding:5px;border-radius:6px;border:1px solid #c6a66e;">${opt('none', '— None —', activePhotoScene.bossId)}${bosses.map((b) => opt(b.id, `👑 ${b.name}`, activePhotoScene.bossId)).join('')}</select></label>` +
+            `<label style="display:flex;flex-direction:column;gap:3px;"><b>🌤 Weather Overlay</b><select id="ps-sel-weather" style="padding:5px;border-radius:6px;border:1px solid #c6a66e;">${PhotoStudio.WEATHERS.map((w) => opt(w.id, `${w.icon} ${w.label}`, activePhotoScene.weatherId)).join('')}</select></label>` +
+            `<label style="display:flex;flex-direction:column;gap:3px;"><b>🖼 Storybook Frame</b><select id="ps-sel-frame" style="padding:5px;border-radius:6px;border:1px solid #c6a66e;">${PhotoStudio.FRAMES.map((f) => opt(f.id, `${f.icon} ${f.label}`, activePhotoScene.frameId)).join('')}</select></label>` +
+            `<label style="display:flex;align-items:center;gap:6px;padding-top:14px;"><input type="checkbox" id="ps-chk-golem" ${activePhotoScene.showGolem ? 'checked' : ''}/> <b>⚙ Include Clockwork Golem</b></label>` +
+            `<label style="grid-column:1 / -1;display:flex;flex-direction:column;gap:3px;"><b>✍ Postcard Caption</b><input id="ps-inp-caption" type="text" maxlength="64" value="${activePhotoScene.caption.replace(/"/g, '&quot;')}" style="padding:6px 8px;border-radius:6px;border:1px solid #c6a66e;"/></label>` +
+          `</div>`;
+
+        const bindSel = (id, fn) => {
+          const node = document.getElementById(id);
+          if (node) node.onchange = () => { fn(node); renderPhotoStudioCanvas(); };
+        };
+        bindSel('ps-sel-stage', (n) => { activePhotoScene.stageId = n.value; });
+        bindSel('ps-sel-outfit', (n) => { activePhotoScene.outfitId = n.value; });
+        bindSel('ps-sel-weapon', (n) => { activePhotoScene.weaponClassId = n.value; });
+        bindSel('ps-sel-pose', (n) => { activePhotoScene.poseId = n.value; });
+        bindSel('ps-sel-pet', (n) => {
+          if (n.value === 'none') { activePhotoScene.showPet = false; }
+          else { activePhotoScene.showPet = true; activePhotoScene.petSpecies = n.value; }
+        });
+        bindSel('ps-sel-spirit', (n) => { activePhotoScene.spiritId = n.value; });
+        bindSel('ps-sel-boss', (n) => { activePhotoScene.bossId = n.value; });
+        bindSel('ps-sel-weather', (n) => { activePhotoScene.weatherId = n.value; });
+        bindSel('ps-sel-frame', (n) => { activePhotoScene.frameId = n.value; });
+        bindSel('ps-chk-golem', (n) => { activePhotoScene.showGolem = Boolean(n.checked); });
+        const capInp = document.getElementById('ps-inp-caption');
+        if (capInp) {
+          capInp.oninput = () => {
+            activePhotoScene.caption = capInp.value || 'Greetings from Fa\'Diel!';
+            renderPhotoStudioCanvas();
+          };
+        }
+      }
+    }
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openPhotoStudioModal(tab) {
+    if (!el.photoStudioModal || !PhotoStudio) return;
+    if (!activePhotoScene) activePhotoScene = PhotoStudio.createDefaultScene(state, Schemas);
+    if (tab) activePhotoTab = tab;
+    audio.playSwap();
+    renderPhotoStudioModal();
+    el.photoStudioModal.classList.remove('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closePhotoStudioModal() {
+    if (!el.photoStudioModal || el.photoStudioModal.classList.contains('hidden')) return;
+    el.photoStudioModal.classList.add('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnPhotoStudio) el.btnPhotoStudio.onclick = () => openPhotoStudioModal('compose');
+  if (el.btnPsClose) el.btnPsClose.onclick = () => closePhotoStudioModal();
+  if (el.btnPsSave) el.btnPsSave.onclick = () => {
+    if (!PhotoStudio || !activePhotoScene) return;
+    const res = PhotoStudio.savePostcardToAlbum(activePhotoScene, Schemas);
+    audio.playResonance();
+    showToast(`📸 Saved Postcard to Storybook Album (${res.count}/${PhotoStudio.MAX_ALBUM_SLOTS})!`);
+    renderPhotoStudioModal();
+  };
+  if (el.btnPsPng) el.btnPsPng.onclick = () => downloadPhotoPng();
+  if (el.btnPsSvg) el.btnPsSvg.onclick = () => downloadPhotoSvg();
+  if (el.btnPsRandom) el.btnPsRandom.onclick = () => {
+    if (!PhotoStudio) return;
+    activePhotoScene = PhotoStudio.createRandomScene(Schemas);
+    activePhotoScene.heroName = (state && state.hero && state.hero.name) || 'Storybook Hero';
+    audio.playCard();
+    showToast('🎲 Randomized Storybook Diorama!');
+    renderPhotoStudioModal();
+  };
 
   function openNewGamePlusModal() {
     const ngp = window.LOM && window.LOM.NewGamePlus;
@@ -11521,6 +11753,7 @@
       if (target === 'village_theater') { switchScreen('home'); openVillageTheaterModal('square'); return; }
       if (target === 'concert_hall') { switchScreen('home'); openConcertHallModal('sequencer'); return; }
       if (target === 'audio_studio') { openAudioStudioModal('mixer'); return; }
+      if (target === 'photo_studio') { openPhotoStudioModal('compose'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -12091,6 +12324,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.photoStudioModal && !el.photoStudioModal.classList.contains('hidden')) {
+        closePhotoStudioModal();
+        return;
+      }
       if (el.companionTacticsModal && !el.companionTacticsModal.classList.contains('hidden')) {
         closeCompanionTacticsModal();
         return;
@@ -12459,6 +12696,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.photoStudioModal && !el.photoStudioModal.classList.contains('hidden')) return 'pause';
         if (el.companionTacticsModal && !el.companionTacticsModal.classList.contains('hidden')) return 'pause';
         if (el.comboTrialsModal && !el.comboTrialsModal.classList.contains('hidden')) return 'pause';
         if (el.mapBlueprintsModal && !el.mapBlueprintsModal.classList.contains('hidden')) return 'pause';
@@ -12497,7 +12735,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.companionTacticsModal && !el.companionTacticsModal.classList.contains('hidden')) closeCompanionTacticsModal();
+        if (el.photoStudioModal && !el.photoStudioModal.classList.contains('hidden')) closePhotoStudioModal();
+        else if (el.companionTacticsModal && !el.companionTacticsModal.classList.contains('hidden')) closeCompanionTacticsModal();
         else if (el.comboTrialsModal && !el.comboTrialsModal.classList.contains('hidden')) closeComboTrialsModal();
         else if (el.mapBlueprintsModal && !el.mapBlueprintsModal.classList.contains('hidden')) closeMapBlueprintsModal();
         else if (el.audioStudioModal && !el.audioStudioModal.classList.contains('hidden')) closeAudioStudioModal();

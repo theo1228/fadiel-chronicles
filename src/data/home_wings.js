@@ -82,6 +82,7 @@
     { id: 'btn-daily-board', wing: 'estate', label: 'Daily Board' },
     { id: 'btn-rename-hero', wing: 'estate', label: 'Name Hero' },
     { id: 'btn-wardrobe', wing: 'estate', label: 'Wardrobe' },
+    { id: 'btn-photo-studio', wing: 'estate', label: 'Photo Studio' },
     { id: 'btn-jukebox', wing: 'estate', label: 'Jukebox' },
 
     // Modes & Codex (13)

@@ -1154,6 +1154,7 @@
         <button id="btn-daily-board" class="btn btn-primary">📅 Daily Board</button>
         <button id="btn-rename-hero" class="btn">✍ Name Hero</button>
         <button id="btn-wardrobe" class="btn">👗 Wardrobe</button>
+        <button id="btn-photo-studio" class="btn btn-primary">📸 Photo Studio</button>
         <button id="btn-jukebox" class="btn">🎵 Jukebox</button>
         <button id="btn-expedition-depth" class="btn">🗺 Depth: 6-Room</button>
         <button id="btn-world-tier" class="btn">📖 World Tier I</button>
@@ -1881,6 +1882,30 @@
     </div>
   </div>
 
+  <!-- STORYBOOK DIORAMA & POSTCARD PHOTO STUDIO MODAL -->
+  <div id="photo-studio-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Storybook Diorama & Postcard Photo Studio">
+    <div class="modal-card" style="max-width:880px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">📸 Storybook Diorama &amp; Postcard Photo Studio</h2>
+          <div id="ps-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button id="btn-ps-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:10px;">
+        <canvas id="photo-studio-canvas" width="640" height="360" style="width:100%;max-width:640px;height:auto;border-radius:10px;border:2px solid #c6a66e;background:#2a1c14;display:block;"></canvas>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
+          <button id="btn-ps-save" class="btn btn-primary" style="padding:5px 12px;font-size:0.78rem;">📸 Save to Album</button>
+          <button id="btn-ps-png" class="btn" style="padding:5px 12px;font-size:0.78rem;">⬇ Download PNG</button>
+          <button id="btn-ps-svg" class="btn" style="padding:5px 12px;font-size:0.78rem;">🖼 Export SVG</button>
+          <button id="btn-ps-random" class="btn" style="padding:5px 12px;font-size:0.78rem;">🎲 Surprise Me</button>
+        </div>
+      </div>
+      <div id="ps-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px;"></div>
+      <div id="ps-body" style="max-height:38vh;overflow-y:auto;padding-right:4px;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -1932,8 +1957,9 @@
   <script src="src/data/map_blueprints.js?v=93"></script>
   <script src="src/data/combo_trials.js?v=94"></script>
   <script src="src/data/companion_tactics.js?v=95"></script>
-  <script src="src/data/command_palette.js?v=95"></script>
-  <script src="src/data/home_wings.js?v=95"></script>
+  <script src="src/data/photo_studio.js?v=96"></script>
+  <script src="src/data/command_palette.js?v=96"></script>
+  <script src="src/data/home_wings.js?v=96"></script>
   <script src="src/data/save_schema.js?v=95"></script>
   <script src="src/data/land_make.js?v=95"></script>
   <script src="src/engine/asset_loader.js?v=52"></script>
@@ -1944,7 +1970,7 @@
   <script src="src/engine/combat_25d.js?v=95"></script>
   <script src="src/engine/sprites_lom.js?v=52"></script>
   <script src="src/engine/renderer.js?v=95"></script>
-  <script src="src/engine/gamepad_ui.js?v=95"></script>
-  <script src="src/main.js?v=95"></script>
+  <script src="src/engine/gamepad_ui.js?v=96"></script>
+  <script src="src/main.js?v=96"></script>
 </body>
 </html>
