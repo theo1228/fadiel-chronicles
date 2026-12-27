@@ -8794,6 +8794,7 @@
     if (target === 'hall_of_fame') { switchScreen('home'); openHallOfFameModal('titles'); return; }
     if (target === 'fishing_pier') { switchScreen('home'); openFishingPierModal('cast'); return; }
     if (target === 'seasonal_festivals') { switchScreen('home'); openSeasonalFestivalsModal('grounds'); return; }
+    if (target === 'combo_trials') { switchScreen('home'); openComboTrialsModal('all'); return; }
   }
 
   function renderGrandAlmanacModal() {
@@ -8865,8 +8866,23 @@
       if (galmCategory === 'diploma' && GrandAlmanac.buildDiplomaSvg) {
         const dip = sum.diploma || GrandAlmanac.buildDiplomaData(state);
         const svgStr = GrandAlmanac.buildDiplomaSvg(dip);
+        const radarHtml = sum.radarSvg
+          ? `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:center;padding:10px;border-radius:12px;border:1.5px solid #d5bd8a;background:#fffdf6;margin-bottom:10px;">` +
+              `<div style="flex:0 0 280px;">${sum.radarSvg}</div>` +
+              `<div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:5px;">` +
+                `<div style="font-weight:bold;font-size:0.86rem;">🕸 5-Axis Mastery Radar (25 Pillars · 5 per Axis)</div>` +
+                (sum.radarAxes || []).map((ax) =>
+                  `<div style="font-size:0.75rem;display:flex;justify-content:space-between;align-items:center;padding:4px 8px;border-radius:7px;border-left:4px solid ${ax.color};background:rgba(160,120,60,0.08);">` +
+                    `<span>${ax.icon} <b>${ax.label}</b> (${ax.completedCount}/${ax.totalCount})</span>` +
+                    `<b>${ax.pct}%</b>` +
+                  `</div>`
+                ).join('') +
+              `</div>` +
+            `</div>`
+          : '';
         el.galmBody.innerHTML =
           `<div style="grid-column:1 / -1;">` +
+          radarHtml +
           `<div style="border-radius:12px;overflow:hidden;box-shadow:0 6px 18px rgba(48,30,14,0.18);margin-bottom:9px;">${svgStr}</div>` +
           `<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">` +
           `<button id="btn-galm-copy-diploma" class="btn btn-primary" style="font-size:0.78rem;padding:6px 13px;">📋 Copy Chronicle Diploma Text</button>` +
@@ -8902,7 +8918,15 @@
         const visible = galmCategory === 'all'
           ? sum.pillars
           : sum.pillars.filter((p) => p.category === galmCategory);
-        el.galmBody.innerHTML = visible
+        const radarStripHtml = galmCategory === 'all' && Array.isArray(sum.radarAxes) && sum.radarAxes.length === 5
+          ? `<div style="grid-column:1 / -1;display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:7px 9px;border-radius:9px;border:1.5px solid #d5bd8a;background:#fff9eb;font-size:0.73rem;">` +
+              `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">` +
+                sum.radarAxes.map((ax) => `<span style="padding:2px 7px;border-radius:6px;border-left:3px solid ${ax.color};background:#fffdf7;">${ax.icon} <b>${ax.shortLabel}</b> ${ax.pct}%</span>`).join('') +
+              `</div>` +
+              `<button class="btn" id="btn-galm-open-radar" style="padding:2px 9px;font-size:0.71rem;">🕸 View Radar &amp; Diploma</button>` +
+            `</div>`
+          : '';
+        el.galmBody.innerHTML = radarStripHtml + visible
           .map(
             (p) =>
               `<div style="padding:8px 10px;border-radius:9px;border:1.5px solid ${p.complete ? '#3e7c47' : '#d5bd8a'};background:${p.complete ? '#eef9f0' : '#fffdf6'};font-size:0.78rem;">` +
@@ -8919,6 +8943,8 @@
               `</div></div>`
           )
           .join('');
+        const openRadarBtn = document.getElementById('btn-galm-open-radar');
+        if (openRadarBtn) openRadarBtn.onclick = () => { galmCategory = 'diploma'; renderGrandAlmanacModal(); };
         el.galmBody.querySelectorAll('.galm-jump-btn').forEach((btn) => {
           btn.onclick = () => jumpToAlmanacPillar(btn.dataset.jump);
         });

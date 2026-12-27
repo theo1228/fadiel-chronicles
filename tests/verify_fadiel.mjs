@@ -4821,7 +4821,7 @@ const claim25 = LandMake.claimGrandCrownTier(gaState, 'crown_25');
 const dup25 = LandMake.claimGrandCrownTier(gaState, 'crown_25');
 const effCrown25 = LandMake.getEffectiveHeroStats(gaState);
 
-// Max all 24 pillars -> 100.0% Eternal Sovereign Crown!
+// Max all 25 pillars -> 100.0% Eternal Sovereign Crown!
 for (const id of Object.keys(Schemas.ARTIFACTS)) gaState.placedArtifacts[id] = { col: 0, row: 0 };
 gaState.completedQuests = Schemas.QUESTS.map((q) => q.id);
 gaState.jumiWorkshop.almanac.discoveredGems = Object.keys(JumiWorkshop.GEM_CATALOG);
@@ -4848,8 +4848,10 @@ for (const leg of sandbox.LOM.StarForge.LEGENDARY_WEAPONS) gaState.starForge.for
 gaState.hallOfFame.unlockedTitles = sandbox.LOM.HallOfFame.MASTERY_TITLES.map((t) => t.id);
 for (const fi of sandbox.LOM.FishingPier.FISH_CATALOG) gaState.fishingPier.discovered[fi.id] = { count: 1, bestCm: fi.crownCm, crown: true };
 gaState.seasonalFestivals.stampedSeasons = sandbox.LOM.SeasonalFestivals.SEASONS.map((s) => s.id);
+for (const tr of sandbox.LOM.ComboTrials.TRIALS) gaState.comboTrials.completed[tr.id] = true;
 
 const ga100 = LandMake.summarizeGrandAlmanac(gaState);
+const gaRadarSvg = ga100.radarSvg || GrandAlmanac.buildMasteryRadarSvg(ga100.radarAxes);
 const claim90 = LandMake.claimGrandCrownTier(gaState, 'crown_90');
 const claim100 = LandMake.claimGrandCrownTier(gaState, 'crown_100');
 const effCrown100 = LandMake.getEffectiveHeroStats(gaState);
@@ -4868,7 +4870,8 @@ gaAudio.playCrownMilestone();
 const gaCues = sandbox.LOM.StorybookAudio.getAlmanacCueList();
 
 check(
-  gaInit.pillars.length === 24 &&
+  gaInit.pillars.length === 25 &&
+    Array.isArray(gaInit.radarAxes) && gaInit.radarAxes.length === 5 &&
     Boolean(gaInit.nextRecommendedPillar) &&
     gaInit.nextCrownTier && gaInit.nextCrownTier.id === 'crown_25' &&
     earlyClaim.ok === false &&
@@ -4879,22 +4882,24 @@ check(
     effCrown25.grandCrownBonusAtk === 2 &&
     gaState.hero.maxHp >= hpBeforeCrown + 20 &&
     ga100.totalPct === 100 &&
-    ga100.completedPillars === 24 &&
+    ga100.completedPillars === 25 &&
+    ga100.radarAxes.every((ax) => ax.pct === 100 && ax.completedCount === 5) &&
+    gaRadarSvg.startsWith('<svg') && gaRadarSvg.includes('100%') &&
     ga100.nextRecommendedPillar === null &&
     claim90.ok &&
     claim100.ok &&
     effCrown100.hasEternalCrown === true &&
     effCrown100.grandCrownBonusAtk === 12 &&
     gaDiploma.heroName === 'Seraphina' &&
-    gaDiploma.totalPillars === 24 &&
-    gaDiplomaSvg.startsWith('<svg') && gaDiplomaSvg.includes('Seraphina') && gaDiplomaSvg.includes('100%') &&
-    gaDiplomaTxt.includes('Seraphina') && gaDiplomaTxt.includes('24/24 Pillars') &&
+    gaDiploma.totalPillars === 25 &&
+    gaDiplomaSvg.startsWith('<svg') && gaDiplomaSvg.includes('Seraphina') && gaDiplomaSvg.includes('25-Pillar Grand Edition') &&
+    gaDiplomaTxt.includes('Seraphina') && gaDiplomaTxt.includes('25/25 Pillars') && gaDiplomaTxt.includes('5-Axis Mastery:') &&
     gaBackfilled.ok &&
     gaBackfilled.state.schemaVersion === 7 &&
     Boolean(gaBackfilled.state.grandAlmanac) &&
     gaState.grandAlmanac.claimedTiers.includes('crown_100') &&
     gaCues.includes('playCrownMilestone'),
-  'grand_almanac_24_pillars_5_crowns_svg_diploma_spotlight_eternal_badge_save_v7_ngplus_and_audio'
+  'grand_almanac_25_pillars_5x5_radar_5_crowns_v5_diploma_spotlight_eternal_badge_save_v7_ngplus_and_audio'
 );
 
 // === GUILD HALL ELEMENTAL BOSS CONTRACTS: 8 CONTRACTS, 6 AFFIXES, RANK C-S+, COMBAT ENFORCEMENT, QUARTERMASTER, RANKS, SAVE v7, NG+ & AUDIO ===

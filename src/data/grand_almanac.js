@@ -2,21 +2,31 @@
   'use strict';
 
   /**
-   * Grand Chronicle Unified Almanac v4 & Completionist Hub for Fa'Diel Chronicles.
+   * Grand Chronicle Unified Almanac v5 & Completionist Hub for Fa'Diel Chronicles.
    * Zero-build UMD/IIFE module — Save Schema v7 compatible (additive backfill).
    *
-   * Aggregates exact 0-100% progress across all 24 equal-weight gameplay pillars
-   * with category filters, 1-click deep jump targets, Fastest Path to Next Crown
-   * spotlight recommendations, an illustrated SVG Parchment Completion Diploma,
+   * Aggregates exact 0-100% progress across all 25 equal-weight gameplay pillars
+   * (4.0% each), projects them onto a balanced 5×5 SVG Mastery Radar Chart, offers
+   * category filters, 1-click deep jump targets, Fastest Path to Next Crown
+   * spotlight recommendations, an illustrated v5 SVG Parchment Completion Diploma,
    * and 5 claimable permanent Grandmaster Crown Milestones (25/50/75/90/100%).
    */
 
   const ALMANAC_CATEGORIES = [
-    { id: 'all',     label: '✦ All 24 Pillars' },
+    { id: 'all',     label: '✦ All 25 Pillars' },
     { id: 'world',   label: '🗺 World & Village' },
     { id: 'craft',   label: '⚒ Crafting & Home' },
     { id: 'combat',  label: '⚔ Endgame & Combat' },
-    { id: 'diploma', label: '🎓 Completion Diploma' },
+    { id: 'diploma', label: '🎓 Radar & Diploma' },
+  ];
+
+  /** 5 Balanced Mastery Radar Axes × 5 Pillars each = Exact 25/25 Zero-Overlap Symmetry */
+  const RADAR_AXES = [
+    { id: 'world_lore',      icon: '🗺', label: 'World & Lore',      shortLabel: 'World',   color: '#4dabf7', pillarIds: ['lands', 'quests', 'world_events', 'skyship_fleet', 'sanctuary'] },
+    { id: 'action_trials',   icon: '⚔',  label: 'Action & Trials',   shortLabel: 'Action',  color: '#ff8787', pillarIds: ['awakening', 'combo_trials', 'hall_of_fame', 'boss_rematch', 'spire'] },
+    { id: 'endgame_pets',    icon: '🛡', label: 'Endgame & Pets',    shortLabel: 'Endgame', color: '#b197fc', pillarIds: ['labyrinth', 'guild_hall', 'pet_colosseum', 'arcana_grimoire', 'star_forge'] },
+    { id: 'forge_alchemy',   icon: '⚒',  label: 'Forge & Alchemy',   shortLabel: 'Forge',   color: '#ffa94d', pillarIds: ['jumi', 'forge_codex', 'alchemy_satchel', 'kitchen', 'orchard'] },
+    { id: 'village_leisure', icon: '🏡', label: 'Village & Leisure', shortLabel: 'Village', color: '#69db7c', pillarIds: ['home_estate', 'village_theater', 'concert_hall', 'fishing_pier', 'seasonal_festivals'] },
   ];
 
   const GRAND_CROWN_TIERS = [
@@ -108,6 +118,7 @@
     { id: 'hall_of_fame', category: 'combat', icon: '🏆', name: 'Hall of Fame Mastery Titles', max: 8, jumpTarget: 'hall_of_fame', jumpLabel: 'Hall of Fame' },
     { id: 'fishing_pier', category: 'world', icon: '🎣', name: 'River Catch Fishing Almanac', max: 12, jumpTarget: 'fishing_pier', jumpLabel: 'Fishing Pier' },
     { id: 'seasonal_festivals', category: 'world', icon: '🏮', name: '4-Season Festival Stamp Card', max: 4, jumpTarget: 'seasonal_festivals', jumpLabel: 'Festivals' },
+    { id: 'combo_trials', category: 'combat', icon: '🎯', name: 'Combat Mastery Combo Trials', max: 12, jumpTarget: 'combo_trials', jumpLabel: 'Combo Trials' },
   ];
 
   function createDefaultAlmanacState() {
@@ -232,6 +243,10 @@
         ? s.seasonalFestivals.stampedSeasons.length
         : 0;
     }
+    if (pillarId === 'combo_trials') {
+      const done = (s.comboTrials && s.comboTrials.completed) || {};
+      return Object.values(done).filter(Boolean).length;
+    }
     return 0;
   }
 
@@ -324,9 +339,66 @@
       .replace(/"/g, '&quot;');
   }
 
+  function computeRadarAxes(prog) {
+    const byId = Object.fromEntries(((prog && prog.pillars) || []).map((p) => [p.id, p]));
+    return RADAR_AXES.map((ax) => {
+      const items = ax.pillarIds.map((pid) => byId[pid]).filter(Boolean);
+      const avg = items.length > 0 ? items.reduce((acc, p) => acc + (p.ratio || 0), 0) / items.length : 0;
+      const done = items.filter((p) => p.complete).length;
+      return {
+        id: ax.id,
+        icon: ax.icon,
+        label: ax.label,
+        shortLabel: ax.shortLabel,
+        color: ax.color,
+        pillarIds: ax.pillarIds.slice(),
+        ratio: Number(avg.toFixed(4)),
+        pct: Math.round(avg * 100),
+        completedCount: done,
+        totalCount: ax.pillarIds.length,
+      };
+    });
+  }
+
+  function buildMasteryRadarSvg(radarAxes) {
+    const axes = Array.isArray(radarAxes) && radarAxes.length === 5 ? radarAxes : computeRadarAxes({ pillars: [] });
+    const cx = 165;
+    const cy = 128;
+    const maxR = 82;
+    const pt = (i, r) => {
+      const ang = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+      return [Number((cx + Math.cos(ang) * r).toFixed(1)), Number((cy + Math.sin(ang) * r).toFixed(1))];
+    };
+    const rings = [0.25, 0.5, 0.75, 1.0].map((frac) => {
+      const pts = [0, 1, 2, 3, 4].map((i) => pt(i, maxR * frac).join(',')).join(' ');
+      return `<polygon points="${pts}" fill="none" stroke="${frac === 1 ? '#b8883b' : '#dfc694'}" stroke-width="${frac === 1 ? 1.6 : 1}" />`;
+    }).join('');
+    const spokes = [0, 1, 2, 3, 4].map((i) => {
+      const [x, y] = pt(i, maxR);
+      return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#dfc694" stroke-width="1" />`;
+    }).join('');
+    const polyPts = axes.map((ax, i) => pt(i, Math.max(6, maxR * (ax.ratio || 0))).join(',')).join(' ');
+    const dots = axes.map((ax, i) => {
+      const [x, y] = pt(i, Math.max(6, maxR * (ax.ratio || 0)));
+      return `<circle cx="${x}" cy="${y}" r="4.2" fill="${ax.color}" stroke="#2f2012" stroke-width="1.3" />`;
+    }).join('');
+    const labels = axes.map((ax, i) => {
+      const [lx, ly] = pt(i, maxR + 23);
+      return `<text x="${lx}" y="${ly}" text-anchor="middle" font-family="Georgia,serif" font-size="10.5" font-weight="bold" fill="#3a2414">${_escXml(ax.icon + ' ' + ax.shortLabel)}</text>` +
+        `<text x="${lx}" y="${ly + 12}" text-anchor="middle" font-family="monospace" font-size="9.5" fill="#7a5628">${ax.pct}%</text>`;
+    }).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 256" width="100%" role="img" aria-label="Fa'Diel 5-Axis Mastery Radar Chart" style="max-width:330px;display:block;margin:0 auto;background:#fffaf0;border-radius:12px;border:1.8px solid #cfa866;">` +
+      rings + spokes +
+      `<polygon points="${polyPts}" fill="rgba(230, 168, 23, 0.34)" stroke="#b87414" stroke-width="2.2" />` +
+      dots + labels +
+      `</svg>`;
+  }
+
   function buildDiplomaData(state, deps) {
     const s = state || {};
     const prog = computeAlmanacProgress(s, deps);
+    const radarAxes = computeRadarAxes(prog);
+    const highestAxis = radarAxes.slice().sort((a, b) => b.pct - a.pct)[0] || null;
     const bonuses = getCrownBonuses(s);
     const hofRec = (s.hallOfFame && s.hallOfFame.records) || {};
     const rcBests = (s.runChronicles && s.runChronicles.personalBests) || {};
@@ -342,6 +414,8 @@
       totalPct: prog.totalPct,
       completedPillars: prog.completedPillars,
       totalPillars: prog.totalPillars,
+      radarAxes,
+      highestAxis,
       landsPlaced: Object.keys(s.placedArtifacts || {}).length,
       questsCleared: Array.isArray(s.completedQuests) ? s.completedQuests.length : 0,
       spireBestFloor: s.endlessBestFloor || 0,
@@ -367,15 +441,24 @@
       const col = i % 3;
       const row = Math.floor(i / 3);
       const x = 58 + col * 218;
-      const y = 228 + row * 68;
+      const y = 224 + row * 64;
       return `<g>
-        <rect x="${x}" y="${y}" width="204" height="56" rx="10" fill="rgba(255,253,245,0.88)" stroke="#cfa866" stroke-width="1.5" />
-        <text x="${x + 102}" y="${y + 22}" text-anchor="middle" font-family="Georgia,serif" font-size="12" fill="#6b5236">${_escXml(lbl)}</text>
-        <text x="${x + 102}" y="${y + 44}" text-anchor="middle" font-family="Georgia,serif" font-size="16" font-weight="bold" fill="#2f2012">${_escXml(val)}</text>
+        <rect x="${x}" y="${y}" width="204" height="54" rx="10" fill="rgba(255,253,245,0.88)" stroke="#cfa866" stroke-width="1.5" />
+        <text x="${x + 102}" y="${y + 21}" text-anchor="middle" font-family="Georgia,serif" font-size="12" fill="#6b5236">${_escXml(lbl)}</text>
+        <text x="${x + 102}" y="${y + 42}" text-anchor="middle" font-family="Georgia,serif" font-size="16" font-weight="bold" fill="#2f2012">${_escXml(val)}</text>
+      </g>`;
+    }).join('');
+    const axes = Array.isArray(d.radarAxes) && d.radarAxes.length === 5 ? d.radarAxes : computeRadarAxes({ pillars: [] });
+    const axisStrip = axes.map((ax, i) => {
+      const x = 58 + i * 130;
+      return `<g>
+        <rect x="${x}" y="358" width="122" height="40" rx="8" fill="rgba(255,253,245,0.88)" stroke="${ax.color}" stroke-width="1.4" />
+        <text x="${x + 61}" y="374" text-anchor="middle" font-family="Georgia,serif" font-size="10.5" fill="#4f3720">${_escXml(ax.icon + ' ' + ax.shortLabel)}</text>
+        <text x="${x + 61}" y="391" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold" fill="#2f2012">${ax.pct}%</text>
       </g>`;
     }).join('');
 
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 430" width="100%" role="img" aria-label="Fa'Diel Chronicles Storybook Completion Diploma">
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 454" width="100%" role="img" aria-label="Fa'Diel Chronicles Storybook Completion Diploma">
       <defs>
         <linearGradient id="dipBg" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stop-color="#fffaf0" />
@@ -383,8 +466,8 @@
           <stop offset="100%" stop-color="#eedbb2" />
         </linearGradient>
       </defs>
-      <rect x="6" y="6" width="748" height="418" rx="18" fill="url(#dipBg)" stroke="#b8883b" stroke-width="4" />
-      <rect x="18" y="18" width="724" height="394" rx="12" fill="none" stroke="#d9b26a" stroke-width="1.8" stroke-dasharray="6 4" />
+      <rect x="6" y="6" width="748" height="442" rx="18" fill="url(#dipBg)" stroke="#b8883b" stroke-width="4" />
+      <rect x="18" y="18" width="724" height="418" rx="12" fill="none" stroke="#d9b26a" stroke-width="1.8" stroke-dasharray="6 4" />
       <text x="380" y="54" text-anchor="middle" font-family="Georgia,serif" font-size="14" letter-spacing="3" fill="#8b6226">✦ GRAND CHRONICLE OF FA'DIEL ✦</text>
       <text x="380" y="92" text-anchor="middle" font-family="Georgia,serif" font-size="28" font-weight="bold" fill="#2e1d0f">Storybook Completion Diploma</text>
       <line x1="160" y1="106" x2="600" y2="106" stroke="#cfa866" stroke-width="1.5" />
@@ -392,27 +475,32 @@
       <text x="380" y="170" text-anchor="middle" font-family="Georgia,serif" font-size="26" font-weight="bold" fill="#8a3b18">${_escXml(d.heroName)}</text>
       <text x="380" y="198" text-anchor="middle" font-family="Georgia,serif" font-size="15" font-weight="bold" fill="#44301c">${_escXml(d.crownIcon)} ${_escXml(d.crownTitle)} · ${d.totalPct}% (${d.completedPillars}/${d.totalPillars} Pillars)</text>
       ${gridSvg}
+      ${axisStrip}
       <g transform="translate(658, 92)">
         <circle cx="0" cy="0" r="44" fill="${sealColor}" stroke="#ffe066" stroke-width="3" />
         <circle cx="0" cy="0" r="36" fill="none" stroke="rgba(255,250,235,0.65)" stroke-width="1.4" stroke-dasharray="3 3" />
         <text x="0" y="-4" text-anchor="middle" font-size="22">${_escXml(d.crownIcon)}</text>
         <text x="0" y="18" text-anchor="middle" font-family="monospace" font-size="13" font-weight="bold" fill="#fffdf5">${d.totalPct}%</text>
       </g>
-      <text x="58" y="394" font-family="Georgia,serif" font-size="11" fill="#6b5236">Issued by Lil' Sprout &amp; the Mana Tree · ${_escXml(d.issuedDate)}</text>
-      <text x="702" y="394" text-anchor="end" font-family="Georgia,serif" font-size="11" font-style="italic" fill="#6b5236">Fa'Diel Chronicles — 24-Pillar Grand Edition</text>
+      <text x="58" y="424" font-family="Georgia,serif" font-size="11" fill="#6b5236">Issued by Lil' Sprout &amp; the Mana Tree · ${_escXml(d.issuedDate)}</text>
+      <text x="702" y="424" text-anchor="end" font-family="Georgia,serif" font-size="11" font-style="italic" fill="#6b5236">Fa'Diel Chronicles — 25-Pillar Grand Edition</text>
     </svg>`;
   }
 
   function formatDiplomaText(diploma) {
     const d = diploma || buildDiplomaData({});
+    const axes = Array.isArray(d.radarAxes) && d.radarAxes.length === 5
+      ? `5-Axis Mastery: ${d.radarAxes.map((a) => `${a.shortLabel} ${a.pct}%`).join(' · ')}`
+      : null;
     return [
       `✦ FA'DIEL CHRONICLES — STORYBOOK COMPLETION DIPLOMA ✦`,
       `Hero: ${d.heroName} · ${d.crownIcon} ${d.crownTitle}`,
       `Grand Chronicle Mastery: ${d.totalPct}% (${d.completedPillars}/${d.totalPillars} Pillars)`,
+      axes,
       `Lands: ${d.landsPlaced}/36 · Quests: ${d.questsCleared}/100 · Spire Peak: F${d.spireBestFloor}`,
       `Guild Best Rank: ${d.guildBestRank} · Peak Hit: ${d.peakHit} DMG · Bosses Vanquished: ${d.bossesDefeated}`,
       `Issued: ${d.issuedDate}`,
-    ].join('\n');
+    ].filter(Boolean).join('\n');
   }
 
   function summarizeGrandAlmanac(state, deps) {
@@ -435,12 +523,16 @@
       nextRecommendedPillar = sorted[0];
     }
     const diploma = buildDiplomaData(state, deps);
+    const radarAxes = diploma.radarAxes || computeRadarAxes(prog);
+    const radarSvg = buildMasteryRadarSvg(radarAxes);
     return {
       ...prog,
       tiers,
       claimableCount,
       nextCrownTier,
       nextRecommendedPillar,
+      radarAxes,
+      radarSvg,
       diploma,
       bonuses,
       categories: ALMANAC_CATEGORIES,
@@ -449,11 +541,14 @@
 
   const api = {
     ALMANAC_CATEGORIES,
+    RADAR_AXES,
     GRAND_CROWN_TIERS,
     PILLAR_DEFS,
     createDefaultAlmanacState,
     ensureAlmanacState,
     computeAlmanacProgress,
+    computeRadarAxes,
+    buildMasteryRadarSvg,
     getCrownBonuses,
     claimCrownTier,
     buildDiplomaData,

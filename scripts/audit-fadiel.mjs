@@ -563,16 +563,27 @@ assertCheck(
   '8-Spirit Resonance Sanctuary parity (8 Spirits Lv.1-5, 4-Note Harmony Game, Harmonic Loom, 12/24/40 Milestones, Modal, HUD & Gamepad)'
 );
 
-// 23. Grand Chronicle Unified Almanac v4 & GitHub Pages Parity Gate (24 Pillars, 5 Crowns, Illustrated SVG Diploma, Spotlight, Deep Jumps & pages.yml)
+// 23. Grand Chronicle Unified Almanac v5 & GitHub Pages Parity Gate (25 Pillars, 5x5 Radar Chart, 5 Crowns, Illustrated v5 SVG Diploma, Spotlight, Deep Jumps & pages.yml)
 const pagesWorkflowExists = fs.existsSync(path.join(repoRoot, '.github/workflows/pages.yml'));
+const gaRadarFlatIds = Boolean(GrandAlmanac && Array.isArray(GrandAlmanac.RADAR_AXES))
+  ? GrandAlmanac.RADAR_AXES.flatMap((ax) => ax.pillarIds || [])
+  : [];
+const gaRadarUnique = new Set(gaRadarFlatIds);
+const gaPillarIdSet = new Set((GrandAlmanac && GrandAlmanac.PILLAR_DEFS ? GrandAlmanac.PILLAR_DEFS : []).map((p) => p.id));
+const gaRadarCoversAll25 = gaRadarFlatIds.length === 25 && gaRadarUnique.size === 25 && gaRadarFlatIds.every((id) => gaPillarIdSet.has(id));
 assertCheck(
   Boolean(GrandAlmanac) &&
     Array.isArray(GrandAlmanac.PILLAR_DEFS) &&
-    GrandAlmanac.PILLAR_DEFS.length === 24 &&
+    GrandAlmanac.PILLAR_DEFS.length === 25 &&
+    Array.isArray(GrandAlmanac.RADAR_AXES) &&
+    GrandAlmanac.RADAR_AXES.length === 5 &&
+    gaRadarCoversAll25 &&
     Array.isArray(GrandAlmanac.ALMANAC_CATEGORIES) &&
     GrandAlmanac.ALMANAC_CATEGORIES.length === 5 &&
     Array.isArray(GrandAlmanac.GRAND_CROWN_TIERS) &&
     GrandAlmanac.GRAND_CROWN_TIERS.length === 5 &&
+    typeof GrandAlmanac.computeRadarAxes === 'function' &&
+    typeof GrandAlmanac.buildMasteryRadarSvg === 'function' &&
     typeof GrandAlmanac.buildDiplomaSvg === 'function' &&
     typeof GrandAlmanac.formatDiplomaText === 'function' &&
     indexHtml.includes('id="btn-grand-almanac"') &&
@@ -586,11 +597,12 @@ assertCheck(
     mainJsSrc.includes("target === 'hall_of_fame'") &&
     mainJsSrc.includes("target === 'fishing_pier'") &&
     mainJsSrc.includes("target === 'seasonal_festivals'") &&
+    mainJsSrc.includes("target === 'combo_trials'") &&
     mainJsSrc.includes('galm-spotlight-jump') &&
     mainJsSrc.includes('btn-galm-copy-diploma') &&
     gamepadUiSrc.includes('grand-almanac-modal') &&
     pagesWorkflowExists,
-  'Grand Chronicle Unified Almanac v4 & GitHub Pages parity (24 Pillars, 5 Crowns, SVG Diploma, Spotlight, Deep Jumps, Gamepad & pages.yml)'
+  'Grand Chronicle Unified Almanac v5 & GitHub Pages parity (25 Pillars, 5×5 SVG Radar, 5 Crowns, v5 Diploma, Spotlight, Deep Jumps & pages.yml)'
 );
 
 // 24. Guild Hall Elemental Boss Contracts Parity Gate (8 Contracts, Valid Bosses & Backgrounds, 6 Affixes, 5 Ranks, 6 Quartermaster Items, UI, HUD & Gamepad)
