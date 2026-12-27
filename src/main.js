@@ -40,6 +40,7 @@
   const ComboTrials = window.LOM.ComboTrials || null;
   const CompanionTactics = window.LOM.CompanionTactics || null;
   const PhotoStudio = window.LOM.PhotoStudio || null;
+  const LoreCompendium = window.LOM.LoreCompendium || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -63,6 +64,10 @@
   let activeComboTrialsTab = 'all';
   let activePhotoScene = null;
   let activePhotoTab = 'compose';
+  let activeLoreChapter = 'all';
+  let activeLoreFilter = 'all';
+  let activeLoreQuery = '';
+  let activeLoreEntryId = 'land:mailbox';
   let renderer = null;
   let rafId = null;
   let lastTs = 0;
@@ -251,6 +256,16 @@
     btnPsRandom: document.getElementById('btn-ps-random'),
     psTabs: document.getElementById('ps-tabs'),
     psBody: document.getElementById('ps-body'),
+    btnLoreCompendium: document.getElementById('btn-lore-compendium'),
+    loreCompendiumModal: document.getElementById('lore-compendium-modal'),
+    btnLcClose: document.getElementById('btn-lc-close'),
+    btnLcCopy: document.getElementById('btn-lc-copy'),
+    lcSummary: document.getElementById('lc-summary'),
+    lcSearch: document.getElementById('lc-search'),
+    lcFilters: document.getElementById('lc-filters'),
+    lcChapters: document.getElementById('lc-chapters'),
+    lcList: document.getElementById('lc-list'),
+    lcDetail: document.getElementById('lc-detail'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -4861,6 +4876,182 @@
     showToast('🎲 Randomized Storybook Diorama!');
     renderPhotoStudioModal();
   };
+
+  // ---- Fa'Diel World Atlas & Cross-Referenced Lore Encyclopedia Modal ----
+  function executeLoreJump(jumpAction) {
+    if (!jumpAction) return;
+    closeLoreCompendiumModal();
+    if (jumpAction.type === 'land') {
+      const pos = state.placedArtifacts && state.placedArtifacts[jumpAction.target];
+      switchScreen('overworld');
+      if (pos) {
+        highlightOracleMove(null, pos.col, pos.row);
+        showToast(`🗺 Highlighted ${(Schemas.ARTIFACTS[jumpAction.target] && Schemas.ARTIFACTS[jumpAction.target].landName) || jumpAction.target} on 6×6 Map!`);
+      }
+      return;
+    }
+    if (jumpAction.type === 'action' && jumpAction.target === 'home') {
+      switchScreen('home');
+      return;
+    }
+    if (jumpAction.type === 'modal') {
+      if (jumpAction.target === 'codex') { switchScreen('home'); openCodexModal('rematch'); return; }
+      if (jumpAction.target === 'village_theater') { switchScreen('home'); openVillageTheaterModal('square'); return; }
+      if (jumpAction.target === 'spirit_sanctuary') { switchScreen('home'); openSpiritSanctuaryModal('harmony'); return; }
+      if (jumpAction.target === 'quest_flowchart') { openQuestFlowchartModal(); return; }
+    }
+  }
+
+  function renderLoreCompendiumModal() {
+    if (!el.loreCompendiumModal || !LoreCompendium) return;
+    const catalog = LoreCompendium.buildLoreCatalog(state, { LOM: window.LOM });
+    const results = LoreCompendium.searchLoreCatalog(catalog, activeLoreQuery, activeLoreChapter, activeLoreFilter);
+    let selected = catalog.byId[activeLoreEntryId] || null;
+    if (!selected || (results.length > 0 && !results.some((r) => r.id === selected.id))) {
+      selected = results[0] || catalog.entries[0] || null;
+      if (selected) activeLoreEntryId = selected.id;
+    }
+
+    if (el.lcSummary) {
+      const rk = catalog.scholarRank;
+      el.lcSummary.textContent =
+        `${rk.icon} ${rk.title} · Discovered ${catalog.discovered}/${catalog.total} Lore Entries (${catalog.pct}%) across 6 Chapters`;
+    }
+
+    if (el.lcFilters) {
+      const fDefs = [
+        { id: 'all', label: 'All' },
+        { id: 'discovered', label: '★ Discovered' },
+        { id: 'undiscovered', label: '🔒 Unfound' },
+      ];
+      el.lcFilters.innerHTML = fDefs.map((f) =>
+        `<button class="btn ${activeLoreFilter === f.id ? 'btn-primary' : ''}" data-lc-filter="${f.id}" style="padding:4px 8px;font-size:0.72rem;">${f.label}</button>`
+      ).join('');
+      el.lcFilters.querySelectorAll('[data-lc-filter]').forEach((btn) => {
+        btn.onclick = () => {
+          activeLoreFilter = btn.getAttribute('data-lc-filter') || 'all';
+          renderLoreCompendiumModal();
+        };
+      });
+    }
+
+    if (el.lcChapters) {
+      el.lcChapters.innerHTML = LoreCompendium.CHAPTERS.map((ch) => {
+        const cnt = ch.id === 'all'
+          ? `${catalog.discovered}/${catalog.total}`
+          : `${(catalog.byChapter[ch.id] && catalog.byChapter[ch.id].discovered) || 0}/${(catalog.byChapter[ch.id] && catalog.byChapter[ch.id].total) || 0}`;
+        return `<button class="btn ${activeLoreChapter === ch.id ? 'btn-primary' : ''}" data-lc-ch="${ch.id}" style="padding:4px 9px;font-size:0.74rem;">${ch.icon} ${ch.shortLabel} (${cnt})</button>`;
+      }).join('');
+      el.lcChapters.querySelectorAll('[data-lc-ch]').forEach((btn) => {
+        btn.onclick = () => {
+          activeLoreChapter = btn.getAttribute('data-lc-ch') || 'all';
+          renderLoreCompendiumModal();
+        };
+      });
+    }
+
+    if (el.lcList) {
+      el.lcList.innerHTML = results.length === 0
+        ? `<div class="muted" style="padding:12px;border-radius:8px;border:1.5px dashed #cbb289;font-size:0.78rem;">No lore entries match your filter.</div>`
+        : results.map((item) => {
+            const isSel = selected && selected.id === item.id;
+            return `<button class="btn ${isSel ? 'btn-primary' : ''}" data-lc-entry="${item.id}" style="text-align:left;padding:7px 9px;display:flex;justify-content:space-between;align-items:center;gap:6px;opacity:${item.discovered ? 1 : 0.78};">` +
+              `<div style="min-width:0;overflow:hidden;"><div style="font-weight:bold;font-size:0.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.icon} ${item.title}</div>` +
+              `<div style="font-size:0.68rem;opacity:0.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.subtitle}</div></div>` +
+              `<span style="font-size:0.66rem;white-space:nowrap;font-weight:bold;">${item.badgeText}</span>` +
+            `</button>`;
+          }).join('');
+      el.lcList.querySelectorAll('[data-lc-entry]').forEach((btn) => {
+        btn.onclick = () => {
+          activeLoreEntryId = btn.getAttribute('data-lc-entry');
+          audio.playSwap();
+          renderLoreCompendiumModal();
+        };
+      });
+    }
+
+    if (el.lcDetail) {
+      if (!selected) {
+        el.lcDetail.innerHTML = `<div class="muted">Select any entry from the World Atlas to inspect its storybook folio.</div>`;
+      } else {
+        const imgHtml = selected.image
+          ? `<img src="${selected.image}" alt="${selected.title}" style="width:100%;max-height:155px;object-fit:cover;border-radius:8px;border:1.5px solid #c6a66e;margin-bottom:8px;display:block;" onerror="this.style.display='none';" />`
+          : '';
+        const factsHtml = (selected.facts || []).map((f) => `<div style="font-size:0.76rem;padding:2px 0;">• ${f}</div>`).join('');
+        const relChips = (selected.relatedIds || [])
+          .map((rid) => catalog.byId[rid])
+          .filter(Boolean)
+          .map((rel) => `<button class="btn" data-lc-xref="${rel.id}" style="padding:3px 8px;font-size:0.71rem;">${rel.icon} ${rel.title}</button>`)
+          .join('');
+        const jumpHtml = selected.jumpAction
+          ? `<button class="btn btn-primary" id="btn-lc-jump" style="padding:5px 12px;font-size:0.76rem;">${selected.jumpAction.label}</button>`
+          : '';
+        el.lcDetail.innerHTML =
+          imgHtml +
+          `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px;">` +
+            `<div><h3 style="margin:0;font-size:1.02rem;">${selected.icon} ${selected.title}</h3>` +
+            `<div class="muted" style="font-size:0.75rem;">${selected.subtitle} · <b>${selected.badgeText}</b></div></div>` +
+            jumpHtml +
+          `</div>` +
+          `<div style="font-size:0.8rem;line-height:1.45;margin-bottom:8px;padding:7px 9px;border-radius:8px;background:rgba(160,120,60,0.08);font-style:italic;">${selected.summary}</div>` +
+          `<div style="margin-bottom:9px;">${factsHtml}</div>` +
+          (relChips ? `<div style="border-top:1px dashed #d0b88f;padding-top:7px;"><div style="font-weight:bold;font-size:0.74rem;margin-bottom:5px;">🔗 Cross-Referenced Lore Links</div><div style="display:flex;gap:5px;flex-wrap:wrap;">${relChips}</div></div>` : '');
+
+        const jBtn = document.getElementById('btn-lc-jump');
+        if (jBtn) jBtn.onclick = () => executeLoreJump(selected.jumpAction);
+        el.lcDetail.querySelectorAll('[data-lc-xref]').forEach((btn) => {
+          btn.onclick = () => {
+            const targetId = btn.getAttribute('data-lc-xref');
+            activeLoreEntryId = targetId;
+            activeLoreChapter = 'all';
+            activeLoreFilter = 'all';
+            activeLoreQuery = '';
+            if (el.lcSearch) el.lcSearch.value = '';
+            audio.playCard();
+            renderLoreCompendiumModal();
+          };
+        });
+      }
+    }
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openLoreCompendiumModal(chapterId) {
+    if (!el.loreCompendiumModal || !LoreCompendium) return;
+    if (chapterId) activeLoreChapter = chapterId;
+    audio.playSwap();
+    if (el.lcSearch) el.lcSearch.value = activeLoreQuery;
+    renderLoreCompendiumModal();
+    el.loreCompendiumModal.classList.remove('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeLoreCompendiumModal() {
+    if (!el.loreCompendiumModal || el.loreCompendiumModal.classList.contains('hidden')) return;
+    el.loreCompendiumModal.classList.add('hidden');
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnLoreCompendium) el.btnLoreCompendium.onclick = () => openLoreCompendiumModal('all');
+  if (el.btnLcClose) el.btnLcClose.onclick = () => closeLoreCompendiumModal();
+  if (el.lcSearch) {
+    el.lcSearch.oninput = () => {
+      activeLoreQuery = el.lcSearch.value || '';
+      renderLoreCompendiumModal();
+    };
+  }
+  if (el.btnLcCopy) {
+    el.btnLcCopy.onclick = () => {
+      if (!LoreCompendium) return;
+      const cat = LoreCompendium.buildLoreCatalog(state, { LOM: window.LOM });
+      const text = LoreCompendium.formatScholarSummaryText(cat, state && state.hero && state.hero.name);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('📋 Copied Fa\'Diel Scholar Summary!')).catch(() => showToast('📋 Scholar Summary Ready!'));
+      } else {
+        showToast(`📖 ${cat.scholarRank.icon} ${cat.scholarRank.title} (${cat.discovered}/${cat.total})`);
+      }
+    };
+  }
 
   function openNewGamePlusModal() {
     const ngp = window.LOM && window.LOM.NewGamePlus;
@@ -11766,6 +11957,7 @@
       if (target === 'ring_land') { switchScreen('home'); openRingLandModal(); return; }
       if (target === 'constellation') { switchScreen('home'); openConstellationModal(); return; }
       if (target === 'codex') { switchScreen('home'); openCodexModal('rematch'); return; }
+      if (target === 'lore_compendium') { openLoreCompendiumModal('all'); return; }
       if (target === 'challenge_seals') { switchScreen('home'); openChallengeSealsModal(); return; }
       if (target === 'pause_settings') { openPauseSettingsModal(); return; }
       return;
@@ -12324,6 +12516,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.loreCompendiumModal && !el.loreCompendiumModal.classList.contains('hidden')) {
+        closeLoreCompendiumModal();
+        return;
+      }
       if (el.photoStudioModal && !el.photoStudioModal.classList.contains('hidden')) {
         closePhotoStudioModal();
         return;
@@ -12696,6 +12892,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (el.loreCompendiumModal && !el.loreCompendiumModal.classList.contains('hidden')) return 'pause';
         if (el.photoStudioModal && !el.photoStudioModal.classList.contains('hidden')) return 'pause';
         if (el.companionTacticsModal && !el.companionTacticsModal.classList.contains('hidden')) return 'pause';
         if (el.comboTrialsModal && !el.comboTrialsModal.classList.contains('hidden')) return 'pause';
@@ -12735,7 +12932,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.photoStudioModal && !el.photoStudioModal.classList.contains('hidden')) closePhotoStudioModal();
+        if (el.loreCompendiumModal && !el.loreCompendiumModal.classList.contains('hidden')) closeLoreCompendiumModal();
+        else if (el.photoStudioModal && !el.photoStudioModal.classList.contains('hidden')) closePhotoStudioModal();
         else if (el.companionTacticsModal && !el.companionTacticsModal.classList.contains('hidden')) closeCompanionTacticsModal();
         else if (el.comboTrialsModal && !el.comboTrialsModal.classList.contains('hidden')) closeComboTrialsModal();
         else if (el.mapBlueprintsModal && !el.mapBlueprintsModal.classList.contains('hidden')) closeMapBlueprintsModal();

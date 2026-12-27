@@ -82,6 +82,7 @@ for (const rel of [
   'data/combo_trials.js',
   'data/companion_tactics.js',
   'data/photo_studio.js',
+  'data/lore_compendium.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'data/save_schema.js',
@@ -6623,6 +6624,51 @@ check(
     HomeWings.BUTTON_TO_WING['btn-photo-studio'] === 'estate' &&
     CommandPalette.STATIC_ENTRIES.some((e) => e.id === 'fac_photo_studio'),
   'photo_studio_31_stages_20_bosses_6_poses_4_frames_presets_randomizer_12_slot_album_and_svg'
+);
+
+// === FA'DIEL WORLD ATLAS & CROSS-REFERENCED LORE ENCYCLOPEDIA: 104 ENTRIES, 6 CHAPTERS, READ-ONLY, LIVE DISCOVERY, CROSS-REFS & SEARCH ===
+const LoreCompendium = sandbox.LOM.LoreCompendium;
+const lcState = LandMake.createInitialGameState();
+const lcSnapBefore = JSON.stringify(lcState);
+const lcCat0 = LoreCompendium.buildLoreCatalog(lcState, { LOM: sandbox.LOM });
+const lcSnapAfter = JSON.stringify(lcState);
+
+// Progress save state & confirm live derived discovery climbs cleanly
+LandMake.placeArtifact(lcState, 'mailbox', 2, 2);
+if (!lcState.inventoryArtifacts.includes('crown_of_thorns')) lcState.inventoryArtifacts.push('crown_of_thorns');
+LandMake.placeArtifact(lcState, 'crown_of_thorns', 3, 2);
+lcState.bestiary.lord_brambelot = 2;
+lcState.villageTheater.hearts[VillageTheater.TOWNFOLK_CAST[0].id] = 3;
+lcState.storyGuests.unlocked.push('sir_kettleton');
+lcState.completedQuests.push('teapots_lost_whistle');
+const lcCat1 = LoreCompendium.buildLoreCatalog(lcState, { LOM: sandbox.LOM });
+
+const lcThornLand = lcCat1.byId['land:crown_of_thorns'];
+const lcBrambelot = lcCat1.byId['boss:lord_brambelot'];
+const lcSearchBoss = LoreCompendium.searchLoreCatalog(lcCat1, 'brambelot', 'bosses', 'discovered');
+const lcSearchUndisc = LoreCompendium.searchLoreCatalog(lcCat1, '', 'bosses', 'undiscovered');
+const lcSummaryTxt = LoreCompendium.formatScholarSummaryText(lcCat1, 'Aurelia');
+
+check(
+  lcSnapBefore === lcSnapAfter &&
+    lcCat0.total === 104 &&
+    lcCat0.byChapter.lands.total === 36 &&
+    lcCat0.byChapter.arcs.total === 20 &&
+    lcCat0.byChapter.bosses.total === 20 &&
+    lcCat0.byChapter.townfolk.total === 12 &&
+    lcCat0.byChapter.guests.total === 8 &&
+    lcCat0.byChapter.spirits.total === 8 &&
+    lcCat1.discovered > lcCat0.discovered &&
+    Boolean(lcThornLand && lcThornLand.discovered && lcThornLand.relatedIds.includes('boss:lord_brambelot')) &&
+    Boolean(lcBrambelot && lcBrambelot.discovered && lcBrambelot.relatedIds.includes('land:crown_of_thorns')) &&
+    lcSearchBoss.length === 1 && lcSearchBoss[0].id === 'boss:lord_brambelot' &&
+    lcSearchUndisc.length === 19 &&
+    LoreCompendium.getScholarRank(100).title === 'Grand Lorekeeper' &&
+    lcSummaryTxt.includes('Aurelia') &&
+    lcSummaryTxt.includes('Lands & Artifacts') &&
+    HomeWings.BUTTON_TO_WING['btn-lore-compendium'] === 'modes' &&
+    CommandPalette.STATIC_ENTRIES.some((e) => e.id === 'fac_lore_compendium'),
+  'lore_compendium_104_entries_6_chapters_read_only_live_discovery_cross_refs_search_and_ranks'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

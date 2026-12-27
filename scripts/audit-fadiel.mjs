@@ -110,6 +110,7 @@ const loadOrder = [
   'data/combo_trials.js',
   'data/companion_tactics.js',
   'data/photo_studio.js',
+  'data/lore_compendium.js',
   'data/command_palette.js',
   'data/home_wings.js',
   'engine/difficulty_manager.js',
@@ -119,7 +120,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1102,6 +1103,32 @@ assertCheck(
     mainJsSrc.includes("target === 'photo_studio'") &&
     gamepadUiSrc.includes('photo-studio-modal'),
   'Storybook Diorama & Postcard Photo Studio parity (31 Stages, 20 Bosses, 6 Poses, 6 Weathers, 4 Frames, 4 Presets, 12-Slot Album, UI & Gamepad)'
+);
+
+// 47. Fa'Diel World Atlas & Cross-Referenced Lore Encyclopedia Parity Gate (104 Entries across 6 Chapters, 5 Scholar Ranks, Search, Cross-Refs, UI & Gamepad)
+const lcSampleCatalog = LoreCompendium ? LoreCompendium.buildLoreCatalog({}, { LOM: sandbox.LOM }) : null;
+assertCheck(
+  Boolean(LoreCompendium) &&
+    Array.isArray(LoreCompendium.CHAPTERS) &&
+    LoreCompendium.CHAPTERS.length === 7 &&
+    Array.isArray(LoreCompendium.SCHOLAR_RANKS) &&
+    LoreCompendium.SCHOLAR_RANKS.length === 5 &&
+    Boolean(lcSampleCatalog) &&
+    lcSampleCatalog.total === 104 &&
+    lcSampleCatalog.byChapter.lands.total === 36 &&
+    lcSampleCatalog.byChapter.arcs.total === 20 &&
+    lcSampleCatalog.byChapter.bosses.total === 20 &&
+    lcSampleCatalog.byChapter.townfolk.total === 12 &&
+    lcSampleCatalog.byChapter.guests.total === 8 &&
+    lcSampleCatalog.byChapter.spirits.total === 8 &&
+    typeof LoreCompendium.searchLoreCatalog === 'function' &&
+    typeof LoreCompendium.formatScholarSummaryText === 'function' &&
+    indexHtml.includes('id="lore-compendium-modal"') &&
+    indexHtml.includes('id="btn-lore-compendium"') &&
+    mainJsSrc.includes('openLoreCompendiumModal') &&
+    mainJsSrc.includes("target === 'lore_compendium'") &&
+    gamepadUiSrc.includes('lore-compendium-modal'),
+  'Fa\'Diel World Atlas & Cross-Referenced Lore Encyclopedia parity (104 Entries / 6 Chapters, 5 Scholar Ranks, Search, Cross-Refs, UI & Gamepad)'
 );
 
 // Print summary

@@ -96,6 +96,7 @@
     { id: 'btn-new-game-plus', wing: 'modes', label: 'New Game+' },
     { id: 'btn-home-almanac', wing: 'modes', label: 'Grand Almanac' },
     { id: 'btn-bestiary', wing: 'modes', label: 'Codex (ST & Bestiary)' },
+    { id: 'btn-lore-compendium', wing: 'modes', label: 'World Atlas & Lore' },
     { id: 'btn-trophies', wing: 'modes', label: 'Trophies' },
     { id: 'btn-gallery', wing: 'modes', label: 'Art Gallery' },
     { id: 'btn-full-diary', wing: 'modes', label: 'Full Diary' },

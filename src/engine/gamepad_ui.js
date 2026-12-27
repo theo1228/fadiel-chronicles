@@ -519,6 +519,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const lcModal = document.getElementById('lore-compendium-modal');
+        if (lcModal && !lcModal.classList.contains('hidden')) return lcModal;
         const psModal = document.getElementById('photo-studio-modal');
         if (psModal && !psModal.classList.contains('hidden')) return psModal;
         const tacModal = document.getElementById('companion-tactics-modal');
