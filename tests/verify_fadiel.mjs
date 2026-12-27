@@ -6749,4 +6749,57 @@ check(
   'treasure_museum_106_exhibits_6_galleries_3_pedestals_svg_hall_stipend_curator_milestones_and_save_v7'
 );
 
+// === REGRESSION: MULTI-ROOM DUNGEON + STORY GUEST ACTIVE ATTACK + BOSS VICTORY + AUDIO ALIASES ===
+const regState = LandMake.createInitialGameState();
+LandMake.placeArtifact(regState, 'mailbox', 2, 2);
+if (!regState.inventoryArtifacts.includes('crown_of_thorns')) regState.inventoryArtifacts.push('crown_of_thorns');
+LandMake.placeArtifact(regState, 'crown_of_thorns', 3, 2);
+regState.golem.built = true;
+regState.storyGuests.unlocked.push('sir_kettleton');
+regState.storyGuests.activeGuestId = 'sir_kettleton';
+const regTile = regState.grid[2][3];
+const regFight = new Combat25D({
+  encounterId: Schemas.ARTIFACTS.crown_of_thorns.encounterId,
+  tileModifiers: regTile.modifiers,
+  heroStats: LandMake.getEffectiveHeroStats(regState),
+  hero: regState.hero,
+  corral: regState.corral,
+  golem: regState.golem,
+  storyGuest: LandMake.getStoryGuestProfile(regState),
+  orchard: regState.orchard,
+  alchemySatchel: regState.alchemySatchel,
+  multiRoom: true,
+  expeditionDepth: 'deep',
+  tileMana: regTile.mana,
+});
+// Ensure Story Guest actively attacks (was crashing on ReferenceError: nearestDist is not defined) and moves cleanly across rooms to Boss Victory!
+regFight.storyGuest.actionCd = 0;
+regFight.storyGuest.x = regFight.enemies[0].x - 30;
+regFight.storyGuest.z = regFight.enemies[0].z;
+for (let f = 0; f < 300 && regFight.status === 'fighting'; f++) {
+  const foe = regFight.enemies.find((e) => e.hp > 0);
+  if (foe && f % 6 === 0) {
+    regFight._damageEnemy(foe, Math.max(12, Math.ceil(foe.maxHp * 0.35)), 1, true, false);
+  }
+  regFight.update(0.04, { moveX: regFight.roomCleared ? 1 : 0 });
+  if (regFight.roomCleared) {
+    regFight.player.x = 860;
+    regFight.update(0.04, { moveX: 1 });
+  }
+}
+const regAudio = new sandbox.LOM.StorybookAudio();
+regAudio.playUiClick();
+regAudio.playCoin();
+regAudio.playFanfare();
+check(
+  regFight.status === 'victory' &&
+    regFight.waveIdx === regFight.encounter.waves.length - 1 &&
+    Boolean(regFight.defeatedCounts.lord_brambelot >= 1) &&
+    typeof regAudio.playUiClick === 'function' &&
+    typeof regAudio.playCoin === 'function' &&
+    typeof regAudio.playFanfare === 'function' &&
+    typeof regAudio.playBgm === 'function',
+  'regression_story_guest_active_combat_multi_room_transition_boss_victory_and_audio_aliases'
+);
+
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

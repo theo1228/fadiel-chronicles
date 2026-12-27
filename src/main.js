@@ -5812,7 +5812,7 @@
     const tick = (ts) => {
       if (screen !== 'combat' || !activeCombat) return;
       try {
-        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        const dt = Math.max(0, Math.min(0.05, (ts - lastTs) / 1000));
         lastTs = ts;
 
         // Milestone 4: Freeze simulation cleanly while Pause/Settings or Ring Deck modal is open
@@ -6077,63 +6077,31 @@
     }
 
     if (activeEncounterArtifactId === 'guild_contract' && activeCombat) {
-      const cId = activeCombat.encounter && activeCombat.encounter.guildContractId;
-      const affixIds = (activeCombat.guildAffixes && activeCombat.guildAffixes.affixIds) || [];
-      const gRes = LandMake.completeGuildContract(state, cId, affixIds, loot);
-      LandMake.recordBestiaryKills(state, activeCombat.defeatedCounts);
-      checkAchievements();
+      LandMake.restAtHome(state);
       autoSave();
       renderTopStatus();
       renderHomeHub();
-      if (gRes && gRes.ok) {
-        if (LandMake.recordRunChronicle) {
-          const tel = activeCombat.getVictoryTelemetrySummary ? activeCombat.getVictoryTelemetrySummary() : null;
-          LandMake.recordRunChronicle(state, {
-            mode: 'guild',
-            title: gRes.contract.name,
-            outcome: 'cleared',
-            grade: (tel && tel.grade) || 'A',
-            durationSec: activeCombat.elapsed || activeCombat.time || 0,
-            peakHit: st.peakHit || 0,
-            maxCombo: activeCombat.maxCombo || 0,
-            huntRank: (gRes.rankMeta && gRes.rankMeta.rank) || 'C',
-            affixCount: gRes.affixCount || 0,
-            seals: gRes.sealsEarned || 0,
-          });
-        }
-        if (gRes.rankedUp && audio && audio.playHunterRankUp) audio.playHunterRankUp();
-        else if (audio && audio.playContractStamp) audio.playContractStamp();
-        const rk = gRes.rankMeta || { rank: 'C', label: 'Standard Hunt' };
-        showStoryModal({
-          icon: gRes.contract.icon || '🛡',
-          title: `🛡 [${rk.rank}] ${gRes.contract.name} — CONTRACT COMPLETE!`,
-          speaker: `Guild Master — ${rk.label} (${gRes.affixCount} Affix${gRes.affixCount === 1 ? '' : 'es'})`,
-          body: gRes.rankedUp
-            ? `${gRes.hunterBonuses.icon} Promoted to ${gRes.hunterBonuses.title} (Rank ${gRes.hunterBonuses.rank}/5)! Permanent +${gRes.hunterBonuses.bonusAtk} ATK, +${gRes.hunterBonuses.bonusHp} Max HP & +${gRes.hunterBonuses.bossDmgPct}% Boss DMG!`
-            : gRes.firstTrophy
-              ? `🏆 First-time Rank ${rk.rank} Raid Trophy claimed: "${gRes.contract.trophyName}" (+3 Bonus Guild Seals)!`
-              : `A commanding contract hunt! Spend your Guild Seals at the Quartermaster or stack more Risk Affixes for Rank S/S+ Trophies.`,
-          rewardsHtml:
-            `<div class="artifact-reward">🛡 Earned: <b>+${gRes.sealsEarned} Guild Seals</b> (Total: ${gRes.hunterBonuses.seals}) · <b>+${gRes.totalGold}g</b>${gRes.firstTrophy ? ` · <b>🏆 ${gRes.contract.trophyName}</b>` : ''}</div>`,
-          choices: [
-            {
-              label: '🛡 Return to Guild Hall',
-              primary: true,
-              onSelect: () => {
-                switchScreen('home');
-                openGuildHallModal('contracts');
-              },
+      showStoryModal({
+        icon: '🛡',
+        title: '🛡 Guild Hunt Retreat — Regroup at Home',
+        speaker: 'Guild Master',
+        body: 'The quarry proved fierce! Your Hero has been restored to full HP at the Home Treehouse — adjust your Risk Affixes or gear and take the contract again!',
+        choices: [
+          {
+            label: '🛡 Return to Guild Hall',
+            primary: true,
+            onSelect: () => {
+              switchScreen('home');
+              openGuildHallModal('contracts');
             },
-            {
-              label: '🏡 Return to Home Hub',
-              primary: false,
-              onSelect: () => switchScreen('home'),
-            },
-          ],
-        });
-        return;
-      }
-      switchScreen('home');
+          },
+          {
+            label: '🏡 Return to Home Hub',
+            primary: false,
+            onSelect: () => switchScreen('home'),
+          },
+        ],
+      });
       return;
     }
 
@@ -6379,63 +6347,31 @@
     stopCombatLoop();
     if (gamepadUI) gamepadUI.suppressBriefly(420);
     if (activeEncounterArtifactId === 'guild_contract' && activeCombat) {
-      const cId = activeCombat.encounter && activeCombat.encounter.guildContractId;
-      const affixIds = (activeCombat.guildAffixes && activeCombat.guildAffixes.affixIds) || [];
-      const gRes = LandMake.completeGuildContract(state, cId, affixIds, loot);
-      LandMake.recordBestiaryKills(state, activeCombat.defeatedCounts);
-      checkAchievements();
+      LandMake.restAtHome(state);
       autoSave();
       renderTopStatus();
       renderHomeHub();
-      if (gRes && gRes.ok) {
-        if (LandMake.recordRunChronicle) {
-          const tel = activeCombat.getVictoryTelemetrySummary ? activeCombat.getVictoryTelemetrySummary() : null;
-          LandMake.recordRunChronicle(state, {
-            mode: 'guild',
-            title: gRes.contract.name,
-            outcome: 'cleared',
-            grade: (tel && tel.grade) || 'A',
-            durationSec: activeCombat.elapsed || activeCombat.time || 0,
-            peakHit: st.peakHit || 0,
-            maxCombo: activeCombat.maxCombo || 0,
-            huntRank: (gRes.rankMeta && gRes.rankMeta.rank) || 'C',
-            affixCount: gRes.affixCount || 0,
-            seals: gRes.sealsEarned || 0,
-          });
-        }
-        if (gRes.rankedUp && audio && audio.playHunterRankUp) audio.playHunterRankUp();
-        else if (audio && audio.playContractStamp) audio.playContractStamp();
-        const rk = gRes.rankMeta || { rank: 'C', label: 'Standard Hunt' };
-        showStoryModal({
-          icon: gRes.contract.icon || '🛡',
-          title: `🛡 [${rk.rank}] ${gRes.contract.name} — CONTRACT COMPLETE!`,
-          speaker: `Guild Master — ${rk.label} (${gRes.affixCount} Affix${gRes.affixCount === 1 ? '' : 'es'})`,
-          body: gRes.rankedUp
-            ? `${gRes.hunterBonuses.icon} Promoted to ${gRes.hunterBonuses.title} (Rank ${gRes.hunterBonuses.rank}/5)! Permanent +${gRes.hunterBonuses.bonusAtk} ATK, +${gRes.hunterBonuses.bonusHp} Max HP & +${gRes.hunterBonuses.bossDmgPct}% Boss DMG!`
-            : gRes.firstTrophy
-              ? `🏆 First-time Rank ${rk.rank} Raid Trophy claimed: "${gRes.contract.trophyName}" (+3 Bonus Guild Seals)!`
-              : `A commanding contract hunt! Spend your Guild Seals at the Quartermaster or stack more Risk Affixes for Rank S/S+ Trophies.`,
-          rewardsHtml:
-            `<div class="artifact-reward">🛡 Earned: <b>+${gRes.sealsEarned} Guild Seals</b> (Total: ${gRes.hunterBonuses.seals}) · <b>+${gRes.totalGold}g</b>${gRes.firstTrophy ? ` · <b>🏆 ${gRes.contract.trophyName}</b>` : ''}</div>`,
-          choices: [
-            {
-              label: '🛡 Return to Guild Hall',
-              primary: true,
-              onSelect: () => {
-                switchScreen('home');
-                openGuildHallModal('contracts');
-              },
+      showStoryModal({
+        icon: '🛡',
+        title: '🛡 Guild Hunt Retreat — Regroup at Home',
+        speaker: 'Guild Master',
+        body: 'The quarry proved fierce! Your Hero has been restored to full HP at the Home Treehouse — adjust your Risk Affixes or gear and take the contract again!',
+        choices: [
+          {
+            label: '🛡 Return to Guild Hall',
+            primary: true,
+            onSelect: () => {
+              switchScreen('home');
+              openGuildHallModal('contracts');
             },
-            {
-              label: '🏡 Return to Home Hub',
-              primary: false,
-              onSelect: () => switchScreen('home'),
-            },
-          ],
-        });
-        return;
-      }
-      switchScreen('home');
+          },
+          {
+            label: '🏡 Return to Home Hub',
+            primary: false,
+            onSelect: () => switchScreen('home'),
+          },
+        ],
+      });
       return;
     }
 

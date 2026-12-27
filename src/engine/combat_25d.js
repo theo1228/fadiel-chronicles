@@ -968,6 +968,11 @@
         this.golem.x = 104;
         this.golem.z = 326;
       }
+      if (this.storyGuest) {
+        this.storyGuest.x = 88;
+        this.storyGuest.z = 374;
+        this.storyGuest.facing = 1;
+      }
       if (this.player2) {
         this.player2.x = 112;
         this.player2.z = 335;
@@ -1075,6 +1080,8 @@
         this.player.z = dir === 'south' ? 316 : 360;
         this.player.facing = 1;
         if (this.companion) { this.companion.x = this.player.x - 36; this.companion.z = Math.min(ARENA.maxZ, this.player.z + 24); }
+        if (this.golem) { this.golem.x = clamp(this.player.x - 42, ARENA.minX, ARENA.maxX); this.golem.z = clamp(this.player.z - 22, ARENA.minZ, ARENA.maxZ); }
+        if (this.storyGuest) { this.storyGuest.x = clamp(this.player.x - 56, ARENA.minX, ARENA.maxX); this.storyGuest.z = clamp(this.player.z + 4, ARENA.minZ, ARENA.maxZ); }
         this._spawnRoomPuzzlesIfNeeded();
         this._refreshRoomExits();
         this._spawnFloatingText(this.player.x, this.player.z - 54, '🏛 RETURNED TO MAIN HALL', '#ffe066', true);
@@ -1090,6 +1097,14 @@
       if (this.companion) {
         this.companion.x = clamp(this.player.x - this.player.facing * 40, ARENA.minX, ARENA.maxX);
         this.companion.z = clamp(this.player.z + 18, ARENA.minZ, ARENA.maxZ);
+      }
+      if (this.golem) {
+        this.golem.x = clamp(this.player.x - this.player.facing * 46, ARENA.minX, ARENA.maxX);
+        this.golem.z = clamp(this.player.z - 22, ARENA.minZ, ARENA.maxZ);
+      }
+      if (this.storyGuest) {
+        this.storyGuest.x = clamp(this.player.x - this.player.facing * 56, ARENA.minX, ARENA.maxX);
+        this.storyGuest.z = clamp(this.player.z + 4, ARENA.minZ, ARENA.maxZ);
       }
 
       if (target === 'spirit_shrine') {
@@ -5489,6 +5504,7 @@
       }
 
       const nearest = this._pickTacticalTarget(g.x, g.z, 420);
+      const nearestDist = nearest ? Math.hypot(nearest.x - g.x, nearest.z - g.z) : Infinity;
 
       // Role-specific positioning target
       let tx = p.x - p.facing * 88;
@@ -5546,9 +5562,12 @@
       if (nearest && g.actionCd <= 0) {
         const range = g.role === 'caster' || g.role === 'striker' ? 235 : 88;
         if (nearestDist <= range && Math.abs(nearest.z - g.z) <= 54) {
-          g.actionCd = g.baseActionCd;
+          const tpGuest = this.tacticsProfile;
+          const guestCdScale = (tpGuest ? (tpGuest.attackCdMult || 1.0) : 1.0) * (tpGuest && tpGuest.hasBossBreakPunish && nearest.isBoss && nearest.breakTimer > 0 ? 0.75 : 1.0);
+          g.actionCd = g.baseActionCd * guestCdScale;
           g.lungeTimer = 0.24;
           g.facing = nearest.x >= g.x ? 1 : -1;
+          const guestDmg = this._applyTacticsAllyDamage(g.atk, nearest);
           if (g.role === 'caster' || g.role === 'striker') {
             this.projectiles.push({
               fromPlayer: true,
@@ -5556,13 +5575,13 @@
               z: g.z,
               vx: g.facing * (g.role === 'caster' ? 350 : 290),
               vz: 0,
-              dmg: g.atk,
+              dmg: guestDmg,
               color: g.accent || g.color,
               glyph: g.role === 'caster' ? '♪' : '🔥',
               life: 1.0,
             });
           } else {
-            this._damageEnemy(nearest, g.atk, g.facing, false, false, {
+            this._damageEnemy(nearest, guestDmg, g.facing, false, false, {
               breaksGuard: g.role === 'tinker',
             });
             if (g.role === 'tinker' && nearest.isBoss) {

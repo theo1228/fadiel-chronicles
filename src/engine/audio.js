@@ -1963,6 +1963,22 @@
       this._tone(880.0, 0.10, 'triangle', 0.08, null, 0.04);
     }
 
+    playUiClick() {
+      this.playSwap();
+    }
+
+    playCoin() {
+      this.playBuy();
+    }
+
+    playFanfare() {
+      this.playVictory();
+    }
+
+    playBgm(mode) {
+      this.startBgm(mode);
+    }
+
     playRingOpen() {
       [659.25, 987.77, 1318.51].forEach((f, i) =>
         this._tone(f, 0.18, 'sine', 0.09, null, i * 0.04)

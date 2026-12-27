@@ -1294,27 +1294,30 @@
     }
 
     _drawEnemyDissolve(ctx, ds) {
-      const pct = Math.max(0, ds.life / Math.max(0.01, ds.maxLife));
+      const pct = Math.max(0, Math.min(1, ds.life / Math.max(0.01, ds.maxLife)));
       const prog = 1 - pct;
+      const baseRad = Math.max(4, Number(ds.radius) || 22);
       ctx.save();
-      ctx.translate(ds.x, ds.z - ds.y - 16);
+      ctx.translate(ds.x, ds.z - (ds.y || 0) - 16);
       // Expanding golden-white Legend of Mana defeat ring
       ctx.globalAlpha = pct * 0.72;
       ctx.strokeStyle = '#fff9d6';
-      ctx.lineWidth = (ds.isBoss ? 4.5 : 3) * pct;
+      ctx.lineWidth = Math.max(0.5, (ds.isBoss ? 4.5 : 3) * pct);
       ctx.beginPath();
-      ctx.ellipse(0, 12, ds.radius * (0.8 + prog * 1.4), ds.radius * 0.36 * (0.8 + prog * 1.4), 0, 0, Math.PI * 2);
+      const rx = Math.max(1, baseRad * (0.8 + prog * 1.4));
+      const ry = Math.max(1, baseRad * 0.36 * (0.8 + prog * 1.4));
+      ctx.ellipse(0, 12, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
       // Rising spiral Mana motes
       const moteCount = ds.isBoss ? 10 : 6;
       for (let i = 0; i < moteCount; i++) {
         const a = (i * Math.PI * 2) / moteCount + prog * 3.8;
-        const r = ds.radius * (0.5 + prog * 0.9);
+        const r = baseRad * (0.5 + prog * 0.9);
         const mx = Math.cos(a) * r;
         const my = -prog * (ds.isBoss ? 48 : 34) + Math.sin(a) * 8;
         ctx.fillStyle = i % 2 === 0 ? '#fffef0' : ds.color;
         ctx.beginPath();
-        ctx.arc(mx, my, (ds.isBoss ? 4.5 : 3.2) * pct, 0, Math.PI * 2);
+        ctx.arc(mx, my, Math.max(0.5, (ds.isBoss ? 4.5 : 3.2) * pct), 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
