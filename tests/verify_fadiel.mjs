@@ -6802,4 +6802,48 @@ check(
   'regression_story_guest_active_combat_multi_room_transition_boss_victory_and_audio_aliases'
 );
 
+// Regression test: Endless Spire stays paused while selecting a Boss Floor Blessing reward until Continue is confirmed
+const spirePauseState = LandMake.createInitialGameState();
+const spirePauseFight = new Combat25D({
+  encounterId: 'endless_mana_spire',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 35, totalMana: 6, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(spirePauseState),
+  hero: spirePauseState.hero,
+  corral: spirePauseState.corral,
+  golem: spirePauseState.golem,
+  orchard: spirePauseState.orchard,
+  alchemySatchel: spirePauseState.alchemySatchel,
+});
+spirePauseFight._spawnEndlessFloor(3);
+spirePauseFight.enemies[0].hp = 0;
+spirePauseFight.update(0.05, {});
+const timeAtDraftStart = spirePauseFight.time;
+const ringBlockedDuringDraft = spirePauseFight.toggleRingMenu() === false;
+// Repeated updates before selecting & confirming must stay frozen on Floor 3
+for (let i = 0; i < 10; i++) spirePauseFight.update(0.05, { moveX: 1, light: true });
+const confirmBeforeSelect = spirePauseFight.confirmSpireBlessing();
+const selChoice = spirePauseFight.pendingSpireDraft && spirePauseFight.pendingSpireDraft.choices[1];
+const selRes = selChoice ? spirePauseFight.selectSpireBlessing(selChoice.id) : { ok: false };
+// Even after selecting the reward, Spire MUST stay paused until Continue (confirmSpireBlessing) is pressed!
+for (let i = 0; i < 10; i++) spirePauseFight.update(0.05, { moveX: 1, light: true });
+const stillPausedAfterSelect =
+  spirePauseFight.paused === true &&
+  spirePauseFight.endlessFloor === 3 &&
+  spirePauseFight.time === timeAtDraftStart &&
+  Boolean(spirePauseFight.pendingSpireDraft && spirePauseFight.pendingSpireDraft.selectedId === selChoice.id);
+const confirmAfterSelect = spirePauseFight.confirmSpireBlessing();
+spirePauseFight.update(0.05, {});
+check(
+  ringBlockedDuringDraft &&
+    confirmBeforeSelect.ok === false &&
+    selRes.ok === true &&
+    stillPausedAfterSelect &&
+    confirmAfterSelect.ok === true &&
+    spirePauseFight.paused === false &&
+    spirePauseFight.pendingSpireDraft === null &&
+    spirePauseFight.endlessFloor === 4 &&
+    spirePauseFight.time > timeAtDraftStart,
+  'regression_endless_spire_pauses_during_blessing_selection_until_continue'
+);
+
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

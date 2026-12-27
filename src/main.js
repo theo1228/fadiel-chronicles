@@ -508,6 +508,7 @@
 
   function showStoryModal({ icon, portraitSrc, title, speaker, body, rewardsHtml, choices, btnLabel, onConfirm, onCancel, noDuck }) {
     activeModalOnCancel = typeof onCancel === 'function' ? onCancel : null;
+    if (el.modalPrimaryBtn) el.modalPrimaryBtn.disabled = false;
     if (portraitSrc) {
       el.modalIcon.innerHTML = `<img src="${portraitSrc}" alt="" class="modal-portrait" style="width:96px;height:96px;border-radius:14px;border:3px solid #d9a441;box-shadow:0 4px 12px rgba(48,30,14,0.2);background:#fcfaf5;" />`;
     } else {
@@ -566,9 +567,21 @@
     if (gamepadUI) gamepadUI.syncFocusAfterRender();
   }
 
+  function hideStoryModal() {
+    activeModalOnCancel = null;
+    if (el.modal) el.modal.classList.add('hidden');
+    if (el.modalPrimaryBtn) el.modalPrimaryBtn.disabled = false;
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
   function closeActiveModalSafely() {
     if (el.modal.classList.contains('hidden')) return;
-    if (!el.modalPrimaryBtn.classList.contains('hidden')) {
+    if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft) {
+      showToast('🗼 Select a Spire Blessing and press Continue to ascend!');
+      return;
+    }
+    if (!el.modalPrimaryBtn.classList.contains('hidden') && !el.modalPrimaryBtn.disabled) {
       el.modalPrimaryBtn.click();
       return;
     }
@@ -3710,38 +3723,95 @@
 
   function openSpireBlessingDraftModal(draft) {
     if (!draft || !Array.isArray(draft.choices) || !activeCombat) return;
+    keysDown.clear();
+    edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
+    p2EdgeActions.light = p2EdgeActions.heavy = p2EdgeActions.dash = false;
+    activeCombat.paused = true;
+
+    let selectedBlessingId = draft.selectedId || null;
+
     const rows = draft.choices.map((b) => `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;margin-bottom:6px;border-radius:8px;border:1.5px solid ${b.color || '#d5bd8a'};background:#fffdf6;text-align:left;">
+      <div class="spire-boon-card" data-spire-card="${b.id}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;margin-bottom:7px;border-radius:10px;border:2px solid ${b.color || '#d5bd8a'};background:#fffdf6;text-align:left;cursor:pointer;transition:transform 0.12s ease,box-shadow 0.12s ease,background 0.12s ease;">
         <div>
           <b style="color:#2d2018;">${b.icon} ${b.name}</b><br>
           <small style="color:#6e5a47;">${b.desc}</small>
         </div>
-        <button class="btn btn-primary" data-spire-boon="${b.id}" style="padding:5px 10px;font-size:0.76rem;flex-shrink:0;">Choose</button>
+        <button type="button" class="btn" data-spire-boon="${b.id}" style="padding:5px 11px;font-size:0.76rem;flex-shrink:0;">Select</button>
       </div>
     `).join('');
+
     showStoryModal({
       icon: '🗼',
       title: `Spire Boss Floor ${draft.clearedFloor} Cleared! — Choose a Spire Blessing`,
-      speaker: `Ascending to Floor ${draft.nextFloor} · Active Run Boons: ${(activeCombat.spireBlessings || []).length}`,
-      body: 'Select 1 of 3 stacking Astral Blessings to empower the remainder of your Endless Mana Spire climb!',
+      speaker: `Paused · Next: Floor ${draft.nextFloor} · Active Run Boons: ${(activeCombat.spireBlessings || []).length}`,
+      body: 'Battle is paused! Select 1 of 3 stacking Astral Blessings below, then press Continue to ascend.',
       rewardsHtml: `<div>${rows}</div>`,
-      btnLabel: '',
-      onCancel: () => {
-        if (activeCombat && activeCombat.pendingSpireDraft && draft.choices[0]) {
-          activeCombat.chooseSpireBlessing(draft.choices[0].id);
+      btnLabel: 'Select a Blessing to Continue',
+    });
+
+    const syncDraftSelectionUI = () => {
+      el.modalRewards.querySelectorAll('[data-spire-card]').forEach((card) => {
+        const id = card.dataset.spireCard;
+        const isPicked = id === selectedBlessingId;
+        const boon = draft.choices.find((c) => c.id === id);
+        card.style.background = isPicked ? '#fff3cf' : '#fffdf6';
+        card.style.borderColor = isPicked ? '#c87f17' : ((boon && boon.color) || '#d5bd8a');
+        card.style.boxShadow = isPicked ? '0 0 0 2px rgba(217,148,38,0.35)' : 'none';
+        const btn = card.querySelector('[data-spire-boon]');
+        if (btn) {
+          btn.textContent = isPicked ? '✓ Selected' : 'Select';
+          btn.classList.toggle('btn-primary', isPicked);
         }
-      },
+      });
+      if (selectedBlessingId) {
+        el.modalPrimaryBtn.disabled = false;
+        el.modalPrimaryBtn.textContent = `Continue to Floor ${draft.nextFloor} ▶`;
+      } else {
+        el.modalPrimaryBtn.disabled = true;
+        el.modalPrimaryBtn.textContent = 'Select a Blessing to Continue';
+      }
+    };
+
+    const pickBlessing = (boonId) => {
+      if (!activeCombat || !activeCombat.pendingSpireDraft) return;
+      const sel = activeCombat.selectSpireBlessing(boonId);
+      if (!sel.ok) return;
+      selectedBlessingId = sel.selectedId;
+      audio.playSwap();
+      syncDraftSelectionUI();
+    };
+
+    el.modalRewards.querySelectorAll('[data-spire-card]').forEach((card) => {
+      card.onclick = () => pickBlessing(card.dataset.spireCard);
     });
     el.modalRewards.querySelectorAll('[data-spire-boon]').forEach((btn) => {
-      btn.onclick = () => {
-        if (!activeCombat) return;
-        const picked = activeCombat.chooseSpireBlessing(btn.dataset.spireBoon);
-        hideStoryModal();
-        if (picked.ok) {
-          showToast(`${picked.blessing.icon} ${picked.blessing.name} active! Ascending to Floor ${picked.nextFloor}!`);
-        }
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        pickBlessing(btn.dataset.spireBoon);
       };
     });
+
+    el.modalPrimaryBtn.onclick = () => {
+      if (!activeCombat || !activeCombat.pendingSpireDraft) {
+        hideStoryModal();
+        return;
+      }
+      if (!selectedBlessingId) {
+        showToast('🗼 Select a Spire Blessing first!');
+        return;
+      }
+      const picked = activeCombat.confirmSpireBlessing();
+      if (!picked.ok) {
+        showToast(picked.reason || 'Select a Spire Blessing first!');
+        return;
+      }
+      keysDown.clear();
+      hideStoryModal();
+      showToast(`${picked.blessing.icon} ${picked.blessing.name} active! Ascending to Floor ${picked.nextFloor}!`);
+    };
+
+    syncDraftSelectionUI();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
   }
 
   el.btnEndlessSpire.onclick = () => {
@@ -5815,11 +5885,15 @@
         const dt = Math.max(0, Math.min(0.05, (ts - lastTs) / 1000));
         lastTs = ts;
 
-        // Milestone 4: Freeze simulation cleanly while Pause/Settings or Ring Deck modal is open
+        // Milestone 4: Freeze simulation cleanly while Pause/Settings, Ring Deck, Story/Reward Modal, or Spire Blessing Draft is open
         const isPausedModal =
           (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) ||
-          (el.ringDeckModal && !el.ringDeckModal.classList.contains('hidden'));
+          (el.ringDeckModal && !el.ringDeckModal.classList.contains('hidden')) ||
+          (el.modal && !el.modal.classList.contains('hidden')) ||
+          Boolean(activeCombat && activeCombat.pendingSpireDraft);
         if (isPausedModal) {
+          edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
+          p2EdgeActions.light = p2EdgeActions.heavy = p2EdgeActions.dash = false;
           renderer.render(activeCombat);
           rafId = requestAnimationFrame(tick);
           return;
@@ -12770,6 +12844,14 @@
       }
     }
     if (screen !== 'combat') return;
+    if (
+      (el.modal && !el.modal.classList.contains('hidden')) ||
+      (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) ||
+      (el.ringDeckModal && !el.ringDeckModal.classList.contains('hidden')) ||
+      (activeCombat && activeCombat.pendingSpireDraft)
+    ) {
+      return;
+    }
     if (e.code === 'F3') {
       e.preventDefault();
       const dmMod = window.LOM && window.LOM.DifficultyManager;

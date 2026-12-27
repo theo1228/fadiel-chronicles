@@ -1410,7 +1410,7 @@
 
     /** Step 5 & Interactive Gamepad Ring Menu: Pause battle & open 6-slot Mana Ring Wheel */
     toggleRingMenu() {
-      if (this.status !== 'fighting') return false;
+      if (this.status !== 'fighting' || this.pendingSpireDraft) return false;
       this.ringMenuOpen = !this.ringMenuOpen;
       this.paused = this.ringMenuOpen;
       if (this.ringMenuOpen) {
@@ -1939,6 +1939,28 @@
         warnGold: currentMedal === 'gold' && remGold <= 10.0 && remGold >= 0,
         bestTime: Number.isFinite(this.bossRushBestTime) ? this.bossRushBestTime : null,
       };
+    }
+
+    selectSpireBlessing(blessingId) {
+      if (!this.encounter || !this.encounter.isEndless || !this.pendingSpireDraft) {
+        return { ok: false, reason: 'No Spire Blessing draft pending.' };
+      }
+      const choices = this.pendingSpireDraft.choices || [];
+      const chosen = choices.find((b) => b.id === blessingId);
+      if (!chosen) return { ok: false, reason: 'Invalid Spire Blessing choice.' };
+      this.pendingSpireDraft.selectedId = chosen.id;
+      this.paused = true;
+      return { ok: true, blessing: chosen, selectedId: chosen.id };
+    }
+
+    confirmSpireBlessing() {
+      if (!this.encounter || !this.encounter.isEndless || !this.pendingSpireDraft) {
+        return { ok: false, reason: 'No Spire Blessing draft pending.' };
+      }
+      if (!this.pendingSpireDraft.selectedId) {
+        return { ok: false, reason: 'Select a Spire Blessing before continuing.' };
+      }
+      return this.chooseSpireBlessing(this.pendingSpireDraft.selectedId);
     }
 
     chooseSpireBlessing(blessingId) {
@@ -4010,7 +4032,7 @@
     // ---- Simulation Tick ----
 
     update(dt, input) {
-      if (this.status !== 'fighting' || this.paused) return;
+      if (this.status !== 'fighting' || this.paused || this.pendingSpireDraft) return;
       const step = Math.min(dt, 0.05);
       this.time += step;
       if (this.waveBannerTimer > 0) this.waveBannerTimer = Math.max(0, this.waveBannerTimer - step);
@@ -4219,8 +4241,11 @@
               clearedFloor: this.endlessFloor,
               nextFloor: this.endlessFloor + 1,
               choices,
+              selectedId: null,
             };
             this.paused = true;
+            this.ringMenuOpen = false;
+            this.clearActionBuffer();
             if (this.onSpireDraftReady) this.onSpireDraftReady(this.pendingSpireDraft);
           } else {
             this._spawnEndlessFloor(this.endlessFloor + 1);
