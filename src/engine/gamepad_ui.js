@@ -391,10 +391,17 @@
     }
 
     syncFocusAfterRender() {
-      if (!this.activeGamepadMode) return;
       const layer = this.opts.getActiveLayer ? this.opts.getActiveLayer() : 'overworld';
       if (layer !== 'overworld' && layer !== 'home') this.headerFocusActive = false;
-      if (layer === 'combat' || (layer === 'overworld' && !this.headerFocusActive)) {
+      if (layer === 'combat') {
+        this.lastLayer = 'combat';
+        this.prevDir = { dx: 0, dy: 0 };
+        this._clearDomFocus();
+        this._updateBar('combat');
+        return;
+      }
+      if (!this.activeGamepadMode) return;
+      if (layer === 'overworld' && !this.headerFocusActive) {
         this._clearDomFocus();
         this._updateBar(layer);
         return;
@@ -422,6 +429,18 @@
         this.opts.onHomeFocusChanged(this.focusedEl);
       }
       this._updateBar(layer);
+    }
+
+    returnToCombat() {
+      this.headerFocusActive = false;
+      this.lastLayer = 'combat';
+      this.prevDir = { dx: 0, dy: 0 };
+      this.repeatTimer = 0;
+      this._clearDomFocus();
+      const gp = this._getActivePad();
+      if (gp) this.prevButtons = snapshotButtons(gp);
+      this.suppressBriefly(160);
+      this._updateBar('combat');
     }
 
     getEffectiveFamily(padId) {
@@ -581,6 +600,8 @@
         if (qf && !qf.classList.contains('hidden')) return qf;
         const rl = document.getElementById('ring-land-modal');
         if (rl && !rl.classList.contains('hidden')) return rl;
+        const rd = document.getElementById('ring-deck-modal');
+        if (rd && !rd.classList.contains('hidden')) return rd;
         return document.getElementById('pause-settings-modal');
       }
       if (layer === 'modal') return document.getElementById('story-modal');
@@ -606,7 +627,17 @@
       if (this.focusedEl && this.focusedEl.classList) {
         this.focusedEl.classList.remove('gp-focus');
       }
+      if (this.focusedEl && typeof this.focusedEl.blur === 'function') {
+        try { this.focusedEl.blur(); } catch {}
+      }
+      if (typeof document !== 'undefined' && document.activeElement && typeof document.activeElement.blur === 'function') {
+        const tag = document.activeElement.tagName;
+        if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'A') {
+          try { document.activeElement.blur(); } catch {}
+        }
+      }
       this.focusedEl = null;
+      this.focusedKey = null;
     }
 
     _setFocus(el, scroll = true) {
@@ -655,6 +686,7 @@
     }
 
     _updateBar(layer) {
+      if (typeof document === 'undefined') return;
       const bar = document.getElementById('gamepad-bar');
       if (!bar) return;
       if (!this.connected && !this.activeGamepadMode) {

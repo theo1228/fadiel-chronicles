@@ -567,11 +567,49 @@
     if (gamepadUI) gamepadUI.syncFocusAfterRender();
   }
 
+  function snapshotCombatGamepadState() {
+    if (GamepadUI && GamepadUI.safeGetGamepads) {
+      const res = GamepadUI.safeGetGamepads();
+      if (res.pads[0]) prevPadButtons = GamepadUI.snapshotButtons(res.pads[0]);
+      if (res.pads[1]) prevPad2Buttons = GamepadUI.snapshotButtons(res.pads[1]);
+    }
+    prevRingDir = 0;
+    prevRStickDir = '';
+  }
+
+  function closeAllOverlayModalsForCombat() {
+    const modals = [
+      el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
+      el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
+      el.audioStudioModal, el.commandPaletteModal, el.seasonalFestivalsModal,
+      el.buildWorkbenchModal, el.fishingPierModal, el.hallOfFameModal,
+      el.starForgeModal, el.concertHallModal, el.villageTheaterModal,
+      el.alchemySatchelModal, el.skyshipFleetModal, el.arcanaGrimoireModal,
+      el.homeEstateModal, el.petColosseumModal, el.guildHallModal,
+      el.grandAlmanacModal, el.spiritSanctuaryModal, el.weaponAwakeningModal,
+      el.manaLabyrinthModal, el.hearthKitchenModal, el.jumiWorkshopModal,
+      el.worldEventsModal, el.dailyBoardModal, el.questFlowchartModal,
+      el.ringLandModal, el.pauseSettingsModal, el.ringDeckModal,
+    ];
+    for (const m of modals) {
+      if (m && !m.classList.contains('hidden')) m.classList.add('hidden');
+    }
+  }
+
   function hideStoryModal() {
     activeModalOnCancel = null;
     if (el.modal) el.modal.classList.add('hidden');
     if (el.modalPrimaryBtn) el.modalPrimaryBtn.disabled = false;
     audio.duckMusic(false);
+    if (screen === 'combat') {
+      snapshotCombatGamepadState();
+      if (gamepadUI && typeof gamepadUI.returnToCombat === 'function') {
+        gamepadUI.returnToCombat();
+      } else if (gamepadUI) {
+        gamepadUI.syncFocusAfterRender();
+      }
+      return;
+    }
     if (gamepadUI) gamepadUI.syncFocusAfterRender();
   }
 
@@ -659,11 +697,15 @@
       autoSave();
       renderHomeHub();
     } else if (next === 'combat') {
+      closeAllOverlayModalsForCombat();
+      if (el.modal && !el.modal.classList.contains('hidden')) {
+        el.modal.classList.add('hidden');
+        activeModalOnCancel = null;
+      }
       // Snapshot currently held gamepad buttons so pressing A to enter a dungeon never fires a frame-1 attack!
-      if (GamepadUI && GamepadUI.safeGetGamepads) {
-        const res = GamepadUI.safeGetGamepads();
-        if (res.pads[0]) prevPadButtons = GamepadUI.snapshotButtons(res.pads[0]);
-        if (res.pads[1]) prevPad2Buttons = GamepadUI.snapshotButtons(res.pads[1]);
+      snapshotCombatGamepadState();
+      if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+        try { window.scrollTo(0, 0); } catch {}
       }
       const BiomeAudio = window.LOM && window.LOM.BiomeAudio;
       const rematchSrcArtId =
@@ -3779,6 +3821,9 @@
       selectedBlessingId = sel.selectedId;
       audio.playSwap();
       syncDraftSelectionUI();
+      if (gamepadUI && gamepadUI.activeGamepadMode && el.modalPrimaryBtn && !el.modalPrimaryBtn.disabled) {
+        gamepadUI._setFocus(el.modalPrimaryBtn, true);
+      }
     };
 
     el.modalRewards.querySelectorAll('[data-spire-card]').forEach((card) => {
@@ -3805,8 +3850,25 @@
         showToast(picked.reason || 'Select a Spire Blessing first!');
         return;
       }
+      screen = 'combat';
+      if (el.overworldView) el.overworldView.classList.add('hidden');
+      if (el.homeView) el.homeView.classList.add('hidden');
+      if (el.combatView) el.combatView.classList.remove('hidden');
+      closeAllOverlayModalsForCombat();
       keysDown.clear();
+      edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
+      p2EdgeActions.light = p2EdgeActions.heavy = p2EdgeActions.dash = false;
       hideStoryModal();
+      snapshotCombatGamepadState();
+      if (gamepadUI && typeof gamepadUI.returnToCombat === 'function') {
+        gamepadUI.returnToCombat();
+      }
+      if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+        try { window.scrollTo(0, 0); } catch {}
+      }
+      if (!rafId && activeCombat && activeCombat.status === 'fighting') {
+        startCombatLoop();
+      }
       showToast(`${picked.blessing.icon} ${picked.blessing.name} active! Ascending to Floor ${picked.nextFloor}!`);
     };
 
@@ -5894,6 +5956,7 @@
         if (isPausedModal) {
           edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
           p2EdgeActions.light = p2EdgeActions.heavy = p2EdgeActions.dash = false;
+          snapshotCombatGamepadState();
           renderer.render(activeCombat);
           rafId = requestAnimationFrame(tick);
           return;
@@ -13114,6 +13177,7 @@
         if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) return 'pause';
         if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) return 'pause';
         if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) return 'pause';
+        if (el.ringDeckModal && !el.ringDeckModal.classList.contains('hidden')) return 'pause';
         if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) return 'pause';
         if (!el.modal.classList.contains('hidden')) return 'modal';
         if (!el.titleOverlay.classList.contains('hidden')) return 'title';
@@ -13155,6 +13219,7 @@
         else if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) closeDailyBoardModal();
         else if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) closeQuestFlowchartModal();
         else if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) closeRingLandModal();
+        else if (el.ringDeckModal && !el.ringDeckModal.classList.contains('hidden')) closeCombatDeckModal();
         else closePauseSettingsModal();
       },
       onToast: (msg) => showToast(msg),

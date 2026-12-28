@@ -6846,4 +6846,33 @@ check(
   'regression_endless_spire_pauses_during_blessing_selection_until_continue'
 );
 
+// Regression test: GamepadUI.returnToCombat() & syncFocusAfterRender() cleanly release modal DOM focus back to combat
+let gpMockBlurred = false;
+let gpMockLayer = 'modal';
+const gpMockBtn = {
+  classList: { remove() {}, add() {} },
+  blur() { gpMockBlurred = true; },
+};
+const gpCtrl = new sandbox.LOM.GamepadUI.GamepadMenuController({
+  getActiveLayer: () => gpMockLayer,
+});
+gpCtrl.activeGamepadMode = true;
+gpCtrl.lastLayer = 'modal';
+gpCtrl.headerFocusActive = true;
+gpCtrl.focusedEl = gpMockBtn;
+gpCtrl.focusedKey = '#modal-primary-btn';
+gpCtrl.prevDir = { dx: 0, dy: 1 };
+gpMockLayer = 'combat';
+gpCtrl.returnToCombat();
+check(
+  gpMockBlurred === true &&
+    gpCtrl.focusedEl === null &&
+    gpCtrl.focusedKey === null &&
+    gpCtrl.lastLayer === 'combat' &&
+    gpCtrl.headerFocusActive === false &&
+    gpCtrl.prevDir.dx === 0 &&
+    gpCtrl.prevDir.dy === 0,
+  'regression_gamepad_return_to_combat_clears_modal_focus_and_restores_battle_layer'
+);
+
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);
