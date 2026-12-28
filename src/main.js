@@ -2573,7 +2573,9 @@
     }
     const starPts = LandMake.getAvailableStarPoints(state);
     el.btnConstellation.textContent =
-      starPts.available > 0 ? `🌌 Constellation (${starPts.available} ★!)` : `🌌 Constellation (${starPts.spent}★)`;
+      starPts.available > 0
+        ? (starPts.treeMaxed ? `🌌 Starlight Exchange (${starPts.available} ★!)` : `🌌 Constellation (${starPts.available} ★!)`)
+        : `🌌 Constellation (${starPts.spent}★)`;
     const curOutfit = Schemas.HERO_OUTFITS[state.hero.outfitId] || Schemas.HERO_OUTFITS.classic;
     el.btnWardrobe.textContent = `👗 ${curOutfit.name}`;
     const nextDay = Schemas.MANA_DAYS[((state.manaDayIdx || 0) + 1) % Schemas.MANA_DAYS.length];
@@ -3926,52 +3928,111 @@
     switchScreen('combat');
   };
 
-  function openConstellationModal() {
+  function openConstellationModal(tab = null) {
     const pts = LandMake.getAvailableStarPoints(state);
-    const starChoices = Schemas.CONSTELLATION_STARS.map((star) => {
-      const rank = (state.constellation && state.constellation[star.id]) || 0;
-      const maxed = rank >= star.maxRank;
-      return {
-        label: `${star.icon} ${star.name} (${rank}/${star.maxRank})${maxed ? ' ★ MAX' : pts.available > 0 ? ' — Click to Awaken (+1 ★)' : ''}`,
-        sub: star.desc,
-        onSelect: () => {
-          const res = LandMake.allocateConstellationStar(state, star.id);
-          if (res.ok) {
-            audio.playResonance();
-            showToast(`🌌 Awakened ${res.star.icon} ${res.star.name} Rank ${res.rank}/${res.star.maxRank}!`);
+    const con = LandMake.summarizeConstellation(state);
+    const asc = con.ascension || { might: 0, vitality: 0, fortune: 0 };
+    const activeTab = tab || (pts.treeMaxed ? 'exchange' : 'stars');
+
+    const walletHtml = `
+      <div style="text-align:left;padding:8px 10px;border-radius:10px;border:1.5px solid #d5bd8a;background:#fffaf0;font-size:0.78rem;line-height:1.55;">
+        <div><b>★ Starlight Points:</b> <span style="color:#a45a16;font-weight:bold;">${pts.available} Available</span> · Tree: <b>${pts.treeSpent}/${pts.maxTreePoints}</b>${pts.treeMaxed ? ' <span style="color:#2b8a3e;font-weight:bold;">(MAXED!)</span>' : ''} · Exchanged: <b>${pts.otherSpent} ★</b></div>
+        <div><b>♾ Astral Infusions:</b> ⚔ Might <b>Lv.${asc.might}</b> (+${asc.might * 2} ATK/+${asc.might * 2} Music) · ❤ Vitality <b>Lv.${asc.vitality}</b> (+${asc.vitality * 15} HP) · 🍀 Fortune <b>Lv.${asc.fortune}</b> (+${asc.fortune * 5}% Loot/+${asc.fortune}% Crit)</div>
+        <div style="color:#6e5a47;"><b>Wallet:</b> 💰 ${state.gold || 0}g · ✨ ${state.spiritCoins || 0} Spirit Coins · 💎 ${(state.jumiWorkshop && state.jumiWorkshop.shards) || 0} Shards · 🌸 ${(state.manaLabyrinth && state.manaLabyrinth.astralPetals) || 0} Petals · 🍲 ${(state.hearthKitchen && state.hearthKitchen.pantrySpices) || 0} Spices</div>
+      </div>
+    `;
+
+    const choices = [];
+    if (activeTab === 'stars') {
+      choices.push({
+        label: `✨ Switch to Starlight Exchange & Astral Infusions (${pts.available} ★ ready)`,
+        sub: 'Spend extra Starlight Points on infinite ATK/HP/Loot Infusions, Spirit Coins, Lucre, Jumi Shards, Astral Petals, Spices & Mythic Forge Bundles!',
+        onSelect: () => openConstellationModal('exchange'),
+      });
+      for (const star of Schemas.CONSTELLATION_STARS) {
+        const rank = (state.constellation && state.constellation[star.id]) || 0;
+        const maxed = rank >= star.maxRank;
+        choices.push({
+          label: `${star.icon} ${star.name} (${rank}/${star.maxRank})${maxed ? ' ★ MAX' : pts.available > 0 ? ' — Awaken (+1 ★)' : ''}`,
+          sub: star.desc,
+          onSelect: () => {
+            const res = LandMake.allocateConstellationStar(state, star.id);
+            if (res.ok) {
+              audio.playResonance();
+              showToast(`🌌 Awakened ${res.star.icon} ${res.star.name} Rank ${res.rank}/${res.star.maxRank}!`);
+              renderHomeHub();
+              renderTopStatus();
+              autoSave();
+              openConstellationModal('stars');
+            } else {
+              showToast(res.reason);
+              openConstellationModal('stars');
+            }
+          },
+        });
+      }
+      if (pts.treeSpent > 0) {
+        choices.push({
+          label: `🔄 Respec ${pts.treeSpent} Constellation Tree Points (Free)`,
+          sub: 'Refund the 6 Constellation Stars to rebuild freely (permanent Starlight Exchanges & Astral Infusions are kept).',
+          onSelect: () => {
+            LandMake.respecConstellation(state);
+            audio.playCard();
+            showToast('🔄 Constellation Tree refunded! Re-weave your Stars freely.');
             renderHomeHub();
             renderTopStatus();
             autoSave();
-            openConstellationModal();
-          } else {
-            showToast(res.reason);
-            openConstellationModal();
-          }
-        },
-      };
-    });
-    if (pts.spent > 0) {
-      starChoices.push({
-        label: `🔄 Respec All ${pts.spent} Starlight Points (Free)`,
-        sub: 'Refund all allocated Constellation Stars to try a new build!',
-        onSelect: () => {
-          LandMake.respecConstellation(state);
-          audio.playCard();
-          showToast('🔄 Starlight Points refunded! Re-weave your Constellation freely.');
-          renderHomeHub();
-          renderTopStatus();
-          autoSave();
-          openConstellationModal();
-        },
+            openConstellationModal('stars');
+          },
+        });
+      }
+    } else {
+      choices.push({
+        label: `🌌 View 6 Constellation Stars (${pts.treeSpent}/${pts.maxTreePoints}${pts.treeMaxed ? ' ★ MAX' : ''})`,
+        sub: pts.treeMaxed
+          ? 'All 6 core Constellation Stars are MAXED! Open to inspect or respec your Tree.'
+          : 'Switch back to awaken the 6 core Constellation Stars.',
+        onSelect: () => openConstellationModal('stars'),
       });
+      for (const ex of Schemas.STARLIGHT_EXCHANGES || []) {
+        const canAfford = pts.available >= (ex.cost || 1);
+        let rankTag = '';
+        if (ex.id === 'astral_might') rankTag = ` (Lv.${asc.might})`;
+        else if (ex.id === 'astral_vitality') rankTag = ` (Lv.${asc.vitality})`;
+        else if (ex.id === 'astral_fortune') rankTag = ` (Lv.${asc.fortune})`;
+        choices.push({
+          label: `${ex.icon} ${ex.name}${rankTag} — [${ex.cost} ★]${canAfford ? '' : ' (Need ★)'}`,
+          sub: ex.desc,
+          onSelect: () => {
+            const res = LandMake.spendStarlightExchange(state, ex.id);
+            if (res.ok) {
+              audio.playResonance();
+              showToast(`🌌 ${ex.icon} ${res.rewardText}! (${res.remaining} ★ left)`);
+              renderHomeHub();
+              renderTopStatus();
+              autoSave();
+              openConstellationModal('exchange');
+            } else {
+              showToast(res.reason);
+              openConstellationModal('exchange');
+            }
+          },
+        });
+      }
     }
+
     showStoryModal({
-      icon: '🌌',
+      icon: activeTab === 'exchange' ? '✨' : '🌌',
       portraitSrc: 'assets/characters/hero_portrait.jpg',
-      title: `Hero Mana Constellation (${pts.available} ★ Available)`,
-      speaker: `${state.hero.name} Lv.${state.hero.level || 1} — Earn 1 Starlight Point per Level!`,
-      body: 'Weave Starlight Points into 6 fairytale constellations to customize your build (Crit, Parry, Music, Pet/Golem Taming, Loot, or Overdrive):',
-      choices: starChoices,
+      title: activeTab === 'exchange'
+        ? `Starlight Exchange & Astral Infusions (${pts.available} ★ Available)`
+        : `Hero Mana Constellation (${pts.available} ★ Available)`,
+      speaker: `${state.hero.name} Lv.${state.hero.level || 1} — Earn 1 Starlight Point every Level!`,
+      body: activeTab === 'exchange'
+        ? 'Transmute overflow Starlight Points into infinite Astral Infusions or cross-system currencies & materials:'
+        : 'Weave Starlight Points into 6 fairytale constellations, or open Starlight Exchange to spend overflow points across Fa’Diel:',
+      rewardsHtml: walletHtml,
+      choices,
       btnLabel: 'Done',
     });
   }

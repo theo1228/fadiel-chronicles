@@ -187,6 +187,16 @@
       if (parsed.spiritCoins === undefined) parsed.spiritCoins = 1;
       if (!parsed.spiritBlessings) parsed.spiritBlessings = { blessing_vigor: 0, blessing_might: 0, blessing_fortune: 0 };
       if (!parsed.constellation) parsed.constellation = {};
+      if (typeof parsed.starlightSpentOther !== 'number' || !Number.isFinite(parsed.starlightSpentOther) || parsed.starlightSpentOther < 0) {
+        parsed.starlightSpentOther = 0;
+      }
+      if (!parsed.starlightAscension || typeof parsed.starlightAscension !== 'object') {
+        parsed.starlightAscension = { might: 0, vitality: 0, fortune: 0 };
+      } else {
+        if (typeof parsed.starlightAscension.might !== 'number' || parsed.starlightAscension.might < 0) parsed.starlightAscension.might = 0;
+        if (typeof parsed.starlightAscension.vitality !== 'number' || parsed.starlightAscension.vitality < 0) parsed.starlightAscension.vitality = 0;
+        if (typeof parsed.starlightAscension.fortune !== 'number' || parsed.starlightAscension.fortune < 0) parsed.starlightAscension.fortune = 0;
+      }
       if (!Array.isArray(parsed.challengeSeals)) parsed.challengeSeals = [];
       if (!parsed.weaponMastery) parsed.weaponMastery = { sword: 0, spear: 0, hammer: 0, bow: 0, gloves: 0, staff: 0 };
       if (!parsed.errandStats) parsed.errandStats = { kills: 0, combo: 0, craft: 0, spirits: 0 };

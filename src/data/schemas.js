@@ -1184,6 +1184,19 @@
     { id: 'overdrive_heart',icon: '🔥', name: 'Overdrive Heart',    maxRank: 3, atkPerRank: 2, odSecPerRank: 1.5, desc: '+2 Base ATK & +1.5s Overdrive duration per rank' },
   ];
 
+  /** Overflow & Cross-System Starlight Point Exchanges (spend extra Starlight Points beyond the 18-point Constellation cap!) */
+  const STARLIGHT_EXCHANGES = [
+    { id: 'astral_might',            category: 'infusion', cost: 1, icon: '⚔', name: 'Astral Might Infusion',     desc: 'Permanent +2 Base ATK & +2 Music Power (stacks infinitely!)' },
+    { id: 'astral_vitality',         category: 'infusion', cost: 1, icon: '❤', name: 'Astral Vitality Infusion',  desc: 'Permanent +15 Max HP & heal +15 HP (stacks infinitely!)' },
+    { id: 'astral_fortune',          category: 'infusion', cost: 1, icon: '🍀', name: 'Astral Fortune Infusion',  desc: 'Permanent +5% Gold/Loot Bonus & +1% Lucky Crit (stacks!)' },
+    { id: 'exchange_spirit_coins',   category: 'resource', cost: 1, icon: '✨', name: 'Spirit Coin Mint',          desc: 'Transmute 1 ★ into +3 Spirit Coins for Blessings & Star-Forge.' },
+    { id: 'exchange_gold_vault',     category: 'resource', cost: 1, icon: '💰', name: 'Starlight Lucre Hoard',     desc: 'Transmute 1 ★ into +250g Lucre for Tempering, Estates & Shops.' },
+    { id: 'exchange_jumi_shards',    category: 'resource', cost: 1, icon: '💎', name: 'Jumi Prism Shards',         desc: 'Transmute 1 ★ into +3 Jumi Shards for Gem-Core Polishing & Fusion.' },
+    { id: 'exchange_astral_petals',  category: 'resource', cost: 1, icon: '🌸', name: 'Labyrinth Astral Petals',   desc: 'Transmute 1 ★ into +25 Astral Petals for Mana Tree Mastery.' },
+    { id: 'exchange_kitchen_orchard',category: 'resource', cost: 1, icon: '🍲', name: 'Orchard & Pantry Harvest',  desc: 'Transmute 1 ★ into +4 Pantry Spices, +2 Produce & +25% Orchard Growth.' },
+    { id: 'exchange_forge_bundle',   category: 'resource', cost: 2, icon: '⚒', name: 'Mythic Forge & 8-Spirit Pack', desc: 'Transmute 2 ★ into +1 Mythril, Dragonbone, Star Quartz, Astral Gem & +1 of all 8 Spirit Essences!' },
+  ];
+
   /** Step 24: Optional Risk-Reward Storybook Challenge Seals (Stackable Mutators!) */
   const CHALLENGE_SEALS = [
     { id: 'swift_foes',     icon: '⚡', name: 'Seal of Gale',      goldBonusPct: 25, xpBonusPct: 25, desc: 'Foes move +25% faster -> +25% Gold & XP' },
@@ -1725,6 +1738,7 @@
     SPIRIT_BLESSINGS,
     ACHIEVEMENTS,
     CONSTELLATION_STARS,
+    STARLIGHT_EXCHANGES,
     CHALLENGE_SEALS,
     MANA_WEATHER,
     ARENA_PROPS,

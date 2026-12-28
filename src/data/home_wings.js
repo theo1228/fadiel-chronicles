@@ -200,11 +200,14 @@
       }
     }
 
-    // 2. Forge: Constellation Star Points available
+    // 2. Forge: Constellation & Starlight Exchange Points available
     if (LandMake && typeof LandMake.getAvailableStarPoints === 'function') {
       const pts = LandMake.getAvailableStarPoints(state);
       if (pts && pts.available > 0) {
-        addBadge('btn-constellation', pts.available, `${pts.available} unspent Star Point${pts.available > 1 ? 's' : ''}!`);
+        const hint = pts.treeMaxed
+          ? `${pts.available} Starlight Point${pts.available > 1 ? 's' : ''} ready for Starlight Exchange & Astral Infusions!`
+          : `${pts.available} unspent Starlight Point${pts.available > 1 ? 's' : ''} ready for Constellation or Starlight Exchange!`;
+        addBadge('btn-constellation', pts.available, hint);
       }
     }
 

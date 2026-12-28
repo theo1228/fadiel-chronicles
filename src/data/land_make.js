@@ -273,6 +273,8 @@
       spiritCoins: 1,
       spiritBlessings: { blessing_vigor: 0, blessing_might: 0, blessing_fortune: 0 },
       constellation: {},
+      starlightSpentOther: 0,
+      starlightAscension: { might: 0, vitality: 0, fortune: 0 },
       challengeSeals: [],
       weaponMastery: { sword: 0, spear: 0, hammer: 0, bow: 0, gloves: 0, staff: 0 },
       errandStats: { kills: 0, combo: 0, craft: 0, spirits: 0, reactions: 0, spiritCalls: 0 },
@@ -3744,30 +3746,41 @@
     };
   }
 
-  /** Step 23: Hero Mana Constellation Skill Tree — 1 Starlight Point per Hero Level (+1 starter point!) */
+  /** Step 23: Hero Mana Constellation Skill Tree + Overflow Starlight Exchanges (1 ★ per Hero Level!) */
   function getAvailableStarPoints(state) {
     const total = (state.hero && state.hero.level) || 1;
-    const spent = Object.values(state.constellation || {}).reduce((acc, v) => acc + (v || 0), 0);
-    return { total, spent, available: Math.max(0, total - spent) };
+    const maxTreePoints = (Schemas.CONSTELLATION_STARS || []).reduce((acc, s) => acc + (s.maxRank || 3), 0);
+    const treeSpent = Object.values(state.constellation || {}).reduce((acc, v) => acc + (v || 0), 0);
+    const otherSpent = Math.max(0, Number(state.starlightSpentOther || 0));
+    const spent = treeSpent + otherSpent;
+    const treeMaxed = maxTreePoints > 0 && treeSpent >= maxTreePoints;
+    return { total, spent, treeSpent, otherSpent, maxTreePoints, treeMaxed, available: Math.max(0, total - spent) };
   }
 
   function summarizeConstellation(state) {
     const c = state.constellation || {};
-    let atkBonus = 0;
-    let critBonus = 0;
-    let hpBonus = 0;
+    const asc = (state.starlightAscension && typeof state.starlightAscension === 'object')
+      ? state.starlightAscension
+      : { might: 0, vitality: 0, fortune: 0 };
+    const ascMight = Math.max(0, Number(asc.might || 0));
+    const ascVitality = Math.max(0, Number(asc.vitality || 0));
+    const ascFortune = Math.max(0, Number(asc.fortune || 0));
+    let atkBonus = ascMight * 2;
+    let critBonus = ascFortune * 0.01;
+    let treeHpBonus = 0;
+    const ascensionHpBonus = ascVitality * 15;
     let parryBonus = 0;
-    let instBonus = 0;
+    let instBonus = ascMight * 2;
     let stMult = 1.0;
     let allyAtkMult = 1.0;
-    let lootBonus = 0;
+    let lootBonus = ascFortune * 5;
     let odSecBonus = 0;
     for (const star of Schemas.CONSTELLATION_STARS || []) {
       const rank = c[star.id] || 0;
       if (rank <= 0) continue;
       if (star.atkPerRank) atkBonus += star.atkPerRank * rank;
       if (star.critPerRank) critBonus += star.critPerRank * rank;
-      if (star.hpPerRank) hpBonus += star.hpPerRank * rank;
+      if (star.hpPerRank) treeHpBonus += star.hpPerRank * rank;
       if (star.parryPerRank) parryBonus += star.parryPerRank * rank;
       if (star.instPerRank) instBonus += star.instPerRank * rank;
       if (star.stPerRank) stMult += star.stPerRank * rank;
@@ -3775,7 +3788,20 @@
       if (star.lootPerRank) lootBonus += star.lootPerRank * rank;
       if (star.odSecPerRank) odSecBonus += star.odSecPerRank * rank;
     }
-    return { atkBonus, critBonus, hpBonus, parryBonus, instBonus, stMult, allyAtkMult, lootBonus, odSecBonus };
+    return {
+      atkBonus,
+      critBonus,
+      hpBonus: treeHpBonus + ascensionHpBonus,
+      treeHpBonus,
+      ascensionHpBonus,
+      parryBonus,
+      instBonus,
+      stMult,
+      allyAtkMult,
+      lootBonus,
+      odSecBonus,
+      ascension: { might: ascMight, vitality: ascVitality, fortune: ascFortune },
+    };
   }
 
   function allocateConstellationStar(state, starId) {
@@ -3795,10 +3821,105 @@
     return { ok: true, star, rank: cur + 1 };
   }
 
+  function spendStarlightExchange(state, exchangeId) {
+    const ex = (Schemas.STARLIGHT_EXCHANGES || []).find((e) => e.id === exchangeId);
+    if (!ex) return { ok: false, reason: 'Unknown Starlight Exchange.' };
+    const cost = Math.max(1, Number(ex.cost || 1));
+    const pts = getAvailableStarPoints(state);
+    if (pts.available < cost) {
+      return { ok: false, reason: `Need ${cost} ★ Starlight Point${cost > 1 ? 's' : ''} (${pts.available} available).` };
+    }
+    if (!state.starlightAscension || typeof state.starlightAscension !== 'object') {
+      state.starlightAscension = { might: 0, vitality: 0, fortune: 0 };
+    }
+    state.starlightSpentOther = Math.max(0, Number(state.starlightSpentOther || 0)) + cost;
+
+    let rewardText = '';
+    if (ex.id === 'astral_might') {
+      state.starlightAscension.might = (state.starlightAscension.might || 0) + 1;
+      rewardText = `Astral Might Lv.${state.starlightAscension.might} (+2 ATK & +2 Music Power)`;
+    } else if (ex.id === 'astral_vitality') {
+      state.starlightAscension.vitality = (state.starlightAscension.vitality || 0) + 1;
+      if (state.hero) {
+        state.hero.maxHp += 15;
+        state.hero.hp = Math.min(state.hero.maxHp, (state.hero.hp || 0) + 15);
+      }
+      rewardText = `Astral Vitality Lv.${state.starlightAscension.vitality} (+15 Max HP)`;
+    } else if (ex.id === 'astral_fortune') {
+      state.starlightAscension.fortune = (state.starlightAscension.fortune || 0) + 1;
+      rewardText = `Astral Fortune Lv.${state.starlightAscension.fortune} (+5% Loot & +1% Crit)`;
+    } else if (ex.id === 'exchange_spirit_coins') {
+      state.spiritCoins = (state.spiritCoins || 0) + 3;
+      rewardText = '+3 ✨ Spirit Coins';
+    } else if (ex.id === 'exchange_gold_vault') {
+      state.gold = (state.gold || 0) + 250;
+      rewardText = '+250g 💰 Lucre';
+    } else if (ex.id === 'exchange_jumi_shards') {
+      if (!state.jumiWorkshop && JumiWorkshop && JumiWorkshop.createDefaultJumiState) {
+        state.jumiWorkshop = JumiWorkshop.createDefaultJumiState();
+      }
+      if (!state.jumiWorkshop) state.jumiWorkshop = { shards: 0, totalShardsFound: 0 };
+      state.jumiWorkshop.shards = (state.jumiWorkshop.shards || 0) + 3;
+      state.jumiWorkshop.totalShardsFound = (state.jumiWorkshop.totalShardsFound || 0) + 3;
+      rewardText = '+3 💎 Jumi Prism Shards';
+    } else if (ex.id === 'exchange_astral_petals') {
+      if (!state.manaLabyrinth && ManaLabyrinth && ManaLabyrinth.createDefaultLabyrinthState) {
+        state.manaLabyrinth = ManaLabyrinth.createDefaultLabyrinthState();
+      }
+      if (!state.manaLabyrinth) state.manaLabyrinth = { astralPetals: 0, totalPetalsEarned: 0 };
+      state.manaLabyrinth.astralPetals = (state.manaLabyrinth.astralPetals || 0) + 25;
+      state.manaLabyrinth.totalPetalsEarned = (state.manaLabyrinth.totalPetalsEarned || 0) + 25;
+      rewardText = '+25 🌸 Labyrinth Astral Petals';
+    } else if (ex.id === 'exchange_kitchen_orchard') {
+      if (!state.hearthKitchen && HearthKitchen && HearthKitchen.createDefaultKitchenState) {
+        state.hearthKitchen = HearthKitchen.createDefaultKitchenState();
+      }
+      if (!state.hearthKitchen) state.hearthKitchen = { pantrySpices: 0 };
+      state.hearthKitchen.pantrySpices = (state.hearthKitchen.pantrySpices || 0) + 4;
+      if (state.orchard) {
+        state.orchard.produce = (state.orchard.produce || 0) + 2;
+        state.orchard.ripeness = Math.min(100, (state.orchard.ripeness || 0) + 25);
+        if (state.orchard.produceBag && typeof state.orchard.produceBag === 'object') {
+          const bagKeys = Object.keys(state.orchard.produceBag);
+          if (bagKeys.length > 0) {
+            const k1 = bagKeys[(state.starlightSpentOther) % bagKeys.length];
+            const k2 = bagKeys[(state.starlightSpentOther + 3) % bagKeys.length];
+            state.orchard.produceBag[k1] = (state.orchard.produceBag[k1] || 0) + 1;
+            state.orchard.produceBag[k2] = (state.orchard.produceBag[k2] || 0) + 1;
+          }
+        }
+      }
+      rewardText = '+4 🍲 Pantry Spices, +2 Produce & +25% Orchard Growth';
+    } else if (ex.id === 'exchange_forge_bundle') {
+      if (!state.forgeMaterials) state.forgeMaterials = {};
+      if (!state.materials) state.materials = {};
+      if (!state.spiritEssences) state.spiritEssences = {};
+      state.forgeMaterials.mythril = (state.forgeMaterials.mythril || 0) + 1;
+      state.forgeMaterials.dragonbone = (state.forgeMaterials.dragonbone || 0) + 1;
+      state.materials.star_quartz = (state.materials.star_quartz || 0) + 1;
+      state.materials.astral_gem = (state.materials.astral_gem || 0) + 1;
+      for (const sp of Schemas.MANA_SPIRITS || ['wisp', 'shade', 'dryad', 'aura', 'sala', 'gnome', 'jinn', 'undine']) {
+        state.spiritEssences[sp] = (state.spiritEssences[sp] || 0) + 1;
+      }
+      rewardText = '+1 Mythril, Dragonbone, Star Quartz, Astral Gem & +1 of all 8 Spirit Essences';
+    }
+
+    if (Array.isArray(state.diary)) {
+      state.diary.push(`🌌 Starlight Transmutation (-${cost} ★): ${ex.icon} ${rewardText}!`);
+    }
+    return {
+      ok: true,
+      exchange: ex,
+      cost,
+      rewardText,
+      remaining: getAvailableStarPoints(state).available,
+    };
+  }
+
   function respecConstellation(state) {
     const oldCon = summarizeConstellation(state);
-    if (oldCon.hpBonus > 0) {
-      state.hero.maxHp = Math.max(80, state.hero.maxHp - oldCon.hpBonus);
+    if (oldCon.treeHpBonus > 0) {
+      state.hero.maxHp = Math.max(80, state.hero.maxHp - oldCon.treeHpBonus);
       state.hero.hp = Math.min(state.hero.hp, state.hero.maxHp);
     }
     state.constellation = {};
@@ -3998,6 +4119,7 @@
     getAvailableStarPoints,
     summarizeConstellation,
     allocateConstellationStar,
+    spendStarlightExchange,
     respecConstellation,
     toggleChallengeSeal,
     summarizeChallengeSeals,

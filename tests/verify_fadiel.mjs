@@ -6894,4 +6894,91 @@ check(
   'regression_all_feature_modals_fixed_overlay_and_story_modal_on_top'
 );
 
+// Feature test: Overflow Constellation Starlight Points -> Astral Infusions & Cross-System Exchanges (Save v7 + Exploit-Proof Respec)
+const slState = LandMake.createInitialGameState();
+slState.hero.level = 28; // 18 max Constellation tree points + 10 overflow Starlight Points!
+for (const star of Schemas.CONSTELLATION_STARS) {
+  for (let r = 0; r < star.maxRank; r++) {
+    const rAlloc = LandMake.allocateConstellationStar(slState, star.id);
+    if (!rAlloc.ok) throw new Error(`Failed allocating ${star.id}: ${rAlloc.reason}`);
+  }
+}
+const slPtsMaxed = LandMake.getAvailableStarPoints(slState);
+const slStatsBefore = LandMake.getEffectiveHeroStats(slState);
+const slHpBefore = slState.hero.maxHp;
+const slGoldBefore = slState.gold;
+const slCoinsBefore = slState.spiritCoins;
+const slShardsBefore = slState.jumiWorkshop.shards;
+const slPetalsBefore = slState.manaLabyrinth.astralPetals;
+const slSpicesBefore = slState.hearthKitchen.pantrySpices;
+const slMythrilBefore = slState.forgeMaterials.mythril || 0;
+const slWispBefore = slState.spiritEssences.wisp || 0;
+
+const exMight = LandMake.spendStarlightExchange(slState, 'astral_might');
+const exVit = LandMake.spendStarlightExchange(slState, 'astral_vitality');
+const exFort = LandMake.spendStarlightExchange(slState, 'astral_fortune');
+const exCoins = LandMake.spendStarlightExchange(slState, 'exchange_spirit_coins');
+const exGold = LandMake.spendStarlightExchange(slState, 'exchange_gold_vault');
+const exShards = LandMake.spendStarlightExchange(slState, 'exchange_jumi_shards');
+const exPetals = LandMake.spendStarlightExchange(slState, 'exchange_astral_petals');
+const exKitchen = LandMake.spendStarlightExchange(slState, 'exchange_kitchen_orchard');
+const exForge = LandMake.spendStarlightExchange(slState, 'exchange_forge_bundle'); // 2 stars -> total 10 overflow stars spent!
+const exOverdraft = LandMake.spendStarlightExchange(slState, 'exchange_gold_vault'); // Should fail with 0 left!
+
+const slPtsAfter = LandMake.getAvailableStarPoints(slState);
+const slStatsAfter = LandMake.getEffectiveHeroStats(slState);
+
+// Respec must ONLY refund the 18 Constellation Tree stars and MUST keep permanent exchanges & Astral Vitality HP!
+const slRespec = LandMake.respecConstellation(slState);
+const slPtsAfterRespec = LandMake.getAvailableStarPoints(slState);
+
+// Save Schema v7 round-trip preserves starlightSpentOther & starlightAscension (and backfills legacy saves)
+const slSaved = LandMake.serializeGameState(slState);
+const slLoaded = LandMake.deserializeGameState(slSaved, { silent: true });
+const slLegacyObj = JSON.parse(slSaved);
+delete slLegacyObj.starlightSpentOther;
+delete slLegacyObj.starlightAscension;
+const slBackfilled = LandMake.deserializeGameState(JSON.stringify(slLegacyObj), { silent: true });
+check(
+  slPtsMaxed.treeMaxed === true &&
+    slPtsMaxed.treeSpent === 18 &&
+    slPtsMaxed.available === 10 &&
+    exMight.ok &&
+    exVit.ok &&
+    exFort.ok &&
+    exCoins.ok &&
+    exGold.ok &&
+    exShards.ok &&
+    exPetals.ok &&
+    exKitchen.ok &&
+    exForge.ok &&
+    exOverdraft.ok === false &&
+    slPtsAfter.available === 0 &&
+    slPtsAfter.otherSpent === 10 &&
+    slStatsAfter.totalAtk === slStatsBefore.totalAtk + 2 &&
+    slStatsAfter.dayLootBonus === slStatsBefore.dayLootBonus + 5 &&
+    slStatsAfter.instBonus === slStatsBefore.instBonus + 2 &&
+    Math.round((slStatsAfter.critChance - slStatsBefore.critChance) * 100) === 1 &&
+    slState.hero.maxHp === slHpBefore + 15 - 30 && // +15 vitality, then -30 iron_buckler on respec!
+    slState.gold === slGoldBefore + 250 &&
+    slState.spiritCoins === slCoinsBefore + 3 &&
+    slState.jumiWorkshop.shards === slShardsBefore + 3 &&
+    slState.manaLabyrinth.astralPetals === slPetalsBefore + 25 &&
+    slState.hearthKitchen.pantrySpices === slSpicesBefore + 4 &&
+    slState.forgeMaterials.mythril === slMythrilBefore + 1 &&
+    slState.spiritEssences.wisp === slWispBefore + 1 &&
+    slRespec.ok &&
+    slPtsAfterRespec.available === 18 &&
+    slPtsAfterRespec.otherSpent === 10 &&
+    slLoaded.ok &&
+    slLoaded.state.starlightSpentOther === 10 &&
+    slLoaded.state.starlightAscension.might === 1 &&
+    slLoaded.state.starlightAscension.vitality === 1 &&
+    slLoaded.state.starlightAscension.fortune === 1 &&
+    slBackfilled.ok &&
+    slBackfilled.state.starlightSpentOther === 0 &&
+    slBackfilled.state.starlightAscension.might === 0,
+  'constellation_overflow_starlight_exchanges_astral_infusions_and_respec_safety'
+);
+
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);
