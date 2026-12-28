@@ -6875,4 +6875,23 @@ check(
   'regression_gamepad_return_to_combat_clears_modal_focus_and_restores_battle_layer'
 );
 
+// Regression test: All feature modals (incl. Seasonal Festivals) use fixed overlay CSS & Story Modal sits above them (z-index 90 > 80)
+const regHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const regModalIds = [...regHtml.matchAll(/id="([a-z0-9-]+-modal)"/g)].map((m) => m[1]);
+const regFixedBlockMatch = regHtml.match(/#pause-settings-modal[^{]*\{[\s\S]*?\}/);
+const regFixedCss = regFixedBlockMatch ? regFixedBlockMatch[0] : '';
+const regStoryZMatch = regHtml.match(/#story-modal\s*\{[\s\S]*?z-index:\s*(\d+)/);
+const regFixedZMatch = regFixedCss.match(/z-index:\s*(\d+)/);
+const regMissingFixed = regModalIds.filter(
+  (id) => id !== 'story-modal' && id !== 'ring-deck-modal' && !regFixedCss.includes(`#${id}`)
+);
+check(
+  regModalIds.includes('seasonal-festivals-modal') &&
+    regMissingFixed.length === 0 &&
+    regStoryZMatch &&
+    regFixedZMatch &&
+    Number(regStoryZMatch[1]) > Number(regFixedZMatch[1]),
+  'regression_all_feature_modals_fixed_overlay_and_story_modal_on_top'
+);
+
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

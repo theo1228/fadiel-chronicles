@@ -577,7 +577,7 @@
     prevRStickDir = '';
   }
 
-  function closeAllOverlayModalsForCombat() {
+  function closeAllOverlayModalsForCombat(exceptModal = null) {
     const modals = [
       el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
       el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
@@ -592,7 +592,7 @@
       el.ringLandModal, el.pauseSettingsModal, el.ringDeckModal,
     ];
     for (const m of modals) {
-      if (m && !m.classList.contains('hidden')) m.classList.add('hidden');
+      if (m && m !== exceptModal && !m.classList.contains('hidden')) m.classList.add('hidden');
     }
   }
 
@@ -3765,6 +3765,7 @@
 
   function openSpireBlessingDraftModal(draft) {
     if (!draft || !Array.isArray(draft.choices) || !activeCombat) return;
+    closeAllOverlayModalsForCombat();
     keysDown.clear();
     edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
     p2EdgeActions.light = p2EdgeActions.heavy = p2EdgeActions.dash = false;
@@ -7331,6 +7332,7 @@
     if (!DailyChallenges) return;
     const dSum = LandMake.summarizeDailyChallenges(state);
     closeDailyBoardModal();
+    closeAllOverlayModalsForCombat();
     audio.playColiseumStart();
     activeEncounterArtifactId = 'endless_mana_spire';
     activeCombat = new Combat25D({
@@ -7467,9 +7469,7 @@
 
   function openDailyBoardModal() {
     if (!el.dailyBoardModal || !DailyChallenges) return;
-    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
-      el.pauseSettingsModal.classList.add('hidden');
-    }
+    closeAllOverlayModalsForCombat(el.dailyBoardModal);
     renderDailyBoardModal();
     el.dailyBoardModal.classList.remove('hidden');
     audio.duckMusic(true);
@@ -12093,9 +12093,7 @@
   function openSeasonalFestivalsModal(tab) {
     if (!el.seasonalFestivalsModal || !SeasonalFestivals) return;
     if (tab) festActiveTab = tab;
-    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
-      el.pauseSettingsModal.classList.add('hidden');
-    }
+    closeAllOverlayModalsForCombat(el.seasonalFestivalsModal);
     renderSeasonalFestivalsModal();
     el.seasonalFestivalsModal.classList.remove('hidden');
     audio.duckMusic(true);
@@ -13146,6 +13144,7 @@
   if (GamepadUI && GamepadUI.GamepadMenuController) {
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
+        if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft && el.modal && !el.modal.classList.contains('hidden')) return 'modal';
         if (el.treasureMuseumModal && !el.treasureMuseumModal.classList.contains('hidden')) return 'pause';
         if (el.loreCompendiumModal && !el.loreCompendiumModal.classList.contains('hidden')) return 'pause';
         if (el.photoStudioModal && !el.photoStudioModal.classList.contains('hidden')) return 'pause';
