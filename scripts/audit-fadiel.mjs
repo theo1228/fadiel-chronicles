@@ -106,6 +106,7 @@ const loadOrder = [
   'data/armor_smithy.js',
   'data/boss_crucible.js',
   'data/bond_parlor.js',
+  'data/mana_greenhouse.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -127,7 +128,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaGreenhouse, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1355,6 +1356,33 @@ assertCheck(
     mainJsSrc.includes("target === 'bond_parlor'") &&
     gamepadUiSrc.includes('bond-parlor-modal'),
   'Story Guest Bond Parlor & EX Dual-Unite Arts parity (8/8 2-Choice Vignettes, 8 EX Dual-Unites & VFX, 3 Milestones, Hearth SVG, Save v7, UI & Gamepad)'
+);
+
+// 55. Trent's 3x3 Botanical Mana Greenhouse Parity Gate (9-Plot 3x3 Grid, 4 Seeds, 8 Spirit Dews, 12 Rare Hybrids, Active Combat Dew, 3 Milestones, SVG Diorama, Save v7, UI & Gamepad)
+assertCheck(
+  Boolean(ManaGreenhouse) &&
+    ManaGreenhouse.GRID_SIZE === 3 &&
+    ManaGreenhouse.PLOT_COUNT === 9 &&
+    Array.isArray(ManaGreenhouse.BASE_SEEDS) &&
+    ManaGreenhouse.BASE_SEEDS.length === 4 &&
+    Array.isArray(ManaGreenhouse.SPIRIT_DEWS) &&
+    ManaGreenhouse.SPIRIT_DEWS.length === 8 &&
+    Array.isArray(ManaGreenhouse.HYBRIDS) &&
+    ManaGreenhouse.HYBRIDS.length === 12 &&
+    Array.isArray(ManaGreenhouse.BOTANIST_MILESTONES) &&
+    ManaGreenhouse.BOTANIST_MILESTONES.length === 3 &&
+    typeof ManaGreenhouse.buildGreenhouseSvg === 'function' &&
+    typeof ManaGreenhouse.harvestAllRipe === 'function' &&
+    typeof ManaGreenhouse.distillBotanicalDew === 'function' &&
+    saveSchemaSrc.includes('manaGreenhouse') &&
+    combatJsSrc.includes('getGreenhouseDewHudSnapshot') &&
+    rendererJsSrc.includes('getGreenhouseDewHudSnapshot') &&
+    indexHtml.includes('id="mana-greenhouse-modal"') &&
+    indexHtml.includes('id="btn-mana-greenhouse"') &&
+    mainJsSrc.includes('openManaGreenhouseModal') &&
+    mainJsSrc.includes("target === 'mana_greenhouse'") &&
+    gamepadUiSrc.includes('mana-greenhouse-modal'),
+  "Trent's 3x3 Botanical Mana Greenhouse parity (9 Plots, 4 Seeds, 8 Spirit Dews, 12 Hybrids, Combat Dew HUD, 3 Milestones, SVG Diorama, Save v7, UI & Gamepad)"
 );
 
 // Print summary

@@ -538,6 +538,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const ghModal = document.getElementById('mana-greenhouse-modal');
+        if (ghModal && !ghModal.classList.contains('hidden')) return ghModal;
         const parlorModal = document.getElementById('bond-parlor-modal');
         if (parlorModal && !parlorModal.classList.contains('hidden')) return parlorModal;
         const bcModal = document.getElementById('boss-crucible-modal');

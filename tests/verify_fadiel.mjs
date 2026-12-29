@@ -78,6 +78,7 @@ for (const rel of [
   'data/armor_smithy.js',
   'data/boss_crucible.js',
   'data/bond_parlor.js',
+  'data/mana_greenhouse.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -130,6 +131,7 @@ const BossSouls = sandbox.LOM.BossSouls;
 const ArmorSmithy = sandbox.LOM.ArmorSmithy;
 const BossCrucible = sandbox.LOM.BossCrucible;
 const BondParlor = sandbox.LOM.BondParlor;
+const ManaGreenhouse = sandbox.LOM.ManaGreenhouse;
 const StarForge = sandbox.LOM.StarForge;
 const HallOfFame = sandbox.LOM.HallOfFame;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
@@ -7553,6 +7555,79 @@ check(
     parlorBackfilled.ok &&
     Object.keys(parlorBackfilled.state.bondParlor.completed).length === 0,
   'bond_parlor_8_heart_to_hearts_keepsakes_ex_dual_unite_encore_vfx_hearth_svg_and_save_v7'
+);
+
+// Feature test: Trent's 3x3 Botanical Mana Greenhouse (4 Base Seeds, Adjacent Cross-Pollination, Spirit Dew Mutations, Rest/Water Growth, Active 4-Battle Dew Blessing + 2.5D HUD, 3x3 SVG & Save v7)
+const mghState = LandMake.createInitialGameState();
+const mghInitStats = LandMake.getEffectiveHeroStats(mghState);
+const mghCleanLv1 =
+  mghInitStats.greenhouseBonusAtk === 0 &&
+  mghInitStats.greenhouseBonusHp === 0 &&
+  mghState.manaGreenhouse.plots.length === 9;
+
+// Plant adjacent Sunseed (plot 0) + Ember Root (plot 1) -> Solaris Firefruit cross-pollination!
+// Plant Starlight Spore (plot 4) and water with Wisp Dew -> World-Tree Golden Seed Spirit mutation!
+mghState.gold = 2000;
+const mghP0 = LandMake.plantGreenhousePlot(mghState, 0, 'sunseed');
+const mghP1 = LandMake.plantGreenhousePlot(mghState, 1, 'ember_root');
+const mghP4 = LandMake.plantGreenhousePlot(mghState, 4, 'starlight_spore');
+// Water plot 4 with Wisp Dew (+50% -> 75%), then Rest at Home (+50% to all -> 100% ripe on plot 4, 75% on 0 & 1), then Water All (+50% -> all 100% ripe!)
+const mghW4 = LandMake.waterGreenhousePlot(mghState, 4, 'wisp');
+LandMake.restAtHome(mghState);
+LandMake.waterAllGreenhousePlots(mghState, null);
+const mghHarvAll = LandMake.harvestAllGreenhouseRipe(mghState);
+
+// Distill World-Tree Ambrosia Dew (4 battles -> +12 ATK, +40 Max HP, +12% Boss DMG, +20 HP Room Heal!)
+const mghDew = LandMake.distillBotanicalDew(mghState, 'hyb_worldtree_seed');
+const mghDewStats = LandMake.getEffectiveHeroStats(mghState);
+
+// Live 2.5D Combat: Dew HUD snapshot & HP boost active
+const mghFight = new Combat25D({
+  encounterId: 'whispering_woods_1',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, dominantElement: 'light' },
+  heroStats: mghDewStats,
+  hero: mghState.hero,
+  corral: mghState.corral,
+  golem: mghState.golem,
+});
+const mghHudSnap = mghFight.getGreenhouseDewHudSnapshot();
+const mghSvg = ManaGreenhouse.buildGreenhouseSvg(mghState, 0);
+
+// Consume 1 Dew battle charge -> 3 left
+LandMake.consumeGreenhouseDewBattle(mghState);
+
+// Save Schema v7 round-trip & legacy backfill
+const mghSer = LandMake.serializeGameState(mghState);
+const mghDeser = LandMake.deserializeGameState(mghSer, { silent: true });
+const mghLegacyObj = JSON.parse(mghSer);
+delete mghLegacyObj.manaGreenhouse;
+const mghBackfilled = LandMake.deserializeGameState(JSON.stringify(mghLegacyObj), { silent: true });
+
+check(
+  mghCleanLv1 &&
+    mghP0.ok &&
+    mghP1.ok &&
+    mghP4.ok &&
+    mghW4.ok &&
+    mghHarvAll.ok &&
+    mghHarvAll.count === 3 &&
+    mghState.manaGreenhouse.discovered.hyb_solar_pepper >= 1 &&
+    mghState.manaGreenhouse.discovered.hyb_worldtree_seed >= 1 &&
+    mghDew.ok &&
+    mghDewStats.greenhouseBonusAtk === 12 &&
+    mghDewStats.greenhouseBonusHp === 40 &&
+    mghDewStats.greenhouseBossDmgPct === 12 &&
+    Boolean(mghHudSnap) &&
+    mghHudSnap.id === 'hyb_worldtree_seed' &&
+    mghHudSnap.battlesLeft === 4 &&
+    mghState.manaGreenhouse.activeDew.battlesLeft === 3 &&
+    mghSvg.includes('<svg') &&
+    mghSvg.includes('data-gh-plot="8"') &&
+    mghDeser.ok &&
+    mghDeser.state.manaGreenhouse.activeDew.hybridId === 'hyb_worldtree_seed' &&
+    mghBackfilled.ok &&
+    mghBackfilled.state.manaGreenhouse.plots.length === 9,
+  'mana_greenhouse_3x3_crossbreed_spirit_mutations_rest_growth_combat_dew_svg_and_save_v7'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

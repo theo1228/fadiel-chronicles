@@ -230,6 +230,11 @@
       ? require('./bond_parlor.js')
       : (root.LOM && root.LOM.BondParlor) || null;
 
+  const ManaGreenhouse =
+    typeof module !== 'undefined' && module.exports
+      ? require('./mana_greenhouse.js')
+      : (root.LOM && root.LOM.ManaGreenhouse) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -559,6 +564,12 @@
       bondParlor: BondParlor ? BondParlor.createDefaultBondParlorState() : {
         completed: {},
         totalExUnites: 0,
+      },
+      manaGreenhouse: ManaGreenhouse ? ManaGreenhouse.createDefaultManaGreenhouseState() : {
+        plots: Array.from({ length: 9 }, () => ({ seedId: null, growth: 0, spiritDew: null })),
+        discovered: {},
+        activeDew: null,
+        totalHarvests: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -2519,6 +2530,9 @@
     const bondParlorBonuses = BondParlor && typeof BondParlor.getBondParlorBonuses === 'function'
       ? BondParlor.getBondParlorBonuses(state)
       : { completedCount: 0, totalGuests: 8, awakenedGuestIds: [], atkBonus: 0, hpBonus: 0, allyAtkPct: 0, bossDmgPct: 0, exMap: {} };
+    const greenhouseBonuses = ManaGreenhouse && typeof ManaGreenhouse.getGreenhouseBonuses === 'function'
+      ? ManaGreenhouse.getGreenhouseBonuses(state)
+      : { discoveredCount: 0, totalHybrids: 12, activeDew: null, atkBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, hpRegen: 0, lootBonusPct: 0, orchardHealPct: 0, bossDmgPct: 0, roomHeal: 0, burnChance: 0 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2554,6 +2568,7 @@
       (armorSmithyBonuses.atkBonus || 0) +
       (crucibleBonuses.atkBonus || 0) +
       (bondParlorBonuses.atkBonus || 0) +
+      (greenhouseBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2687,17 +2702,21 @@
       bondParlorBonusHp: bondParlorBonuses.hpBonus || 0,
       bondParlorBossDmgPct: bondParlorBonuses.bossDmgPct || 0,
       bondParlorProfile: bondParlorBonuses,
+      greenhouseBonusAtk: greenhouseBonuses.atkBonus || 0,
+      greenhouseBonusHp: greenhouseBonuses.hpBonus || 0,
+      greenhouseBossDmgPct: greenhouseBonuses.bossDmgPct || 0,
+      greenhouseProfile: greenhouseBonuses,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
-      orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0) + (villageBonuses.orchardHealPct || 0) + (festivalBonuses.orchardHealPct || 0),
+      orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0) + (villageBonuses.orchardHealPct || 0) + (festivalBonuses.orchardHealPct || 0) + (greenhouseBonuses.orchardHealPct || 0),
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
       totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0) + (museumBonuses.defBonus || 0) + (classBonuses.defBonus || 0) + (armorSmithyBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0) + (classBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0) + (classBonuses.critBonus || 0) + (greenhouseBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -2730,6 +2749,7 @@
         (1 + (spellBonuses.stMultBonus || 0)) *
         (1 + (bossSoulBonuses.stMultBonus || 0)) *
         (1 + (armorSmithyBonuses.stMultBonus || 0)) *
+        (1 + (greenhouseBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -2753,11 +2773,11 @@
         (1 + (classBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
       instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (classBonuses.instBonus || 0) + (spellBonuses.instBonus || 0) + (bossSoulBonuses.instBonus || 0) + (armorSmithyBonuses.instBonus || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (museumBonuses.lootBonusPct || 0) + (classBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (museumBonuses.lootBonusPct || 0) + (classBonuses.lootBonusPct || 0) + (greenhouseBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (hofBonuses.parryBonus || 0) + (classBonuses.parryBonus || 0) + (armorSmithyBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + ((estateBonuses.companionDmgPct || 0) + (bondParlorBonuses.allyAtkPct || 0)) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
-      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0) + (villageBonuses.hpRegen || 0) + (concertBonuses.hpRegen || 0) + (festivalBonuses.hpRegen || 0) + (classBonuses.hpRegen || 0) + (armorSmithyBonuses.hpRegen || 0)).toFixed(2)),
+      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0) + (villageBonuses.hpRegen || 0) + (concertBonuses.hpRegen || 0) + (festivalBonuses.hpRegen || 0) + (classBonuses.hpRegen || 0) + (armorSmithyBonuses.hpRegen || 0) + (greenhouseBonuses.hpRegen || 0)).toFixed(2)),
       guestHpRegen: Number((guestAura.hpRegen || 0).toFixed(2)),
       noFutureMode: Boolean(state.noFutureMode),
       challengeSeals: Array.isArray(state.challengeSeals) ? state.challengeSeals.slice() : [],
@@ -3526,6 +3546,9 @@
   function restAtHome(state) {
     state.hero.hp = state.hero.maxHp;
     advanceManaDay(state);
+    if (ManaGreenhouse && typeof ManaGreenhouse.advanceGreenhouseGrowth === 'function') {
+      ManaGreenhouse.advanceGreenhouseGrowth(state, 50);
+    }
     return state.hero.hp;
   }
 
@@ -3606,6 +3629,7 @@
         ArmorSmithy,
         BossCrucible,
         BondParlor,
+        ManaGreenhouse,
       },
       options
     );
@@ -3813,6 +3837,63 @@
       return { ok: false, reason: 'Bond Parlor unavailable.' };
     }
     return BondParlor.completeHeartToHeart(state, guestId, choiceId);
+  }
+
+  function summarizeManaGreenhouse(state) {
+    if (!ManaGreenhouse || typeof ManaGreenhouse.summarizeManaGreenhouse !== 'function') return null;
+    return ManaGreenhouse.summarizeManaGreenhouse(state);
+  }
+
+  function plantGreenhousePlot(state, idx, seedId) {
+    if (!ManaGreenhouse || typeof ManaGreenhouse.plantPlot !== 'function') {
+      return { ok: false, reason: 'Mana Greenhouse unavailable.' };
+    }
+    return ManaGreenhouse.plantPlot(state, idx, seedId);
+  }
+
+  function waterGreenhousePlot(state, idx, spiritId) {
+    if (!ManaGreenhouse || typeof ManaGreenhouse.waterPlot !== 'function') {
+      return { ok: false, reason: 'Mana Greenhouse unavailable.' };
+    }
+    return ManaGreenhouse.waterPlot(state, idx, spiritId);
+  }
+
+  function waterAllGreenhousePlots(state, spiritId) {
+    if (!ManaGreenhouse || typeof ManaGreenhouse.waterAllPlots !== 'function') {
+      return { ok: false, reason: 'Mana Greenhouse unavailable.' };
+    }
+    return ManaGreenhouse.waterAllPlots(state, spiritId);
+  }
+
+  function harvestGreenhousePlot(state, idx) {
+    if (!ManaGreenhouse || typeof ManaGreenhouse.harvestPlot !== 'function') {
+      return { ok: false, reason: 'Mana Greenhouse unavailable.' };
+    }
+    return ManaGreenhouse.harvestPlot(state, idx);
+  }
+
+  function harvestAllGreenhouseRipe(state) {
+    if (!ManaGreenhouse || typeof ManaGreenhouse.harvestAllRipe !== 'function') {
+      return { ok: false, reason: 'Mana Greenhouse unavailable.' };
+    }
+    return ManaGreenhouse.harvestAllRipe(state);
+  }
+
+  function distillBotanicalDew(state, hybridId) {
+    if (!ManaGreenhouse || typeof ManaGreenhouse.distillBotanicalDew !== 'function') {
+      return { ok: false, reason: 'Mana Greenhouse unavailable.' };
+    }
+    return ManaGreenhouse.distillBotanicalDew(state, hybridId);
+  }
+
+  function advanceGreenhouseGrowth(state, deltaPct = 50) {
+    if (!ManaGreenhouse || typeof ManaGreenhouse.advanceGreenhouseGrowth !== 'function') return 0;
+    return ManaGreenhouse.advanceGreenhouseGrowth(state, deltaPct);
+  }
+
+  function consumeGreenhouseDewBattle(state) {
+    if (!ManaGreenhouse || typeof ManaGreenhouse.consumeDewBattle !== 'function') return null;
+    return ManaGreenhouse.consumeDewBattle(state);
   }
 
   function serializeState(state) {
@@ -4568,6 +4649,15 @@
     completeBossCrucible,
     summarizeBondParlor,
     completeGuestHeartToHeart,
+    summarizeManaGreenhouse,
+    plantGreenhousePlot,
+    waterGreenhousePlot,
+    waterAllGreenhousePlots,
+    harvestGreenhousePlot,
+    harvestAllGreenhouseRipe,
+    distillBotanicalDew,
+    advanceGreenhouseGrowth,
+    consumeGreenhouseDewBattle,
     getWorldCompletion,
     getEffectiveHeroStats,
     switchWeaponClass,

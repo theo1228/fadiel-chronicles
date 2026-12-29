@@ -692,6 +692,24 @@
         }
         ctx.restore();
       }
+      // Trent's Mana Greenhouse Active Botanical Dew Floating Petals around Hero
+      const dewHudP = combat && combat.getGreenhouseDewHudSnapshot ? combat.getGreenhouseDewHudSnapshot() : null;
+      if (dewHudP) {
+        const reducedFlash = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
+        const t = combat.time || 0;
+        ctx.save();
+        ctx.globalAlpha = reducedFlash ? 0.35 : 0.72;
+        ctx.fillStyle = dewHudP.color || '#69db7c';
+        for (let i = 0; i < 3; i++) {
+          const ang = t * 2.2 + (i * Math.PI * 2) / 3;
+          const px = p.x + Math.cos(ang) * 24;
+          const py = p.z - 22 - (p.y || 0) + Math.sin(ang) * 10;
+          ctx.beginPath();
+          ctx.ellipse(px, py, 3.6, 2.0, ang, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
       if (root.LOM && root.LOM.SpritesLoM && root.LOM.SpritesLoM.drawHero) {
         root.LOM.SpritesLoM.drawHero(ctx, p, heroState, combat);
         return;
@@ -4295,6 +4313,28 @@
           ? `💎 SHIELD ${armHud.prismShield}/${armHud.prismShieldMax} · +${armHud.defBonus}D`
           : `${armHud.isThreePiece ? `★ ${armHud.traitName}` : '2PC SET'} · +${armHud.defBonus}D`;
         ctx.fillText(sub.slice(0, 26), ax + 7, ay + 25.5);
+        ctx.restore();
+      }
+
+      // Compact Bottom-Right Botanical Dew Pill (stacks cleanly above Armor Set pill, zero overlap!)
+      const dewHud = combat.getGreenhouseDewHudSnapshot ? combat.getGreenhouseDewHudSnapshot() : null;
+      if (dewHud) {
+        ctx.save();
+        const dw = 196;
+        const dh = 22;
+        const dx = this.w - dw - 14;
+        const dy = armHud ? this.h - 74 : this.h - 40;
+        ctx.fillStyle = 'rgba(22, 34, 26, 0.86)';
+        ctx.strokeStyle = dewHud.color || '#69db7c';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(dx, dy, dw, dh, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#e9fac8';
+        ctx.font = 'bold 8.8px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${dewHud.icon} ${dewHud.dewName.slice(0, 18)} (${dewHud.battlesLeft}b)`, dx + 7, dy + 14.5);
         ctx.restore();
       }
 

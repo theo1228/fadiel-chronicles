@@ -308,6 +308,7 @@
       this.bondParlorState = opts.bondParlor || null;
       this.guestEncoreBuff = null;
       this.guestUniteVfx = [];
+      this.greenhouseProfile = (this.heroStats && this.heroStats.greenhouseProfile) || null;
       this.sandboxOptions = (this.encounter && this.encounter.isSandbox && this.encounter.sandboxOptions) || null;
       this.starConduitCd = 0;
       this.alchemySatchel = opts.alchemySatchel || null;
@@ -413,7 +414,7 @@
       this.activeSTSlot = (this.heroState && this.heroState.activeSTSlot) || 0;
       this.activeSTId = (this.heroState && this.heroState.activeSTId) || null;
 
-      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0) + ((this.heroStats && this.heroStats.crucibleBonusHp) || 0) + ((this.heroStats && this.heroStats.bondParlorBonusHp) || 0);
+      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0) + ((this.heroStats && this.heroStats.crucibleBonusHp) || 0) + ((this.heroStats && this.heroStats.bondParlorBonusHp) || 0) + ((this.heroStats && this.heroStats.greenhouseBonusHp) || 0);
       const baseHeroMaxHp = (this.heroState.maxHp || 100) + classHpAdd;
       const boonHeal = this.storyBoon && this.storyBoon.healPct
         ? Math.round(baseHeroMaxHp * this.storyBoon.healPct)
@@ -982,6 +983,10 @@
       this.arenaHazards = [];
       this.roomTransitionTimer = 0.45;
       if (this.armorPrismShieldMax > 0) this.armorPrismShield = this.armorPrismShieldMax;
+      if (this.greenhouseProfile && this.greenhouseProfile.roomHeal > 0 && this.player) {
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.greenhouseProfile.roomHeal);
+        this._spawnFloatingText(this.player.x, this.player.z - 62, `🌿 DEW BLOOM +${this.greenhouseProfile.roomHeal} HP`, '#69db7c', false);
+      }
       this.projectiles = [];
       this.meteorStrikes = [];
       this.player.x = 128;
@@ -1091,6 +1096,10 @@
       this.shortcutWalls = [];
       this.roomTransitionTimer = 0.45;
       if (this.armorPrismShieldMax > 0) this.armorPrismShield = this.armorPrismShieldMax;
+      if (this.greenhouseProfile && this.greenhouseProfile.roomHeal > 0 && this.player) {
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.greenhouseProfile.roomHeal);
+        this._spawnFloatingText(this.player.x, this.player.z - 62, `🌿 DEW BLOOM +${this.greenhouseProfile.roomHeal} HP`, '#69db7c', false);
+      }
       this.exitPortal = null;
       this.roomExits = { east: null, north: null, west: null, south: null };
       if (this.audio && this.audio.playFloorClear) this.audio.playFloorClear();
@@ -1932,6 +1941,20 @@
         encoreActive: Boolean(enc),
         encoreName: enc ? enc.name : null,
         encoreTimer: enc ? Number(enc.timer.toFixed(1)) : 0,
+      };
+    }
+
+    /** Compact HUD snapshot for Active Botanical Dew Blessing from Trent's 3x3 Greenhouse */
+    getGreenhouseDewHudSnapshot() {
+      const dew = this.greenhouseProfile && this.greenhouseProfile.activeDew;
+      if (!dew) return null;
+      return {
+        id: dew.id,
+        name: dew.name,
+        dewName: dew.dewName,
+        icon: dew.icon,
+        color: dew.color,
+        battlesLeft: dew.battlesLeft || 1,
       };
     }
 
@@ -5380,6 +5403,10 @@
       if (this.guestEncoreBuff && this.guestEncoreBuff.timer > 0 && this.guestEncoreBuff.atkMult) {
         dmg = Math.round(dmg * this.guestEncoreBuff.atkMult);
       }
+      if (this.greenhouseProfile && this.greenhouseProfile.burnChance > 0 && isHeavy && Math.random() < this.greenhouseProfile.burnChance) {
+        e.burnTimer = Math.max(e.burnTimer || 0, 2.6);
+        e.burnTick = 0.55;
+      }
       // Milestone 3: Shielded Knight frontal block check (requires Heavy Guard-Break, Grapple, Special, or Flanking from behind!)
       if (e.shieldFront && (e.guardBrokenTimer || 0) <= 0) {
         const attackerX = opts.attackerX !== undefined ? opts.attackerX : this.player.x;
@@ -5449,7 +5476,7 @@
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
       // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert + Star-Forge + HoF Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0) + ((this.heroStats && this.heroStats.armorSmithyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.crucibleBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bondParlorBossDmgPct) || 0);
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0) + ((this.heroStats && this.heroStats.armorSmithyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.crucibleBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bondParlorBossDmgPct) || 0) + ((this.heroStats && this.heroStats.greenhouseBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
       }

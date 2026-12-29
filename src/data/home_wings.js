@@ -84,6 +84,7 @@
     { id: 'btn-seasonal-festivals', wing: 'estate', label: 'Seasonal Festivals' },
     { id: 'btn-village-theater', wing: 'estate', label: 'Village & Theater' },
     { id: 'btn-bond-parlor', wing: 'estate', label: 'Bond Parlor' },
+    { id: 'btn-mana-greenhouse', wing: 'estate', label: 'Mana Greenhouse' },
     { id: 'btn-concert-hall', wing: 'estate', label: 'Concert Hall' },
     { id: 'btn-daily-board', wing: 'estate', label: 'Daily Board' },
     { id: 'btn-rename-hero', wing: 'estate', label: 'Name Hero' },
@@ -309,6 +310,23 @@
             'btn-bond-parlor',
             bpSum.badgeCount,
             `${bpSum.badgeCount} Story Guest Heart-to-Heart${bpSum.badgeCount > 1 ? 's' : ''} ready in the Bond Parlor!`
+          );
+        }
+      } catch (_) {
+        // Optional dep fallback
+      }
+    }
+
+    // 2h. Estate: Trent's 3x3 Mana Greenhouse ripe hybrid crops ready for harvest
+    const ManaGreenhouse = (deps && deps.ManaGreenhouse) || lom.ManaGreenhouse || null;
+    if (ManaGreenhouse && typeof ManaGreenhouse.summarizeManaGreenhouse === 'function') {
+      try {
+        const mgSum = ManaGreenhouse.summarizeManaGreenhouse(state);
+        if (mgSum && mgSum.badgeCount > 0) {
+          addBadge(
+            'btn-mana-greenhouse',
+            mgSum.badgeCount,
+            `${mgSum.badgeCount} ripe Mana Greenhouse crop${mgSum.badgeCount > 1 ? 's' : ''} ready to harvest!`
           );
         }
       } catch (_) {

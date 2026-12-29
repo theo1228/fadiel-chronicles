@@ -48,6 +48,7 @@
   const ArmorSmithy = window.LOM.ArmorSmithy || null;
   const BossCrucible = window.LOM.BossCrucible || null;
   const BondParlor = window.LOM.BondParlor || null;
+  const ManaGreenhouse = window.LOM.ManaGreenhouse || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -319,6 +320,12 @@
     parlorSummary: document.getElementById('parlor-summary'),
     parlorTabs: document.getElementById('parlor-tabs'),
     parlorBody: document.getElementById('parlor-body'),
+    btnManaGreenhouse: document.getElementById('btn-mana-greenhouse'),
+    manaGreenhouseModal: document.getElementById('mana-greenhouse-modal'),
+    btnGhClose: document.getElementById('btn-gh-close'),
+    ghSummary: document.getElementById('gh-summary'),
+    ghTabs: document.getElementById('gh-tabs'),
+    ghBody: document.getElementById('gh-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -623,7 +630,7 @@
 
   function closeAllOverlayModalsForCombat(exceptModal = null) {
     const modals = [
-      el.bondParlorModal, el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
+      el.manaGreenhouseModal, el.bondParlorModal, el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
       el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
       el.audioStudioModal, el.commandPaletteModal, el.seasonalFestivalsModal,
       el.buildWorkbenchModal, el.fishingPierModal, el.hallOfFameModal,
@@ -2686,6 +2693,15 @@
           bpSum.readyToPlayCount > 0
             ? `💛 Bond Parlor (${bpSum.bonuses.completedCount}/8 · ${bpSum.readyToPlayCount} NEW!)`
             : `💛 Bond Parlor (${bpSum.bonuses.completedCount}/8 EX)`;
+      }
+    }
+    if (el.btnManaGreenhouse && ManaGreenhouse && LandMake.summarizeManaGreenhouse) {
+      const mgSum = LandMake.summarizeManaGreenhouse(state);
+      if (mgSum) {
+        el.btnManaGreenhouse.textContent =
+          mgSum.ripeCount > 0
+            ? `🌱 Greenhouse (${mgSum.bonuses.discoveredCount}/12 · ${mgSum.ripeCount} RIPE!)`
+            : `🌱 Greenhouse (${mgSum.bonuses.discoveredCount}/12)`;
       }
     }
     const curOutfit = Schemas.HERO_OUTFITS[state.hero.outfitId] || Schemas.HERO_OUTFITS.classic;
@@ -6900,6 +6916,251 @@
 
   if (el.btnBondParlor) el.btnBondParlor.onclick = () => openBondParlorModal('parlor');
   if (el.btnParlorClose) el.btnParlorClose.onclick = () => closeBondParlorModal();
+
+  // ==================== TRENT'S 3x3 BOTANICAL MANA GREENHOUSE MODAL ====================
+  let ghActiveTab = 'garden';
+  let ghSelectedPlot = 0;
+  let ghSelectedSeedId = 'sunseed';
+  let ghSelectedSpiritId = 'wisp';
+
+  function renderManaGreenhouseModal() {
+    if (!el.manaGreenhouseModal || !ManaGreenhouse || !LandMake.summarizeManaGreenhouse) return;
+    const sum = LandMake.summarizeManaGreenhouse(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.ghSummary) {
+      const dewTxt = b.activeDew
+        ? `${b.activeDew.icon} ${b.activeDew.dewName} (${b.activeDew.battlesLeft} battles left)`
+        : 'None active (distill any discovered Hybrid in the Almanac!)';
+      el.ghSummary.innerHTML =
+        `Hybrids Discovered: <b>${b.discoveredCount}/12</b> · Total Harvests: <b>${sum.totalHarvests}</b> · Gold: <b>${state.gold || 0}g</b><br>` +
+        `Active Botanical Dew: <b>${dewTxt}</b>`;
+    }
+
+    if (el.ghTabs) {
+      const tabs = [
+        { id: 'garden', label: `🌱 3×3 Greenhouse Garden${sum.ripeCount > 0 ? ` (${sum.ripeCount} RIPE!)` : ''}` },
+        { id: 'almanac', label: `🌺 12-Hybrid Almanac (${b.discoveredCount}/12)` },
+        { id: 'milestones', label: `🌳 Master Botanist (${sum.milestones.filter((m) => m.unlocked).length}/3)` },
+      ];
+      el.ghTabs.innerHTML = tabs.map((t) =>
+        `<button class="btn${ghActiveTab === t.id ? ' btn-primary' : ''}" data-gh-tab="${t.id}" style="font-size:0.78rem;padding:5px 10px;">${t.label}</button>`
+      ).join('');
+      el.ghTabs.querySelectorAll('[data-gh-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          ghActiveTab = btn.dataset.ghTab;
+          audio.playSwap();
+          renderManaGreenhouseModal();
+        };
+      });
+    }
+
+    if (!el.ghBody) return;
+
+    if (ghActiveTab === 'garden') {
+      const svgHtml = ManaGreenhouse.buildGreenhouseSvg(state, ghSelectedPlot);
+      const selPlot = sum.plots[ghSelectedPlot] || sum.plots[0];
+      const seedBtns = ManaGreenhouse.BASE_SEEDS.map((sd) =>
+        `<button class="btn${ghSelectedSeedId === sd.id ? ' btn-primary' : ''}" data-gh-seed="${sd.id}" style="font-size:0.72rem;padding:4px 8px;">${sd.icon} ${sd.name} (${sd.costGold}g)</button>`
+      ).join('');
+      const spiritBtns = ManaGreenhouse.SPIRIT_DEWS.map((sp) =>
+        `<button class="btn${ghSelectedSpiritId === sp.id ? ' btn-primary' : ''}" data-gh-spirit="${sp.id}" style="font-size:0.71rem;padding:3px 7px;">${sp.icon} ${sp.id[0].toUpperCase() + sp.id.slice(1)}</button>`
+      ).join('');
+
+      const predTxt = selPlot.predicted
+        ? (selPlot.predicted.type === 'hybrid'
+            ? `<span style="color:#2b8a3e;font-weight:bold;">🌺 Predicted Hybrid: ${selPlot.predicted.hybrid.icon} ${selPlot.predicted.hybrid.name}!</span>`
+            : `<span class="muted">Base Crop (${selPlot.seed.name}) — plant a different seed orthogonally adjacent or water with Spirit Dew to crossbreed!</span>`)
+        : '<span class="muted">Empty rich Mana soil — pick a Base Seed below and plant!</span>';
+
+      const plotActions = !selPlot.seed
+        ? `<button class="btn btn-primary" id="btn-gh-plant-sel" style="font-size:0.76rem;padding:5px 11px;">🌱 Plant Selected Seed in Plot #${selPlot.idx + 1}</button>`
+        : selPlot.ripe
+          ? `<button class="btn btn-primary" id="btn-gh-harvest-sel" style="font-size:0.76rem;padding:5px 11px;">🧺 Harvest Plot #${selPlot.idx + 1}</button>
+             <button class="btn" id="btn-gh-water-sel" style="font-size:0.74rem;padding:5px 10px;">💧 Infuse ${ghSelectedSpiritId} Dew (${ManaGreenhouse.WATER_COST_GOLD}g)</button>`
+          : `<button class="btn btn-primary" id="btn-gh-water-sel" style="font-size:0.76rem;padding:5px 11px;">💧 Water +50% w/ ${ghSelectedSpiritId} Dew (${ManaGreenhouse.WATER_COST_GOLD}g)</button>`;
+
+      el.ghBody.innerHTML = `
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <button class="btn btn-primary" id="btn-gh-water-all" style="font-size:0.75rem;padding:5px 10px;">🚿 Water All (+50% w/ ${ghSelectedSpiritId})</button>
+          <button class="btn ${sum.ripeCount > 0 ? 'btn-primary' : ''}" id="btn-gh-harvest-all" ${sum.ripeCount > 0 ? '' : 'disabled'} style="font-size:0.75rem;padding:5px 10px;">🧺 Harvest All Ripe (${sum.ripeCount})</button>
+          <span class="muted" style="font-size:0.72rem;align-self:center;">Crops also grow +50% automatically after every Battle or Hearth Rest!</span>
+        </div>
+        <div style="display:grid;grid-template-columns:minmax(240px,360px) 1fr;gap:12px;align-items:start;">
+          <div>${svgHtml}</div>
+          <div style="padding:10px 12px;border-radius:10px;border:2px solid #74b87e;background:#fffdf6;">
+            <b style="font-size:0.94rem;">Plot #${selPlot.idx + 1} — ${selPlot.seed ? `${selPlot.seed.icon} ${selPlot.seed.name} (${selPlot.growth}%)` : 'Empty Soil'}</b>
+            <div style="font-size:0.75rem;margin:4px 0 8px;">${predTxt}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${plotActions}</div>
+            <div class="muted" style="font-size:0.71rem;margin-bottom:4px;"><b>1. Select Base Seed to Plant:</b></div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">${seedBtns}</div>
+            <div class="muted" style="font-size:0.71rem;margin-bottom:4px;"><b>2. Select Mana Spirit Dew for Watering &amp; Golden Mutations:</b></div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">${spiritBtns}</div>
+          </div>
+        </div>
+      `;
+
+      el.ghBody.querySelectorAll('[data-gh-plot]').forEach((node) => {
+        node.onclick = () => {
+          ghSelectedPlot = Number(node.getAttribute('data-gh-plot'));
+          audio.playSwap();
+          renderManaGreenhouseModal();
+        };
+      });
+      el.ghBody.querySelectorAll('[data-gh-seed]').forEach((btn) => {
+        btn.onclick = () => {
+          ghSelectedSeedId = btn.dataset.ghSeed;
+          audio.playSwap();
+          renderManaGreenhouseModal();
+        };
+      });
+      el.ghBody.querySelectorAll('[data-gh-spirit]').forEach((btn) => {
+        btn.onclick = () => {
+          ghSelectedSpiritId = btn.dataset.ghSpirit;
+          audio.playSwap();
+          renderManaGreenhouseModal();
+        };
+      });
+      const plantBtn = document.getElementById('btn-gh-plant-sel');
+      if (plantBtn) {
+        plantBtn.onclick = () => {
+          const res = LandMake.plantGreenhousePlot(state, ghSelectedPlot, ghSelectedSeedId);
+          if (res.ok) {
+            audio.playSwap();
+            showToast(`🌱 Planted ${res.seed.icon} ${res.seed.name} in Plot #${ghSelectedPlot + 1}!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderManaGreenhouseModal();
+          } else showToast(res.reason);
+        };
+      }
+      const waterBtn = document.getElementById('btn-gh-water-sel');
+      if (waterBtn) {
+        waterBtn.onclick = () => {
+          const res = LandMake.waterGreenhousePlot(state, ghSelectedPlot, ghSelectedSpiritId);
+          if (res.ok) {
+            audio.playResonance();
+            showToast(`💧 Watered Plot #${ghSelectedPlot + 1} (${res.growth}% · ${ghSelectedSpiritId} Dew)!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderManaGreenhouseModal();
+          } else showToast(res.reason);
+        };
+      }
+      const harvBtn = document.getElementById('btn-gh-harvest-sel');
+      if (harvBtn) {
+        harvBtn.onclick = () => {
+          const res = LandMake.harvestGreenhousePlot(state, ghSelectedPlot);
+          if (res.ok) {
+            audio.playVictory();
+            showToast(
+              res.isHybrid
+                ? `🌺 Harvested ${res.hybrid.icon} ${res.hybrid.name}${res.isNew ? ' (NEW HYBRID!)' : ''}! +${res.goldEarned}g & +1 Orchard Produce!`
+                : `🧺 Harvested crop! +${res.goldEarned}g & +1 Orchard Produce!`
+            );
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderManaGreenhouseModal();
+          } else showToast(res.reason);
+        };
+      }
+      const waterAllBtn = document.getElementById('btn-gh-water-all');
+      if (waterAllBtn) {
+        waterAllBtn.onclick = () => {
+          const res = LandMake.waterAllGreenhousePlots(state, ghSelectedSpiritId);
+          if (res.ok) {
+            audio.playResonance();
+            showToast(`🚿 Watered ${res.count} plots with ${ghSelectedSpiritId} Dew (-${res.cost}g)!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderManaGreenhouseModal();
+          } else showToast(res.reason);
+        };
+      }
+      const harvAllBtn = document.getElementById('btn-gh-harvest-all');
+      if (harvAllBtn) {
+        harvAllBtn.onclick = () => {
+          const res = LandMake.harvestAllGreenhouseRipe(state);
+          if (res.ok) {
+            audio.playVictory();
+            const newTxt = res.newDiscoveries.length > 0 ? ` · ${res.newDiscoveries.length} NEW HYBRID${res.newDiscoveries.length > 1 ? 'S' : ''}!` : '';
+            showToast(`🧺 Harvested ${res.count} crops (+${res.totalGold}g, +${res.count} Produce${newTxt})!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderManaGreenhouseModal();
+          } else showToast(res.reason);
+        };
+      }
+    } else if (ghActiveTab === 'almanac') {
+      const cards = sum.hybrids.map((h) => `
+        <div style="padding:9px 11px;border-radius:10px;border:2px solid ${h.isActiveDew ? h.color : h.discovered ? '#74b87e' : '#d5bd8a'};background:${h.isActiveDew ? '#fff9e6' : h.discovered ? '#fffdf7' : '#f3ece0'};display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <b style="font-size:0.84rem;">${h.icon} ${h.discovered ? h.name : '??? Rare Hybrid'}</b>
+            <span class="muted" style="font-size:0.71rem;"> · ${h.kind === 'cross' ? 'Adjacent Cross' : 'Spirit Mutation'}${h.discovered ? ` · Harvested ${h.harvestCount}x` : ''}</span>
+            <div class="muted" style="font-size:0.72rem;">Recipe: ${h.recipeHint}</div>
+            <div style="font-size:0.72rem;color:#2b8a3e;"><b>Dew (${h.dewName}):</b> ${h.dewDesc}</div>
+          </div>
+          ${h.discovered
+            ? `<button class="btn ${h.isActiveDew ? '' : 'btn-primary'}" data-gh-dew="${h.id}" style="font-size:0.72rem;padding:4px 9px;">${h.isActiveDew ? '✓ Active Dew' : '🧪 Distill Dew (40g)'}</button>`
+            : '<span class="muted" style="font-size:0.71rem;">🔒 Undiscovered</span>'}
+        </div>
+      `).join('');
+      el.ghBody.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:8px;">${cards}</div>`;
+      el.ghBody.querySelectorAll('[data-gh-dew]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.distillBotanicalDew(state, btn.dataset.ghDew);
+          if (res.ok) {
+            audio.playResonance();
+            showToast(`🧪 Active Botanical Dew: ${res.hybrid.icon} ${res.hybrid.dewName} (${res.battlesLeft} battles)!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderManaGreenhouseModal();
+          } else showToast(res.reason);
+        };
+      });
+    } else {
+      el.ghBody.innerHTML = sum.milestones.map((ms) => `
+        <div style="padding:10px 12px;border-radius:10px;border:2px solid ${ms.unlocked ? '#2f9e44' : '#d5bd8a'};background:${ms.unlocked ? '#ebfbee' : '#fffdf6'};margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b>${ms.icon} ${ms.title}</b>
+            <span style="font-size:0.76rem;font-weight:bold;color:${ms.unlocked ? '#2b8a3e' : '#7a654a'};">${ms.unlocked ? '✓ ACTIVE' : 'Locked'}</span>
+          </div>
+          <div class="muted" style="font-size:0.78rem;margin-top:3px;">${ms.desc}</div>
+        </div>
+      `).join('');
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openManaGreenhouseModal(tab) {
+    if (!el.manaGreenhouseModal || !ManaGreenhouse) return;
+    if (tab) ghActiveTab = tab;
+    closeAllOverlayModalsForCombat(el.manaGreenhouseModal);
+    audio.playSwap();
+    renderManaGreenhouseModal();
+    el.manaGreenhouseModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeManaGreenhouseModal() {
+    if (!el.manaGreenhouseModal || el.manaGreenhouseModal.classList.contains('hidden')) return;
+    el.manaGreenhouseModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeHub();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnManaGreenhouse) el.btnManaGreenhouse.onclick = () => openManaGreenhouseModal('garden');
+  if (el.btnGhClose) el.btnGhClose.onclick = () => closeManaGreenhouseModal();
   if (el.btnTmStipend) {
     el.btnTmStipend.onclick = () => {
       const res = LandMake.claimMuseumVisitorStipend(state);
@@ -7723,6 +7984,10 @@
     }
     if (activeEncounterArtifactId !== 'custom_sandbox' && LandMake.consumeFestivalBattle) {
       LandMake.consumeFestivalBattle(state);
+    }
+    if (activeEncounterArtifactId !== 'custom_sandbox') {
+      if (LandMake.advanceGreenhouseGrowth) LandMake.advanceGreenhouseGrowth(state, 50);
+      if (LandMake.consumeGreenhouseDewBattle) LandMake.consumeGreenhouseDewBattle(state);
     }
     if (DailyChallenges) {
       LandMake.recordDailyProgress(state, 'win_battles', 1);
@@ -13864,6 +14129,7 @@
       if (target === 'armor_smithy') { switchScreen('home'); openArmorSmithyModal('forge'); return; }
       if (target === 'boss_crucible') { switchScreen('home'); openBossCrucibleModal('ladder'); return; }
       if (target === 'bond_parlor') { switchScreen('home'); openBondParlorModal('parlor'); return; }
+      if (target === 'mana_greenhouse') { switchScreen('home'); openManaGreenhouseModal('garden'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -14452,6 +14718,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.manaGreenhouseModal && !el.manaGreenhouseModal.classList.contains('hidden')) {
+        closeManaGreenhouseModal();
+        return;
+      }
       if (el.bondParlorModal && !el.bondParlorModal.classList.contains('hidden')) {
         closeBondParlorModal();
         return;
@@ -14867,6 +15137,7 @@
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
         if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft && el.modal && !el.modal.classList.contains('hidden')) return 'modal';
+        if (el.manaGreenhouseModal && !el.manaGreenhouseModal.classList.contains('hidden')) return 'pause';
         if (el.bondParlorModal && !el.bondParlorModal.classList.contains('hidden')) return 'pause';
         if (el.bossCrucibleModal && !el.bossCrucibleModal.classList.contains('hidden')) return 'pause';
         if (el.armorSmithyModal && !el.armorSmithyModal.classList.contains('hidden')) return 'pause';
@@ -14915,7 +15186,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.bondParlorModal && !el.bondParlorModal.classList.contains('hidden')) closeBondParlorModal();
+        if (el.manaGreenhouseModal && !el.manaGreenhouseModal.classList.contains('hidden')) closeManaGreenhouseModal();
+        else if (el.bondParlorModal && !el.bondParlorModal.classList.contains('hidden')) closeBondParlorModal();
         else if (el.bossCrucibleModal && !el.bossCrucibleModal.classList.contains('hidden')) closeBossCrucibleModal();
         else if (el.armorSmithyModal && !el.armorSmithyModal.classList.contains('hidden')) closeArmorSmithyModal();
         else if (el.bossSoulsModal && !el.bossSoulsModal.classList.contains('hidden')) closeBossSoulsModal();

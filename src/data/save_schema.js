@@ -83,6 +83,7 @@
       ArmorSmithy,
       BossCrucible,
       BondParlor,
+      ManaGreenhouse,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -730,6 +731,18 @@
         parsed.bondParlor = {
           completed: {},
           totalExUnites: 0,
+        };
+      }
+
+      // Trent's 3x3 Botanical Mana Greenhouse backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (ManaGreenhouse && typeof ManaGreenhouse.ensureManaGreenhouseState === 'function') {
+        ManaGreenhouse.ensureManaGreenhouseState(parsed);
+      } else if (!parsed.manaGreenhouse || typeof parsed.manaGreenhouse !== 'object') {
+        parsed.manaGreenhouse = {
+          plots: Array.from({ length: 9 }, () => ({ seedId: null, growth: 0, spiritDew: null })),
+          discovered: {},
+          activeDew: null,
+          totalHarvests: 0,
         };
       }
 
