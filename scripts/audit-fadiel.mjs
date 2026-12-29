@@ -105,6 +105,7 @@ const loadOrder = [
   'data/boss_souls.js',
   'data/armor_smithy.js',
   'data/boss_crucible.js',
+  'data/bond_parlor.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -126,7 +127,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1325,6 +1326,35 @@ assertCheck(
     mainJsSrc.includes("target === 'boss_crucible'") &&
     gamepadUiSrc.includes('boss-crucible-modal'),
   '2v2 Grand Boss Tag-Team Crucible parity (8 Duo Matches, Synergy Hazards, Vengeance Enrage, Twin Boss HUD, 3 Milestones, SVG Ladder, Save v7, UI & Gamepad)'
+);
+
+// 54. Story Guest Bond Parlor & EX Dual-Unite Arts Parity Gate (8/8 Story Guest 2-Choice Vignettes, 8 EX Dual-Unite Arts, 3 Milestones, Hearth SVG, 2.5D Encore & VFX/HUD, Save v7, UI & Gamepad)
+const bpAllValid =
+  Boolean(BondParlor) &&
+  Array.isArray(BondParlor.HEART_TO_HEARTS) &&
+  BondParlor.HEART_TO_HEARTS.length === 8 &&
+  BondParlor.HEART_TO_HEARTS.every((h) =>
+    StoryGuests && StoryGuests.STORY_GUESTS && Boolean(StoryGuests.STORY_GUESTS[h.guestId]) &&
+    Array.isArray(h.choices) && h.choices.length === 2 &&
+    h.exUnite && h.exUnite.name && h.exUnite.vfxKind
+  );
+assertCheck(
+  bpAllValid &&
+    Array.isArray(BondParlor.FELLOWSHIP_MILESTONES) &&
+    BondParlor.FELLOWSHIP_MILESTONES.length === 3 &&
+    typeof BondParlor.completeHeartToHeart === 'function' &&
+    typeof BondParlor.buildParlorHearthSvg === 'function' &&
+    saveSchemaSrc.includes('bondParlor') &&
+    combatJsSrc.includes('getGuestEncoreHudSnapshot') &&
+    combatJsSrc.includes('guestEncoreBuff') &&
+    rendererJsSrc.includes('_drawGuestUniteVfx') &&
+    rendererJsSrc.includes('getGuestEncoreHudSnapshot') &&
+    indexHtml.includes('id="bond-parlor-modal"') &&
+    indexHtml.includes('id="btn-bond-parlor"') &&
+    mainJsSrc.includes('openBondParlorModal') &&
+    mainJsSrc.includes("target === 'bond_parlor'") &&
+    gamepadUiSrc.includes('bond-parlor-modal'),
+  'Story Guest Bond Parlor & EX Dual-Unite Arts parity (8/8 2-Choice Vignettes, 8 EX Dual-Unites & VFX, 3 Milestones, Hearth SVG, Save v7, UI & Gamepad)'
 );
 
 // Print summary

@@ -538,6 +538,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const parlorModal = document.getElementById('bond-parlor-modal');
+        if (parlorModal && !parlorModal.classList.contains('hidden')) return parlorModal;
         const bcModal = document.getElementById('boss-crucible-modal');
         if (bcModal && !bcModal.classList.contains('hidden')) return bcModal;
         const armModal = document.getElementById('armor-smithy-modal');

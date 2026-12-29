@@ -225,6 +225,11 @@
       ? require('./boss_crucible.js')
       : (root.LOM && root.LOM.BossCrucible) || null;
 
+  const BondParlor =
+    typeof module !== 'undefined' && module.exports
+      ? require('./bond_parlor.js')
+      : (root.LOM && root.LOM.BondParlor) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -550,6 +555,10 @@
       bossCrucible: BossCrucible ? BossCrucible.createDefaultBossCrucibleState() : {
         records: {},
         totalClears: 0,
+      },
+      bondParlor: BondParlor ? BondParlor.createDefaultBondParlorState() : {
+        completed: {},
+        totalExUnites: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -2507,6 +2516,9 @@
     const crucibleBonuses = BossCrucible && typeof BossCrucible.getBossCrucibleBonuses === 'function'
       ? BossCrucible.getBossCrucibleBonuses(state)
       : { clearedCount: 0, goldCount: 0, totalMatches: 8, totalClears: 0, atkBonus: 0, hpBonus: 0, bossDmgPct: 0 };
+    const bondParlorBonuses = BondParlor && typeof BondParlor.getBondParlorBonuses === 'function'
+      ? BondParlor.getBondParlorBonuses(state)
+      : { completedCount: 0, totalGuests: 8, awakenedGuestIds: [], atkBonus: 0, hpBonus: 0, allyAtkPct: 0, bossDmgPct: 0, exMap: {} };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2541,6 +2553,7 @@
       (bossSoulBonuses.atkBonus || 0) +
       (armorSmithyBonuses.atkBonus || 0) +
       (crucibleBonuses.atkBonus || 0) +
+      (bondParlorBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2670,6 +2683,10 @@
       crucibleBonusHp: crucibleBonuses.hpBonus || 0,
       crucibleBossDmgPct: crucibleBonuses.bossDmgPct || 0,
       crucibleProfile: crucibleBonuses,
+      bondParlorBonusAtk: bondParlorBonuses.atkBonus || 0,
+      bondParlorBonusHp: bondParlorBonuses.hpBonus || 0,
+      bondParlorBossDmgPct: bondParlorBonuses.bossDmgPct || 0,
+      bondParlorProfile: bondParlorBonuses,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
@@ -2738,7 +2755,7 @@
       instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (classBonuses.instBonus || 0) + (spellBonuses.instBonus || 0) + (bossSoulBonuses.instBonus || 0) + (armorSmithyBonuses.instBonus || 0) + (guestAura.instBonus || 0),
       dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (museumBonuses.lootBonusPct || 0) + (classBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (hofBonuses.parryBonus || 0) + (classBonuses.parryBonus || 0) + (armorSmithyBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
-      allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + (estateBonuses.companionDmgPct || 0) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
+      allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + ((estateBonuses.companionDmgPct || 0) + (bondParlorBonuses.allyAtkPct || 0)) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
       hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0) + (villageBonuses.hpRegen || 0) + (concertBonuses.hpRegen || 0) + (festivalBonuses.hpRegen || 0) + (classBonuses.hpRegen || 0) + (armorSmithyBonuses.hpRegen || 0)).toFixed(2)),
       guestHpRegen: Number((guestAura.hpRegen || 0).toFixed(2)),
@@ -3588,6 +3605,7 @@
         BossSouls,
         ArmorSmithy,
         BossCrucible,
+        BondParlor,
       },
       options
     );
@@ -3783,6 +3801,18 @@
     }
     recordBestiaryKills(state, killsMap);
     return BossCrucible.recordCrucibleClear(state, matchId, elapsedSec);
+  }
+
+  function summarizeBondParlor(state) {
+    if (!BondParlor || typeof BondParlor.summarizeBondParlor !== 'function') return null;
+    return BondParlor.summarizeBondParlor(state, { StoryGuests });
+  }
+
+  function completeGuestHeartToHeart(state, guestId, choiceId) {
+    if (!BondParlor || typeof BondParlor.completeHeartToHeart !== 'function') {
+      return { ok: false, reason: 'Bond Parlor unavailable.' };
+    }
+    return BondParlor.completeHeartToHeart(state, guestId, choiceId);
   }
 
   function serializeState(state) {
@@ -4536,6 +4566,8 @@
     summarizeBossCrucible,
     buildCrucibleEncounter,
     completeBossCrucible,
+    summarizeBondParlor,
+    completeGuestHeartToHeart,
     getWorldCompletion,
     getEffectiveHeroStats,
     switchWeaponClass,

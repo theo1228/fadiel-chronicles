@@ -304,6 +304,10 @@
       this.crucibleSynergyCd = this.crucibleMatch ? 8.5 : 999;
       this.crucibleVengeanceTriggered = false;
       this.crucibleSynergyCount = 0;
+      this.bondParlorProfile = (this.heroStats && this.heroStats.bondParlorProfile) || null;
+      this.bondParlorState = opts.bondParlor || null;
+      this.guestEncoreBuff = null;
+      this.guestUniteVfx = [];
       this.sandboxOptions = (this.encounter && this.encounter.isSandbox && this.encounter.sandboxOptions) || null;
       this.starConduitCd = 0;
       this.alchemySatchel = opts.alchemySatchel || null;
@@ -409,7 +413,7 @@
       this.activeSTSlot = (this.heroState && this.heroState.activeSTSlot) || 0;
       this.activeSTId = (this.heroState && this.heroState.activeSTId) || null;
 
-      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0) + ((this.heroStats && this.heroStats.crucibleBonusHp) || 0);
+      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0) + ((this.heroStats && this.heroStats.crucibleBonusHp) || 0) + ((this.heroStats && this.heroStats.bondParlorBonusHp) || 0);
       const baseHeroMaxHp = (this.heroState.maxHp || 100) + classHpAdd;
       const boonHeal = this.storyBoon && this.storyBoon.healPct
         ? Math.round(baseHeroMaxHp * this.storyBoon.healPct)
@@ -1914,6 +1918,21 @@
       }
       if (this.audio && this.audio.playBossRoar) this.audio.playBossRoar();
       return true;
+    }
+
+    /** Compact HUD snapshot for awakened Story Guest EX Dual-Unite & Party Encore Buff */
+    getGuestEncoreHudSnapshot() {
+      const g = this.storyGuest;
+      const exDef = g && this.bondParlorProfile && this.bondParlorProfile.exMap && this.bondParlorProfile.exMap[g.id];
+      const enc = this.guestEncoreBuff && this.guestEncoreBuff.timer > 0 ? this.guestEncoreBuff : null;
+      if (!exDef && !enc) return null;
+      return {
+        isExAwakened: Boolean(exDef),
+        exName: exDef ? exDef.name : null,
+        encoreActive: Boolean(enc),
+        encoreName: enc ? enc.name : null,
+        encoreTimer: enc ? Number(enc.timer.toFixed(1)) : 0,
+      };
     }
 
     _triggerHeroClassParryTrait(p) {
@@ -4355,7 +4374,39 @@
         g.lungeTimer = 0.42;
         g.scaleX = 1.32;
         g.scaleY = 0.78;
-        const dmg = Math.round(base * (ua.dmgMult || 2.6));
+        const exDef = this.bondParlorProfile && this.bondParlorProfile.exMap && this.bondParlorProfile.exMap[g.id];
+        let dmg = Math.round(base * (ua.dmgMult || 2.6));
+        const extraBossStagger = exDef ? 10 : 0;
+        if (exDef) {
+          artName = `🌟 EX UNITE: ${exDef.name.toUpperCase()}! 🌟`;
+          dmg = Math.round(dmg * 1.35);
+          this.stats.exUnitesUsed = (this.stats.exUnitesUsed || 0) + 1;
+          if (this.bondParlorState) {
+            this.bondParlorState.totalExUnites = (this.bondParlorState.totalExUnites || 0) + 1;
+          }
+          this.guestEncoreBuff = {
+            guestId: g.id,
+            name: exDef.encoreName || 'Party Encore (+15% ATK)',
+            icon: g.icon || '🌟',
+            color: ua.color || g.accent || '#ffe066',
+            timer: 10.0,
+            atkMult: 1.15,
+          };
+          this.guestUniteVfx.push({
+            kind: exDef.vfxKind || 'prism_rays',
+            x: g.x,
+            z: g.z,
+            px: p.x,
+            pz: p.z,
+            facing: p.facing || 1,
+            color: ua.color || g.accent || '#ffe066',
+            icon: g.icon || '🌟',
+            life: 0.95,
+            maxLife: 0.95,
+          });
+          if (this.guestUniteVfx.length > 4) this.guestUniteVfx.shift();
+          this._spawnFloatingText(p.x, p.z - 88, `🌟 ${exDef.encoreName}! (10s)`, ua.color || '#ffe066', true);
+        }
         if (ua.healAmt > 0) {
           p.hp = Math.min(p.maxHp, p.hp + ua.healAmt);
           g.hp = Math.min(g.maxHp, g.hp + Math.round(ua.healAmt * 0.8));
@@ -4367,7 +4418,7 @@
         for (const e of this.enemies) {
           if (e.hp <= 0) continue;
           this._damageEnemy(e, dmg, e.x >= p.x ? 1 : -1, true, true, {
-            breaksGuard: ua.kind === 'stagger_break' || ua.kind === 'broadside_break',
+            breaksGuard: ua.kind === 'stagger_break' || ua.kind === 'broadside_break' || Boolean(exDef),
           });
           if (ua.kind === 'burn_burst') {
             e.burnTimer = 4.0;
@@ -4376,8 +4427,8 @@
             e.state = 'stun';
             e.stateTimer = Math.max(e.stateTimer || 0, 2.0);
           }
-          if (e.isBoss && ua.stagger) {
-            e.stagger = (e.stagger || 0) + ua.stagger;
+          if (e.isBoss && (ua.stagger || extraBossStagger)) {
+            e.stagger = (e.stagger || 0) + (ua.stagger || 0) + extraBossStagger;
           }
         }
         if (ua.kind === 'gale_volley' || ua.kind === 'broadside_break') {
@@ -4655,6 +4706,16 @@
         for (let i = this.armorVfx.length - 1; i >= 0; i--) {
           this.armorVfx[i].life -= step;
           if (this.armorVfx[i].life <= 0) this.armorVfx.splice(i, 1);
+        }
+      }
+      if (this.guestEncoreBuff && this.guestEncoreBuff.timer > 0) {
+        this.guestEncoreBuff.timer = Math.max(0, this.guestEncoreBuff.timer - step);
+        if (this.guestEncoreBuff.timer <= 0) this.guestEncoreBuff = null;
+      }
+      if (this.guestUniteVfx && this.guestUniteVfx.length > 0) {
+        for (let i = this.guestUniteVfx.length - 1; i >= 0; i--) {
+          this.guestUniteVfx[i].life -= step;
+          if (this.guestUniteVfx[i].life <= 0) this.guestUniteVfx.splice(i, 1);
         }
       }
       if (this.crucibleMatch && this.status === 'fighting') {
@@ -5316,6 +5377,9 @@
 
     _damageEnemy(e, dmg, dir, isHeavy, isSpecial, extraOpts) {
       const opts = extraOpts || {};
+      if (this.guestEncoreBuff && this.guestEncoreBuff.timer > 0 && this.guestEncoreBuff.atkMult) {
+        dmg = Math.round(dmg * this.guestEncoreBuff.atkMult);
+      }
       // Milestone 3: Shielded Knight frontal block check (requires Heavy Guard-Break, Grapple, Special, or Flanking from behind!)
       if (e.shieldFront && (e.guardBrokenTimer || 0) <= 0) {
         const attackerX = opts.attackerX !== undefined ? opts.attackerX : this.player.x;
@@ -5385,7 +5449,7 @@
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
       // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert + Star-Forge + HoF Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0) + ((this.heroStats && this.heroStats.armorSmithyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.crucibleBossDmgPct) || 0);
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0) + ((this.heroStats && this.heroStats.armorSmithyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.crucibleBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bondParlorBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
       }

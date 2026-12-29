@@ -162,7 +162,8 @@
         (eff.spellBossDmgPct || 0) +
         (eff.bossSoulBossDmgPct || 0) +
         (eff.armorSmithyBossDmgPct || 0) +
-        (eff.crucibleBossDmgPct || 0)
+        (eff.crucibleBossDmgPct || 0) +
+        (eff.bondParlorBossDmgPct || 0)
       : 0;
     return {
       atk: eff ? eff.totalAtk : (state.hero && state.hero.baseAtk) || 14,

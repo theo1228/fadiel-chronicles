@@ -82,6 +82,7 @@
       BossSouls,
       ArmorSmithy,
       BossCrucible,
+      BondParlor,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -719,6 +720,16 @@
         parsed.bossCrucible = {
           records: {},
           totalClears: 0,
+        };
+      }
+
+      // Story Guest Bond Parlor & EX Dual-Unite Arts backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (BondParlor && typeof BondParlor.ensureBondParlorState === 'function') {
+        BondParlor.ensureBondParlorState(parsed);
+      } else if (!parsed.bondParlor || typeof parsed.bondParlor !== 'object') {
+        parsed.bondParlor = {
+          completed: {},
+          totalExUnites: 0,
         };
       }
 

@@ -77,6 +77,7 @@ for (const rel of [
   'data/boss_souls.js',
   'data/armor_smithy.js',
   'data/boss_crucible.js',
+  'data/bond_parlor.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -128,6 +129,7 @@ const SpellGrimoire = sandbox.LOM.SpellGrimoire;
 const BossSouls = sandbox.LOM.BossSouls;
 const ArmorSmithy = sandbox.LOM.ArmorSmithy;
 const BossCrucible = sandbox.LOM.BossCrucible;
+const BondParlor = sandbox.LOM.BondParlor;
 const StarForge = sandbox.LOM.StarForge;
 const HallOfFame = sandbox.LOM.HallOfFame;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
@@ -7479,6 +7481,78 @@ check(
     bcBackfilled.ok &&
     bcBackfilled.state.bossCrucible.totalClears === 0,
   'boss_crucible_8_duos_synergy_vengeance_twin_hud_medals_milestones_ladder_and_save_v7'
+);
+
+// Feature test: Story Guest Bond Parlor & EX Dual-Unite Arts (8 Vignettes, 2-Choice Keepsakes, Fellowship Milestones, Live 2.5D EX Dual-Unite + 10s Party Encore + Watercolor VFX, Hearth SVG & Save v7)
+const parlorState = LandMake.createInitialGameState();
+const parlorInitStats = LandMake.getEffectiveHeroStats(parlorState);
+const parlorCleanLv1 =
+  parlorInitStats.bondParlorBonusAtk === 0 &&
+  parlorInitStats.bondParlorBonusHp === 0 &&
+  BondParlor.canPlayHeartToHeart(parlorState, 'sir_kettleton').ok === false; // locked until recruited
+
+// Recruit Sir Kettleton & Peddler Pip, then complete both Heart-to-Hearts -> unlocks Fellowship Milestone 1 (+4 ATK, +15% Ally ATK) & awakens EX Dual-Unite Arts!
+parlorState.storyGuests = { unlocked: ['sir_kettleton', 'peddler_pip'], activeGuestId: 'sir_kettleton', bondXp: { sir_kettleton: 0, peddler_pip: 0 } };
+const parlorH2H1 = LandMake.completeGuestHeartToHeart(parlorState, 'sir_kettleton', 'warmth');
+const parlorH2H2 = LandMake.completeGuestHeartToHeart(parlorState, 'peddler_pip', 'fortune');
+const parlorPostStats = LandMake.getEffectiveHeroStats(parlorState);
+const parlorMilestone1Ok =
+  parlorH2H1.ok &&
+  parlorH2H1.firstTime === true &&
+  parlorH2H1.keepsake === 'Keepsake of the Warm Hearth' &&
+  parlorState.storyGuests.bondXp.sir_kettleton === 45 &&
+  parlorH2H2.ok &&
+  parlorPostStats.bondParlorBonusAtk === 4 &&
+  parlorPostStats.bondParlorProfile.awakenedGuestIds.includes('sir_kettleton');
+
+// Live 2.5D Combat: Trigger Guest Unite [R] with awakened Sir Kettleton -> EX Dual-Unite fires, activates 10s Party Encore (+15% ATK) & spawns bespoke watercolor VFX!
+const parlorFight = new Combat25D({
+  encounterId: 'whispering_woods_1',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, dominantElement: 'water' },
+  heroStats: parlorPostStats,
+  hero: parlorState.hero,
+  corral: parlorState.corral,
+  golem: parlorState.golem,
+  storyGuest: LandMake.getStoryGuestProfile(parlorState),
+  bondParlor: parlorState.bondParlor,
+});
+parlorFight.player.st = 100;
+parlorFight.synchroActive = true;
+parlorFight.synchroTarget = 'guest';
+parlorFight.storyGuest.x = parlorFight.player.x + 24;
+parlorFight.storyGuest.z = parlorFight.player.z;
+const parlorUniteFired = parlorFight.triggerUniteArt();
+const parlorEncoreHud = parlorFight.getGuestEncoreHudSnapshot();
+const parlorSvg = BondParlor.buildParlorHearthSvg(parlorState, { StoryGuests: sandbox.LOM.StoryGuests });
+
+// Save Schema v7 round-trip & legacy backfill
+const parlorSer = LandMake.serializeGameState(parlorState);
+const parlorDeser = LandMake.deserializeGameState(parlorSer, { silent: true });
+const parlorLegacyObj = JSON.parse(parlorSer);
+delete parlorLegacyObj.bondParlor;
+const parlorBackfilled = LandMake.deserializeGameState(JSON.stringify(parlorLegacyObj), { silent: true });
+
+check(
+  parlorCleanLv1 &&
+    parlorMilestone1Ok &&
+    parlorUniteFired === true &&
+    parlorFight.stats.exUnitesUsed === 1 &&
+    parlorState.bondParlor.totalExUnites === 1 &&
+    parlorFight.guestUniteVfx.length === 1 &&
+    parlorFight.guestUniteVfx[0].kind === 'teacup_dome' &&
+    Boolean(parlorFight.guestEncoreBuff) &&
+    parlorFight.guestEncoreBuff.atkMult === 1.15 &&
+    Boolean(parlorEncoreHud) &&
+    parlorEncoreHud.isExAwakened === true &&
+    parlorEncoreHud.encoreActive === true &&
+    parlorSvg.includes('<svg') &&
+    parlorSvg.includes('BOND PARLOR') &&
+    parlorSvg.includes('data-parlor-guest="sir_kettleton"') &&
+    parlorDeser.ok &&
+    parlorDeser.state.bondParlor.completed.sir_kettleton.choiceId === 'warmth' &&
+    parlorBackfilled.ok &&
+    Object.keys(parlorBackfilled.state.bondParlor.completed).length === 0,
+  'bond_parlor_8_heart_to_hearts_keepsakes_ex_dual_unite_encore_vfx_hearth_svg_and_save_v7'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

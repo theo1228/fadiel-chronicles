@@ -83,6 +83,7 @@
     { id: 'btn-fishing-pier', wing: 'estate', label: 'Fishing Pier' },
     { id: 'btn-seasonal-festivals', wing: 'estate', label: 'Seasonal Festivals' },
     { id: 'btn-village-theater', wing: 'estate', label: 'Village & Theater' },
+    { id: 'btn-bond-parlor', wing: 'estate', label: 'Bond Parlor' },
     { id: 'btn-concert-hall', wing: 'estate', label: 'Concert Hall' },
     { id: 'btn-daily-board', wing: 'estate', label: 'Daily Board' },
     { id: 'btn-rename-hero', wing: 'estate', label: 'Name Hero' },
@@ -291,6 +292,23 @@
             'btn-boss-crucible',
             bcSum.badgeCount,
             `${bcSum.badgeCount} open 2v2 Duo Boss Crucible match${bcSum.badgeCount > 1 ? 'es' : ''} awaiting first clear!`
+          );
+        }
+      } catch (_) {
+        // Optional dep fallback
+      }
+    }
+
+    // 2g. Estate: Story Guest Bond Parlor Heart-to-Hearts ready to play
+    const BondParlor = (deps && deps.BondParlor) || lom.BondParlor || null;
+    if (BondParlor && typeof BondParlor.summarizeBondParlor === 'function') {
+      try {
+        const bpSum = BondParlor.summarizeBondParlor(state, deps);
+        if (bpSum && bpSum.badgeCount > 0) {
+          addBadge(
+            'btn-bond-parlor',
+            bpSum.badgeCount,
+            `${bpSum.badgeCount} Story Guest Heart-to-Heart${bpSum.badgeCount > 1 ? 's' : ''} ready in the Bond Parlor!`
           );
         }
       } catch (_) {

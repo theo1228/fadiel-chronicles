@@ -163,6 +163,7 @@
       this._drawSpellVfx(ctx, combat);
       this._drawBossSoulVfx(ctx, combat);
       this._drawArmorVfx(ctx, combat);
+      this._drawGuestUniteVfx(ctx, combat);
       this._drawParticles(ctx, combat.particles);
       this._drawFloatingTexts(ctx, combat.floatingTexts);
 
@@ -202,6 +203,60 @@
       }
 
       ctx.restore();
+    }
+
+    _drawGuestUniteVfx(ctx, combat) {
+      const list = combat && combat.guestUniteVfx;
+      if (!Array.isArray(list) || list.length === 0) return;
+      const reduced = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
+      for (const fx of list) {
+        const t = Math.max(0, Math.min(1, fx.life / (fx.maxLife || 0.95)));
+        const p = 1 - t;
+        const alpha = (reduced ? 0.42 : 0.88) * t;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = fx.color || '#ffe066';
+        ctx.fillStyle = fx.color || '#ffe066';
+
+        // Watercolor Dual-Unite Starburst linking Hero + Story Guest
+        const cx = (fx.x + fx.px) * 0.5;
+        const cz = (fx.z + fx.pz) * 0.5 - 20;
+        const rad = 45 + p * 220;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.ellipse(cx, cz, rad, rad * 0.42, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Guest-specific signature geometry
+        if (fx.kind === 'prism_rays' || fx.kind === 'clockwork_pendulum') {
+          const rays = fx.kind === 'prism_rays' ? 7 : 12;
+          for (let i = 0; i < rays; i++) {
+            const ang = (i / rays) * Math.PI * 2 + p * 1.4;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(cx, cz);
+            ctx.lineTo(cx + Math.cos(ang) * rad * 1.25, cz + Math.sin(ang) * rad * 0.58);
+            ctx.stroke();
+          }
+        } else if (fx.kind === 'ember_rain' || fx.kind === 'spectral_broadside') {
+          for (let i = 0; i < 6; i++) {
+            const sx = cx - 180 + i * 72 + p * (fx.facing || 1) * 90;
+            const sy = cz - 90 + p * 130 + (i % 2) * 24;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 10 + (1 - p) * 8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          // Royal Teacup Dome / Lily Crest / Zephyr Spiral / Hourglass Vortex
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.ellipse(cx, cz, rad * 0.68, rad * 0.30, p * 0.6, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.restore();
+      }
     }
 
     _drawArmorVfx(ctx, combat) {
@@ -4288,7 +4343,9 @@
         ctx.textAlign = 'left';
         ctx.fillStyle = '#fff5dc';
         ctx.font = 'bold 10.5px Georgia, serif';
-        ctx.fillText(`${sg.icon} ${sg.name} Lv.${sg.level || 1}`, tx, gy + 15);
+        const encHud = combat.getGuestEncoreHudSnapshot ? combat.getGuestEncoreHudSnapshot() : null;
+        const exBadge = encHud && encHud.isExAwakened ? ' ★EX' : '';
+        ctx.fillText(`${sg.icon} ${sg.name} Lv.${sg.level || 1}${exBadge}`, tx, gy + 15);
 
         const gHpRatio = Math.max(0, Math.min(1, (sg.hp || 0) / Math.max(1, sg.maxHp || 1)));
         ctx.fillStyle = '#241a15';
@@ -4297,14 +4354,16 @@
         ctx.fillRect(tx, gy + 20, (gw - (tx - gx) - 10) * gHpRatio, 5);
 
         ctx.font = 'bold 9.2px sans-serif';
-        ctx.fillStyle = sg.downed ? '#ff9aa2' : guestUniteReady ? '#ffe066' : guestSynched ? '#98f5e1' : '#d5c7ad';
+        ctx.fillStyle = sg.downed ? '#ff9aa2' : (encHud && encHud.encoreActive) ? '#ffe066' : guestUniteReady ? '#ffe066' : guestSynched ? '#98f5e1' : '#d5c7ad';
         const statusTxt = sg.downed
           ? `💫 DOWN — Stand near (${Math.round(((sg.reviveProgress || 0) / 1.2) * 100)}%)`
-          : guestUniteReady
-            ? `★ [R] ${sg.uniteArt ? sg.uniteArt.name : 'Guest Unite'}!`
-            : guestSynched
-              ? '♥ SYNCHRO LINKED (Need 60 ST)'
-              : sg.roleLabel || 'Story Guest';
+          : (encHud && encHud.encoreActive)
+            ? `🌟 ENCORE +15% ATK (${encHud.encoreTimer}s)`
+            : guestUniteReady
+              ? `★ [R] ${(encHud && encHud.exName) || (sg.uniteArt ? sg.uniteArt.name : 'Guest Unite')}!`
+              : guestSynched
+                ? '♥ SYNCHRO LINKED (Need 60 ST)'
+                : sg.roleLabel || 'Story Guest';
         ctx.fillText(statusTxt, tx, gy + 36);
         ctx.restore();
       }

@@ -47,6 +47,7 @@
   const BossSouls = window.LOM.BossSouls || null;
   const ArmorSmithy = window.LOM.ArmorSmithy || null;
   const BossCrucible = window.LOM.BossCrucible || null;
+  const BondParlor = window.LOM.BondParlor || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -312,6 +313,12 @@
     bcSummary: document.getElementById('bc-summary'),
     bcTabs: document.getElementById('bc-tabs'),
     bcBody: document.getElementById('bc-body'),
+    btnBondParlor: document.getElementById('btn-bond-parlor'),
+    bondParlorModal: document.getElementById('bond-parlor-modal'),
+    btnParlorClose: document.getElementById('btn-parlor-close'),
+    parlorSummary: document.getElementById('parlor-summary'),
+    parlorTabs: document.getElementById('parlor-tabs'),
+    parlorBody: document.getElementById('parlor-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -616,7 +623,7 @@
 
   function closeAllOverlayModalsForCombat(exceptModal = null) {
     const modals = [
-      el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
+      el.bondParlorModal, el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
       el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
       el.audioStudioModal, el.commandPaletteModal, el.seasonalFestivalsModal,
       el.buildWorkbenchModal, el.fishingPierModal, el.hallOfFameModal,
@@ -1902,6 +1909,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -1934,6 +1942,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -1966,6 +1975,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -2667,6 +2677,15 @@
           bcSum.unclearedOpenCount > 0
             ? `⚔ 2v2 Crucible (${bcSum.bonuses.clearedCount}/8 · ${bcSum.unclearedOpenCount} OPEN!)`
             : `⚔ 2v2 Crucible (${bcSum.bonuses.clearedCount}/8 · 🥇${bcSum.bonuses.goldCount})`;
+      }
+    }
+    if (el.btnBondParlor && BondParlor && LandMake.summarizeBondParlor) {
+      const bpSum = LandMake.summarizeBondParlor(state);
+      if (bpSum) {
+        el.btnBondParlor.textContent =
+          bpSum.readyToPlayCount > 0
+            ? `💛 Bond Parlor (${bpSum.bonuses.completedCount}/8 · ${bpSum.readyToPlayCount} NEW!)`
+            : `💛 Bond Parlor (${bpSum.bonuses.completedCount}/8 EX)`;
       }
     }
     const curOutfit = Schemas.HERO_OUTFITS[state.hero.outfitId] || Schemas.HERO_OUTFITS.classic;
@@ -3849,6 +3868,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -3989,6 +4009,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -4016,6 +4037,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
       spiritCoins: Math.max(2, state.spiritCoins || 0),
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -4624,6 +4646,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
       spiritCoins: Math.max(2, state.spiritCoins || 0),
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -6492,6 +6515,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -6614,6 +6638,268 @@
 
   if (el.btnBossCrucible) el.btnBossCrucible.onclick = () => openBossCrucibleModal('ladder');
   if (el.btnBcClose) el.btnBcClose.onclick = () => closeBossCrucibleModal();
+
+  // ==================== STORY GUEST BOND PARLOR & EX DUAL-UNITE ARTS MODAL ====================
+  let parlorActiveTab = 'parlor';
+  let parlorSelectedGuestId = 'sir_kettleton';
+  let parlorPlayingVignette = false;
+  let parlorLastReply = null;
+
+  function renderBondParlorModal() {
+    if (!el.bondParlorModal || !BondParlor || !LandMake.summarizeBondParlor) return;
+    const sum = LandMake.summarizeBondParlor(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.parlorSummary) {
+      el.parlorSummary.innerHTML =
+        `Heart-to-Hearts: <b>${b.completedCount}/8</b> · EX Dual-Unites Triggered: <b>${sum.totalExUnites}</b> · ` +
+        `Fellowship Bonuses: <b>+${b.atkBonus} ATK, +${b.hpBonus} HP, +${b.allyAtkPct}% Ally ATK, +${b.bossDmgPct}% Boss DMG</b>`;
+    }
+
+    if (el.parlorTabs) {
+      const tabs = [
+        { id: 'parlor', label: `💛 Hearth Parlor & Vignettes${sum.readyToPlayCount > 0 ? ` (${sum.readyToPlayCount}★)` : ''}` },
+        { id: 'milestones', label: `🌟 Fellowship Milestones (${sum.milestones.filter((m) => m.unlocked).length}/3)` },
+      ];
+      el.parlorTabs.innerHTML = tabs.map((t) =>
+        `<button class="btn${parlorActiveTab === t.id ? ' btn-primary' : ''}" data-parlor-tab="${t.id}" style="font-size:0.78rem;padding:5px 10px;">${t.label}</button>`
+      ).join('');
+      el.parlorTabs.querySelectorAll('[data-parlor-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          parlorActiveTab = btn.dataset.parlorTab;
+          parlorPlayingVignette = false;
+          parlorLastReply = null;
+          audio.playSwap();
+          renderBondParlorModal();
+        };
+      });
+    }
+
+    if (!el.parlorBody) return;
+
+    if (parlorActiveTab === 'parlor') {
+      const sel = sum.guests.find((g) => g.guestId === parlorSelectedGuestId) || sum.guests[0];
+      parlorSelectedGuestId = sel.guestId;
+      const svgHtml = BondParlor.buildParlorHearthSvg(state, { StoryGuests: window.LOM.StoryGuests });
+
+      const quickPills = sum.guests.map((g) => {
+        const isSel = g.guestId === sel.guestId;
+        const tag = g.completed ? ' ★EX' : g.unlocked ? ' 💬' : ' 🔒';
+        return `<button class="btn${isSel ? ' btn-primary' : ''}" data-parlor-pick="${g.guestId}" style="font-size:0.73rem;padding:4px 8px;border-color:${g.unlocked ? g.color : '#cbb68c'};">${g.icon} ${g.name.split(' ')[0]}${tag}</button>`;
+      }).join('');
+
+      const questHint = sel.unlockQuestId && Schemas.QUESTS && Schemas.QUESTS[sel.unlockQuestId]
+        ? Schemas.QUESTS[sel.unlockQuestId].title
+        : sel.unlockQuestId || 'Story Episode';
+
+      let rightPanelHtml = '';
+      if (parlorPlayingVignette && sel.unlocked) {
+        const choiceBtns = sel.choices.map((ch) => `
+          <button class="btn btn-primary" data-parlor-choice="${ch.id}" style="width:100%;text-align:left;padding:8px 11px;margin-bottom:6px;font-size:0.78rem;">
+            ${ch.label}<br><small style="opacity:0.86;">Awards: ${ch.keepsake}</small>
+          </button>
+        `).join('');
+        rightPanelHtml = `
+          <div style="padding:12px 13px;border-radius:11px;border:2px solid ${sel.color};background:#fffdf6;">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+              <img src="${sel.portrait}" alt="${sel.name}" style="width:54px;height:54px;border-radius:9px;object-fit:cover;border:2px solid ${sel.color};" />
+              <div>
+                <b style="font-size:0.96rem;">💛 ${sel.title}</b>
+                <div class="muted" style="font-size:0.74rem;">${sel.icon} ${sel.name} — ${sel.guestTitle}</div>
+              </div>
+            </div>
+            <div class="muted" style="font-size:0.76rem;font-style:italic;margin-bottom:7px;">${sel.setting}</div>
+            <div style="font-size:0.82rem;margin-bottom:10px;padding:8px 10px;border-radius:8px;background:#f8f0dc;">${sel.prompt}</div>
+            ${choiceBtns}
+            <button class="btn" id="btn-parlor-cancel-scene" style="font-size:0.73rem;padding:4px 9px;">← Back to Guest Dossier</button>
+          </div>
+        `;
+      } else {
+        const favName = (sel.favoriteProduceId && Schemas.PRODUCE_NAMES && Schemas.PRODUCE_NAMES[sel.favoriteProduceId]) || sel.favoriteProduceId || 'Orchard Fruit';
+        const favQty = (state.orchard && state.orchard.produceBag && state.orchard.produceBag[sel.favoriteProduceId]) || 0;
+        const replyBanner = parlorLastReply
+          ? `<div style="padding:8px 10px;border-radius:8px;border:1.5px solid ${sel.color};background:#fff9e6;font-size:0.78rem;margin-bottom:8px;"><b>${sel.icon} ${sel.name}:</b> ${parlorLastReply}</div>`
+          : '';
+        const actionRow = sel.unlocked
+          ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+              <button class="btn btn-primary" id="btn-parlor-play-h2h" style="font-size:0.76rem;padding:5px 11px;">${sel.completed ? '🔁 Replay Heart-to-Heart' : '💛 Begin Heart-to-Heart (Awaken EX Unite!)'}</button>
+              <button class="btn${sel.isActive ? '' : ' btn-primary'}" id="btn-parlor-invite" style="font-size:0.75rem;padding:5px 10px;">${sel.isActive ? '✓ Active in Party' : '🤝 Invite to Party'}</button>
+              <button class="btn" id="btn-parlor-toast" style="font-size:0.74rem;padding:5px 9px;">☕ Hearth Tea Toast (40g · +20 XP)</button>
+              ${favQty > 0 ? `<button class="btn btn-primary" id="btn-parlor-gift-fav" style="font-size:0.74rem;padding:5px 9px;">🎁 Gift ${favName} (${favQty})</button>` : ''}
+            </div>`
+          : `<div class="muted" style="font-size:0.76rem;margin-top:8px;">🔒 Recruit <b>${sel.name}</b> by completing episode <b>"${questHint}"</b> to unlock their Bond Parlor vignette &amp; EX Dual-Unite Art!</div>`;
+
+        rightPanelHtml = `
+          <div style="padding:11px 13px;border-radius:11px;border:2px solid ${sel.color};background:#fffdf6;">
+            ${replyBanner}
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:7px;">
+              <img src="${sel.portrait}" alt="${sel.name}" style="width:58px;height:58px;border-radius:9px;object-fit:cover;border:2px solid ${sel.color};filter:${sel.unlocked ? 'none' : 'grayscale(85%) brightness(0.75)'};" />
+              <div>
+                <b style="font-size:0.98rem;">${sel.icon} ${sel.name}</b> ${sel.completed ? '<span style="color:#d97706;font-weight:bold;font-size:0.76rem;">★ EX AWAKENED</span>' : ''}
+                <div class="muted" style="font-size:0.74rem;">${sel.guestTitle} · ${sel.roleLabel} · Bond <b>Lv.${sel.bondLv}/5</b> (${sel.bondXp} XP)</div>
+                ${sel.keepsake ? `<div style="font-size:0.73rem;color:#b45309;">🎗 <b>${sel.keepsake}</b></div>` : ''}
+              </div>
+            </div>
+            <div style="padding:7px 9px;border-radius:8px;background:#f7eed9;font-size:0.75rem;margin-bottom:6px;">
+              <b>🌟 EX Dual-Unite Art — ${sel.exUnite.name}:</b> ${sel.exUnite.desc}
+            </div>
+            <div class="muted" style="font-size:0.72rem;">Favorite Orchard Gift: <b>${favName}</b> (Basket: ${favQty}) · Vignette: <b>"${sel.title}"</b></div>
+            ${actionRow}
+          </div>
+        `;
+      }
+
+      el.parlorBody.innerHTML = `
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:9px;">${quickPills}</div>
+        <div style="display:grid;grid-template-columns:minmax(240px,360px) 1fr;gap:12px;align-items:start;">
+          <div>${svgHtml}</div>
+          <div>${rightPanelHtml}</div>
+        </div>
+      `;
+
+      el.parlorBody.querySelectorAll('[data-parlor-guest]').forEach((node) => {
+        node.onclick = () => {
+          parlorSelectedGuestId = node.getAttribute('data-parlor-guest');
+          parlorPlayingVignette = false;
+          parlorLastReply = null;
+          audio.playSwap();
+          renderBondParlorModal();
+        };
+      });
+      el.parlorBody.querySelectorAll('[data-parlor-pick]').forEach((btn) => {
+        btn.onclick = () => {
+          parlorSelectedGuestId = btn.dataset.parlorPick;
+          parlorPlayingVignette = false;
+          parlorLastReply = null;
+          audio.playSwap();
+          renderBondParlorModal();
+        };
+      });
+      const playBtn = document.getElementById('btn-parlor-play-h2h');
+      if (playBtn) {
+        playBtn.onclick = () => {
+          parlorPlayingVignette = true;
+          parlorLastReply = null;
+          audio.playSwap();
+          renderBondParlorModal();
+        };
+      }
+      const cancelBtn = document.getElementById('btn-parlor-cancel-scene');
+      if (cancelBtn) {
+        cancelBtn.onclick = () => {
+          parlorPlayingVignette = false;
+          renderBondParlorModal();
+        };
+      }
+      el.parlorBody.querySelectorAll('[data-parlor-choice]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.completeGuestHeartToHeart(state, sel.guestId, btn.dataset.parlorChoice);
+          if (res.ok) {
+            parlorPlayingVignette = false;
+            parlorLastReply = res.choice.reply;
+            audio.playVictory();
+            showToast(
+              res.firstTime
+                ? `💛 ${res.keepsake} earned! EX Dual-Unite "${res.exUnite.name}" AWAKENED (+${res.bondXpGain} Bond XP, +${res.goldGift}g)!`
+                : `💛 Replayed Heart-to-Heart — Keepsake updated to ${res.keepsake}!`
+            );
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderBondParlorModal();
+          } else showToast(res.reason);
+        };
+      });
+      const invBtn = document.getElementById('btn-parlor-invite');
+      if (invBtn) {
+        invBtn.onclick = () => {
+          const sgMod = window.LOM.StoryGuests;
+          if (sgMod && sgMod.setActiveGuest) {
+            const res = sgMod.setActiveGuest(state, sel.guestId);
+            if (res.ok) {
+              audio.playResonance();
+              showToast(`🤝 ${sel.icon} ${sel.name} joined your active Party!`);
+              autoSave();
+              renderHomeHub();
+              renderTopStatus();
+              renderBondParlorModal();
+            } else showToast(res.reason);
+          }
+        };
+      }
+      const toastBtn = document.getElementById('btn-parlor-toast');
+      if (toastBtn) {
+        toastBtn.onclick = () => {
+          const sgMod = window.LOM.StoryGuests;
+          if (sgMod && sgMod.giftProduceToGuest) {
+            const res = sgMod.giftProduceToGuest(state, sel.guestId, 'hearth_toast');
+            if (res.ok) {
+              audio.playResonance();
+              showToast(`☕ Shared Hearth Tea Toast with ${sel.name}! +${res.xpGained} Bond XP (Lv.${res.level})`);
+              autoSave();
+              renderHomeHub();
+              renderTopStatus();
+              renderBondParlorModal();
+            } else showToast(res.reason);
+          }
+        };
+      }
+      const giftBtn = document.getElementById('btn-parlor-gift-fav');
+      if (giftBtn) {
+        giftBtn.onclick = () => {
+          const sgMod = window.LOM.StoryGuests;
+          if (sgMod && sgMod.giftProduceToGuest) {
+            const res = sgMod.giftProduceToGuest(state, sel.guestId, sel.favoriteProduceId);
+            if (res.ok) {
+              audio.playVictory();
+              showToast(`🎁 ${sel.name} loved their favorite gift! +${res.xpGained} Bond XP (Lv.${res.level})`);
+              autoSave();
+              renderHomeHub();
+              renderTopStatus();
+              renderBondParlorModal();
+            } else showToast(res.reason);
+          }
+        };
+      }
+    } else {
+      el.parlorBody.innerHTML = sum.milestones.map((ms) => `
+        <div style="padding:10px 12px;border-radius:10px;border:2px solid ${ms.unlocked ? '#2f9e44' : '#d5bd8a'};background:${ms.unlocked ? '#ebfbee' : '#fffdf6'};margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b>${ms.icon} ${ms.title}</b>
+            <span style="font-size:0.76rem;font-weight:bold;color:${ms.unlocked ? '#2b8a3e' : '#7a654a'};">${ms.unlocked ? '✓ ACTIVE' : 'Locked'}</span>
+          </div>
+          <div class="muted" style="font-size:0.78rem;margin-top:3px;">${ms.desc}</div>
+        </div>
+      `).join('');
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openBondParlorModal(tab) {
+    if (!el.bondParlorModal || !BondParlor) return;
+    if (tab) parlorActiveTab = tab;
+    parlorPlayingVignette = false;
+    parlorLastReply = null;
+    closeAllOverlayModalsForCombat(el.bondParlorModal);
+    audio.playSwap();
+    renderBondParlorModal();
+    el.bondParlorModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeBondParlorModal() {
+    if (!el.bondParlorModal || el.bondParlorModal.classList.contains('hidden')) return;
+    el.bondParlorModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeHub();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnBondParlor) el.btnBondParlor.onclick = () => openBondParlorModal('parlor');
+  if (el.btnParlorClose) el.btnParlorClose.onclick = () => closeBondParlorModal();
   if (el.btnTmStipend) {
     el.btnTmStipend.onclick = () => {
       const res = LandMake.claimMuseumVisitorStipend(state);
@@ -6697,6 +6983,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
       spiritCoins: state.spiritCoins || 0,
       activeAllyMode: state.activeAllyMode,
       instrumentTuning: state.instrumentTuning,
@@ -7069,6 +7356,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -8716,6 +9004,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -8882,6 +9171,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -8926,6 +9216,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -9637,6 +9928,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -10590,6 +10882,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -12560,6 +12853,7 @@
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -13569,6 +13863,7 @@
       if (target === 'boss_souls') { switchScreen('home'); openBossSoulsModal('ring'); return; }
       if (target === 'armor_smithy') { switchScreen('home'); openArmorSmithyModal('forge'); return; }
       if (target === 'boss_crucible') { switchScreen('home'); openBossCrucibleModal('ladder'); return; }
+      if (target === 'bond_parlor') { switchScreen('home'); openBondParlorModal('parlor'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -14157,6 +14452,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.bondParlorModal && !el.bondParlorModal.classList.contains('hidden')) {
+        closeBondParlorModal();
+        return;
+      }
       if (el.bossCrucibleModal && !el.bossCrucibleModal.classList.contains('hidden')) {
         closeBossCrucibleModal();
         return;
@@ -14568,6 +14867,7 @@
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
         if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft && el.modal && !el.modal.classList.contains('hidden')) return 'modal';
+        if (el.bondParlorModal && !el.bondParlorModal.classList.contains('hidden')) return 'pause';
         if (el.bossCrucibleModal && !el.bossCrucibleModal.classList.contains('hidden')) return 'pause';
         if (el.armorSmithyModal && !el.armorSmithyModal.classList.contains('hidden')) return 'pause';
         if (el.bossSoulsModal && !el.bossSoulsModal.classList.contains('hidden')) return 'pause';
@@ -14615,7 +14915,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.bossCrucibleModal && !el.bossCrucibleModal.classList.contains('hidden')) closeBossCrucibleModal();
+        if (el.bondParlorModal && !el.bondParlorModal.classList.contains('hidden')) closeBondParlorModal();
+        else if (el.bossCrucibleModal && !el.bossCrucibleModal.classList.contains('hidden')) closeBossCrucibleModal();
         else if (el.armorSmithyModal && !el.armorSmithyModal.classList.contains('hidden')) closeArmorSmithyModal();
         else if (el.bossSoulsModal && !el.bossSoulsModal.classList.contains('hidden')) closeBossSoulsModal();
         else if (el.spellGrimoireModal && !el.spellGrimoireModal.classList.contains('hidden')) closeSpellGrimoireModal();
