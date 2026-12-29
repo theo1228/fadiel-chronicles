@@ -46,6 +46,7 @@
   const SpellGrimoire = window.LOM.SpellGrimoire || null;
   const BossSouls = window.LOM.BossSouls || null;
   const ArmorSmithy = window.LOM.ArmorSmithy || null;
+  const BossCrucible = window.LOM.BossCrucible || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -305,6 +306,12 @@
     armSummary: document.getElementById('arm-summary'),
     armTabs: document.getElementById('arm-tabs'),
     armBody: document.getElementById('arm-body'),
+    btnBossCrucible: document.getElementById('btn-boss-crucible'),
+    bossCrucibleModal: document.getElementById('boss-crucible-modal'),
+    btnBcClose: document.getElementById('btn-bc-close'),
+    bcSummary: document.getElementById('bc-summary'),
+    bcTabs: document.getElementById('bc-tabs'),
+    bcBody: document.getElementById('bc-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -609,7 +616,7 @@
 
   function closeAllOverlayModalsForCombat(exceptModal = null) {
     const modals = [
-      el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
+      el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
       el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
       el.audioStudioModal, el.commandPaletteModal, el.seasonalFestivalsModal,
       el.buildWorkbenchModal, el.fishingPierModal, el.hallOfFameModal,
@@ -2651,6 +2658,15 @@
           asSum.forgeableCount > 0
             ? `🛡 Armor ${icon} (${asSum.bonuses.forgedCount}/18 · ${asSum.forgeableCount} FORGE!)`
             : `🛡 Armor ${icon} (${asSum.bonuses.forgedCount}/18)`;
+      }
+    }
+    if (el.btnBossCrucible && BossCrucible && LandMake.summarizeBossCrucible) {
+      const bcSum = LandMake.summarizeBossCrucible(state);
+      if (bcSum) {
+        el.btnBossCrucible.textContent =
+          bcSum.unclearedOpenCount > 0
+            ? `⚔ 2v2 Crucible (${bcSum.bonuses.clearedCount}/8 · ${bcSum.unclearedOpenCount} OPEN!)`
+            : `⚔ 2v2 Crucible (${bcSum.bonuses.clearedCount}/8 · 🥇${bcSum.bonuses.goldCount})`;
       }
     }
     const curOutfit = Schemas.HERO_OUTFITS[state.hero.outfitId] || Schemas.HERO_OUTFITS.classic;
@@ -6445,6 +6461,159 @@
 
   if (el.btnArmorSmithy) el.btnArmorSmithy.onclick = () => openArmorSmithyModal('forge');
   if (el.btnArmClose) el.btnArmClose.onclick = () => closeArmorSmithyModal();
+
+  // ==================== 2v2 GRAND BOSS TAG-TEAM CRUCIBLE MODAL ====================
+  let bcActiveTab = 'ladder';
+
+  function launchBossCrucibleMatch(matchId) {
+    if (!BossCrucible || !LandMake.buildCrucibleEncounter) return;
+    const built = LandMake.buildCrucibleEncounter(state, matchId);
+    if (!built || !built.ok) {
+      showToast((built && built.reason) || 'Unable to launch Crucible match.');
+      return;
+    }
+    closeAllOverlayModalsForCombat();
+    audio.playColiseumStart();
+    activeEncounterArtifactId = 'boss_crucible';
+    activeCombat = new Combat25D({
+      customEncounter: built.encounter,
+      worldTier: state.worldTier || 1,
+      worldCycle: state.worldCycle || 1,
+      instrumentTuning: state.instrumentTuning || {},
+      activeAllyMode: state.activeAllyMode || 'pet',
+      ngPlusMode: state.ngPlusMode || 'normal',
+      tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 45, totalMana: 10, dominantElement: built.match.synergyElement || 'light' },
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
+      orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
+      spiritCoins: state.spiritCoins || 0,
+      coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      audio,
+    });
+    if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+    keysDown.clear();
+    switchScreen('combat');
+  }
+
+  function renderBossCrucibleModal() {
+    if (!el.bossCrucibleModal || !BossCrucible || !LandMake.summarizeBossCrucible) return;
+    const sum = LandMake.summarizeBossCrucible(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.bcSummary) {
+      el.bcSummary.innerHTML =
+        `Cleared: <b>${b.clearedCount}/8</b> · Gold Medals: <b>🥇 ${b.goldCount}/8</b> · Total Victories: <b>${b.totalClears}</b> · ` +
+        `Champion Bonuses: <b>+${b.atkBonus} ATK, +${b.hpBonus} HP, +${b.bossDmgPct}% Boss DMG</b>`;
+    }
+
+    if (el.bcTabs) {
+      const tabs = [
+        { id: 'ladder', label: `⚔ 8-Tier Duo Ladder${sum.unclearedOpenCount > 0 ? ` (${sum.unclearedOpenCount} OPEN)` : ''}` },
+        { id: 'milestones', label: `👑 Champion Milestones (${sum.milestones.filter((m) => m.unlocked).length}/3)` },
+        { id: 'records', label: `⏱ Personal Records (${b.clearedCount}/8)` },
+      ];
+      el.bcTabs.innerHTML = tabs.map((t) =>
+        `<button class="btn${bcActiveTab === t.id ? ' btn-primary' : ''}" data-bc-tab="${t.id}" style="font-size:0.78rem;padding:5px 10px;">${t.label}</button>`
+      ).join('');
+      el.bcTabs.querySelectorAll('[data-bc-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          bcActiveTab = btn.dataset.bcTab;
+          audio.playSwap();
+          renderBossCrucibleModal();
+        };
+      });
+    }
+
+    if (!el.bcBody) return;
+
+    if (bcActiveTab === 'ladder') {
+      const svgHtml = BossCrucible.buildCrucibleLadderSvg(state);
+      const cardsHtml = sum.matches.map((m) => {
+        const b0 = Schemas.ENEMIES[m.bosses[0]];
+        const b1 = Schemas.ENEMIES[m.bosses[1]];
+        const bestTxt = m.bestTime ? `Best: <b>${m.bestTime}s</b> (${m.medalMeta.icon} ${m.medalMeta.label})` : `Par: 🥇≤${m.parTimes.goldSec}s · 🥈≤${m.parTimes.silverSec}s`;
+        const launchBtn = m.unlocked
+          ? `<button class="btn btn-primary" data-bc-launch="${m.id}" style="font-size:0.74rem;padding:5px 10px;">⚔ Challenge 2v2</button>`
+          : `<span class="muted" style="font-size:0.71rem;">🔒 Clear Tier ${m.tier - 1} or defeat both bosses</span>`;
+        return `
+          <div style="padding:9px 11px;border-radius:10px;border:2px solid ${m.medal === 'gold' ? '#f59f00' : m.unlocked ? m.color : '#d2c2a2'};background:${m.unlocked ? '#fffdf7' : '#f3ece0'};opacity:${m.unlocked ? '1' : '0.82'};display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:7px;">
+            <div style="display:flex;gap:8px;align-items:center;flex:1;min-width:250px;">
+              <div style="display:flex;gap:3px;flex-shrink:0;">
+                <img src="${m.portraits[0]}" alt="${b0 ? b0.name : m.bosses[0]}" style="width:42px;height:42px;border-radius:7px;object-fit:cover;border:1.8px solid ${m.color};" />
+                <img src="${m.portraits[1]}" alt="${b1 ? b1.name : m.bosses[1]}" style="width:42px;height:42px;border-radius:7px;object-fit:cover;border:1.8px solid ${m.color};" />
+              </div>
+              <div>
+                <b style="font-size:0.86rem;">Tier ${m.tier}: ${m.icon} ${m.name}</b> ${m.medal !== 'none' ? `<span>${m.medalMeta.icon}</span>` : ''}
+                <div class="muted" style="font-size:0.72rem;">${b0 ? b0.name : m.bosses[0]} <b>+</b> ${b1 ? b1.name : m.bosses[1]}</div>
+                <div style="font-size:0.71rem;color:#6d28d9;">⚡ Duo Synergy: <b>${m.synergyName}</b> — ${m.synergyDesc}</div>
+                <div class="muted" style="font-size:0.7rem;">${bestTxt} · 1st Clear: <b>+${m.firstClearGold}g &amp; +${m.firstClearCoins} 🪙</b></div>
+              </div>
+            </div>
+            <div>${launchBtn}</div>
+          </div>
+        `;
+      }).join('');
+
+      el.bcBody.innerHTML = `${svgHtml}${cardsHtml}`;
+      el.bcBody.querySelectorAll('[data-bc-launch]').forEach((btn) => {
+        btn.onclick = () => launchBossCrucibleMatch(btn.dataset.bcLaunch);
+      });
+      el.bcBody.querySelectorAll('[data-crucible-node]').forEach((node) => {
+        node.onclick = () => launchBossCrucibleMatch(node.getAttribute('data-crucible-node'));
+      });
+    } else if (bcActiveTab === 'milestones') {
+      el.bcBody.innerHTML = sum.milestones.map((ms) => `
+        <div style="padding:10px 12px;border-radius:10px;border:2px solid ${ms.unlocked ? '#2f9e44' : '#d5bd8a'};background:${ms.unlocked ? '#ebfbee' : '#fffdf6'};margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b>${ms.icon} ${ms.title}</b>
+            <span style="font-size:0.76rem;font-weight:bold;color:${ms.unlocked ? '#2b8a3e' : '#7a654a'};">${ms.unlocked ? '✓ ACTIVE' : 'Locked'}</span>
+          </div>
+          <div class="muted" style="font-size:0.78rem;margin-top:3px;">${ms.desc}</div>
+        </div>
+      `).join('');
+    } else {
+      const recRows = sum.matches.map((m) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:8px;border:1.4px solid #d5bd8a;background:#fffdf7;margin-bottom:6px;font-size:0.78rem;">
+          <div><b>T${m.tier} ${m.icon} ${m.name}</b></div>
+          <div>${m.clears > 0 ? `${m.medalMeta.icon} ${m.medalMeta.label} · Best <b>${m.bestTime}s</b> (${m.clears}x)` : '<span class="muted">Not cleared yet</span>'}</div>
+        </div>
+      `).join('');
+      el.bcBody.innerHTML = recRows;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openBossCrucibleModal(tab) {
+    if (!el.bossCrucibleModal || !BossCrucible) return;
+    if (tab) bcActiveTab = tab;
+    closeAllOverlayModalsForCombat(el.bossCrucibleModal);
+    audio.playSwap();
+    renderBossCrucibleModal();
+    el.bossCrucibleModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeBossCrucibleModal() {
+    if (!el.bossCrucibleModal || el.bossCrucibleModal.classList.contains('hidden')) return;
+    el.bossCrucibleModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeHub();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnBossCrucible) el.btnBossCrucible.onclick = () => openBossCrucibleModal('ladder');
+  if (el.btnBcClose) el.btnBcClose.onclick = () => closeBossCrucibleModal();
   if (el.btnTmStipend) {
     el.btnTmStipend.onclick = () => {
       const res = LandMake.claimMuseumVisitorStipend(state);
@@ -7275,6 +7444,40 @@
       if (st.stUsed || st.instrumentsUsed) {
         LandMake.recordDailyProgress(state, 'use_st', (st.stUsed || 0) + (st.instrumentsUsed || 0));
       }
+    }
+    if (activeEncounterArtifactId === 'boss_crucible' && activeCombat.crucibleMatch) {
+      const m = activeCombat.crucibleMatch;
+      const res = LandMake.completeBossCrucible(state, m.id, activeCombat.time, activeCombat.defeatedCounts);
+      if (loot.spiritCoins) state.spiritCoins = (state.spiritCoins || 0) + loot.spiritCoins;
+      checkAchievements();
+      autoSave();
+      const mm = (res && res.medalMeta) || { icon: '🏆', label: 'CLEAR' };
+      showStoryModal({
+        icon: mm.icon,
+        portraitSrc: m.portraits[0],
+        title: `${mm.icon} ${mm.label} MEDAL — 2v2 Crucible T${m.tier}: ${m.name}! (${res.elapsedSec}s)`,
+        speaker: `${res.isNewRecord ? '★ NEW DUO RECORD!' : `Best: ${res.record.bestTime}s`} · Par: 🥇≤${m.parTimes.goldSec}s / 🥈≤${m.parTimes.silverSec}s`,
+        body: res.firstClear
+          ? `Victory over both twin bosses! First-Clear Crucible Bounty & Boss Soul Echo progress recorded!`
+          : `Both Tag-Team Bosses defeated in ${res.elapsedSec}s!`,
+        rewardsHtml: `<div class="artifact-reward">${mm.icon} Crucible Rewards: <b>+${res.goldAward}g</b> · <b>+${res.coinAward} 🪙 Spirit Coins</b>${res.firstClear ? ' (1st Clear Bonus!)' : ''}</div>` + victoryTelHtml,
+        choices: [
+          {
+            label: '⚔ Return to 2v2 Crucible Ladder',
+            primary: true,
+            onSelect: () => {
+              switchScreen('home');
+              openBossCrucibleModal('ladder');
+            },
+          },
+          {
+            label: '🏡 Return to Home Hub',
+            primary: false,
+            onSelect: () => switchScreen('home'),
+          },
+        ],
+      });
+      return;
     }
     if (activeEncounterArtifactId === 'boss_rush_coliseum') {
       const rush = LandMake.completeBossRush(state, activeCombat.time, loot, activeCombat.defeatedCounts);
@@ -13365,6 +13568,7 @@
       if (target === 'spell_grimoire') { switchScreen('home'); openSpellGrimoireModal('wheel'); return; }
       if (target === 'boss_souls') { switchScreen('home'); openBossSoulsModal('ring'); return; }
       if (target === 'armor_smithy') { switchScreen('home'); openArmorSmithyModal('forge'); return; }
+      if (target === 'boss_crucible') { switchScreen('home'); openBossCrucibleModal('ladder'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -13953,6 +14157,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.bossCrucibleModal && !el.bossCrucibleModal.classList.contains('hidden')) {
+        closeBossCrucibleModal();
+        return;
+      }
       if (el.armorSmithyModal && !el.armorSmithyModal.classList.contains('hidden')) {
         closeArmorSmithyModal();
         return;
@@ -14360,6 +14568,7 @@
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
         if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft && el.modal && !el.modal.classList.contains('hidden')) return 'modal';
+        if (el.bossCrucibleModal && !el.bossCrucibleModal.classList.contains('hidden')) return 'pause';
         if (el.armorSmithyModal && !el.armorSmithyModal.classList.contains('hidden')) return 'pause';
         if (el.bossSoulsModal && !el.bossSoulsModal.classList.contains('hidden')) return 'pause';
         if (el.spellGrimoireModal && !el.spellGrimoireModal.classList.contains('hidden')) return 'pause';
@@ -14406,7 +14615,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.armorSmithyModal && !el.armorSmithyModal.classList.contains('hidden')) closeArmorSmithyModal();
+        if (el.bossCrucibleModal && !el.bossCrucibleModal.classList.contains('hidden')) closeBossCrucibleModal();
+        else if (el.armorSmithyModal && !el.armorSmithyModal.classList.contains('hidden')) closeArmorSmithyModal();
         else if (el.bossSoulsModal && !el.bossSoulsModal.classList.contains('hidden')) closeBossSoulsModal();
         else if (el.spellGrimoireModal && !el.spellGrimoireModal.classList.contains('hidden')) closeSpellGrimoireModal();
         else if (el.heroClassesModal && !el.heroClassesModal.classList.contains('hidden')) closeHeroClassesModal();

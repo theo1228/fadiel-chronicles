@@ -93,7 +93,7 @@
 
   class Combat25D {
     constructor(opts) {
-      const baseEncounter = opts.customEncounter || Schemas.ENCOUNTERS[opts.encounterId] || Schemas.ENCOUNTERS.whispering_woods_glade;
+      const baseEncounter = opts.customEncounter || opts.encounter || Schemas.ENCOUNTERS[opts.encounterId] || Schemas.ENCOUNTERS.whispering_woods_glade;
       this.rematchBossId = opts.rematchBossId || (baseEncounter && baseEncounter.rematchBossId) || null;
       this.rematchParTimes = opts.rematchParTimes || (baseEncounter && baseEncounter.parTimes) || null;
       this.rematchBestTime =
@@ -300,6 +300,10 @@
       this.armorPrismShield = this.armorPrismShieldMax;
       this.armorTraitCd = 0;
       this.armorVfx = [];
+      this.crucibleMatch = (this.encounter && this.encounter.isCrucible && this.encounter.crucibleMatch) || null;
+      this.crucibleSynergyCd = this.crucibleMatch ? 8.5 : 999;
+      this.crucibleVengeanceTriggered = false;
+      this.crucibleSynergyCount = 0;
       this.sandboxOptions = (this.encounter && this.encounter.isSandbox && this.encounter.sandboxOptions) || null;
       this.starConduitCd = 0;
       this.alchemySatchel = opts.alchemySatchel || null;
@@ -405,7 +409,7 @@
       this.activeSTSlot = (this.heroState && this.heroState.activeSTSlot) || 0;
       this.activeSTId = (this.heroState && this.heroState.activeSTId) || null;
 
-      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0);
+      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0) + ((this.heroStats && this.heroStats.crucibleBonusHp) || 0);
       const baseHeroMaxHp = (this.heroState.maxHp || 100) + classHpAdd;
       const boonHeal = this.storyBoon && this.storyBoon.healPct
         ? Math.round(baseHeroMaxHp * this.storyBoon.healPct)
@@ -1864,6 +1868,54 @@
       return { ok: false };
     }
 
+    /** 2v2 Grand Boss Crucible HUD snapshot for Side-by-Side Twin Boss HP Bars & Synergy Timer */
+    getCrucibleHudSnapshot() {
+      if (!this.crucibleMatch) return null;
+      const bosses = this.enemies.filter((e) => e.isBoss);
+      return {
+        match: this.crucibleMatch,
+        bosses,
+        livingCount: bosses.filter((b) => b.hp > 0).length,
+        elapsed: Number((this.time || 0).toFixed(1)),
+        goldSec: (this.crucibleMatch.parTimes && this.crucibleMatch.parTimes.goldSec) || 60,
+        synergyCd: Math.max(0, Number((this.crucibleSynergyCd || 0).toFixed(1))),
+        vengeanceActive: Boolean(this.crucibleVengeanceTriggered),
+        synergyCount: this.crucibleSynergyCount || 0,
+      };
+    }
+
+    /** Telegraphed Duo Boss Synergy Hazard (fires when both Crucible bosses are alive) */
+    _triggerCrucibleDuoSynergy(livingBosses) {
+      const m = this.crucibleMatch;
+      if (!m || !this.player) return false;
+      this.crucibleSynergyCount = (this.crucibleSynergyCount || 0) + 1;
+      const p = this.player;
+      const dmg = Math.max(18, Math.round(22 + m.tier * 4));
+      const offsets = [-64, 64];
+      for (const ox of offsets) {
+        this.meteorStrikes.push({
+          x: Math.max(90, Math.min(this.arenaW - 90, p.x + ox)),
+          z: Math.max(295, Math.min(430, p.z + (ox < 0 ? -12 : 12))),
+          radius: 56,
+          timer: 1.35,
+          maxTimer: 1.35,
+          dmg,
+          element: m.synergyElement || 'fire',
+          color: m.synergyColor || '#ff922b',
+        });
+      }
+      this.specialBannerTimer = 1.6;
+      this.specialBannerText = `⚡ DUO SYNERGY: ${m.synergyName.toUpperCase()}!`;
+      if (livingBosses && livingBosses[0]) {
+        this._spawnBurst(livingBosses[0].x, livingBosses[0].z, 24, m.synergyColor || '#ffe066', 18);
+      }
+      if (livingBosses && livingBosses[1]) {
+        this._spawnBurst(livingBosses[1].x, livingBosses[1].z, 24, m.synergyColor || '#ffe066', 18);
+      }
+      if (this.audio && this.audio.playBossRoar) this.audio.playBossRoar();
+      return true;
+    }
+
     _triggerHeroClassParryTrait(p) {
       const trait = this.heroClassProfile && this.heroClassProfile.trait;
       if (!trait || !p) return;
@@ -1978,7 +2030,7 @@
     }
 
     isDdaBypassed() {
-      return Boolean(this.encounter && (this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isGuildContract || this.encounter.isSandbox));
+      return Boolean(this.encounter && (this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isGuildContract || this.encounter.isSandbox || this.encounter.isCrucible));
     }
 
     setAdaptiveDifficulty(flag) {
@@ -2635,7 +2687,7 @@
       const boonAtkMult = (this.storyBoon && this.storyBoon.enemyAtkMult) || 1.0;
       const specs = this.encounter.waves[idx] || [];
       this._commitDdaIfActive();
-      const isProtectedMode = Boolean(this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isEndless || this.encounter.isWorldEvent || this.encounter.isLabyrinth || this.encounter.isGuildContract || this.encounter.isSandbox);
+      const isProtectedMode = Boolean(this.encounter.isBossRush || this.encounter.isBossRematch || this.encounter.isDojo || this.encounter.isEndless || this.encounter.isWorldEvent || this.encounter.isLabyrinth || this.encounter.isGuildContract || this.encounter.isSandbox || this.encounter.isCrucible);
       const filteredSpecs = (this.noEncounters && !isProtectedMode)
         ? specs.filter((sp) => {
             const d = Schemas.ENEMIES[sp.type];
@@ -2663,8 +2715,10 @@
         const isElite = highManaTile && !def.isBoss && !def.isDummy && i === 0;
         const ga = def.isBoss && this.guildAffixes ? this.guildAffixes : null;
         const sbMult = (def.isBoss && this.sandboxOptions && this.sandboxOptions.mythicSparring) ? 1.5 : 1.0;
-        const guildHpMult = ((ga && ga.bossHpMult) || 1.0) * sbMult;
-        const guildAtkMult = ((ga && ga.bossAtkMult) || 1.0) * sbMult;
+        const crucHpMult = (def.isBoss && this.crucibleMatch) ? (this.crucibleMatch.hpScale || 0.78) : 1.0;
+        const crucAtkMult = (def.isBoss && this.crucibleMatch) ? (this.crucibleMatch.atkScale || 1.0) : 1.0;
+        const guildHpMult = ((ga && ga.bossHpMult) || 1.0) * sbMult * crucHpMult;
+        const guildAtkMult = ((ga && ga.bossAtkMult) || 1.0) * sbMult * crucAtkMult;
         const scaledHp = def.isDummy
           ? def.maxHp
           : Math.round(def.maxHp * (this.tileModifiers.enemyHpMult || 1) * nfMult * wtMeta.hpMult * cycleScale * riftHpMult * guildHpMult * (isElite ? 1.4 : 1.0));
@@ -4603,6 +4657,16 @@
           if (this.armorVfx[i].life <= 0) this.armorVfx.splice(i, 1);
         }
       }
+      if (this.crucibleMatch && this.status === 'fighting') {
+        const livingBosses = this.enemies.filter((e) => e.isBoss && e.hp > 0);
+        if (livingBosses.length >= 2) {
+          this.crucibleSynergyCd -= step;
+          if (this.crucibleSynergyCd <= 0) {
+            this.crucibleSynergyCd = 10.0;
+            this._triggerCrucibleDuoSynergy(livingBosses);
+          }
+        }
+      }
       if (this.shake > 0) this.shake = Math.max(0, this.shake - step * 32);
       if (this.zoomPulse > 0) this.zoomPulse = Math.max(0, this.zoomPulse - step * 0.24);
       if (this.petCheerCd > 0) this.petCheerCd = Math.max(0, this.petCheerCd - step);
@@ -5321,7 +5385,7 @@
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
       // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert + Star-Forge + HoF Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0) + ((this.heroStats && this.heroStats.armorSmithyBossDmgPct) || 0);
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0) + ((this.heroStats && this.heroStats.armorSmithyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.crucibleBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
       }
@@ -5765,6 +5829,20 @@
       }
       this.stats.totalKills += 1;
       this.defeatedCounts[e.type] = (this.defeatedCounts[e.type] || 0) + 1;
+      if (this.crucibleMatch && e.isBoss && !this.crucibleVengeanceTriggered) {
+        const survivor = this.enemies.find((b) => b.isBoss && b.hp > 0 && b.id !== e.id);
+        if (survivor) {
+          this.crucibleVengeanceTriggered = true;
+          survivor.vengeanceEnraged = true;
+          survivor.phase = Math.max(survivor.phase || 1, 2);
+          survivor.speed *= 1.20;
+          this.specialBannerTimer = 1.7;
+          this.specialBannerText = `🔥 VENGEANCE ENRAGE: ${survivor.name.toUpperCase()}!`;
+          this._spawnBurst(survivor.x, survivor.z, 28, '#ff4d6d', 28);
+          this._spawnFloatingText(survivor.x, survivor.z - 64, '🔥 VENGEANCE ENRAGE!', '#ff4d6d', true);
+          if (this.audio && this.audio.playBossRoar) this.audio.playBossRoar();
+        }
+      }
       const xpBase = e.isSuperboss ? 120 : e.isFinale ? 90 : e.isBoss ? 65 : e.isElite ? 42 : 18;
       let sealGoldPct = 0;
       let sealXpPct = 0;

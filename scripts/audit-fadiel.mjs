@@ -104,6 +104,7 @@ const loadOrder = [
   'data/spell_grimoire.js',
   'data/boss_souls.js',
   'data/armor_smithy.js',
+  'data/boss_crucible.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -125,7 +126,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1294,6 +1295,36 @@ assertCheck(
     mainJsSrc.includes("target === 'armor_smithy'") &&
     gamepadUiSrc.includes('armor-smithy-modal'),
   'Armor & Mantle Smithy parity (6 Sets / 18 Pieces, ★1-★3, 6 2.5D Traits & Prism Shield, 3 Milestones, SVG Paperdoll, Save v7, UI & Gamepad)'
+);
+
+// 53. 2v2 Grand Boss Tag-Team Crucible Parity Gate (8 Duo Boss Matches, Valid Bosses/Portraits/Stages, Synergy Hazards, Vengeance Enrage, Twin HUD, 3 Milestones, SVG Ladder, Save v7, UI & Gamepad)
+const bcAllValid =
+  Boolean(BossCrucible) &&
+  Array.isArray(BossCrucible.DUO_MATCHES) &&
+  BossCrucible.DUO_MATCHES.length === 8 &&
+  BossCrucible.DUO_MATCHES.every((m) =>
+    m.bosses.length === 2 &&
+    m.bosses.every((bid) => Schemas.ENEMIES[bid] && Schemas.ENEMIES[bid].isBoss) &&
+    m.portraits.every((p) => fs.existsSync(path.join(fadielRoot, p))) &&
+    fs.existsSync(path.join(fadielRoot, m.bgImage))
+  );
+assertCheck(
+  bcAllValid &&
+    Array.isArray(BossCrucible.CRUCIBLE_MILESTONES) &&
+    BossCrucible.CRUCIBLE_MILESTONES.length === 3 &&
+    typeof BossCrucible.buildCrucibleEncounter === 'function' &&
+    typeof BossCrucible.recordCrucibleClear === 'function' &&
+    typeof BossCrucible.buildCrucibleLadderSvg === 'function' &&
+    saveSchemaSrc.includes('bossCrucible') &&
+    combatJsSrc.includes('getCrucibleHudSnapshot') &&
+    combatJsSrc.includes('_triggerCrucibleDuoSynergy') &&
+    rendererJsSrc.includes('getCrucibleHudSnapshot') &&
+    indexHtml.includes('id="boss-crucible-modal"') &&
+    indexHtml.includes('id="btn-boss-crucible"') &&
+    mainJsSrc.includes('openBossCrucibleModal') &&
+    mainJsSrc.includes("target === 'boss_crucible'") &&
+    gamepadUiSrc.includes('boss-crucible-modal'),
+  '2v2 Grand Boss Tag-Team Crucible parity (8 Duo Matches, Synergy Hazards, Vengeance Enrage, Twin Boss HUD, 3 Milestones, SVG Ladder, Save v7, UI & Gamepad)'
 );
 
 // Print summary

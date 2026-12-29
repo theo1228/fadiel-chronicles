@@ -62,6 +62,7 @@
     { id: 'btn-pet-colosseum', wing: 'arenas', label: 'Pet Colosseum' },
     { id: 'btn-companion-tactics', wing: 'arenas', label: 'Party Tactics' },
     { id: 'btn-hall-of-fame', wing: 'arenas', label: 'Hall & Sandbox' },
+    { id: 'btn-boss-crucible', wing: 'arenas', label: '2v2 Crucible' },
     { id: 'btn-combo-trials', wing: 'arenas', label: 'Combo Trials' },
     { id: 'btn-sparring-dojo', wing: 'arenas', label: 'Sparring Dojo' },
 
@@ -273,6 +274,23 @@
             'btn-armor-smithy',
             asSum.badgeCount,
             `${asSum.badgeCount} Armor/Mantle piece${asSum.badgeCount > 1 ? 's' : ''} ready to forge or refine!`
+          );
+        }
+      } catch (_) {
+        // Optional dep fallback
+      }
+    }
+
+    // 2f. Arenas: 2v2 Boss Crucible open uncleared Duo Matches
+    const BossCrucible = (deps && deps.BossCrucible) || lom.BossCrucible || null;
+    if (BossCrucible && typeof BossCrucible.summarizeBossCrucible === 'function') {
+      try {
+        const bcSum = BossCrucible.summarizeBossCrucible(state);
+        if (bcSum && bcSum.badgeCount > 0) {
+          addBadge(
+            'btn-boss-crucible',
+            bcSum.badgeCount,
+            `${bcSum.badgeCount} open 2v2 Duo Boss Crucible match${bcSum.badgeCount > 1 ? 'es' : ''} awaiting first clear!`
           );
         }
       } catch (_) {

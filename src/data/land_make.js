@@ -220,6 +220,11 @@
       ? require('./armor_smithy.js')
       : (root.LOM && root.LOM.ArmorSmithy) || null;
 
+  const BossCrucible =
+    typeof module !== 'undefined' && module.exports
+      ? require('./boss_crucible.js')
+      : (root.LOM && root.LOM.BossCrucible) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -541,6 +546,10 @@
         forged: {},
         equipped: { helm: null, mail: null, mantle: null },
         totalForges: 0,
+      },
+      bossCrucible: BossCrucible ? BossCrucible.createDefaultBossCrucibleState() : {
+        records: {},
+        totalClears: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -2495,6 +2504,9 @@
     const armorSmithyBonuses = ArmorSmithy && typeof ArmorSmithy.getArmorSmithyBonuses === 'function'
       ? ArmorSmithy.getArmorSmithyBonuses(state)
       : { forgedCount: 0, masterworkCount: 0, totalPieces: 18, equippedPieces: { helm: null, mail: null, mantle: null }, defBonus: 0, hpBonus: 0, atkBonus: 0, instBonus: 0, stMultBonus: 0, parryBonus: 0, hpRegen: 0, bossDmgPct: 0, prismShieldHp: 0, elementResistances: {}, activeSetBonuses: [], activeThreePieceSet: null, activeTraitId: null, activeTraitName: null };
+    const crucibleBonuses = BossCrucible && typeof BossCrucible.getBossCrucibleBonuses === 'function'
+      ? BossCrucible.getBossCrucibleBonuses(state)
+      : { clearedCount: 0, goldCount: 0, totalMatches: 8, totalClears: 0, atkBonus: 0, hpBonus: 0, bossDmgPct: 0 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2528,6 +2540,7 @@
       (spellBonuses.atkBonus || 0) +
       (bossSoulBonuses.atkBonus || 0) +
       (armorSmithyBonuses.atkBonus || 0) +
+      (crucibleBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2653,6 +2666,10 @@
       armorSmithyBonusHp: armorSmithyBonuses.hpBonus || 0,
       armorSmithyBossDmgPct: armorSmithyBonuses.bossDmgPct || 0,
       armorSmithyProfile: armorSmithyBonuses,
+      crucibleBonusAtk: crucibleBonuses.atkBonus || 0,
+      crucibleBonusHp: crucibleBonuses.hpBonus || 0,
+      crucibleBossDmgPct: crucibleBonuses.bossDmgPct || 0,
+      crucibleProfile: crucibleBonuses,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
@@ -3570,6 +3587,7 @@
         SpellGrimoire,
         BossSouls,
         ArmorSmithy,
+        BossCrucible,
       },
       options
     );
@@ -3745,6 +3763,26 @@
       return { ok: false, reason: 'Armor & Mantle Smithy unavailable.' };
     }
     return ArmorSmithy.equipFullArmorSet(state, setId);
+  }
+
+  function summarizeBossCrucible(state) {
+    if (!BossCrucible || typeof BossCrucible.summarizeBossCrucible !== 'function') return null;
+    return BossCrucible.summarizeBossCrucible(state);
+  }
+
+  function buildCrucibleEncounter(state, matchId) {
+    if (!BossCrucible || typeof BossCrucible.buildCrucibleEncounter !== 'function') {
+      return { ok: false, reason: 'Boss Crucible unavailable.' };
+    }
+    return BossCrucible.buildCrucibleEncounter(state, matchId);
+  }
+
+  function completeBossCrucible(state, matchId, elapsedSec, killsMap) {
+    if (!BossCrucible || typeof BossCrucible.recordCrucibleClear !== 'function') {
+      return { ok: false, reason: 'Boss Crucible unavailable.' };
+    }
+    recordBestiaryKills(state, killsMap);
+    return BossCrucible.recordCrucibleClear(state, matchId, elapsedSec);
   }
 
   function serializeState(state) {
@@ -4495,6 +4533,9 @@
     forgeOrRefineArmorPiece,
     equipArmorPiece,
     equipFullArmorSet,
+    summarizeBossCrucible,
+    buildCrucibleEncounter,
+    completeBossCrucible,
     getWorldCompletion,
     getEffectiveHeroStats,
     switchWeaponClass,

@@ -2851,9 +2851,78 @@
         ctx.fillText('🔥 OVERDRIVE READY [F]!', 24, 141);
       }
 
-      // Dedicated Storybook Boss Health & Stagger Break Bar at bottom center (+ Painted Boss Portrait Medallion!)
+      // Dedicated Storybook Boss Health & Stagger Break Bar (or Side-by-Side Twin Boss Bars in 2v2 Crucible!)
+      const crucHud = combat.getCrucibleHudSnapshot ? combat.getCrucibleHudSnapshot() : null;
       const boss = combat.getActiveBoss ? combat.getActiveBoss() : null;
-      if (boss) {
+      if (crucHud && crucHud.bosses && crucHud.bosses.length >= 2) {
+        const barY = this.h - 102;
+        const barW = 294;
+        const startXs = [180, 486];
+        for (let bi = 0; bi < 2; bi++) {
+          const b = crucHud.bosses[bi];
+          if (!b) continue;
+          const bx0 = startXs[bi];
+          const dead = b.hp <= 0;
+          ctx.save();
+          ctx.fillStyle = dead ? 'rgba(30, 22, 26, 0.65)' : 'rgba(36, 20, 34, 0.90)';
+          ctx.strokeStyle = dead ? '#6e5e5e' : b.breakTimer > 0 ? '#72efdd' : b.vengeanceEnraged ? '#ff4d6d' : '#e8c474';
+          ctx.lineWidth = b.vengeanceEnraged ? 2.4 : 1.8;
+          ctx.beginPath();
+          ctx.roundRect(bx0, barY, barW, 44, 9);
+          ctx.fill();
+          ctx.stroke();
+
+          const bPort = this._getBgImage(b.portrait);
+          const ox = bPort ? 40 : 0;
+          if (bPort) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(bx0 + 6, barY + 5, 34, 34, 5);
+            ctx.clip();
+            ctx.drawImage(bPort, bx0 + 6, barY + 5, 34, 34);
+            ctx.restore();
+          }
+          ctx.fillStyle = dead ? '#9a8c8c' : b.vengeanceEnraged ? '#ff8787' : '#ffe5ec';
+          ctx.font = 'bold 10.5px Georgia, serif';
+          const tag = dead ? ' ✕ KO' : b.breakTimer > 0 ? ' 💥BRK' : b.vengeanceEnraged ? ' 🔥VENG' : '';
+          ctx.fillText(`${b.name.slice(0, 18)}${tag}`, bx0 + 10 + ox, barY + 16);
+          const trackW = barW - 18 - ox;
+          ctx.fillStyle = '#2a1826';
+          ctx.fillRect(bx0 + 10 + ox, barY + 22, trackW, 8);
+          if (!dead) {
+            const dRatio = Math.max(0, (b.displayHp !== undefined ? b.displayHp : b.hp) / b.maxHp);
+            ctx.fillStyle = '#fff1b8';
+            ctx.fillRect(bx0 + 10 + ox, barY + 22, trackW * dRatio, 8);
+            ctx.fillStyle = b.vengeanceEnraged ? '#ff4d6d' : '#c84b6b';
+            ctx.fillRect(bx0 + 10 + ox, barY + 22, trackW * Math.max(0, b.hp / b.maxHp), 8);
+          }
+          if (b.maxStagger > 0 && !dead) {
+            const stR = b.breakTimer > 0 ? b.breakTimer / 3.2 : Math.min(1, (b.stagger || 0) / b.maxStagger);
+            ctx.fillStyle = '#221520';
+            ctx.fillRect(bx0 + 10 + ox, barY + 34, trackW, 4);
+            ctx.fillStyle = b.breakTimer > 0 ? '#72efdd' : '#ffd166';
+            ctx.fillRect(bx0 + 10 + ox, barY + 34, trackW * stR, 4);
+          }
+          ctx.restore();
+        }
+        // Top-Center 2v2 Crucible Timer & Synergy Telegraph Pill
+        ctx.save();
+        const cw = 330;
+        const cx0 = this.w / 2 - cw / 2;
+        ctx.fillStyle = 'rgba(38, 22, 34, 0.90)';
+        ctx.strokeStyle = crucHud.vengeanceActive ? '#ff4d6d' : (crucHud.match.color || '#ffe066');
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(cx0, 12, cw, 32, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe8a3';
+        ctx.font = 'bold 10.5px monospace';
+        ctx.textAlign = 'center';
+        const synTxt = crucHud.vengeanceActive ? '🔥 VENGEANCE!' : `⚡Syn ${crucHud.synergyCd.toFixed(1)}s`;
+        ctx.fillText(`⚔ 2v2 T${crucHud.match.tier} · ${crucHud.elapsed.toFixed(1)}s / 🥇${crucHud.goldSec}s · ${synTxt}`, this.w / 2, 32);
+        ctx.restore();
+      } else if (boss) {
         ctx.fillStyle = 'rgba(36, 20, 34, 0.90)';
         ctx.strokeStyle = boss.breakTimer > 0 ? '#72efdd' : boss.phase === 3 ? '#ffe066' : boss.phase === 2 ? '#ff6b8b' : '#e8c474';
         ctx.lineWidth = 2.2;

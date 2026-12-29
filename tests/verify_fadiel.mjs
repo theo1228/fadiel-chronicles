@@ -76,6 +76,7 @@ for (const rel of [
   'data/spell_grimoire.js',
   'data/boss_souls.js',
   'data/armor_smithy.js',
+  'data/boss_crucible.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -126,6 +127,7 @@ const HeroClasses = sandbox.LOM.HeroClasses;
 const SpellGrimoire = sandbox.LOM.SpellGrimoire;
 const BossSouls = sandbox.LOM.BossSouls;
 const ArmorSmithy = sandbox.LOM.ArmorSmithy;
+const BossCrucible = sandbox.LOM.BossCrucible;
 const StarForge = sandbox.LOM.StarForge;
 const HallOfFame = sandbox.LOM.HallOfFame;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
@@ -7397,6 +7399,86 @@ check(
     armBackfilled.ok &&
     armBackfilled.state.armorSmithy.equipped.helm === null,
   'armor_smithy_6_sets_18_pieces_star_refinement_prism_shield_combat_loadouts_paperdoll_and_save_v7'
+);
+
+// Feature test: 2v2 Grand Boss Tag-Team Crucible (8 Duo Matches, Progressive Unlocks, Live 2-Boss Spawn, Duo Synergy Hazard, Survivor Vengeance Enrage, Gold/Silver Medals, Milestones, SVG Ladder & Save v7)
+const bcState = LandMake.createInitialGameState();
+const bcInit = LandMake.summarizeBossCrucible(bcState);
+const bcInitStats = LandMake.getEffectiveHeroStats(bcState);
+const bcCleanLv1 =
+  bcInit.bonuses.clearedCount === 0 &&
+  bcInitStats.crucibleBonusAtk === 0 &&
+  bcInitStats.crucibleBonusHp === 0 &&
+  BossCrucible.isMatchUnlocked(bcState, 'crucible_thorn_prism') === true &&
+  BossCrucible.isMatchUnlocked(bcState, 'crucible_caldera_maelstrom') === true &&
+  BossCrucible.isMatchUnlocked(bcState, 'crucible_mirror_underworld') === false;
+
+// Build & launch Tier 1 Duo Boss battle in 2.5D Combat
+const bcBuilt = LandMake.buildCrucibleEncounter(bcState, 'crucible_thorn_prism');
+const bcFight = new Combat25D({
+  customEncounter: bcBuilt.encounter,
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 45, dominantElement: 'dark' },
+  heroStats: LandMake.getEffectiveHeroStats(bcState),
+  hero: bcState.hero,
+  corral: bcState.corral,
+  golem: bcState.golem,
+});
+const bcLivingStart = bcFight.enemies.filter((e) => e.isBoss && e.hp > 0);
+// Trigger Duo Synergy Attack -> spawns twin telegraphed meteors
+const bcSynFired = bcFight._triggerCrucibleDuoSynergy(bcLivingStart);
+const bcMeteorsSpawned = bcFight.meteorStrikes.length >= 2 && bcFight.crucibleSynergyCount === 1;
+// Defeat 1st Boss -> triggers Vengeance Enrage on surviving partner!
+const bcFirstBoss = bcLivingStart[0];
+const bcSecondBoss = bcLivingStart[1];
+const bcSpeedBeforeVeng = bcSecondBoss.speed;
+bcFirstBoss.hp = 0;
+bcFight._onEnemyDefeated(bcFirstBoss);
+const bcVengeanceOk =
+  bcFight.crucibleVengeanceTriggered === true &&
+  bcSecondBoss.vengeanceEnraged === true &&
+  bcSecondBoss.speed > bcSpeedBeforeVeng;
+const bcHudSnap = bcFight.getCrucibleHudSnapshot();
+
+// Record Tier 1 Gold Clear + Tier 2 Silver Clear -> unlocks Tier 3 & Crucible Contender Milestone (+6 ATK, +25 HP)!
+const bcRes1 = LandMake.completeBossCrucible(bcState, 'crucible_thorn_prism', 42.5, { lord_brambelot: 1, jumi_guardian: 1 });
+const bcRes2 = LandMake.completeBossCrucible(bcState, 'crucible_caldera_maelstrom', 78.0, { flame_abbot_ignis: 1, abyssal_kraken_thalassa: 1 });
+const bcTier3Unlocked = BossCrucible.isMatchUnlocked(bcState, 'crucible_mirror_underworld');
+const bcPostStats = LandMake.getEffectiveHeroStats(bcState);
+const bcSvg = BossCrucible.buildCrucibleLadderSvg(bcState);
+
+// Save Schema v7 round-trip & legacy backfill
+const bcSer = LandMake.serializeGameState(bcState);
+const bcDeser = LandMake.deserializeGameState(bcSer, { silent: true });
+const bcLegacyObj = JSON.parse(bcSer);
+delete bcLegacyObj.bossCrucible;
+const bcBackfilled = LandMake.deserializeGameState(JSON.stringify(bcLegacyObj), { silent: true });
+
+check(
+  bcCleanLv1 &&
+    bcBuilt.ok &&
+    bcLivingStart.length === 2 &&
+    bcSynFired &&
+    bcMeteorsSpawned &&
+    bcVengeanceOk &&
+    Boolean(bcHudSnap) &&
+    bcHudSnap.bosses.length === 2 &&
+    bcHudSnap.vengeanceActive === true &&
+    bcRes1.ok &&
+    bcRes1.medal === 'gold' &&
+    bcRes1.firstClear === true &&
+    bcRes2.ok &&
+    bcRes2.medal === 'silver' &&
+    bcTier3Unlocked === true &&
+    bcPostStats.crucibleBonusAtk === 6 &&
+    bcPostStats.crucibleBonusHp === 25 &&
+    bcState.bestiary.lord_brambelot >= 1 &&
+    bcSvg.includes('<svg') &&
+    bcSvg.includes('data-crucible-node="crucible_infinite_pantheon"') &&
+    bcDeser.ok &&
+    bcDeser.state.bossCrucible.records.crucible_thorn_prism.medal === 'gold' &&
+    bcBackfilled.ok &&
+    bcBackfilled.state.bossCrucible.totalClears === 0,
+  'boss_crucible_8_duos_synergy_vengeance_twin_hud_medals_milestones_ladder_and_save_v7'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

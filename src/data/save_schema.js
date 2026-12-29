@@ -81,6 +81,7 @@
       SpellGrimoire,
       BossSouls,
       ArmorSmithy,
+      BossCrucible,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -708,6 +709,16 @@
           forged: {},
           equipped: { helm: null, mail: null, mantle: null },
           totalForges: 0,
+        };
+      }
+
+      // 2v2 Grand Boss Tag-Team Crucible backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (BossCrucible && typeof BossCrucible.ensureBossCrucibleState === 'function') {
+        BossCrucible.ensureBossCrucibleState(parsed);
+      } else if (!parsed.bossCrucible || typeof parsed.bossCrucible !== 'object') {
+        parsed.bossCrucible = {
+          records: {},
+          totalClears: 0,
         };
       }
 
