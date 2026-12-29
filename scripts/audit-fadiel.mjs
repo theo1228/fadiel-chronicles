@@ -110,6 +110,7 @@ const loadOrder = [
   'data/ancient_shrines.js',
   'data/mana_cards.js',
   'data/ulkan_mines.js',
+  'data/geo_academy.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -131,7 +132,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, AncientShrines, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaCards, ManaGreenhouse, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, UlkanMines, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, AncientShrines, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GeoAcademy, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaCards, ManaGreenhouse, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, UlkanMines, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1465,6 +1466,41 @@ assertCheck(
     mainJsSrc.includes("target === 'ulkan_mines'") &&
     gamepadUiSrc.includes('ulkan-mines-modal'),
   'Ulkan Mines Crystal Quarry & 5x5 Subterranean Excavation parity (4 Depths, 16 Finds, 3 Tools, 4 Aspect Gems, 3 Milestones, Save v7, UI & Gamepad)'
+);
+
+// 59. Geo Academy of Magic & Mana Conduit Circuitry Parity Gate (4 Tiers, 8 Spirit Theses, 8 Upgradeable Arcane Sigils, 4 Ranks, 3 Milestones, 2.5D Proc/VFX/HUD, Save v7, UI & Gamepad)
+const gaAllValid =
+  Boolean(GeoAcademy) &&
+  Array.isArray(GeoAcademy.ACADEMY_TIERS) &&
+  GeoAcademy.ACADEMY_TIERS.length === 4 &&
+  GeoAcademy.ACADEMY_TIERS.every((t) => fs.existsSync(path.join(fadielRoot, t.bgImage))) &&
+  Array.isArray(GeoAcademy.SPIRIT_THESES) &&
+  GeoAcademy.SPIRIT_THESES.length === 8 &&
+  Array.isArray(GeoAcademy.ARCANE_SIGILS) &&
+  GeoAcademy.ARCANE_SIGILS.length === 8 &&
+  Array.isArray(GeoAcademy.ACADEMIC_RANKS) &&
+  GeoAcademy.ACADEMIC_RANKS.length === 4 &&
+  Array.isArray(GeoAcademy.ACADEMY_MILESTONES) &&
+  GeoAcademy.ACADEMY_MILESTONES.length === 3;
+assertCheck(
+  gaAllValid &&
+    typeof GeoAcademy.startThesisCircuit === 'function' &&
+    typeof GeoAcademy.startPracticeCircuit === 'function' &&
+    typeof GeoAcademy.rotateCircuitTile === 'function' &&
+    typeof GeoAcademy.applyCircuitHint === 'function' &&
+    typeof GeoAcademy.settleCircuit === 'function' &&
+    typeof GeoAcademy.equipArcaneSigil === 'function' &&
+    typeof GeoAcademy.upgradeArcaneSigil === 'function' &&
+    typeof GeoAcademy.renderTileSvg === 'function' &&
+    saveSchemaSrc.includes('geoAcademy') &&
+    indexHtml.includes('id="geo-academy-modal"') &&
+    indexHtml.includes('id="btn-geo-academy"') &&
+    mainJsSrc.includes('openGeoAcademyModal') &&
+    mainJsSrc.includes("target === 'geo_academy'") &&
+    gamepadUiSrc.includes('geo-academy-modal') &&
+    combatJsSrc.includes('getGeoSigilHudSnapshot') &&
+    rendererSrc.includes('_drawGeoSigilVfx'),
+  'Geo Academy of Magic & Mana Conduit Circuitry parity (4 Tiers, 8 Theses, 8 Sigils, 4 Ranks, 3 Milestones, 2.5D Proc/VFX/HUD, Save v7, UI & Gamepad)'
 );
 
 // Print summary

@@ -139,6 +139,7 @@
       BossSouls: (deps && deps.BossSouls) || lom.BossSouls || null,
       ArmorSmithy: (deps && deps.ArmorSmithy) || lom.ArmorSmithy || null,
       AncientShrines: (deps && deps.AncientShrines) || lom.AncientShrines || null,
+      GeoAcademy: (deps && deps.GeoAcademy) || lom.GeoAcademy || null,
       getEffectiveHeroStats: (deps && deps.getEffectiveHeroStats) || (lom.LandMake && lom.LandMake.getEffectiveHeroStats) || null,
       evaluateResonances: (deps && deps.evaluateResonances) || (lom.LandMake && lom.LandMake.evaluateResonances) || null,
       switchWeaponClass: (deps && deps.switchWeaponClass) || (lom.LandMake && lom.LandMake.switchWeaponClass) || null,
@@ -168,7 +169,8 @@
         (eff.greenhouseBossDmgPct || 0) +
         (eff.shrineBossDmgPct || 0) +
         (eff.manaCardsBossDmgPct || 0) +
-        (eff.ulkanMinesBossDmgPct || 0)
+        (eff.ulkanMinesBossDmgPct || 0) +
+        (eff.geoAcademyBossDmgPct || 0)
       : 0;
     return {
       atk: eff ? eff.totalAtk : (state.hero && state.hero.baseAtk) || 14,
@@ -229,6 +231,7 @@
         ? Object.assign({ helm: null, mail: null, mantle: null }, state.armorSmithy.equipped)
         : { helm: null, mail: null, mantle: null },
       activeShrineSealId: (state.ancientShrines && state.ancientShrines.activeSealId) || null,
+      equippedGeoSigilId: (state.geoAcademy && state.geoAcademy.equippedSigilId) || null,
     };
   }
 
@@ -425,6 +428,9 @@
     }
     if (state.ancientShrines && snap.activeShrineSealId !== undefined && d.AncientShrines && typeof d.AncientShrines.equipShrineSeal === 'function') {
       d.AncientShrines.equipShrineSeal(state, snap.activeShrineSealId || null);
+    }
+    if (state.geoAcademy && snap.equippedGeoSigilId !== undefined && d.GeoAcademy && typeof d.GeoAcademy.equipArcaneSigil === 'function') {
+      d.GeoAcademy.equipArcaneSigil(state, snap.equippedGeoSigilId || null);
     }
     appliedSystems += 1;
 

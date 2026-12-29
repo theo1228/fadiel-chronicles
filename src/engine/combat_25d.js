@@ -311,6 +311,12 @@
       this.greenhouseProfile = (this.heroStats && this.heroStats.greenhouseProfile) || null;
       this.shrineProfile = (this.heroStats && this.heroStats.shrineProfile) || null;
       this.ulkanMinesProfile = (this.heroStats && this.heroStats.ulkanMinesProfile) || null;
+      this.geoAcademyProfile = (this.heroStats && this.heroStats.geoAcademyProfile) || null;
+      this.geoAcademyState = opts.geoAcademy || null;
+      this.geoSigilCd = 0;
+      this.geoSigilHits = 0;
+      this.geoSigilVfx = [];
+      this.geoSigilGoldEarned = 0;
       this.sandboxOptions = (this.encounter && this.encounter.isSandbox && this.encounter.sandboxOptions) || null;
       this.starConduitCd = 0;
       this.alchemySatchel = opts.alchemySatchel || null;
@@ -416,7 +422,7 @@
       this.activeSTSlot = (this.heroState && this.heroState.activeSTSlot) || 0;
       this.activeSTId = (this.heroState && this.heroState.activeSTId) || null;
 
-      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0) + ((this.heroStats && this.heroStats.crucibleBonusHp) || 0) + ((this.heroStats && this.heroStats.bondParlorBonusHp) || 0) + ((this.heroStats && this.heroStats.greenhouseBonusHp) || 0) + ((this.heroStats && this.heroStats.shrineBonusHp) || 0) + ((this.heroStats && this.heroStats.ulkanMinesBonusHp) || 0);
+      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0) + ((this.heroStats && this.heroStats.crucibleBonusHp) || 0) + ((this.heroStats && this.heroStats.bondParlorBonusHp) || 0) + ((this.heroStats && this.heroStats.greenhouseBonusHp) || 0) + ((this.heroStats && this.heroStats.shrineBonusHp) || 0) + ((this.heroStats && this.heroStats.ulkanMinesBonusHp) || 0) + ((this.heroStats && this.heroStats.geoAcademyBonusHp) || 0);
       const baseHeroMaxHp = (this.heroState.maxHp || 100) + classHpAdd;
       const boonHeal = this.storyBoon && this.storyBoon.healPct
         ? Math.round(baseHeroMaxHp * this.storyBoon.healPct)
@@ -1657,7 +1663,116 @@
         : `${sp.icon} ${sp.name.toUpperCase()}!`;
       this._spawnFloatingText(p.x, p.z - 76, castBanner, isSpellweave && weavePair ? weavePair.color : sp.color, true);
       this.triggerBossAspect('spell', null);
+      this._chargeGeoSigilDischarge(null);
       return { ok: true, spell: sp, hits, isSpellweave, weavePair, damage: basePower };
+    }
+
+    /** Compact HUD snapshot for the equipped Geo Academy Arcane Sigil */
+    getGeoSigilHudSnapshot() {
+      const sig = this.geoAcademyProfile && this.geoAcademyProfile.activeSigil;
+      if (!sig) return null;
+      const cd = Math.max(0, Number((this.geoSigilCd || 0).toFixed(1)));
+      const hitsNeeded = sig.hitsNeeded || 4;
+      const hits = Math.min(hitsNeeded, this.geoSigilHits || 0);
+      const shortName = sig.name.replace(/\s+Sigil$/i, '');
+      const statusTxt = cd > 0 ? `${cd}s` : `${hits}/${hitsNeeded}⚡`;
+      return {
+        id: sig.id,
+        name: sig.name,
+        procName: sig.procName,
+        icon: sig.icon,
+        color: sig.color,
+        rank: sig.rank || 1,
+        cd,
+        maxCd: sig.procCd || 9.0,
+        hits,
+        hitsNeeded,
+        ready: cd <= 0,
+        label: `🎓 ${sig.icon} ${shortName} ${'★'.repeat(sig.rank || 1)} · ${statusTxt}`,
+      };
+    }
+
+    /** Charges & unleashes the equipped Geo Academy Arcane Sigil Discharge (4 hits, ~9s CD) */
+    _chargeGeoSigilDischarge(contextEnemy = null) {
+      const sig = this.geoAcademyProfile && this.geoAcademyProfile.activeSigil;
+      if (!sig) return { ok: false, reason: 'No Arcane Sigil equipped.' };
+      if ((this.geoSigilCd || 0) > 0) return { ok: false, reason: 'Sigil recharging.' };
+      const p = this.player;
+      if (!p) return { ok: false, reason: 'No player.' };
+
+      const hitsNeeded = sig.hitsNeeded || 4;
+      this.geoSigilHits = (this.geoSigilHits || 0) + 1;
+      if (this.geoSigilHits < hitsNeeded) {
+        return { ok: true, fired: false, hits: this.geoSigilHits, hitsNeeded };
+      }
+
+      // Guard against recursion by resetting hits & arming cooldown first
+      this.geoSigilHits = 0;
+      this.geoSigilCd = sig.procCd || 9.0;
+      this.stats.geoSigilProcs = (this.stats.geoSigilProcs || 0) + 1;
+      if (this.geoAcademyState) {
+        this.geoAcademyState.totalProcs = (this.geoAcademyState.totalProcs || 0) + 1;
+      }
+
+      const nearest = contextEnemy && contextEnemy.hp > 0 ? contextEnemy : this.getNearestEnemy();
+      const ox = nearest ? nearest.x : Math.max(70, Math.min(this.arenaW - 70, p.x + (p.facing || 1) * 95));
+      const oz = nearest ? nearest.z : p.z;
+      const baseDmg = Math.max(12, Math.round((this.heroStats.totalAtk || 14) * (sig.procMult || 1.4)));
+      const rad = sig.procKind === 'zephyr_chain' ? 245 : sig.procKind === 'golden_prism' ? 205 : 190;
+      let hits = 0;
+
+      if (sig.procHealPct && sig.procHealPct > 0) {
+        const heal = Math.max(4, Math.round((p.maxHp || 100) * sig.procHealPct));
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+      }
+      if (sig.procStGain && sig.procStGain > 0) {
+        p.st = Math.min(100, (p.st || 0) + sig.procStGain);
+      }
+      if (sig.procGoldBonus && sig.procGoldBonus > 0) {
+        this.geoSigilGoldEarned = (this.geoSigilGoldEarned || 0) + sig.procGoldBonus;
+      }
+
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - ox, (e.z - oz) * 1.35) <= rad) {
+          if (sig.procKind === 'flame_nova') {
+            e.burnTimer = Math.max(e.burnTimer || 0, 3.5);
+            e.burnTick = 0.55;
+          } else if (sig.procKind === 'tidal_siphon') {
+            e.chillTimer = Math.max(e.chillTimer || 0, 3.5);
+          } else if (sig.procKind === 'umbral_drain' && !e.isBoss) {
+            e.x += (ox - e.x) * 0.4;
+            e.z += (oz - e.z) * 0.4;
+          }
+          if (sig.procStagger && e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0) {
+            e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + sig.procStagger);
+            if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
+          }
+          this._damageEnemy(e, baseDmg, p.facing || 1, true, true, {
+            breaksGuard: sig.procKind === 'earth_aegis' || sig.procKind === 'golden_prism',
+            isInstrument: true,
+            isGeoSigilProc: true,
+            spellElement: sig.element,
+          });
+          hits += 1;
+        }
+      }
+
+      this.geoSigilVfx.push({
+        x: ox,
+        z: oz,
+        rad,
+        color: sig.color || '#ffe066',
+        icon: sig.icon || '✨',
+        kind: sig.procKind || 'radiant_heal',
+        life: 0.85,
+        maxLife: 0.85,
+      });
+      if (this.geoSigilVfx.length > 4) this.geoSigilVfx.shift();
+      this._spawnBurst(ox, oz, 16, sig.color || '#ffe066', 18);
+      this._addDirectionalShake(5, p.facing || 1, 0.2);
+      this._spawnFloatingText(ox, oz - 68, `${sig.icon} ${sig.procName.toUpperCase()}!`, sig.color || '#ffe066', true);
+      return { ok: true, fired: true, sigil: sig, hits, damage: baseDmg };
     }
 
     /** Compact HUD snapshot for the equipped Major Boss Aspect Ring */
@@ -4756,6 +4871,13 @@
           if (this.guestUniteVfx[i].life <= 0) this.guestUniteVfx.splice(i, 1);
         }
       }
+      if (this.geoSigilCd > 0) this.geoSigilCd = Math.max(0, this.geoSigilCd - step);
+      if (this.geoSigilVfx && this.geoSigilVfx.length > 0) {
+        for (let i = this.geoSigilVfx.length - 1; i >= 0; i--) {
+          this.geoSigilVfx[i].life -= step;
+          if (this.geoSigilVfx[i].life <= 0) this.geoSigilVfx.splice(i, 1);
+        }
+      }
       if (this.crucibleMatch && this.status === 'fighting') {
         const livingBosses = this.enemies.filter((e) => e.isBoss && e.hp > 0);
         if (livingBosses.length >= 2) {
@@ -5491,7 +5613,7 @@
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
       // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert + Star-Forge + HoF Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0) + ((this.heroStats && this.heroStats.armorSmithyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.crucibleBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bondParlorBossDmgPct) || 0) + ((this.heroStats && this.heroStats.greenhouseBossDmgPct) || 0) + ((this.heroStats && this.heroStats.shrineBossDmgPct) || 0) + ((this.heroStats && this.heroStats.manaCardsBossDmgPct) || 0) + ((this.heroStats && this.heroStats.ulkanMinesBossDmgPct) || 0);
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0) + ((this.heroStats && this.heroStats.armorSmithyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.crucibleBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bondParlorBossDmgPct) || 0) + ((this.heroStats && this.heroStats.greenhouseBossDmgPct) || 0) + ((this.heroStats && this.heroStats.shrineBossDmgPct) || 0) + ((this.heroStats && this.heroStats.manaCardsBossDmgPct) || 0) + ((this.heroStats && this.heroStats.ulkanMinesBossDmgPct) || 0) + ((this.heroStats && this.heroStats.geoAcademyBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
       }
@@ -5660,7 +5782,7 @@
         const legStagMult = (legW && legW.passiveId === 'thunder_break')
           ? ((legW.stars || 1) >= 3 ? 1.65 : (legW.stars || 1) === 2 ? 1.50 : 1.35)
           : 1.0;
-        const shrineStagMult = 1 + ((((this.shrineProfile && this.shrineProfile.staggerBonusPct) || 0) + ((this.ulkanMinesProfile && this.ulkanMinesProfile.staggerBonusPct) || 0)) / 100);
+        const shrineStagMult = 1 + ((((this.shrineProfile && this.shrineProfile.staggerBonusPct) || 0) + ((this.ulkanMinesProfile && this.ulkanMinesProfile.staggerBonusPct) || 0) + ((this.geoAcademyProfile && this.geoAcademyProfile.staggerBonusPct) || 0)) / 100);
         const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0) * jumiStagMult * labStagMult * awStagMult * sanctStagMult * legStagMult * shrineStagMult);
         e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + stagGain);
         if (e.stagger >= e.maxStagger) {
@@ -5698,6 +5820,9 @@
       if (opts.isFinisher) this._triggerJumiProcs('finisher', e);
       if (shadowCrit || opts.isDashStrike) this._triggerJumiProcs('shadowstep', e);
       if (this.comboCount >= 6) this._triggerJumiProcs('combo6', e);
+      if (!opts.isGeoSigilProc && (!opts.killSource || opts.killSource === 'player')) {
+        this._chargeGeoSigilDischarge(e);
+      }
       this.comboTimer = 2.8;
       if (this.comboCount === 10 || this.comboCount === 15 || this.comboCount === 25) {
         const msTxt =

@@ -82,6 +82,7 @@ for (const rel of [
   'data/ancient_shrines.js',
   'data/mana_cards.js',
   'data/ulkan_mines.js',
+  'data/geo_academy.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -138,6 +139,7 @@ const ManaGreenhouse = sandbox.LOM.ManaGreenhouse;
 const AncientShrines = sandbox.LOM.AncientShrines;
 const ManaCards = sandbox.LOM.ManaCards;
 const UlkanMines = sandbox.LOM.UlkanMines;
+const GeoAcademy = sandbox.LOM.GeoAcademy;
 const StarForge = sandbox.LOM.StarForge;
 const HallOfFame = sandbox.LOM.HallOfFame;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
@@ -7851,5 +7853,165 @@ check(
     umBackfilled.state.ulkanMines.totalDigs === 0,
   'ulkan_mines_4_depths_16_finds_3_tools_motherlode_cavein_aspect_gems_milestones_and_save_v7'
 );
+
+// Feature test: Geo Academy of Magic & Mana Conduit Circuitry (4 Tiers, 8 Spirit Theses, Procedural Practice, Hint/Reset, 8 Upgradeable Sigils, Loadout Restore, 2.5D Discharge Proc + HUD Pill & Save v7)
+{
+  const geoState = LandMake.createInitialGameState();
+  const geoInitStats = LandMake.getEffectiveHeroStats(geoState);
+  const geoCleanLv1 =
+    geoInitStats.geoAcademyBonusAtk === 0 &&
+    geoInitStats.geoAcademyBonusDef === 0 &&
+    geoInitStats.geoAcademyBonusHp === 0 &&
+    geoInitStats.geoAcademyBossDmgPct === 0 &&
+    geoState.geoAcademy.credits === 0 &&
+    geoState.geoAcademy.totalCircuitsSolved === 0;
+
+  // Tier gating check: Sala (Tier 2) locked until 2 Theses solved
+  const geoLockedSala = LandMake.startGeoThesis(geoState, 'thesis_sala');
+
+  // Helper: align every rotatable solution-path tile to its solvedRot via rotateCircuitTile
+  const solveCircuitCleanly = (circuit) => {
+    for (const t of circuit.tiles) {
+      if (t.locked || !t.isSolutionPath || t.kind === 'cross') continue;
+      let guard = 0;
+      while (circuit.status === 'active' && guard < 4) {
+        const curMask = GeoAcademy.getTileMask(t);
+        const solvedMask = GeoAcademy.rotateMask(GeoAcademy.PIPE_BASE_MASK[t.kind], t.solvedRot);
+        if (curMask === solvedMask) break;
+        GeoAcademy.rotateCircuitTile(circuit, t.idx, 1);
+        guard++;
+      }
+    }
+  };
+
+  // Test Hint + Reset Board on Wisp's Thesis before cleanly solving
+  const geoWispStart = LandMake.startGeoThesis(geoState, 'thesis_wisp');
+  const geoHint1 = GeoAcademy.applyCircuitHint(geoState, geoWispStart.circuit);
+  const geoSvgSample = GeoAcademy.renderTileSvg(geoWispStart.circuit.tiles[0], '#ffe066');
+  GeoAcademy.resetCircuitBoard(geoWispStart.circuit);
+  const geoResetOk = geoWispStart.circuit.moves === 0 && geoWispStart.circuit.status === 'active';
+
+  // Solve all 8 handcrafted Spirit Theses in ascending tier order and verify every single one starts unsolved, solves cleanly, energizes Prisms, unlocks its Sigil, and advances Rank to Arch-Dean!
+  let geoAll8SolvedOk = true;
+  let geoPrismsEnergizedCount = 0;
+  for (const th of GeoAcademy.SPIRIT_THESES) {
+    const started = LandMake.startGeoThesis(geoState, th.id);
+    if (!started.ok || started.circuit.status !== 'active') {
+      geoAll8SolvedOk = false;
+      break;
+    }
+    solveCircuitCleanly(started.circuit);
+    if (started.circuit.status !== 'solved') {
+      geoAll8SolvedOk = false;
+      break;
+    }
+    if (started.circuit.prismsTotal > 0 && started.circuit.prismsPowered >= started.circuit.prismsTotal) {
+      geoPrismsEnergizedCount += 1;
+    }
+    const settled = LandMake.settleGeoCircuit(geoState, started.circuit);
+    if (!settled.ok || !settled.unlockedSigil || settled.unlockedSigil.id !== th.sigilId) {
+      geoAll8SolvedOk = false;
+      break;
+    }
+  }
+
+  // Verify Endless Procedural Practice Generator produces guaranteed solvable circuits across all 4 tiers!
+  let geoPracticeAllOk = true;
+  for (let ti = 0; ti < GeoAcademy.ACADEMY_TIERS.length; ti++) {
+    const tier = GeoAcademy.ACADEMY_TIERS[ti];
+    const pr = LandMake.startGeoPractice(geoState, tier.id, 9001 + ti * 313);
+    if (!pr.ok || pr.circuit.status !== 'active') {
+      geoPracticeAllOk = false;
+      break;
+    }
+    solveCircuitCleanly(pr.circuit);
+    if (pr.circuit.status !== 'solved') {
+      geoPracticeAllOk = false;
+      break;
+    }
+    const settledPr = LandMake.settleGeoCircuit(geoState, pr.circuit);
+    if (!settledPr.ok || settledPr.creditsEarned <= 0) {
+      geoPracticeAllOk = false;
+      break;
+    }
+  }
+
+  // Equip & upgrade Aura's Sovereign Prism Sigil Rank I -> II -> III
+  geoState.gold += 500;
+  geoState.manaEssence += 20;
+  geoState.geoAcademy.credits += 100;
+  const geoEqAura = LandMake.equipGeoSigil(geoState, 'sigil_aura');
+  const geoUp2 = LandMake.upgradeGeoSigil(geoState, 'sigil_aura');
+  const geoUp3 = LandMake.upgradeGeoSigil(geoState, 'sigil_aura');
+  const geoSum = LandMake.summarizeGeoAcademy(geoState);
+  const geoPostStats = LandMake.getEffectiveHeroStats(geoState);
+
+  // Build Loadouts snapshot & restore of equippedGeoSigilId
+  const geoLoadoutSave = BuildLoadouts.saveBuildProfile(geoState, 'slot_1', { name: 'Arch-Dean Prism' }, { LOM: sandbox.LOM });
+  LandMake.equipGeoSigil(geoState, 'sigil_wisp');
+  const geoLoadoutApply = BuildLoadouts.applyBuildProfile(geoState, 'slot_1', { LOM: sandbox.LOM });
+  const geoLoadoutRestored = geoLoadoutSave.ok && geoLoadoutApply.ok && geoState.geoAcademy.equippedSigilId === 'sigil_aura';
+
+  // Live 2.5D Combat integration: HUD snapshot + 4-hit Arcane Circuit Discharge proc + Rune-Ring VFX!
+  const geoCombat = new Combat25D({
+    encounterId: 'whispering_woods_1',
+    tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, dominantElement: 'light' },
+    heroStats: geoPostStats,
+    hero: geoState.hero,
+    corral: geoState.corral,
+    golem: geoState.golem,
+    geoAcademy: geoState.geoAcademy,
+  });
+  const geoHudBefore = geoCombat.getGeoSigilHudSnapshot();
+  // Trigger 4 hits to fire Arcane Circuit Discharge!
+  let geoProcFired = false;
+  for (let h = 0; h < 4; h++) {
+    const r = geoCombat._chargeGeoSigilDischarge(geoCombat.enemies[0] || null);
+    if (r && r.fired) geoProcFired = true;
+  }
+  const geoHudAfter = geoCombat.getGeoSigilHudSnapshot();
+
+  // Save Schema v7 round-trip & legacy backfill
+  const geoSer = LandMake.serializeGameState(geoState);
+  const geoDeser = LandMake.deserializeGameState(geoSer, { silent: true });
+  const geoLegacyObj = JSON.parse(geoSer);
+  delete geoLegacyObj.geoAcademy;
+  const geoBackfilled = LandMake.deserializeGameState(JSON.stringify(geoLegacyObj), { silent: true });
+
+  check(
+    geoCleanLv1 &&
+      !geoLockedSala.ok &&
+      geoWispStart.ok &&
+      geoHint1.ok &&
+      geoHint1.costGold === 0 &&
+      geoSvgSample.includes('<svg') &&
+      geoResetOk &&
+      geoAll8SolvedOk &&
+      geoPrismsEnergizedCount === 6 && // Tiers 2, 3, 4 (6 theses) all have Prisms!
+      geoPracticeAllOk &&
+      geoEqAura.ok &&
+      geoUp2.ok &&
+      geoUp2.rank === 2 &&
+      geoUp3.ok &&
+      geoUp3.rank === 3 &&
+      geoSum.rank.id === 'rank_archdean' &&
+      geoSum.unlockedMilestones.length === 3 &&
+      geoPostStats.geoAcademyBonusAtk > 0 &&
+      geoPostStats.geoAcademyBossDmgPct > 0 &&
+      geoLoadoutRestored &&
+      Boolean(geoHudBefore && geoHudBefore.ready && geoHudBefore.rank === 3) &&
+      geoProcFired &&
+      geoCombat.stats.geoSigilProcs === 1 &&
+      geoCombat.geoSigilVfx.length >= 1 &&
+      geoState.geoAcademy.totalProcs >= 1 &&
+      Boolean(geoHudAfter && !geoHudAfter.ready && geoHudAfter.cd > 0) &&
+      geoDeser.ok &&
+      geoDeser.state.geoAcademy.equippedSigilId === 'sigil_aura' &&
+      geoDeser.state.geoAcademy.sigilRanks.sigil_aura === 3 &&
+      geoBackfilled.ok &&
+      geoBackfilled.state.geoAcademy.totalCircuitsSolved === 0,
+    'geo_academy_4_tiers_8_theses_procedural_practice_8_sigils_loadouts_25d_proc_vfx_hud_and_save_v7'
+  );
+}
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

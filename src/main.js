@@ -52,6 +52,7 @@
   const AncientShrines = window.LOM.AncientShrines || null;
   const ManaCards = window.LOM.ManaCards || null;
   const UlkanMines = window.LOM.UlkanMines || null;
+  const GeoAcademy = window.LOM.GeoAcademy || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -348,6 +349,12 @@
     umSummary: document.getElementById('um-summary'),
     umTabs: document.getElementById('um-tabs'),
     umBody: document.getElementById('um-body'),
+    btnGeoAcademy: document.getElementById('btn-geo-academy'),
+    geoAcademyModal: document.getElementById('geo-academy-modal'),
+    btnGaClose: document.getElementById('btn-ga-close'),
+    gaSummary: document.getElementById('ga-summary'),
+    gaTabs: document.getElementById('ga-tabs'),
+    gaBody: document.getElementById('ga-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -652,7 +659,7 @@
 
   function closeAllOverlayModalsForCombat(exceptModal = null) {
     const modals = [
-      el.ulkanMinesModal, el.manaCardsModal, el.ancientShrinesModal, el.manaGreenhouseModal, el.bondParlorModal, el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
+      el.geoAcademyModal, el.ulkanMinesModal, el.manaCardsModal, el.ancientShrinesModal, el.manaGreenhouseModal, el.bondParlorModal, el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
       el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
       el.audioStudioModal, el.commandPaletteModal, el.seasonalFestivalsModal,
       el.buildWorkbenchModal, el.fishingPierModal, el.hallOfFameModal,
@@ -1939,6 +1946,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -1972,6 +1980,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -2005,6 +2014,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -3926,6 +3936,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -4067,6 +4078,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -4095,6 +4107,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
       spiritCoins: Math.max(2, state.spiritCoins || 0),
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -4704,6 +4717,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
       spiritCoins: Math.max(2, state.spiritCoins || 0),
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -6573,6 +6587,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -8055,6 +8070,400 @@
 
   if (el.btnUlkanMines) el.btnUlkanMines.onclick = () => openUlkanMinesModal('dig');
   if (el.btnUmClose) el.btnUmClose.onclick = () => closeUlkanMinesModal();
+
+  // ---- Geo Academy of Magic & Mana Conduit Circuitry Modal ----
+  let gaActiveTab = 'lab';
+  let gaActiveCircuit = null;
+  let gaLastSettlement = null;
+
+  function _startGeoThesis(thesisId) {
+    if (!GeoAcademy || !LandMake.startGeoThesis) return false;
+    const res = LandMake.startGeoThesis(state, thesisId);
+    if (!res.ok) {
+      showToast(res.reason || 'Thesis locked.');
+      return false;
+    }
+    gaActiveCircuit = res.circuit;
+    gaLastSettlement = null;
+    return true;
+  }
+
+  function _startGeoPractice(tierId) {
+    if (!GeoAcademy || !LandMake.startGeoPractice) return false;
+    const res = LandMake.startGeoPractice(state, tierId);
+    if (!res.ok) {
+      showToast(res.reason || 'Practice hall locked.');
+      return false;
+    }
+    gaActiveCircuit = res.circuit;
+    gaLastSettlement = null;
+    return true;
+  }
+
+  function _handleGeoCircuitSolved() {
+    if (!gaActiveCircuit || gaActiveCircuit.status !== 'solved' || gaActiveCircuit.settled) return;
+    const res = LandMake.settleGeoCircuit(state, gaActiveCircuit);
+    if (!res.ok) return;
+    gaLastSettlement = res;
+    autoSave();
+    renderTopStatus();
+    if (audio && audio.playArtifact) audio.playArtifact();
+    const starTxt = '★'.repeat(res.stars);
+    const sigTxt = res.unlockedSigil ? ` · Unlocked ${res.unlockedSigil.icon} ${res.unlockedSigil.name}!` : '';
+    showToast(`🎓 Circuit Stabilized (${starTxt})! +${res.creditsEarned} Credits · +${res.goldEarned}G${sigTxt}`);
+  }
+
+  function renderGeoAcademyModal() {
+    if (!el.geoAcademyModal || !GeoAcademy || !LandMake.summarizeGeoAcademy) return;
+    const sum = LandMake.summarizeGeoAcademy(state);
+    if (!sum) return;
+    const gaState = GeoAcademy.ensureGeoAcademyState(state);
+
+    if (el.gaSummary) {
+      const eqTxt = sum.equippedSigil
+        ? `${sum.equippedSigil.icon} ${sum.equippedSigil.name} ${'★'.repeat(sum.equippedRank)}`
+        : 'No Arcane Sigil Equipped';
+      el.gaSummary.textContent = `${sum.rank.icon} ${sum.rank.title} · Theses: ${sum.thesesSolved}/${sum.thesesTotal} · Credits: ${sum.credits} · Gold: ${state.gold}g · Essence: ${state.manaEssence || 0} · ${eqTxt}`;
+    }
+
+    if (el.gaTabs) {
+      const tabs = [
+        { id: 'lab', label: '🔮 Conduit Lab' },
+        { id: 'sigils', label: `⚡ Arcane Sigils (${sum.unlockedSigilsCount}/${sum.sigilsTotal})` },
+        { id: 'milestones', label: `🏆 Faculty & Milestones (${sum.unlockedMilestones.length}/${sum.milestonesTotal})` },
+      ];
+      el.gaTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${gaActiveTab === t.id ? 'btn-primary' : ''}" data-ga-tab="${t.id}" style="padding:5px 11px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.gaTabs.querySelectorAll('[data-ga-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          gaActiveTab = btn.getAttribute('data-ga-tab');
+          audio.playSwap();
+          renderGeoAcademyModal();
+        };
+      });
+    }
+
+    if (!el.gaBody) return;
+
+    if (gaActiveTab === 'lab') {
+      if (!gaActiveCircuit) {
+        const nextUnsolved = GeoAcademy.SPIRIT_THESES.find((t) => GeoAcademy.isThesisUnlocked(state, t.id) && !gaState.solvedTheses[t.id]);
+        _startGeoThesis((nextUnsolved && nextUnsolved.id) || 'thesis_wisp');
+      }
+      const c = gaActiveCircuit;
+      const tier = GeoAcademy.TIER_BY_ID[c.tierId] || GeoAcademy.ACADEMY_TIERS[0];
+
+      const thesisBtns = GeoAcademy.SPIRIT_THESES.map((t) => {
+        const unlocked = GeoAcademy.isThesisUnlocked(state, t.id);
+        const solvedRec = gaState.solvedTheses[t.id];
+        const isCurrent = c && c.mode === 'thesis' && c.thesisId === t.id;
+        const starsTxt = solvedRec ? ` ${'★'.repeat(solvedRec.bestStars || 1)}` : '';
+        return `<button class="btn ${isCurrent ? 'btn-primary' : ''}" data-ga-thesis="${t.id}" ${unlocked ? '' : 'disabled'} style="padding:4px 8px;font-size:0.73rem;${unlocked ? '' : 'opacity:0.48;'}">${unlocked ? t.icon : '🔒'} ${t.spiritName}${starsTxt}</button>`;
+      }).join('');
+
+      const practiceBtns = GeoAcademy.ACADEMY_TIERS.map((tr) => {
+        const unlocked = GeoAcademy.isTierUnlocked(state, tr.id);
+        const isCurrent = c && c.mode === 'practice' && c.tierId === tr.id;
+        return `<button class="btn ${isCurrent ? 'btn-primary' : ''}" data-ga-practice="${tr.id}" ${unlocked ? '' : 'disabled'} style="padding:4px 8px;font-size:0.72rem;${unlocked ? '' : 'opacity:0.48;'}">${unlocked ? tr.icon : '🔒'} ${tr.gridSize}×${tr.gridSize} ${tr.name.split(' ')[0]}</button>`;
+      }).join('');
+
+      const tileSize = c.gridSize === 5 ? 62 : 74;
+      const tilesHtml = c.tiles.map((t) => {
+        const borderCol = t.kind === 'source'
+          ? c.color
+          : t.kind === 'sink'
+            ? (t.powered ? '#fff9db' : c.color)
+            : t.kind === 'prism'
+              ? (t.powered ? '#ffd43b' : '#b197fc')
+              : t.powered
+                ? c.color
+                : 'rgba(255,255,255,0.16)';
+        const bgCol = t.kind === 'void'
+          ? 'rgba(18,14,14,0.92)'
+          : t.powered
+            ? 'rgba(42,36,56,0.92)'
+            : 'rgba(24,20,26,0.88)';
+        const glow = t.powered ? `box-shadow:0 0 11px ${c.color}66 inset;` : '';
+        const cursor = t.locked || c.status !== 'active' ? 'default' : 'pointer';
+        const title = t.kind === 'source'
+          ? 'Mana Core (Source)'
+          : t.kind === 'sink'
+            ? 'Spirit Crystal Sink'
+            : t.kind === 'prism'
+              ? 'Prism Amplifier (+Bonus Credits & Gold when energized!)'
+              : t.kind === 'void'
+                ? 'Cracked Void Blocker'
+                : 'Click: Rotate CW · Right-Click: Rotate CCW';
+        return `<button type="button" data-ga-tile="${t.idx}" title="${title}" style="width:${tileSize}px;height:${tileSize}px;padding:3px;border-radius:9px;border:2px solid ${borderCol};background:${bgCol};${glow}cursor:${cursor};transition:transform 0.1s ease;">${GeoAcademy.renderTileSvg(t, c.color)}</button>`;
+      }).join('');
+
+      const hintCost = c.hintsUsed === 0 ? 'Free' : '15G';
+      const settleHtml = gaLastSettlement
+        ? `<div style="margin-top:8px;padding:9px 11px;border-radius:10px;background:rgba(105,219,124,0.14);border:1px solid rgba(105,219,124,0.45);font-size:0.78rem;">
+            <div style="font-weight:700;color:#b2f2bb;">✨ Circuit Stabilized! ${'★'.repeat(gaLastSettlement.stars)} (${gaLastSettlement.moves} moves)${gaLastSettlement.prismOverdrive ? ' · 💎 PRISM OVERDRIVE!' : ''}</div>
+            <div style="margin-top:3px;">Earned <b>+${gaLastSettlement.creditsEarned} Credits</b> · <b>+${gaLastSettlement.goldEarned}G</b>${gaLastSettlement.essenceEarned ? ` · <b>+${gaLastSettlement.essenceEarned} Essence</b>` : ''}${gaLastSettlement.spiritCoinsEarned ? ` · <b>+${gaLastSettlement.spiritCoinsEarned} Spirit Coin</b>` : ''}</div>
+            ${gaLastSettlement.unlockedSigil ? `<div style="margin-top:3px;color:#ffe066;">⚡ Unlocked Arcane Sigil: <b>${gaLastSettlement.unlockedSigil.icon} ${gaLastSettlement.unlockedSigil.name}</b> (Rank I)!</div>` : ''}
+            <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-primary" id="btn-ga-next-practice" style="padding:4px 10px;font-size:0.74rem;">🎲 New ${tier.name} Practice</button>
+              <button class="btn" id="btn-ga-goto-sigils" style="padding:4px 10px;font-size:0.74rem;">⚡ Manage Sigils</button>
+            </div>
+          </div>`
+        : '';
+
+      el.gaBody.innerHTML = `
+        <div style="position:relative;border-radius:10px;overflow:hidden;border:1px solid rgba(255,224,102,0.3);margin-bottom:9px;background:linear-gradient(90deg,rgba(22,18,34,0.92),rgba(22,18,34,0.72)),url('${tier.bgImage}') center/cover;">
+          <div style="padding:9px 12px;">
+            <div style="font-weight:700;font-size:0.86rem;color:${c.color};">${c.icon} ${c.name} <span class="muted" style="font-weight:400;font-size:0.74rem;">(${tier.name} · ${c.gridSize}×${c.gridSize})</span></div>
+            <div style="font-size:0.75rem;color:#f1ece1;margin-top:2px;font-style:italic;">${c.facultyQuote}</div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:6px;">
+          <span class="muted" style="font-size:0.73rem;font-weight:700;">Spirit Theses:</span>
+          ${thesisBtns}
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:9px;">
+          <span class="muted" style="font-size:0.73rem;font-weight:700;">Endless Practice (Free):</span>
+          ${practiceBtns}
+        </div>
+
+        <div style="display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start;">
+          <div style="display:grid;grid-template-columns:repeat(${c.gridSize}, ${tileSize}px);gap:5px;padding:9px;border-radius:12px;background:rgba(16,13,22,0.88);border:1px solid rgba(255,255,255,0.14);">
+            ${tilesHtml}
+          </div>
+          <div style="min-width:220px;">
+            <div style="padding:9px 11px;border-radius:10px;background:rgba(28,24,36,0.82);border:1px solid rgba(255,255,255,0.12);font-size:0.78rem;line-height:1.5;">
+              <div><b>Sinks Energized:</b> <span style="color:${c.sinksPowered >= c.sinksTotal ? '#69db7c' : '#ffe066'};">${c.sinksPowered} / ${c.sinksTotal}</span></div>
+              ${c.prismsTotal > 0 ? `<div><b>💎 Prisms Amplified:</b> <span style="color:${c.prismsPowered >= c.prismsTotal ? '#ffd43b' : '#b197fc'};">${c.prismsPowered} / ${c.prismsTotal}</span> <span class="muted">(+Bonus)</span></div>` : ''}
+              <div><b>Rotations:</b> ${c.moves} <span class="muted">(3★ Par ≤ ${c.parMoves}, 0 Hints)</span></div>
+              <div class="muted" style="font-size:0.72rem;margin-top:4px;">Left-click pipe = ↻ 90° CW · Right-click = ↺ 90° CCW</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                <button class="btn" id="btn-ga-hint" ${c.status !== 'active' ? 'disabled' : ''} style="padding:5px 10px;font-size:0.75rem;">✨ Mana Hint (${hintCost})</button>
+                <button class="btn" id="btn-ga-reset" ${c.settled ? 'disabled' : ''} style="padding:5px 10px;font-size:0.75rem;">↺ Reset Board</button>
+              </div>
+            </div>
+            ${settleHtml}
+          </div>
+        </div>
+      `;
+
+      el.gaBody.querySelectorAll('[data-ga-thesis]').forEach((btn) => {
+        btn.onclick = () => {
+          const tid = btn.getAttribute('data-ga-thesis');
+          if (_startGeoThesis(tid)) {
+            audio.playSwap();
+            renderGeoAcademyModal();
+          }
+        };
+      });
+      el.gaBody.querySelectorAll('[data-ga-practice]').forEach((btn) => {
+        btn.onclick = () => {
+          const tierId = btn.getAttribute('data-ga-practice');
+          if (_startGeoPractice(tierId)) {
+            audio.playSwap();
+            renderGeoAcademyModal();
+          }
+        };
+      });
+      el.gaBody.querySelectorAll('[data-ga-tile]').forEach((btn) => {
+        const idx = Number(btn.getAttribute('data-ga-tile'));
+        btn.onclick = (ev) => {
+          const delta = ev && ev.shiftKey ? -1 : 1;
+          const r = GeoAcademy.rotateCircuitTile(gaActiveCircuit, idx, delta);
+          if (r.ok) {
+            audio.playSwap();
+            if (r.solved) _handleGeoCircuitSolved();
+            renderGeoAcademyModal();
+          }
+        };
+        btn.oncontextmenu = (ev) => {
+          ev.preventDefault();
+          const r = GeoAcademy.rotateCircuitTile(gaActiveCircuit, idx, -1);
+          if (r.ok) {
+            audio.playSwap();
+            if (r.solved) _handleGeoCircuitSolved();
+            renderGeoAcademyModal();
+          }
+        };
+      });
+      const btnHint = el.gaBody.querySelector('#btn-ga-hint');
+      if (btnHint) {
+        btnHint.onclick = () => {
+          const r = GeoAcademy.applyCircuitHint(state, gaActiveCircuit);
+          if (!r.ok) {
+            showToast(r.reason || 'No hint available.');
+            return;
+          }
+          audio.playSwap();
+          renderTopStatus();
+          if (r.solved) _handleGeoCircuitSolved();
+          renderGeoAcademyModal();
+        };
+      }
+      const btnReset = el.gaBody.querySelector('#btn-ga-reset');
+      if (btnReset) {
+        btnReset.onclick = () => {
+          GeoAcademy.resetCircuitBoard(gaActiveCircuit);
+          audio.playSwap();
+          renderGeoAcademyModal();
+        };
+      }
+      const btnNextPrac = el.gaBody.querySelector('#btn-ga-next-practice');
+      if (btnNextPrac) {
+        btnNextPrac.onclick = () => {
+          if (_startGeoPractice(c.tierId)) {
+            audio.playSwap();
+            renderGeoAcademyModal();
+          }
+        };
+      }
+      const btnGotoSig = el.gaBody.querySelector('#btn-ga-goto-sigils');
+      if (btnGotoSig) {
+        btnGotoSig.onclick = () => {
+          gaActiveTab = 'sigils';
+          audio.playSwap();
+          renderGeoAcademyModal();
+        };
+      }
+    } else if (gaActiveTab === 'sigils') {
+      const cardsHtml = GeoAcademy.ARCANE_SIGILS.map((s) => {
+        const rank = gaState.sigilRanks[s.id] || 0;
+        const unlocked = rank >= 1;
+        const equipped = gaState.equippedSigilId === s.id;
+        const scaled = unlocked ? GeoAcademy.getScaledSigilBonuses(s.id, rank) : s.baseBonuses;
+        const statParts = [];
+        if (scaled.atkBonus) statParts.push(`+${scaled.atkBonus} ATK`);
+        if (scaled.defBonus) statParts.push(`+${scaled.defBonus} DEF`);
+        if (scaled.hpBonus) statParts.push(`+${scaled.hpBonus} HP`);
+        if (scaled.critBonus) statParts.push(`+${Math.round(scaled.critBonus * 100)}% Crit`);
+        if (scaled.stMultBonus) statParts.push(`+${Math.round(scaled.stMultBonus * 100)}% ST`);
+        if (scaled.bossDmgPct) statParts.push(`+${scaled.bossDmgPct}% Boss DMG`);
+        if (scaled.staggerBonusPct) statParts.push(`+${scaled.staggerBonusPct}% Stagger`);
+        if (scaled.lootBonusPct) statParts.push(`+${scaled.lootBonusPct}% Loot`);
+        if (scaled.instBonus) statParts.push(`+${scaled.instBonus} Inst`);
+        const nextCost = unlocked && rank < 3 ? GeoAcademy.SIGIL_UPGRADE_COSTS[rank + 1] : null;
+        const canUpgrade = Boolean(
+          nextCost &&
+          gaState.credits >= nextCost.credits &&
+          (state.gold || 0) >= nextCost.gold &&
+          (state.manaEssence || 0) >= nextCost.essence
+        );
+        const thesis = GeoAcademy.THESIS_BY_ID[s.thesisId];
+        return `
+          <div style="padding:9px 11px;border-radius:10px;border:1px solid ${equipped ? s.color : 'rgba(255,255,255,0.14)'};background:${equipped ? 'rgba(46,38,64,0.9)' : 'rgba(24,20,28,0.84)'};">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <div style="font-weight:700;font-size:0.84rem;color:${unlocked ? s.color : '#8a7f74'};">${s.icon} ${s.name} ${unlocked ? '★'.repeat(rank) : '🔒'}</div>
+              ${equipped ? `<span style="font-size:0.7rem;padding:2px 7px;border-radius:99px;background:${s.color}33;color:${s.color};font-weight:700;">EQUIPPED</span>` : ''}
+            </div>
+            <div style="font-size:0.74rem;color:#e9e1d2;margin-top:3px;"><b>Stats:</b> ${statParts.join(' · ')}</div>
+            <div class="muted" style="font-size:0.72rem;margin-top:2px;"><b>2.5D Proc (${s.procName}):</b> ${s.desc}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;">
+              ${unlocked
+                ? `<button class="btn ${equipped ? '' : 'btn-primary'}" data-ga-equip="${equipped ? '' : s.id}" style="padding:4px 10px;font-size:0.73rem;">${equipped ? 'Unequip' : '⚡ Equip Sigil'}</button>`
+                : `<span class="muted" style="font-size:0.72rem;">Solve ${thesis ? thesis.name : 'Thesis'} to unlock</span>`
+              }
+              ${nextCost
+                ? `<button class="btn" data-ga-upgrade="${s.id}" ${canUpgrade ? '' : 'disabled'} style="padding:4px 10px;font-size:0.73rem;${canUpgrade ? '' : 'opacity:0.5;'}">⬆ Rank ${rank + 1} (${nextCost.credits} Cr · ${nextCost.gold}G · ${nextCost.essence} Ess)</button>`
+                : unlocked ? `<span style="font-size:0.72rem;color:#ffe066;align-self:center;">★ Max Rank III</span>` : ''
+              }
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      el.gaBody.innerHTML = `
+        <div style="padding:8px 11px;border-radius:10px;background:rgba(120,90,220,0.12);border:1px solid rgba(177,151,252,0.35);margin-bottom:9px;font-size:0.77rem;">
+          Equip 1 <b>Spirit Arcane Sigil</b> for passive stats, a stacked top-right <b>HUD Pill</b>, and a live <b>2.5D Arcane Circuit Discharge</b> (triggers every 4 Hero hits/spells, 9s CD) with 8-point Rune-Ring VFX!
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(290px, 1fr));gap:8px;">
+          ${cardsHtml}
+        </div>
+      `;
+
+      el.gaBody.querySelectorAll('[data-ga-equip]').forEach((btn) => {
+        btn.onclick = () => {
+          const sid = btn.getAttribute('data-ga-equip') || null;
+          const r = LandMake.equipGeoSigil(state, sid);
+          if (!r.ok) {
+            showToast(r.reason || 'Cannot equip Sigil.');
+            return;
+          }
+          audio.playSwap();
+          autoSave();
+          renderTopStatus();
+          renderGeoAcademyModal();
+        };
+      });
+      el.gaBody.querySelectorAll('[data-ga-upgrade]').forEach((btn) => {
+        btn.onclick = () => {
+          const sid = btn.getAttribute('data-ga-upgrade');
+          const r = LandMake.upgradeGeoSigil(state, sid);
+          if (!r.ok) {
+            showToast(r.reason || 'Cannot upgrade Sigil.');
+            return;
+          }
+          if (audio && audio.playArtifact) audio.playArtifact();
+          autoSave();
+          renderTopStatus();
+          showToast(`⚡ ${r.sigil.name} refined to Rank ${r.rank}!`);
+          renderGeoAcademyModal();
+        };
+      });
+    } else {
+      const b = sum.bonuses || {};
+      const milesHtml = GeoAcademy.ACADEMY_MILESTONES.map((m) => {
+        const done = sum.unlockedMilestones.some((u) => u.id === m.id);
+        return `
+          <div style="padding:8px 11px;border-radius:9px;border:1px solid ${done ? '#69db7c' : 'rgba(255,255,255,0.14)'};background:${done ? 'rgba(60,140,80,0.16)' : 'rgba(24,20,28,0.82)'};font-size:0.77rem;">
+            <div style="font-weight:700;color:${done ? '#b2f2bb' : '#f1ece1'};">${done ? '✅' : '⬜'} ${m.icon} ${m.name}</div>
+            <div class="muted" style="font-size:0.73rem;margin-top:2px;">${m.desc}</div>
+          </div>
+        `;
+      }).join('');
+
+      const histHtml = sum.history && sum.history.length > 0
+        ? sum.history.slice(0, 8).map((h) => `<div style="font-size:0.73rem;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.06);">${h.mode === 'thesis' ? '📜' : '🎲'} <b>${h.name}</b> · ${'★'.repeat(h.stars)} (${h.moves}m)${h.prismOverdrive ? ' · 💎 Prism' : ''} · +${h.creditsEarned} Cr · +${h.goldEarned}G</div>`).join('')
+        : '<div class="muted" style="font-size:0.74rem;">No circuits stabilized yet. Open Conduit Lab to align Wisp\'s Thesis!</div>';
+
+      el.gaBody.innerHTML = `
+        <div style="padding:10px 12px;border-radius:10px;background:rgba(255,212,59,0.1);border:1px solid rgba(255,212,59,0.35);margin-bottom:9px;font-size:0.78rem;">
+          <div style="font-weight:700;color:${sum.rank.color};">${sum.rank.icon} Current Academic Rank: ${sum.rank.title} (${sum.thesesSolved}/${sum.thesesTotal} Theses · ${sum.totalCircuitsSolved} Total Circuits · ${sum.parThreeStars} Par 3★ · ${sum.totalProcs} 2.5D Procs)</div>
+          <div style="font-style:italic;margin-top:3px;color:#f4ebd7;">${sum.rank.quote}</div>
+          <div style="margin-top:5px;"><b>Active Geo Academy Combat Bonuses:</b> +${b.atkBonus || 0} ATK · +${b.defBonus || 0} DEF · +${b.hpBonus || 0} HP · +${Math.round((b.critBonus || 0) * 100)}% Crit · +${Math.round((b.stMultBonus || 0) * 100)}% ST · +${b.bossDmgPct || 0}% Boss DMG · +${b.staggerBonusPct || 0}% Stagger · +${b.lootBonusPct || 0}% Loot</div>
+        </div>
+        <div style="display:grid;gap:7px;margin-bottom:10px;">${milesHtml}</div>
+        <div style="padding:9px 11px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(22,19,26,0.85);">
+          <div style="font-weight:700;font-size:0.8rem;color:#fde68a;margin-bottom:4px;">📘 Recent Academy Circuit Logs (Prisms Overdriven: ${sum.prismsOverdriven})</div>
+          ${histHtml}
+        </div>
+      `;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openGeoAcademyModal(tab) {
+    if (!el.geoAcademyModal || !GeoAcademy) return;
+    if (tab) gaActiveTab = tab;
+    closeAllOverlayModalsForCombat(el.geoAcademyModal);
+    audio.playSwap();
+    renderGeoAcademyModal();
+    el.geoAcademyModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeGeoAcademyModal() {
+    if (!el.geoAcademyModal || el.geoAcademyModal.classList.contains('hidden')) return;
+    el.geoAcademyModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeHub();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnGeoAcademy) el.btnGeoAcademy.onclick = () => openGeoAcademyModal('lab');
+  if (el.btnGaClose) el.btnGaClose.onclick = () => closeGeoAcademyModal();
   if (el.btnTmStipend) {
     el.btnTmStipend.onclick = () => {
       const res = LandMake.claimMuseumVisitorStipend(state);
@@ -8139,6 +8548,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
       spiritCoins: state.spiritCoins || 0,
       activeAllyMode: state.activeAllyMode,
       instrumentTuning: state.instrumentTuning,
@@ -8512,6 +8922,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -10164,6 +10575,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -10331,6 +10743,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -10376,6 +10789,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -11088,6 +11502,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -12042,6 +12457,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -14013,6 +14429,7 @@
       spellGrimoire: state.spellGrimoire,
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -15027,6 +15444,7 @@
       if (target === 'ancient_shrines') { openAncientShrinesModal('radar'); return; }
       if (target === 'mana_cards') { switchScreen('home'); openManaCardsModal('duel'); return; }
       if (target === 'ulkan_mines') { switchScreen('home'); openUlkanMinesModal('dig'); return; }
+      if (target === 'geo_academy') { switchScreen('home'); openGeoAcademyModal('lab'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -15615,6 +16033,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.geoAcademyModal && !el.geoAcademyModal.classList.contains('hidden')) {
+        closeGeoAcademyModal();
+        return;
+      }
       if (el.ulkanMinesModal && !el.ulkanMinesModal.classList.contains('hidden')) {
         closeUlkanMinesModal();
         return;
@@ -16046,6 +16468,7 @@
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
         if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft && el.modal && !el.modal.classList.contains('hidden')) return 'modal';
+        if (el.geoAcademyModal && !el.geoAcademyModal.classList.contains('hidden')) return 'pause';
         if (el.ulkanMinesModal && !el.ulkanMinesModal.classList.contains('hidden')) return 'pause';
         if (el.manaCardsModal && !el.manaCardsModal.classList.contains('hidden')) return 'pause';
         if (el.ancientShrinesModal && !el.ancientShrinesModal.classList.contains('hidden')) return 'pause';
@@ -16098,7 +16521,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.ulkanMinesModal && !el.ulkanMinesModal.classList.contains('hidden')) closeUlkanMinesModal();
+        if (el.geoAcademyModal && !el.geoAcademyModal.classList.contains('hidden')) closeGeoAcademyModal();
+        else if (el.ulkanMinesModal && !el.ulkanMinesModal.classList.contains('hidden')) closeUlkanMinesModal();
         else if (el.manaCardsModal && !el.manaCardsModal.classList.contains('hidden')) closeManaCardsModal();
         else if (el.ancientShrinesModal && !el.ancientShrinesModal.classList.contains('hidden')) closeAncientShrinesModal();
         else if (el.manaGreenhouseModal && !el.manaGreenhouseModal.classList.contains('hidden')) closeManaGreenhouseModal();

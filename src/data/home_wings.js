@@ -77,6 +77,7 @@
     { id: 'btn-boss-souls', wing: 'forge', label: 'Boss Soul Ring' },
     { id: 'btn-armor-smithy', wing: 'forge', label: 'Armor Smithy' },
     { id: 'btn-ulkan-mines', wing: 'forge', label: 'Ulkan Mines' },
+    { id: 'btn-geo-academy', wing: 'forge', label: 'Geo Academy' },
 
     // Estate & Village (10)
     { id: 'btn-home-estate', wing: 'estate', label: 'Home Estate' },
@@ -381,6 +382,40 @@
             'btn-ulkan-mines',
             umSum.craftableGemCount,
             `${umSum.craftableGemCount} Dwarven Aspect Gem${umSum.craftableGemCount > 1 ? 's' : ''} ready to refine at Ulkan Mines!`
+          );
+        }
+      } catch (_) {
+        // Optional dep fallback
+      }
+    }
+
+    const GeoAcademy = (deps && deps.GeoAcademy) || lom.GeoAcademy || null;
+    if (GeoAcademy && typeof GeoAcademy.summarizeGeoAcademy === 'function') {
+      try {
+        const gaSum = GeoAcademy.summarizeGeoAcademy(state);
+        const unsolved = gaSum ? Math.max(0, (gaSum.thesesTotal || 8) - (gaSum.thesesSolved || 0)) : 0;
+        const gaState = state && state.geoAcademy;
+        let upgradeable = 0;
+        if (gaState && gaState.sigilRanks && GeoAcademy.SIGIL_UPGRADE_COSTS) {
+          for (const sid of Object.keys(gaState.sigilRanks)) {
+            const nextR = (gaState.sigilRanks[sid] || 1) + 1;
+            const cost = GeoAcademy.SIGIL_UPGRADE_COSTS[nextR];
+            if (cost && gaState.credits >= cost.credits && (state.gold || 0) >= cost.gold && (state.manaEssence || 0) >= cost.essence) {
+              upgradeable += 1;
+            }
+          }
+        }
+        if (upgradeable > 0) {
+          addBadge(
+            'btn-geo-academy',
+            upgradeable,
+            `${upgradeable} Arcane Sigil upgrade${upgradeable > 1 ? 's' : ''} ready at Geo Academy!`
+          );
+        } else if (gaSum && gaSum.thesesSolved === 0 && unsolved > 0) {
+          addBadge(
+            'btn-geo-academy',
+            1,
+            'Solve your first Mana Spirit Thesis at Geo Academy to unlock an Arcane Sigil!'
           );
         }
       } catch (_) {

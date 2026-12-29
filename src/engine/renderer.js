@@ -164,6 +164,7 @@
       this._drawBossSoulVfx(ctx, combat);
       this._drawArmorVfx(ctx, combat);
       this._drawGuestUniteVfx(ctx, combat);
+      this._drawGeoSigilVfx(ctx, combat);
       this._drawParticles(ctx, combat.particles);
       this._drawFloatingTexts(ctx, combat.floatingTexts);
 
@@ -254,6 +255,53 @@
           ctx.ellipse(cx, cz, rad * 0.68, rad * 0.30, p * 0.6, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
+        }
+        ctx.restore();
+      }
+    }
+
+    _drawGeoSigilVfx(ctx, combat) {
+      const list = combat && combat.geoSigilVfx;
+      if (!Array.isArray(list) || list.length === 0) return;
+      const reduced = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
+      for (const fx of list) {
+        const t = Math.max(0, Math.min(1, fx.life / (fx.maxLife || 0.85)));
+        const p = 1 - t;
+        const alpha = (reduced ? 0.42 : 0.88) * t;
+        const rx = 28 + p * ((fx.rad || 185) * 0.72);
+        const ry = rx * 0.44;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = fx.color || '#ffe066';
+        ctx.fillStyle = fx.color || '#ffe066';
+
+        // Outer glowing Mana Conduit Rune-Ring
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.ellipse(fx.x, fx.z, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Inner dashed geometric astrolabe ring
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.ellipse(fx.x, fx.z, rx * 0.68, ry * 0.68, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 8 rotating Mana Conduit nodes & inscribed circuit spokes
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2 + p * 1.6;
+          const nx = fx.x + Math.cos(ang) * rx;
+          const ny = fx.z + Math.sin(ang) * ry;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(fx.x, fx.z);
+          ctx.lineTo(nx, ny);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(nx, ny, 3.2 + (1 - p) * 2.2, 0, Math.PI * 2);
+          ctx.fill();
         }
         ctx.restore();
       }
@@ -4212,6 +4260,57 @@
         ctx.font = 'bold 9.6px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(cLabel, pillX + pillW / 2, clsY + 13.5);
+        ctx.restore();
+      }
+
+      // Geo Academy Active Arcane Sigil HUD Pill (stacked cleanly below all upper plaques!)
+      const geoHud = combat.getGeoSigilHudSnapshot ? combat.getGeoSigilHudSnapshot() : null;
+      if (geoHud) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const geoY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0) +
+          (rmPace ? 24 : 0) +
+          (spireHud ? 24 : 0) +
+          (weHud ? 24 : 0) +
+          (jumiHud ? 24 : 0) +
+          (feastHud ? 24 : 0) +
+          (labHud ? 24 : 0) +
+          (awHud ? 24 : 0) +
+          (patHud ? 24 : 0) +
+          (guildHud ? 24 : 0) +
+          (petColHud ? 24 : 0) +
+          (estateHud ? 24 : 0) +
+          (arcanaHud ? 24 : 0) +
+          (skyshipHud ? 24 : 0) +
+          (alchemyHud ? 24 : 0) +
+          (villageHud ? 24 : 0) +
+          (concertHud ? 24 : 0) +
+          (starForgeHud ? 24 : 0) +
+          (hofHud ? 24 : 0) +
+          (fishingHud ? 24 : 0) +
+          (buildHud ? 24 : 0) +
+          (festHud ? 24 : 0) +
+          (tacticsHud ? 24 : 0) +
+          (classHud ? 24 : 0);
+        const gLabel = geoHud.label;
+        const pillW = Math.max(178, Math.min(320, gLabel.length * 6.3 + 22));
+        const pillX = this.w - pillW - 14;
+        ctx.fillStyle = geoHud.ready ? 'rgba(26, 28, 48, 0.92)' : 'rgba(34, 28, 36, 0.88)';
+        ctx.strokeStyle = geoHud.color || '#ffe066';
+        ctx.lineWidth = geoHud.ready ? 1.7 : 1.3;
+        ctx.beginPath();
+        ctx.roundRect(pillX, geoY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff9db';
+        ctx.font = 'bold 9.6px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(gLabel, pillX + pillW / 2, geoY + 13.5);
         ctx.restore();
       }
 

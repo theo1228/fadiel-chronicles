@@ -250,6 +250,11 @@
       ? require('./ulkan_mines.js')
       : (root.LOM && root.LOM.UlkanMines) || null;
 
+  const GeoAcademy =
+    typeof module !== 'undefined' && module.exports
+      ? require('./geo_academy.js')
+      : (root.LOM && root.LOM.GeoAcademy) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -608,6 +613,19 @@
         craftedGems: [],
         equippedGemId: null,
         selectedDepthId: 'depth_copper',
+        history: [],
+      },
+      geoAcademy: GeoAcademy ? GeoAcademy.createDefaultGeoAcademyState() : {
+        credits: 0,
+        totalCircuitsSolved: 0,
+        practiceSolved: 0,
+        parThreeStars: 0,
+        prismsOverdriven: 0,
+        totalProcs: 0,
+        solvedTheses: {},
+        sigilRanks: {},
+        equippedSigilId: null,
+        selectedTierId: 'tier_apprentice',
         history: [],
       },
       masteryBadges: [],
@@ -2581,6 +2599,9 @@
     const ulkanMinesBonuses = UlkanMines && typeof UlkanMines.getUlkanMinesBonuses === 'function'
       ? UlkanMines.getUlkanMinesBonuses(state)
       : { atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, bossDmgPct: 0, staggerBonusPct: 0, lootBonusPct: 0, activeGemId: null, activeGemName: null, activeGemIcon: null, unlockedMilestones: 0, totalDigs: 0, discoveredCount: 0 };
+    const geoAcademyBonuses = GeoAcademy && typeof GeoAcademy.getGeoAcademyCombatBonuses === 'function'
+      ? GeoAcademy.getGeoAcademyCombatBonuses(state)
+      : { atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, bossDmgPct: 0, lootBonusPct: 0, staggerBonusPct: 0, instBonus: 0, activeSigil: null, milestonesUnlocked: [], rank: null };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2620,6 +2641,7 @@
       (shrineBonuses.atkBonus || 0) +
       (manaCardsBonuses.atkBonus || 0) +
       (ulkanMinesBonuses.atkBonus || 0) +
+      (geoAcademyBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2770,6 +2792,11 @@
       ulkanMinesBonusHp: ulkanMinesBonuses.hpBonus || 0,
       ulkanMinesBossDmgPct: ulkanMinesBonuses.bossDmgPct || 0,
       ulkanMinesProfile: ulkanMinesBonuses,
+      geoAcademyBonusAtk: geoAcademyBonuses.atkBonus || 0,
+      geoAcademyBonusDef: geoAcademyBonuses.defBonus || 0,
+      geoAcademyBonusHp: geoAcademyBonuses.hpBonus || 0,
+      geoAcademyBossDmgPct: geoAcademyBonuses.bossDmgPct || 0,
+      geoAcademyProfile: geoAcademyBonuses,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
@@ -2778,9 +2805,9 @@
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0) + (museumBonuses.defBonus || 0) + (classBonuses.defBonus || 0) + (armorSmithyBonuses.defBonus || 0) + (shrineBonuses.defBonus || 0) + (ulkanMinesBonuses.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0) + (museumBonuses.defBonus || 0) + (classBonuses.defBonus || 0) + (armorSmithyBonuses.defBonus || 0) + (shrineBonuses.defBonus || 0) + (ulkanMinesBonuses.defBonus || 0) + (geoAcademyBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0) + (classBonuses.critBonus || 0) + (greenhouseBonuses.critBonus || 0) + (shrineBonuses.critBonus || 0) + (manaCardsBonuses.critBonus || 0) + (ulkanMinesBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0) + (classBonuses.critBonus || 0) + (greenhouseBonuses.critBonus || 0) + (shrineBonuses.critBonus || 0) + (manaCardsBonuses.critBonus || 0) + (ulkanMinesBonuses.critBonus || 0) + (geoAcademyBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -2815,6 +2842,7 @@
         (1 + (armorSmithyBonuses.stMultBonus || 0)) *
         (1 + (greenhouseBonuses.stMultBonus || 0)) *
         (1 + (shrineBonuses.stMultBonus || 0)) *
+        (1 + (geoAcademyBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -2837,8 +2865,8 @@
         (1 + (hofBonuses.speedBonus || 0)) *
         (1 + (classBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
-      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (classBonuses.instBonus || 0) + (spellBonuses.instBonus || 0) + (bossSoulBonuses.instBonus || 0) + (armorSmithyBonuses.instBonus || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (museumBonuses.lootBonusPct || 0) + (classBonuses.lootBonusPct || 0) + (greenhouseBonuses.lootBonusPct || 0) + (manaCardsBonuses.lootBonusPct || 0) + (ulkanMinesBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
+      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (classBonuses.instBonus || 0) + (spellBonuses.instBonus || 0) + (bossSoulBonuses.instBonus || 0) + (armorSmithyBonuses.instBonus || 0) + (geoAcademyBonuses.instBonus || 0) + (guestAura.instBonus || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (museumBonuses.lootBonusPct || 0) + (classBonuses.lootBonusPct || 0) + (greenhouseBonuses.lootBonusPct || 0) + (manaCardsBonuses.lootBonusPct || 0) + (ulkanMinesBonuses.lootBonusPct || 0) + (geoAcademyBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (hofBonuses.parryBonus || 0) + (classBonuses.parryBonus || 0) + (armorSmithyBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + ((estateBonuses.companionDmgPct || 0) + (bondParlorBonuses.allyAtkPct || 0)) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
@@ -3698,6 +3726,7 @@
         AncientShrines,
         ManaCards,
         UlkanMines,
+        GeoAcademy,
       },
       options
     );
@@ -4040,6 +4069,46 @@
       return { ok: false, reason: 'Ulkan Mines unavailable.' };
     }
     return UlkanMines.equipAspectGem(state, gemId);
+  }
+
+  function summarizeGeoAcademy(state) {
+    if (!GeoAcademy || typeof GeoAcademy.summarizeGeoAcademy !== 'function') return null;
+    return GeoAcademy.summarizeGeoAcademy(state);
+  }
+
+  function startGeoThesis(state, thesisId) {
+    if (!GeoAcademy || typeof GeoAcademy.startThesisCircuit !== 'function') {
+      return { ok: false, reason: 'Geo Academy unavailable.' };
+    }
+    return GeoAcademy.startThesisCircuit(state, thesisId);
+  }
+
+  function startGeoPractice(state, tierId, seedOverride) {
+    if (!GeoAcademy || typeof GeoAcademy.startPracticeCircuit !== 'function') {
+      return { ok: false, reason: 'Geo Academy unavailable.' };
+    }
+    return GeoAcademy.startPracticeCircuit(state, tierId, seedOverride);
+  }
+
+  function settleGeoCircuit(state, circuit) {
+    if (!GeoAcademy || typeof GeoAcademy.settleCircuit !== 'function') {
+      return { ok: false, reason: 'Geo Academy unavailable.' };
+    }
+    return GeoAcademy.settleCircuit(state, circuit);
+  }
+
+  function equipGeoSigil(state, sigilId) {
+    if (!GeoAcademy || typeof GeoAcademy.equipArcaneSigil !== 'function') {
+      return { ok: false, reason: 'Geo Academy unavailable.' };
+    }
+    return GeoAcademy.equipArcaneSigil(state, sigilId);
+  }
+
+  function upgradeGeoSigil(state, sigilId) {
+    if (!GeoAcademy || typeof GeoAcademy.upgradeArcaneSigil !== 'function') {
+      return { ok: false, reason: 'Geo Academy unavailable.' };
+    }
+    return GeoAcademy.upgradeArcaneSigil(state, sigilId);
   }
 
   function serializeState(state) {
@@ -4816,6 +4885,12 @@
     settleUlkanDig,
     craftUlkanAspectGem,
     equipUlkanAspectGem,
+    summarizeGeoAcademy,
+    startGeoThesis,
+    startGeoPractice,
+    settleGeoCircuit,
+    equipGeoSigil,
+    upgradeGeoSigil,
     getWorldCompletion,
     getEffectiveHeroStats,
     switchWeaponClass,

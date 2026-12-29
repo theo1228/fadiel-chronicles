@@ -87,6 +87,7 @@
       AncientShrines,
       ManaCards,
       UlkanMines,
+      GeoAcademy,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -787,6 +788,25 @@
           craftedGems: [],
           equippedGemId: null,
           selectedDepthId: 'depth_copper',
+          history: [],
+        };
+      }
+
+      // Geo Academy of Magic & Mana Conduit Circuitry backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (GeoAcademy && typeof GeoAcademy.ensureGeoAcademyState === 'function') {
+        GeoAcademy.ensureGeoAcademyState(parsed);
+      } else if (!parsed.geoAcademy || typeof parsed.geoAcademy !== 'object') {
+        parsed.geoAcademy = {
+          credits: 0,
+          totalCircuitsSolved: 0,
+          practiceSolved: 0,
+          parThreeStars: 0,
+          prismsOverdriven: 0,
+          totalProcs: 0,
+          solvedTheses: {},
+          sigilRanks: {},
+          equippedSigilId: null,
+          selectedTierId: 'tier_apprentice',
           history: [],
         };
       }
