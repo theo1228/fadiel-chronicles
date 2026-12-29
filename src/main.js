@@ -50,6 +50,7 @@
   const BondParlor = window.LOM.BondParlor || null;
   const ManaGreenhouse = window.LOM.ManaGreenhouse || null;
   const AncientShrines = window.LOM.AncientShrines || null;
+  const ManaCards = window.LOM.ManaCards || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -334,6 +335,12 @@
     shrineSummary: document.getElementById('shrine-summary'),
     shrineTabs: document.getElementById('shrine-tabs'),
     shrineBody: document.getElementById('shrine-body'),
+    btnManaCards: document.getElementById('btn-mana-cards'),
+    manaCardsModal: document.getElementById('mana-cards-modal'),
+    btnMcClose: document.getElementById('btn-mc-close'),
+    mcSummary: document.getElementById('mc-summary'),
+    mcTabs: document.getElementById('mc-tabs'),
+    mcBody: document.getElementById('mc-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -638,7 +645,7 @@
 
   function closeAllOverlayModalsForCombat(exceptModal = null) {
     const modals = [
-      el.ancientShrinesModal, el.manaGreenhouseModal, el.bondParlorModal, el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
+      el.manaCardsModal, el.ancientShrinesModal, el.manaGreenhouseModal, el.bondParlorModal, el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
       el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
       el.audioStudioModal, el.commandPaletteModal, el.seasonalFestivalsModal,
       el.buildWorkbenchModal, el.fishingPierModal, el.hallOfFameModal,
@@ -2720,6 +2727,15 @@
           : `🏛 Shrines (${shSum.bonuses.awakenedCount}/8)`;
         if (el.btnAncientShrines) el.btnAncientShrines.textContent = lbl;
         if (el.btnOverworldShrines) el.btnOverworldShrines.textContent = lbl;
+      }
+    }
+    if (el.btnManaCards && ManaCards && LandMake.summarizeManaCards) {
+      const mcSum = LandMake.summarizeManaCards(state);
+      if (mcSum) {
+        el.btnManaCards.textContent =
+          mcSum.undefeatedCount > 0
+            ? `🃏 Cards (${mcSum.bonuses.ownedCount}/20 · ${mcSum.bonuses.beatenCount}/4 Rivals)`
+            : `🃏 Cards ★ (${mcSum.bonuses.ownedCount}/20)`;
       }
     }
     const curOutfit = Schemas.HERO_OUTFITS[state.hero.outfitId] || Schemas.HERO_OUTFITS.classic;
@@ -7415,6 +7431,279 @@
   if (el.btnAncientShrines) el.btnAncientShrines.onclick = () => openAncientShrinesModal('radar');
   if (el.btnOverworldShrines) el.btnOverworldShrines.onclick = () => openAncientShrinesModal('radar');
   if (el.btnShrineClose) el.btnShrineClose.onclick = () => closeAncientShrinesModal();
+
+  // ==================== CARDS OF MANA — 3x3 TACTICAL CARD DUEL TAVERN MODAL ====================
+  let mcActiveTab = 'duel';
+  let mcRivalId = 'rival_kettleton';
+  let mcActiveMatch = null;
+  let mcSelectedCardId = null;
+  let mcActiveDeckSlot = 0;
+  let mcLastOutcome = null;
+
+  function _startManaCardMatch(rivalId) {
+    if (!ManaCards) return;
+    mcRivalId = rivalId || mcRivalId || 'rival_kettleton';
+    mcActiveMatch = ManaCards.createDuelMatch(state, mcRivalId);
+    mcSelectedCardId = mcActiveMatch.playerHand[0] || null;
+    mcLastOutcome = null;
+  }
+
+  function renderManaCardsModal() {
+    if (!el.manaCardsModal || !ManaCards || !LandMake.summarizeManaCards) return;
+    const sum = LandMake.summarizeManaCards(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.mcSummary) {
+      el.mcSummary.innerHTML =
+        `Cards Owned: <b>${b.ownedCount}/20</b> · Rivals Defeated: <b>${b.beatenCount}/4</b> · Total Wins: <b>${b.totalWins}</b> · Gold: <b>${state.gold || 0}g</b><br>` +
+        `Champion Bonuses: <b>+${b.atkBonus} ATK, +${Math.round(b.critBonus * 100)}% Crit, +${b.lootBonusPct}% Loot, +${b.bossDmgPct}% Boss DMG</b>`;
+    }
+
+    if (el.mcTabs) {
+      const tabs = [
+        { id: 'duel', label: `🃏 3×3 Duel Table` },
+        { id: 'deck', label: `📚 Album & 5-Card Deck (${b.ownedCount}/20)` },
+        { id: 'milestones', label: `🏆 Tavern Champion (${sum.milestones.filter((m) => m.unlocked).length}/3)` },
+      ];
+      el.mcTabs.innerHTML = tabs.map((t) =>
+        `<button class="btn${mcActiveTab === t.id ? ' btn-primary' : ''}" data-mc-tab="${t.id}" style="font-size:0.78rem;padding:5px 10px;">${t.label}</button>`
+      ).join('');
+      el.mcTabs.querySelectorAll('[data-mc-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          mcActiveTab = btn.dataset.mcTab;
+          audio.playSwap();
+          renderManaCardsModal();
+        };
+      });
+    }
+
+    if (!el.mcBody) return;
+
+    const elIcons = { earth: '🌿', fire: '🔥', water: '🌊', wind: '🌪', light: '☀', dark: '🌑' };
+
+    if (mcActiveTab === 'duel') {
+      if (!mcActiveMatch) _startManaCardMatch(mcRivalId);
+      const m = mcActiveMatch;
+      if (!mcSelectedCardId || !m.playerHand.includes(mcSelectedCardId)) {
+        mcSelectedCardId = m.playerHand[0] || null;
+      }
+
+      const rivalBtns = sum.rivals.map((r) => `
+        <button class="btn${m.rivalId === r.id ? ' btn-primary' : ''}" data-mc-rival="${r.id}" style="font-size:0.73rem;padding:4px 9px;">
+          ${r.icon} ${r.name} (${r.rankLabel})${r.beaten ? ` ✓${r.wins}` : ''}
+        </button>
+      `).join('');
+
+      const boardHtml = m.board.map((cell) => {
+        if (cell.cardId) {
+          const card = ManaCards.CARD_BY_ID[cell.cardId];
+          const isPlayer = cell.owner === 'player';
+          const bonus = cell.tileElement && card.element === cell.tileElement ? 1 : 0;
+          const rN = card.ranks[0] + bonus;
+          const rE = card.ranks[1] + bonus;
+          const rS = card.ranks[2] + bonus;
+          const rW = card.ranks[3] + bonus;
+          const bg = isPlayer ? 'linear-gradient(145deg,#e7f5ff,#a5d8ff)' : 'linear-gradient(145deg,#fff0f6,#ffc9c9)';
+          const border = cell.justFlipped ? '#f59f00' : isPlayer ? '#1c7ed6' : '#c92a2a';
+          return `
+            <div style="height:86px;border-radius:9px;border:2.5px solid ${border};background:${bg};padding:4px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;position:relative;box-sizing:border-box;">
+              <div style="font-size:0.74rem;font-weight:bold;color:#1a1a1a;">${rN}${bonus ? '<span style="color:#2b8a3e;">+</span>' : ''}</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;width:100%;padding:0 3px;">
+                <span style="font-size:0.74rem;font-weight:bold;">${rW}</span>
+                <span style="font-size:1.15rem;">${card.icon}</span>
+                <span style="font-size:0.74rem;font-weight:bold;">${rE}</span>
+              </div>
+              <div style="font-size:0.65rem;font-weight:bold;color:#222;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">${card.name.slice(0, 11)} · <b>${rS}</b></div>
+            </div>
+          `;
+        }
+        const elTag = cell.tileElement ? `${elIcons[cell.tileElement] || '✦'} +1` : '·';
+        return `
+          <button class="btn" data-mc-cell="${cell.idx}" ${m.status !== 'playing' ? 'disabled' : ''} style="height:86px;border-radius:9px;border:2px dashed ${cell.tileElement ? '#c9a66b' : '#cbb896'};background:${cell.tileElement ? '#fff9e6' : '#f4ecd8'};display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:0.74rem;color:#6b5438;">
+            <span style="font-size:1rem;">${cell.tileElement ? (elIcons[cell.tileElement] || '✦') : '+'}</span>
+            <span>${elTag}</span>
+          </button>
+        `;
+      }).join('');
+
+      const handHtml = m.playerHand.map((cid) => {
+        const c = ManaCards.CARD_BY_ID[cid];
+        const isSel = cid === mcSelectedCardId;
+        return `
+          <button class="btn${isSel ? ' btn-primary' : ''}" data-mc-hand="${cid}" style="width:100%;text-align:left;padding:6px 8px;margin-bottom:5px;border:2px solid ${isSel ? '#1c7ed6' : c.color};display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <div>
+              <b style="font-size:0.78rem;">${c.icon} ${c.name}</b> <span class="muted" style="font-size:0.68rem;">${elIcons[c.element] || ''}</span>
+              <div style="font-size:0.7rem;font-family:monospace;">N:${c.ranks[0]} E:${c.ranks[1]} S:${c.ranks[2]} W:${c.ranks[3]}</div>
+            </div>
+            ${isSel ? '<span style="font-size:0.7rem;font-weight:bold;">◀ PICKED</span>' : ''}
+          </button>
+        `;
+      }).join('') || '<div class="muted" style="font-size:0.75rem;">All cards played!</div>';
+
+      const outcomeBanner = m.status !== 'playing'
+        ? `<div style="padding:9px 11px;border-radius:9px;border:2px solid ${m.status === 'win' ? '#2b8a3e' : m.status === 'draw' ? '#f59f00' : '#c92a2a'};background:${m.status === 'win' ? '#ebfbee' : m.status === 'draw' ? '#fff9db' : '#fff5f5'};margin-bottom:9px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+             <div>
+               <b>${m.status === 'win' ? '🏆 VICTORY!' : m.status === 'draw' ? '⚖ DRAW!' : '💀 DEFEAT!'} (${m.playerScore} – ${m.aiScore})</b>
+               ${mcLastOutcome && mcLastOutcome.goldEarned ? ` · <b>+${mcLastOutcome.goldEarned}g</b>` : ''}
+               ${mcLastOutcome && mcLastOutcome.coinsEarned ? ` · <b>+${mcLastOutcome.coinsEarned} 🪙</b>` : ''}
+               ${mcLastOutcome && mcLastOutcome.cardUnlocked ? ` · 🃏 New Card: <b>${mcLastOutcome.cardUnlocked.icon} ${mcLastOutcome.cardUnlocked.name}!</b>` : ''}
+             </div>
+             <button class="btn btn-primary" id="btn-mc-rematch" style="font-size:0.75rem;padding:4px 11px;">🔁 Play Again</button>
+           </div>`
+        : '';
+
+      el.mcBody.innerHTML = `
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">${rivalBtns}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:#2f2219;color:#fff5dc;font-size:0.8rem;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <span style="color:#74c0fc;font-weight:bold;">🔵 YOU: ${m.playerScore}</span>
+          <span style="font-size:0.74rem;color:#ffe8a3;">${m.lastLog}</span>
+          <span style="color:#ff8787;font-weight:bold;">🔴 ${m.rival.icon} ${m.rival.name}: ${m.aiScore}</span>
+        </div>
+        ${outcomeBanner}
+        <div style="display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:12px;align-items:start;">
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px;border-radius:11px;background:#e6d8b9;border:2px solid #c6a86e;">${boardHtml}</div>
+          <div>
+            <div class="muted" style="font-size:0.73rem;margin-bottom:5px;"><b>Your Hand (Pick a card, then click an open 3×3 tile):</b></div>
+            ${handHtml}
+            <button class="btn" id="btn-mc-reset" style="font-size:0.72rem;padding:4px 9px;margin-top:4px;">🔄 Restart Match</button>
+          </div>
+        </div>
+      `;
+
+      el.mcBody.querySelectorAll('[data-mc-rival]').forEach((btn) => {
+        btn.onclick = () => {
+          _startManaCardMatch(btn.dataset.mcRival);
+          audio.playSwap();
+          renderManaCardsModal();
+        };
+      });
+      el.mcBody.querySelectorAll('[data-mc-hand]').forEach((btn) => {
+        btn.onclick = () => {
+          mcSelectedCardId = btn.dataset.mcHand;
+          audio.playSwap();
+          renderManaCardsModal();
+        };
+      });
+      el.mcBody.querySelectorAll('[data-mc-cell]').forEach((btn) => {
+        btn.onclick = () => {
+          if (!mcSelectedCardId || !mcActiveMatch || mcActiveMatch.status !== 'playing') return;
+          const idx = Number(btn.dataset.mcCell);
+          const res = ManaCards.playPlayerMoveAndAiReply(mcActiveMatch, idx, mcSelectedCardId);
+          if (!res.ok) { showToast(res.reason); return; }
+          if (res.playerFlips > 0) audio.playResonance();
+          else audio.playSwap();
+          if (mcActiveMatch.status !== 'playing') {
+            mcLastOutcome = LandMake.recordManaCardDuel(state, mcActiveMatch);
+            if (mcActiveMatch.status === 'win') audio.playVictory();
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+          }
+          renderManaCardsModal();
+        };
+      });
+      const remBtn = document.getElementById('btn-mc-rematch');
+      if (remBtn) remBtn.onclick = () => { _startManaCardMatch(mcRivalId); audio.playSwap(); renderManaCardsModal(); };
+      const rstBtn = document.getElementById('btn-mc-reset');
+      if (rstBtn) rstBtn.onclick = () => { _startManaCardMatch(mcRivalId); audio.playSwap(); renderManaCardsModal(); };
+    } else if (mcActiveTab === 'deck') {
+      const slotBtns = sum.deck.map((cid, idx) => {
+        const c = ManaCards.CARD_BY_ID[cid];
+        const isSel = idx === mcActiveDeckSlot;
+        return `<button class="btn${isSel ? ' btn-primary' : ''}" data-mc-dslot="${idx}" style="font-size:0.74rem;padding:5px 9px;">Slot ${idx + 1}: ${c.icon} ${c.name.slice(0, 12)} (${c.ranks.join('/')})</button>`;
+      }).join('');
+
+      const albumCards = ManaCards.CARDS.map((c) => {
+        const owned = sum.owned.includes(c.id);
+        const inDeck = sum.deck.includes(c.id);
+        return `
+          <div style="padding:7px 9px;border-radius:9px;border:2px solid ${inDeck ? '#1c7ed6' : owned ? c.color : '#d5c6a8'};background:${owned ? '#fffdf7' : '#f1e9d8'};opacity:${owned ? '1' : '0.78'};display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <div>
+              <b style="font-size:0.79rem;">${c.icon} ${c.name}</b> <span class="muted" style="font-size:0.68rem;">[${c.tier.toUpperCase()} · ${elIcons[c.element] || ''}]</span>
+              <div style="font-size:0.7rem;font-family:monospace;">N:${c.ranks[0]} · E:${c.ranks[1]} · S:${c.ranks[2]} · W:${c.ranks[3]}</div>
+            </div>
+            ${owned
+              ? `<button class="btn${inDeck ? '' : ' btn-primary'}" data-mc-equip-card="${c.id}" style="font-size:0.7rem;padding:3px 8px;">${inDeck ? 'In Deck' : `Put in Slot ${mcActiveDeckSlot + 1}`}</button>`
+              : '<span class="muted" style="font-size:0.69rem;">🔒 Boss / Booster</span>'}
+          </div>
+        `;
+      }).join('');
+
+      el.mcBody.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">${slotBtns}</div>
+          <button class="btn btn-primary" id="btn-mc-booster" style="font-size:0.75rem;padding:5px 11px;">🎁 Buy Booster Pack (${ManaCards.BOOSTER_COST_GOLD}g)</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:7px;">${albumCards}</div>
+      `;
+
+      el.mcBody.querySelectorAll('[data-mc-dslot]').forEach((btn) => {
+        btn.onclick = () => { mcActiveDeckSlot = Number(btn.dataset.mcDslot); audio.playSwap(); renderManaCardsModal(); };
+      });
+      el.mcBody.querySelectorAll('[data-mc-equip-card]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.setManaCardDeckSlot(state, mcActiveDeckSlot, btn.dataset.mcEquipCard);
+          if (res.ok) {
+            mcActiveMatch = null; // refresh duel hand with new deck
+            audio.playResonance();
+            showToast(`🃏 Placed ${res.card.icon} ${res.card.name} in Deck Slot ${mcActiveDeckSlot + 1}!`);
+            autoSave();
+            renderManaCardsModal();
+          } else showToast(res.reason);
+        };
+      });
+      const bBtn = document.getElementById('btn-mc-booster');
+      if (bBtn) {
+        bBtn.onclick = () => {
+          const res = LandMake.buyManaCardBooster(state);
+          if (res.ok) {
+            audio.playVictory();
+            showToast(`🎁 Booster Opened! Collected ${res.card.icon} ${res.card.name} (${res.ownedCount}/20)!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderManaCardsModal();
+          } else showToast(res.reason);
+        };
+      }
+    } else {
+      el.mcBody.innerHTML = sum.milestones.map((ms) => `
+        <div style="padding:10px 12px;border-radius:10px;border:2px solid ${ms.unlocked ? '#2f9e44' : '#d5bd8a'};background:${ms.unlocked ? '#ebfbee' : '#fffdf6'};margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b>${ms.icon} ${ms.title}</b>
+            <span style="font-size:0.76rem;font-weight:bold;color:${ms.unlocked ? '#2b8a3e' : '#7a654a'};">${ms.unlocked ? '✓ ACTIVE' : 'Locked'}</span>
+          </div>
+          <div class="muted" style="font-size:0.78rem;margin-top:3px;">${ms.desc}</div>
+        </div>
+      `).join('');
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openManaCardsModal(tab) {
+    if (!el.manaCardsModal || !ManaCards) return;
+    if (tab) mcActiveTab = tab;
+    if (!mcActiveMatch) _startManaCardMatch(mcRivalId);
+    closeAllOverlayModalsForCombat(el.manaCardsModal);
+    audio.playSwap();
+    renderManaCardsModal();
+    el.manaCardsModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeManaCardsModal() {
+    if (!el.manaCardsModal || el.manaCardsModal.classList.contains('hidden')) return;
+    el.manaCardsModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeHub();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnManaCards) el.btnManaCards.onclick = () => openManaCardsModal('duel');
+  if (el.btnMcClose) el.btnMcClose.onclick = () => closeManaCardsModal();
   if (el.btnTmStipend) {
     el.btnTmStipend.onclick = () => {
       const res = LandMake.claimMuseumVisitorStipend(state);
@@ -14385,6 +14674,7 @@
       if (target === 'bond_parlor') { switchScreen('home'); openBondParlorModal('parlor'); return; }
       if (target === 'mana_greenhouse') { switchScreen('home'); openManaGreenhouseModal('garden'); return; }
       if (target === 'ancient_shrines') { openAncientShrinesModal('radar'); return; }
+      if (target === 'mana_cards') { switchScreen('home'); openManaCardsModal('duel'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -14973,6 +15263,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.manaCardsModal && !el.manaCardsModal.classList.contains('hidden')) {
+        closeManaCardsModal();
+        return;
+      }
       if (el.ancientShrinesModal && !el.ancientShrinesModal.classList.contains('hidden')) {
         closeAncientShrinesModal();
         return;
@@ -15396,6 +15690,7 @@
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
         if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft && el.modal && !el.modal.classList.contains('hidden')) return 'modal';
+        if (el.manaCardsModal && !el.manaCardsModal.classList.contains('hidden')) return 'pause';
         if (el.ancientShrinesModal && !el.ancientShrinesModal.classList.contains('hidden')) return 'pause';
         if (el.manaGreenhouseModal && !el.manaGreenhouseModal.classList.contains('hidden')) return 'pause';
         if (el.bondParlorModal && !el.bondParlorModal.classList.contains('hidden')) return 'pause';
@@ -15446,7 +15741,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.ancientShrinesModal && !el.ancientShrinesModal.classList.contains('hidden')) closeAncientShrinesModal();
+        if (el.manaCardsModal && !el.manaCardsModal.classList.contains('hidden')) closeManaCardsModal();
+        else if (el.ancientShrinesModal && !el.ancientShrinesModal.classList.contains('hidden')) closeAncientShrinesModal();
         else if (el.manaGreenhouseModal && !el.manaGreenhouseModal.classList.contains('hidden')) closeManaGreenhouseModal();
         else if (el.bondParlorModal && !el.bondParlorModal.classList.contains('hidden')) closeBondParlorModal();
         else if (el.bossCrucibleModal && !el.bossCrucibleModal.classList.contains('hidden')) closeBossCrucibleModal();

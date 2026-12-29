@@ -538,6 +538,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const mcModal = document.getElementById('mana-cards-modal');
+        if (mcModal && !mcModal.classList.contains('hidden')) return mcModal;
         const shModal = document.getElementById('ancient-shrines-modal');
         if (shModal && !shModal.classList.contains('hidden')) return shModal;
         const ghModal = document.getElementById('mana-greenhouse-modal');

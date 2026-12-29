@@ -85,6 +85,7 @@
     { id: 'btn-village-theater', wing: 'estate', label: 'Village & Theater' },
     { id: 'btn-bond-parlor', wing: 'estate', label: 'Bond Parlor' },
     { id: 'btn-mana-greenhouse', wing: 'estate', label: 'Mana Greenhouse' },
+    { id: 'btn-mana-cards', wing: 'estate', label: 'Cards of Mana' },
     { id: 'btn-concert-hall', wing: 'estate', label: 'Concert Hall' },
     { id: 'btn-daily-board', wing: 'estate', label: 'Daily Board' },
     { id: 'btn-rename-hero', wing: 'estate', label: 'Name Hero' },
@@ -345,6 +346,23 @@
             'btn-ancient-shrines',
             shSum.badgeCount,
             `${shSum.badgeCount} Ancient Mana Shrine${shSum.badgeCount > 1 ? 's' : ''} aligned & ready to awaken!`
+          );
+        }
+      } catch (_) {
+        // Optional dep fallback
+      }
+    }
+
+    // 2j. Estate: Cards of Mana undefeated Tavern Rivals
+    const ManaCards = (deps && deps.ManaCards) || lom.ManaCards || null;
+    if (ManaCards && typeof ManaCards.summarizeManaCards === 'function') {
+      try {
+        const mcSum = ManaCards.summarizeManaCards(state);
+        if (mcSum && mcSum.badgeCount > 0) {
+          addBadge(
+            'btn-mana-cards',
+            mcSum.badgeCount,
+            `${mcSum.badgeCount} Tavern Duel Rival${mcSum.badgeCount > 1 ? 's' : ''} awaiting challenge in Cards of Mana!`
           );
         }
       } catch (_) {

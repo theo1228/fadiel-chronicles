@@ -108,6 +108,7 @@ const loadOrder = [
   'data/bond_parlor.js',
   'data/mana_greenhouse.js',
   'data/ancient_shrines.js',
+  'data/mana_cards.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -129,7 +130,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, AncientShrines, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaGreenhouse, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, AncientShrines, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaCards, ManaGreenhouse, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1409,6 +1410,31 @@ assertCheck(
     mainJsSrc.includes("target === 'ancient_shrines'") &&
     gamepadUiSrc.includes('ancient-shrines-modal'),
   'Ancient Mana Shrines & 6x6 Ley-Line Puzzles parity (8 Shrines, 2-Choice Riddles, Vaults, Combat Seals & HUD, 3 Milestones, SVG Radar, Save v7, UI & Gamepad)'
+);
+
+// 57. Cards of Mana Tactical 3x3 Card Duel Tavern Parity Gate (20 Cards, 4 AI Rivals, Portraits on Disk, 3x3 Duel Engine, 3 Champion Milestones, Save v7, UI & Gamepad)
+const mcAllValid =
+  Boolean(ManaCards) &&
+  Array.isArray(ManaCards.CARDS) &&
+  ManaCards.CARDS.length === 20 &&
+  ManaCards.CARDS.every((c) => Array.isArray(c.ranks) && c.ranks.length === 4 && (!c.portrait || fs.existsSync(path.join(fadielRoot, c.portrait)))) &&
+  Array.isArray(ManaCards.RIVALS) &&
+  ManaCards.RIVALS.length === 4 &&
+  ManaCards.RIVALS.every((r) => fs.existsSync(path.join(fadielRoot, r.portrait)));
+assertCheck(
+  mcAllValid &&
+    Array.isArray(ManaCards.TAVERN_MILESTONES) &&
+    ManaCards.TAVERN_MILESTONES.length === 3 &&
+    typeof ManaCards.createDuelMatch === 'function' &&
+    typeof ManaCards.playPlayerMoveAndAiReply === 'function' &&
+    typeof ManaCards.recordDuelOutcome === 'function' &&
+    saveSchemaSrc.includes('manaCards') &&
+    indexHtml.includes('id="mana-cards-modal"') &&
+    indexHtml.includes('id="btn-mana-cards"') &&
+    mainJsSrc.includes('openManaCardsModal') &&
+    mainJsSrc.includes("target === 'mana_cards'") &&
+    gamepadUiSrc.includes('mana-cards-modal'),
+  'Cards of Mana Tactical 3x3 Card Duel Tavern parity (20 Cards, 4 AI Rivals, 3x3 Engine, 3 Milestones, Save v7, UI & Gamepad)'
 );
 
 // Print summary

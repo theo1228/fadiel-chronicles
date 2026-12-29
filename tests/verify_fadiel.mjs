@@ -80,6 +80,7 @@ for (const rel of [
   'data/bond_parlor.js',
   'data/mana_greenhouse.js',
   'data/ancient_shrines.js',
+  'data/mana_cards.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -134,6 +135,7 @@ const BossCrucible = sandbox.LOM.BossCrucible;
 const BondParlor = sandbox.LOM.BondParlor;
 const ManaGreenhouse = sandbox.LOM.ManaGreenhouse;
 const AncientShrines = sandbox.LOM.AncientShrines;
+const ManaCards = sandbox.LOM.ManaCards;
 const StarForge = sandbox.LOM.StarForge;
 const HallOfFame = sandbox.LOM.HallOfFame;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
@@ -7701,6 +7703,66 @@ check(
     shBackfilled.ok &&
     shBackfilled.state.ancientShrines.activeSealId === null,
   'ancient_shrines_8_leyline_puzzles_oath_riddles_vaults_combat_seals_loadouts_radar_and_save_v7'
+);
+
+// Feature test: Cards of Mana Tactical 3x3 Card Duel Tavern (20 Cards, Retroactive Boss Card Unlock, Deck Builder, Booster Pack, Full 3x3 Duel + Elemental Tile Flip, Champion Milestones & Save v7)
+const mcState = LandMake.createInitialGameState();
+const mcInitStats = LandMake.getEffectiveHeroStats(mcState);
+const mcCleanLv1 =
+  mcInitStats.manaCardsBonusAtk === 0 &&
+  mcState.manaCards.owned.length === 6 &&
+  mcState.manaCards.deck.length === 5;
+
+// Retroactive Mythic Boss Card unlocks from Bestiary + Booster Pack purchase + Deck Builder slot swap
+mcState.gold = 2000;
+mcState.bestiary = { infinite_mana_emperor: 1, arch_dragon_aurelion: 1, seraphina_mana_avatar: 1, lord_brambelot: 1, jumi_guardian: 1, flame_abbot_ignis: 1 };
+ManaCards.syncCardsFromProgress(mcState);
+const mcPack = LandMake.buyManaCardBooster(mcState);
+const mcSetDeck0 = LandMake.setManaCardDeckSlot(mcState, 0, 'card_emperor');
+const mcSetDeck1 = LandMake.setManaCardDeckSlot(mcState, 1, 'card_aurelion');
+const mcSetDeck2 = LandMake.setManaCardDeckSlot(mcState, 2, 'card_seraphina');
+const mcSetDeck3 = LandMake.setManaCardDeckSlot(mcState, 3, 'card_brambelot');
+const mcSetDeck4 = LandMake.setManaCardDeckSlot(mcState, 4, 'card_jumi');
+
+// Play a complete 3x3 Duel against Sir Kettleton (using our 5-Mythic deck -> guaranteed victory!)
+const mcMatch = ManaCards.createDuelMatch(mcState, 'rival_kettleton', ['light', null, 'light', null, 'light', null, 'light', null, 'light']);
+let mcTurns = 0;
+while (mcMatch.status === 'playing' && mcTurns < 10) {
+  const emptyCell = mcMatch.board.find((c) => !c.cardId);
+  const nextCard = mcMatch.playerHand[0];
+  if (!emptyCell || !nextCard) break;
+  ManaCards.playPlayerMoveAndAiReply(mcMatch, emptyCell.idx, nextCard);
+  mcTurns++;
+}
+const mcRecorded = LandMake.recordManaCardDuel(mcState, mcMatch);
+const mcPostStats = LandMake.getEffectiveHeroStats(mcState); // 13+ owned cards & >=1 win -> Mana Deck Collector Milestone (+6 ATK, +5% Crit)!
+
+// Save Schema v7 round-trip & legacy backfill
+const mcSer = LandMake.serializeGameState(mcState);
+const mcDeser = LandMake.deserializeGameState(mcSer, { silent: true });
+const mcLegacyObj = JSON.parse(mcSer);
+delete mcLegacyObj.manaCards;
+const mcBackfilled = LandMake.deserializeGameState(JSON.stringify(mcLegacyObj), { silent: true });
+
+check(
+  mcCleanLv1 &&
+    mcPack.ok &&
+    mcSetDeck0.ok &&
+    mcSetDeck1.ok &&
+    mcSetDeck2.ok &&
+    mcState.manaCards.owned.length >= 13 &&
+    mcState.manaCards.deck[0] === 'card_emperor' &&
+    mcMatch.status === 'win' &&
+    mcMatch.movesPlayed === 9 &&
+    mcRecorded.ok &&
+    mcRecorded.goldEarned >= 65 &&
+    mcState.manaCards.totalWins === 1 &&
+    mcPostStats.manaCardsBonusAtk === 6 &&
+    mcDeser.ok &&
+    mcDeser.state.manaCards.deck[0] === 'card_emperor' &&
+    mcBackfilled.ok &&
+    mcBackfilled.state.manaCards.owned.includes('card_emperor'), // retroactively restored from Bestiary!
+  'mana_cards_20_cards_3x3_tactical_duel_ai_deck_builder_booster_milestones_and_save_v7'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

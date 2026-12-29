@@ -897,7 +897,7 @@
       88% { opacity: 0.65; }
       100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
     }
-    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal, #guild-hall-modal, #pet-colosseum-modal, #home-estate-modal, #arcana-grimoire-modal, #skyship-fleet-modal, #alchemy-satchel-modal, #village-theater-modal, #concert-hall-modal, #star-forge-modal, #hall-of-fame-modal, #fishing-pier-modal, #build-workbench-modal, #seasonal-festivals-modal, #command-palette-modal, #audio-studio-modal, #map-blueprints-modal, #combo-trials-modal, #companion-tactics-modal, #photo-studio-modal, #lore-compendium-modal, #treasure-museum-modal, #hero-classes-modal, #spell-grimoire-modal, #boss-souls-modal, #armor-smithy-modal, #boss-crucible-modal, #bond-parlor-modal, #mana-greenhouse-modal, #ancient-shrines-modal {
+    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal, #guild-hall-modal, #pet-colosseum-modal, #home-estate-modal, #arcana-grimoire-modal, #skyship-fleet-modal, #alchemy-satchel-modal, #village-theater-modal, #concert-hall-modal, #star-forge-modal, #hall-of-fame-modal, #fishing-pier-modal, #build-workbench-modal, #seasonal-festivals-modal, #command-palette-modal, #audio-studio-modal, #map-blueprints-modal, #combo-trials-modal, #companion-tactics-modal, #photo-studio-modal, #lore-compendium-modal, #treasure-museum-modal, #hero-classes-modal, #spell-grimoire-modal, #boss-souls-modal, #armor-smithy-modal, #boss-crucible-modal, #bond-parlor-modal, #mana-greenhouse-modal, #ancient-shrines-modal, #mana-cards-modal {
       position: fixed;
       inset: 0;
       background: rgba(34, 24, 16, 0.68);
@@ -1158,6 +1158,7 @@
         <button id="btn-village-theater" class="btn btn-primary">🎭 Village &amp; Theater</button>
         <button id="btn-bond-parlor" class="btn btn-primary">💛 Bond Parlor</button>
         <button id="btn-mana-greenhouse" class="btn btn-primary">🌱 Mana Greenhouse</button>
+        <button id="btn-mana-cards" class="btn btn-primary">🃏 Cards of Mana</button>
         <button id="btn-concert-hall" class="btn btn-primary">🎵 Concert Hall</button>
         <button id="btn-daily-board" class="btn btn-primary">📅 Daily Board</button>
         <button id="btn-rename-hero" class="btn">✍ Name Hero</button>
@@ -2084,6 +2085,21 @@
     </div>
   </div>
 
+  <!-- CARDS OF MANA — 3x3 TACTICAL CARD DUEL TAVERN MODAL -->
+  <div id="mana-cards-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Cards of Mana Tactical 3x3 Card Duel Tavern">
+    <div class="modal-card" style="max-width:940px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">🃏 Cards of Mana — 3×3 Tactical Card Duel Tavern</h2>
+          <div id="mc-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button id="btn-mc-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <div id="mc-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px;"></div>
+      <div id="mc-body" style="max-height:62vh;overflow-y:auto;padding-right:4px;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -2134,7 +2150,8 @@
   <script src="src/data/bond_parlor.js?v=110"></script>
   <script src="src/data/mana_greenhouse.js?v=111"></script>
   <script src="src/data/ancient_shrines.js?v=112"></script>
-  <script src="src/data/build_loadouts.js?v=112"></script>
+  <script src="src/data/mana_cards.js?v=113"></script>
+  <script src="src/data/build_loadouts.js?v=113"></script>
   <script src="src/data/overworld_oracle.js?v=85"></script>
   <script src="src/data/combat_telemetry.js?v=87"></script>
   <script src="src/data/seasonal_festivals.js?v=88"></script>
@@ -2146,19 +2163,19 @@
   <script src="src/data/photo_studio.js?v=96"></script>
   <script src="src/data/lore_compendium.js?v=97"></script>
   <script src="src/data/treasure_museum.js?v=99"></script>
-  <script src="src/data/command_palette.js?v=112"></script>
-  <script src="src/data/home_wings.js?v=112"></script>
-  <script src="src/data/save_schema.js?v=112"></script>
-  <script src="src/data/land_make.js?v=112"></script>
+  <script src="src/data/command_palette.js?v=113"></script>
+  <script src="src/data/home_wings.js?v=113"></script>
+  <script src="src/data/save_schema.js?v=113"></script>
+  <script src="src/data/land_make.js?v=113"></script>
   <script src="src/engine/asset_loader.js?v=52"></script>
   <script src="src/data/biome_audio.js?v=52"></script>
   <script src="src/engine/audio.js?v=100"></script>
   <script src="src/engine/difficulty_manager.js?v=55"></script>
   <script src="src/engine/companion_sync.js?v=52"></script>
-  <script src="src/engine/combat_25d.js?v=112"></script>
+  <script src="src/engine/combat_25d.js?v=113"></script>
   <script src="src/engine/sprites_lom.js?v=52"></script>
   <script src="src/engine/renderer.js?v=112"></script>
-  <script src="src/engine/gamepad_ui.js?v=112"></script>
-  <script src="src/main.js?v=112"></script>
+  <script src="src/engine/gamepad_ui.js?v=113"></script>
+  <script src="src/main.js?v=113"></script>
 </body>
 </html>

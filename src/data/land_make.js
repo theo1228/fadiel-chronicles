@@ -240,6 +240,11 @@
       ? require('./ancient_shrines.js')
       : (root.LOM && root.LOM.AncientShrines) || null;
 
+  const ManaCards =
+    typeof module !== 'undefined' && module.exports
+      ? require('./mana_cards.js')
+      : (root.LOM && root.LOM.ManaCards) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -579,6 +584,13 @@
       ancientShrines: AncientShrines ? AncientShrines.createDefaultAncientShrinesState() : {
         awakened: {},
         activeSealId: null,
+      },
+      manaCards: ManaCards ? ManaCards.createDefaultManaCardsState() : {
+        owned: ['card_rabite', 'card_kettleton', 'card_pip', 'card_ribbit', 'card_pippin', 'card_slime'],
+        deck: ['card_rabite', 'card_kettleton', 'card_pip', 'card_ribbit', 'card_pippin'],
+        rivalsBeaten: {},
+        totalWins: 0,
+        totalDuels: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -2545,6 +2557,9 @@
     const shrineBonuses = AncientShrines && typeof AncientShrines.getAncientShrinesBonuses === 'function'
       ? AncientShrines.getAncientShrinesBonuses(state)
       : { awakenedCount: 0, totalShrines: 8, activeSeal: null, atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, hpRegen: 0, bossDmgPct: 0, staggerBonusPct: 0 };
+    const manaCardsBonuses = ManaCards && typeof ManaCards.getManaCardsBonuses === 'function'
+      ? ManaCards.getManaCardsBonuses(state)
+      : { ownedCount: 6, totalCards: 20, beatenCount: 0, totalRivals: 4, totalWins: 0, atkBonus: 0, critBonus: 0, lootBonusPct: 0, bossDmgPct: 0 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2582,6 +2597,7 @@
       (bondParlorBonuses.atkBonus || 0) +
       (greenhouseBonuses.atkBonus || 0) +
       (shrineBonuses.atkBonus || 0) +
+      (manaCardsBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2724,6 +2740,9 @@
       shrineBonusHp: shrineBonuses.hpBonus || 0,
       shrineBossDmgPct: shrineBonuses.bossDmgPct || 0,
       shrineProfile: shrineBonuses,
+      manaCardsBonusAtk: manaCardsBonuses.atkBonus || 0,
+      manaCardsBossDmgPct: manaCardsBonuses.bossDmgPct || 0,
+      manaCardsProfile: manaCardsBonuses,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
@@ -2734,7 +2753,7 @@
       cardElement: cards.cardElement,
       totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0) + (museumBonuses.defBonus || 0) + (classBonuses.defBonus || 0) + (armorSmithyBonuses.defBonus || 0) + (shrineBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0) + (classBonuses.critBonus || 0) + (greenhouseBonuses.critBonus || 0) + (shrineBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0) + (classBonuses.critBonus || 0) + (greenhouseBonuses.critBonus || 0) + (shrineBonuses.critBonus || 0) + (manaCardsBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -2792,7 +2811,7 @@
         (1 + (classBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
       instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (classBonuses.instBonus || 0) + (spellBonuses.instBonus || 0) + (bossSoulBonuses.instBonus || 0) + (armorSmithyBonuses.instBonus || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (museumBonuses.lootBonusPct || 0) + (classBonuses.lootBonusPct || 0) + (greenhouseBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (museumBonuses.lootBonusPct || 0) + (classBonuses.lootBonusPct || 0) + (greenhouseBonuses.lootBonusPct || 0) + (manaCardsBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (hofBonuses.parryBonus || 0) + (classBonuses.parryBonus || 0) + (armorSmithyBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + ((estateBonuses.companionDmgPct || 0) + (bondParlorBonuses.allyAtkPct || 0)) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
@@ -3650,6 +3669,7 @@
         BondParlor,
         ManaGreenhouse,
         AncientShrines,
+        ManaCards,
       },
       options
     );
@@ -3933,6 +3953,32 @@
       return { ok: false, reason: 'Ancient Shrines unavailable.' };
     }
     return AncientShrines.equipShrineSeal(state, shrineId);
+  }
+
+  function summarizeManaCards(state) {
+    if (!ManaCards || typeof ManaCards.summarizeManaCards !== 'function') return null;
+    return ManaCards.summarizeManaCards(state);
+  }
+
+  function setManaCardDeckSlot(state, slotIdx, cardId) {
+    if (!ManaCards || typeof ManaCards.setDeckSlot !== 'function') {
+      return { ok: false, reason: 'Cards of Mana unavailable.' };
+    }
+    return ManaCards.setDeckSlot(state, slotIdx, cardId);
+  }
+
+  function buyManaCardBooster(state) {
+    if (!ManaCards || typeof ManaCards.buyCardBoosterPack !== 'function') {
+      return { ok: false, reason: 'Cards of Mana unavailable.' };
+    }
+    return ManaCards.buyCardBoosterPack(state);
+  }
+
+  function recordManaCardDuel(state, match) {
+    if (!ManaCards || typeof ManaCards.recordDuelOutcome !== 'function') {
+      return { ok: false, reason: 'Cards of Mana unavailable.' };
+    }
+    return ManaCards.recordDuelOutcome(state, match);
   }
 
   function serializeState(state) {
@@ -4700,6 +4746,10 @@
     summarizeAncientShrines,
     awakenAncientShrine,
     equipAncientShrineSeal,
+    summarizeManaCards,
+    setManaCardDeckSlot,
+    buyManaCardBooster,
+    recordManaCardDuel,
     getWorldCompletion,
     getEffectiveHeroStats,
     switchWeaponClass,

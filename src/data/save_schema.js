@@ -85,6 +85,7 @@
       BondParlor,
       ManaGreenhouse,
       AncientShrines,
+      ManaCards,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -754,6 +755,19 @@
         parsed.ancientShrines = {
           awakened: {},
           activeSealId: null,
+        };
+      }
+
+      // Cards of Mana Tactical 3x3 Card Duel Tavern backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (ManaCards && typeof ManaCards.ensureManaCardsState === 'function') {
+        ManaCards.ensureManaCardsState(parsed);
+      } else if (!parsed.manaCards || typeof parsed.manaCards !== 'object') {
+        parsed.manaCards = {
+          owned: ['card_rabite', 'card_kettleton', 'card_pip', 'card_ribbit', 'card_pippin', 'card_slime'],
+          deck: ['card_rabite', 'card_kettleton', 'card_pip', 'card_ribbit', 'card_pippin'],
+          rivalsBeaten: {},
+          totalWins: 0,
+          totalDuels: 0,
         };
       }
 
