@@ -76,6 +76,7 @@
     { id: 'btn-spell-grimoire', wing: 'forge', label: 'Spell Grimoire' },
     { id: 'btn-boss-souls', wing: 'forge', label: 'Boss Soul Ring' },
     { id: 'btn-armor-smithy', wing: 'forge', label: 'Armor Smithy' },
+    { id: 'btn-ulkan-mines', wing: 'forge', label: 'Ulkan Mines' },
 
     // Estate & Village (10)
     { id: 'btn-home-estate', wing: 'estate', label: 'Home Estate' },
@@ -363,6 +364,23 @@
             'btn-mana-cards',
             mcSum.badgeCount,
             `${mcSum.badgeCount} Tavern Duel Rival${mcSum.badgeCount > 1 ? 's' : ''} awaiting challenge in Cards of Mana!`
+          );
+        }
+      } catch (_) {
+        // Optional dep fallback
+      }
+    }
+
+    // 2k. Forge: Ulkan Mines craftable Dwarven Aspect Gems
+    const UlkanMines = (deps && deps.UlkanMines) || lom.UlkanMines || null;
+    if (UlkanMines && typeof UlkanMines.summarizeUlkanMines === 'function') {
+      try {
+        const umSum = UlkanMines.summarizeUlkanMines(state);
+        if (umSum && umSum.craftableGemCount > 0) {
+          addBadge(
+            'btn-ulkan-mines',
+            umSum.craftableGemCount,
+            `${umSum.craftableGemCount} Dwarven Aspect Gem${umSum.craftableGemCount > 1 ? 's' : ''} ready to refine at Ulkan Mines!`
           );
         }
       } catch (_) {

@@ -538,6 +538,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const umModal = document.getElementById('ulkan-mines-modal');
+        if (umModal && !umModal.classList.contains('hidden')) return umModal;
         const mcModal = document.getElementById('mana-cards-modal');
         if (mcModal && !mcModal.classList.contains('hidden')) return mcModal;
         const shModal = document.getElementById('ancient-shrines-modal');

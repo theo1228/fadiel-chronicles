@@ -51,6 +51,7 @@
   const ManaGreenhouse = window.LOM.ManaGreenhouse || null;
   const AncientShrines = window.LOM.AncientShrines || null;
   const ManaCards = window.LOM.ManaCards || null;
+  const UlkanMines = window.LOM.UlkanMines || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -341,6 +342,12 @@
     mcSummary: document.getElementById('mc-summary'),
     mcTabs: document.getElementById('mc-tabs'),
     mcBody: document.getElementById('mc-body'),
+    btnUlkanMines: document.getElementById('btn-ulkan-mines'),
+    ulkanMinesModal: document.getElementById('ulkan-mines-modal'),
+    btnUmClose: document.getElementById('btn-um-close'),
+    umSummary: document.getElementById('um-summary'),
+    umTabs: document.getElementById('um-tabs'),
+    umBody: document.getElementById('um-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -645,7 +652,7 @@
 
   function closeAllOverlayModalsForCombat(exceptModal = null) {
     const modals = [
-      el.manaCardsModal, el.ancientShrinesModal, el.manaGreenhouseModal, el.bondParlorModal, el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
+      el.ulkanMinesModal, el.manaCardsModal, el.ancientShrinesModal, el.manaGreenhouseModal, el.bondParlorModal, el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
       el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
       el.audioStudioModal, el.commandPaletteModal, el.seasonalFestivalsModal,
       el.buildWorkbenchModal, el.fishingPierModal, el.hallOfFameModal,
@@ -7704,6 +7711,350 @@
 
   if (el.btnManaCards) el.btnManaCards.onclick = () => openManaCardsModal('duel');
   if (el.btnMcClose) el.btnMcClose.onclick = () => closeManaCardsModal();
+
+  // ---- Ulkan Mines Crystal Quarry & 5x5 Subterranean Excavation Modal ----
+  let umActiveTab = 'dig';
+  let umSelectedTool = 'pickaxe';
+  let umActiveExpedition = null;
+  let umLastSettlement = null;
+
+  function _startUlkanExpedition(depthId) {
+    if (!UlkanMines || !LandMake.startUlkanDig) return false;
+    const res = LandMake.startUlkanDig(state, depthId);
+    if (!res.ok) {
+      showToast(res.reason || 'Cannot enter this mine shaft.');
+      return false;
+    }
+    umActiveExpedition = res.expedition;
+    umLastSettlement = null;
+    autoSave();
+    renderTopStatus();
+    return true;
+  }
+
+  function renderUlkanMinesModal() {
+    if (!el.ulkanMinesModal || !UlkanMines || !LandMake.summarizeUlkanMines) return;
+    const sum = LandMake.summarizeUlkanMines(state);
+    if (!sum) return;
+
+    if (el.umSummary) {
+      const b = sum.bonuses || {};
+      const gemTxt = b.activeGemName ? `${b.activeGemIcon || '💎'} ${b.activeGemName}` : 'No Aspect Gem Socketed';
+      el.umSummary.textContent = `Digs: ${sum.totalDigs} · Catalog: ${sum.discoveredCount}/${sum.totalCatalog} · Ore Dust: ${sum.oreDust} · Gold: ${state.gold}g · ${gemTxt}`;
+    }
+
+    if (el.umTabs) {
+      const tabs = [
+        { id: 'dig', label: '⛏ 5×5 Dig Shaft' },
+        { id: 'catalog', label: `💎 Geodes & Refining (${sum.discoveredCount}/${sum.totalCatalog})` },
+        { id: 'milestones', label: `🏆 Master Miner (${(sum.bonuses && sum.bonuses.unlockedMilestones) || 0}/3)` },
+      ];
+      el.umTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${umActiveTab === t.id ? 'btn-primary' : ''}" data-um-tab="${t.id}" style="padding:5px 11px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.umTabs.querySelectorAll('[data-um-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          umActiveTab = btn.getAttribute('data-um-tab');
+          audio.playSwap();
+          renderUlkanMinesModal();
+        };
+      });
+    }
+
+    if (!el.umBody) return;
+
+    if (umActiveTab === 'dig') {
+      const depthBtns = sum.depths.map((d) => {
+        const active = umActiveExpedition && umActiveExpedition.depthId === d.id;
+        const lockTxt = d.unlocked ? (d.permitGold > 0 ? `${d.permitGold}g` : 'Free') : `🔒 ${d.unlockDigs} Digs`;
+        return `<button class="btn ${active ? 'btn-primary' : ''}" data-um-depth="${d.id}" ${d.unlocked ? '' : 'disabled'} style="padding:5px 9px;font-size:0.74rem;${d.unlocked ? `border-color:${d.color};` : 'opacity:0.5;'}">${d.icon} ${d.name} (${lockTxt})</button>`;
+      }).join('');
+
+      let expHtml = '';
+      if (!umActiveExpedition) {
+        expHtml = `
+          <div style="padding:18px;border-radius:12px;border:1px solid rgba(217,146,82,0.4);background:linear-gradient(135deg, rgba(28,22,18,0.92), rgba(42,30,22,0.88));text-align:center;">
+            <div style="font-size:1.1rem;font-weight:700;color:#fde68a;margin-bottom:6px;">⛏ Ready to Descend into Ulkan Mines</div>
+            <div class="muted" style="font-size:0.79rem;margin-bottom:12px;">Pick an unlocked shaft above. Use <b>Sonar Ping</b> to reveal hidden Crystals &amp; disarm unstable Fault Veins before swinging your Pickaxe or Seismic Blast!</div>
+            <button class="btn btn-primary" data-um-depth="depth_copper" style="padding:7px 16px;">⛏ Enter Copper Gallery (Free)</button>
+          </div>
+        `;
+      } else {
+        const exp = umActiveExpedition;
+        const stabPct = Math.max(0, Math.min(100, Math.round((exp.stability / exp.maxStability) * 100)));
+        const stabColor = stabPct > 50 ? '#4ade80' : stabPct > 25 ? '#fbbf24' : '#f87171';
+        const isActive = exp.status === 'active';
+
+        const toolBtns = UlkanMines.MINING_TOOLS.map((t) => {
+          const sel = umSelectedTool === t.id;
+          return `<button class="btn ${sel ? 'btn-primary' : ''}" data-um-tool="${t.id}" ${isActive ? '' : 'disabled'} style="padding:6px 10px;font-size:0.75rem;" title="${t.desc}">${t.icon} ${t.name} (-${t.stabilityCost}%)</button>`;
+        }).join('');
+
+        const cellsHtml = exp.board.map((tile) => {
+          const item = tile.findId ? UlkanMines.GEODE_BY_ID[tile.findId] : null;
+          let bg = 'rgba(46,38,34,0.92)';
+          let border = 'rgba(148,132,118,0.45)';
+          let content = '';
+          if (tile.layersLeft > 0) {
+            if (tile.maxLayers === 3 && tile.layersLeft === 3) bg = 'linear-gradient(135deg,#27222a,#1c1820)';
+            else if (tile.layersLeft === 2) bg = 'linear-gradient(135deg,#473c35,#332a25)';
+            else bg = 'linear-gradient(135deg,#665649,#4c3f35)';
+            if (tile.radar === 'crystal') {
+              border = '#facc15';
+              content = `<div style="font-size:0.98rem;color:#fde047;">✦</div><div style="font-size:0.62rem;color:#fef08a;">L${tile.layersLeft}</div>`;
+            } else if (tile.radar === 'fault') {
+              border = '#ef4444';
+              content = `<div style="font-size:0.92rem;color:#fca5a5;">⚠</div><div style="font-size:0.62rem;color:#fecaca;">Safe</div>`;
+            } else {
+              const rockGlyph = tile.layersLeft >= 3 ? '▓▓▓' : tile.layersLeft === 2 ? '▓▓' : '▓';
+              content = `<div style="font-size:0.72rem;color:#d6cbc0;letter-spacing:1px;">${rockGlyph}</div><div style="font-size:0.6rem;color:#a89b8e;">${tile.radar === 'clear' ? '·' : `L${tile.layersLeft}`}</div>`;
+            }
+          } else if (tile.collected && item) {
+            bg = 'rgba(30,45,38,0.92)';
+            border = item.color || '#fbbf24';
+            content = `<div style="font-size:1.1rem;line-height:1;">${item.icon}</div><div style="font-size:0.56rem;color:#fef3c7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62px;">${item.name.split(' ')[0]}</div>`;
+          } else if (tile.hasFault) {
+            bg = 'rgba(58,24,24,0.88)';
+            border = 'rgba(248,113,113,0.6)';
+            content = `<div style="font-size:0.88rem;color:#f87171;">💥</div><div style="font-size:0.58rem;color:#fca5a5;">Fault</div>`;
+          } else {
+            bg = 'rgba(22,19,17,0.75)';
+            border = 'rgba(92,82,74,0.35)';
+            content = `<div style="font-size:0.64rem;color:#78716c;">Dug</div>`;
+          }
+          return `<button type="button" data-um-tile="${tile.idx}" ${isActive ? '' : 'disabled'} style="height:56px;border-radius:8px;border:2px solid ${border};background:${bg};color:#fff;cursor:${isActive ? 'pointer' : 'default'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px;">${content}</button>`;
+        }).join('');
+
+        let outcomeHtml = '';
+        if (!isActive && umLastSettlement) {
+          const title = exp.status === 'motherlode'
+            ? '✨ MOTHERLODE CLEAR (+40% Gold & +1 Spirit Coin)!'
+            : exp.status === 'cave_in'
+              ? '🪨 CAVE-IN — Minecart Rescue Retained 50% Haul'
+              : '🚂 Extracted Safely with Full Haul!';
+          const bgCol = exp.status === 'motherlode' ? 'rgba(234,179,8,0.18)' : exp.status === 'cave_in' ? 'rgba(239,68,68,0.18)' : 'rgba(34,197,94,0.18)';
+          outcomeHtml = `
+            <div style="margin-top:8px;padding:9px 12px;border-radius:10px;background:${bgCol};border:1px solid rgba(255,255,255,0.2);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <div style="font-weight:700;font-size:0.84rem;">${title}</div>
+                <div style="font-size:0.75rem;color:#e7e5e4;">Earned +${umLastSettlement.goldEarned}g · +${umLastSettlement.oreDustEarned} Ore Dust${umLastSettlement.coinsEarned ? ` · +${umLastSettlement.coinsEarned} 🪙` : ''}${umLastSettlement.newlyDiscovered.length ? ` · ${umLastSettlement.newlyDiscovered.length} NEW Catalog Find${umLastSettlement.newlyDiscovered.length > 1 ? 's' : ''}!` : ''}</div>
+              </div>
+              <button class="btn btn-primary" data-um-depth="${exp.depthId}" style="padding:5px 12px;font-size:0.76rem;">⛏ Dig Again</button>
+            </div>
+          `;
+        }
+
+        const logHtml = (exp.log || []).slice(0, 4).map((line) => `<div style="font-size:0.72rem;color:#d6d3d1;">• ${line}</div>`).join('');
+
+        expHtml = `
+          <div style="padding:10px 12px;border-radius:12px;border:1px solid rgba(217,146,82,0.42);background:linear-gradient(135deg, rgba(24,20,18,0.95), rgba(38,29,24,0.92));">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <div style="font-weight:700;font-size:0.88rem;color:#fde68a;">${exp.depthName} · Finds ${exp.foundIds.length}/${exp.totalFinds} · Haul: ${exp.haulGold}g, ${exp.haulDust} Dust${exp.haulCoins ? `, ${exp.haulCoins} 🪙` : ''}</div>
+              ${isActive ? `<button class="btn btn-primary" id="btn-um-extract" style="padding:4px 11px;font-size:0.75rem;">🚂 Extract Haul</button>` : ''}
+            </div>
+            <div style="margin-bottom:8px;">
+              <div style="display:flex;justify-content:space-between;font-size:0.72rem;margin-bottom:2px;">
+                <span>Tunnel Stability</span>
+                <span style="color:${stabColor};font-weight:700;">${exp.stability}% / ${exp.maxStability}%</span>
+              </div>
+              <div style="height:8px;border-radius:999px;background:rgba(255,255,255,0.12);overflow:hidden;">
+                <div style="width:${stabPct}%;height:100%;background:${stabColor};transition:width 0.18s;"></div>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">${toolBtns}</div>
+            <div style="display:grid;grid-template-columns:repeat(5, minmax(54px, 1fr));gap:6px;max-width:390px;margin:0 auto;">${cellsHtml}</div>
+            ${outcomeHtml}
+            <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.1);">${logHtml}</div>
+          </div>
+        `;
+      }
+
+      el.umBody.innerHTML = `
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">${depthBtns}</div>
+        ${expHtml}
+      `;
+
+      el.umBody.querySelectorAll('[data-um-depth]').forEach((btn) => {
+        btn.onclick = () => {
+          const dId = btn.getAttribute('data-um-depth');
+          if (umActiveExpedition && umActiveExpedition.status === 'active' && umActiveExpedition.foundIds.length > 0 && !umActiveExpedition.settled) {
+            LandMake.settleUlkanDig(state, umActiveExpedition);
+          }
+          if (_startUlkanExpedition(dId)) {
+            audio.playSwap();
+            renderUlkanMinesModal();
+          }
+        };
+      });
+
+      el.umBody.querySelectorAll('[data-um-tool]').forEach((btn) => {
+        btn.onclick = () => {
+          umSelectedTool = btn.getAttribute('data-um-tool');
+          audio.playSwap();
+          renderUlkanMinesModal();
+        };
+      });
+
+      el.umBody.querySelectorAll('[data-um-tile]').forEach((btn) => {
+        btn.onclick = () => {
+          if (!umActiveExpedition || umActiveExpedition.status !== 'active') return;
+          const idx = Number(btn.getAttribute('data-um-tile'));
+          const res = UlkanMines.applyMiningTool(umActiveExpedition, umSelectedTool, idx);
+          if (!res.ok) return;
+          if (res.unearthed && res.unearthed.length > 0) audio.playResonance();
+          else if (res.toolId === 'sonar') audio.playSwap();
+          else audio.playHit(res.toolId === 'seismic');
+          if (umActiveExpedition.status === 'motherlode' || umActiveExpedition.status === 'cave_in') {
+            umLastSettlement = LandMake.settleUlkanDig(state, umActiveExpedition);
+            autoSave();
+            renderTopStatus();
+            if (umActiveExpedition.status === 'motherlode') {
+              showToast(`✨ Motherlode Clear! +${umLastSettlement.goldEarned}g & +${umLastSettlement.oreDustEarned} Ore Dust!`);
+            } else {
+              showToast(`🪨 Cave-In! Rescued +${umLastSettlement.goldEarned}g & +${umLastSettlement.oreDustEarned} Ore Dust.`);
+            }
+          }
+          renderUlkanMinesModal();
+        };
+      });
+
+      const extractBtn = el.umBody.querySelector('#btn-um-extract');
+      if (extractBtn) {
+        extractBtn.onclick = () => {
+          if (!umActiveExpedition || umActiveExpedition.settled) return;
+          umLastSettlement = LandMake.settleUlkanDig(state, umActiveExpedition);
+          audio.playResonance();
+          autoSave();
+          renderTopStatus();
+          showToast(`🚂 Extracted! +${umLastSettlement.goldEarned}g, +${umLastSettlement.oreDustEarned} Ore Dust${umLastSettlement.coinsEarned ? `, +${umLastSettlement.coinsEarned} 🪙` : ''}.`);
+          renderUlkanMinesModal();
+        };
+      }
+    } else if (umActiveTab === 'catalog') {
+      const gemsHtml = sum.gems.map((g) => {
+        const actionBtn = g.equipped
+          ? `<button class="btn" data-um-unequip="1" style="padding:4px 10px;font-size:0.74rem;">Unequip</button>`
+          : g.crafted
+            ? `<button class="btn btn-primary" data-um-equip="${g.id}" style="padding:4px 10px;font-size:0.74rem;">Socket Gem</button>`
+            : `<button class="btn btn-primary" data-um-craft="${g.id}" ${g.canCraft ? '' : 'disabled'} style="padding:4px 10px;font-size:0.74rem;">⚒ Refine (${g.dustCost} Dust · ${g.goldCost}g)</button>`;
+        return `
+          <div style="padding:9px 11px;border-radius:10px;border:1px solid ${g.equipped ? g.color : 'rgba(255,255,255,0.14)'};background:rgba(28,24,22,0.88);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <div style="font-weight:700;font-size:0.84rem;color:${g.color};">${g.icon} ${g.name} ${g.equipped ? '<span style="font-size:0.7rem;color:#4ade80;">[ACTIVE]</span>' : ''}</div>
+              <div style="font-size:0.75rem;color:#fef3c7;">${g.summary}</div>
+              <div class="muted" style="font-size:0.7rem;">${g.lore}</div>
+            </div>
+            ${actionBtn}
+          </div>
+        `;
+      }).join('');
+
+      const catalogHtml = sum.catalog.map((c) => `
+        <div style="padding:7px 9px;border-radius:9px;border:1px solid ${c.discovered ? c.color : 'rgba(255,255,255,0.1)'};background:rgba(24,20,18,0.86);opacity:${c.discovered ? 1 : 0.62};">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+            <span style="font-weight:700;font-size:0.77rem;color:${c.discovered ? c.color : '#a8a29e'};">${c.discovered ? `${c.icon} ${c.name}` : '❓ Undiscovered Vein'}</span>
+            <span style="font-size:0.66rem;color:#d6d3d1;">D${c.minTier}+ · ${c.rarity}</span>
+          </div>
+          <div style="font-size:0.69rem;color:#e7e5e4;margin-top:2px;">${c.discovered ? `${c.gold}g · ${c.oreDust} Dust${c.spiritCoins ? ` · ${c.spiritCoins} 🪙` : ''} · Found ×${c.count}` : `Hidden in Depth ${c.minTier}+ strata`}</div>
+        </div>
+      `).join('');
+
+      el.umBody.innerHTML = `
+        <div style="margin-bottom:10px;">
+          <div style="font-weight:700;font-size:0.86rem;color:#fde68a;margin-bottom:6px;">🔨 Watts' Dwarven Aspect Gems (1 Active in 2.5D Combat · Ore Dust: ${sum.oreDust} · Gold: ${state.gold}g)</div>
+          <div style="display:grid;gap:7px;">${gemsHtml}</div>
+        </div>
+        <div>
+          <div style="font-weight:700;font-size:0.86rem;color:#fde68a;margin-bottom:6px;">💎 Geode, Fossil &amp; Mythic Core Catalog (${sum.discoveredCount}/${sum.totalCatalog})</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(210px, 1fr));gap:6px;">${catalogHtml}</div>
+        </div>
+      `;
+
+      el.umBody.querySelectorAll('[data-um-craft]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.craftUlkanAspectGem(state, btn.getAttribute('data-um-craft'));
+          if (res.ok) {
+            audio.playResonance();
+            autoSave();
+            renderTopStatus();
+            showToast(`💎 Watts forged & socketed ${res.gem.name}!`);
+            renderUlkanMinesModal();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+      el.umBody.querySelectorAll('[data-um-equip]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.equipUlkanAspectGem(state, btn.getAttribute('data-um-equip'));
+          if (res.ok) {
+            audio.playSwap();
+            autoSave();
+            showToast(`💎 Socketed ${res.gem.name} for 2.5D combat!`);
+            renderUlkanMinesModal();
+          }
+        };
+      });
+      el.umBody.querySelectorAll('[data-um-unequip]').forEach((btn) => {
+        btn.onclick = () => {
+          LandMake.equipUlkanAspectGem(state, null);
+          audio.playSwap();
+          autoSave();
+          renderUlkanMinesModal();
+        };
+      });
+    } else {
+      const b = sum.bonuses || {};
+      const milesHtml = sum.milestones.map((m) => `
+        <div style="padding:10px 12px;border-radius:10px;border:1px solid ${m.unlocked ? '#fbbf24' : 'rgba(255,255,255,0.14)'};background:rgba(28,24,22,0.88);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:700;font-size:0.84rem;color:${m.unlocked ? '#fde047' : '#d6d3d1'};">${m.icon} ${m.name} ${m.unlocked ? '✓ UNLOCKED' : ''}</div>
+            <div class="muted" style="font-size:0.74rem;">${m.desc}</div>
+          </div>
+          <div style="font-size:0.74rem;color:#e7e5e4;">Digs ${Math.min(sum.totalDigs, m.reqDigs)}/${m.reqDigs} · Finds ${Math.min(sum.discoveredCount, m.reqDiscovered)}/${m.reqDiscovered}</div>
+        </div>
+      `).join('');
+      const histHtml = (sum.history || []).length
+        ? sum.history.map((h) => `<div style="font-size:0.73rem;color:#d6d3d1;">• <b>${h.depthName}</b> (${h.outcome}): ${h.finds}/${h.totalFinds} finds · +${h.gold}g · +${h.oreDust} Dust</div>`).join('')
+        : '<div class="muted" style="font-size:0.74rem;">No excavations logged yet. Descend into Copper Gallery to begin!</div>';
+
+      el.umBody.innerHTML = `
+        <div style="padding:10px 12px;border-radius:10px;background:rgba(234,179,8,0.1);border:1px solid rgba(251,191,36,0.35);margin-bottom:9px;font-size:0.78rem;">
+          <b>Active Ulkan Quarry Combat Bonuses:</b> +${b.atkBonus || 0} ATK · +${b.defBonus || 0} DEF · +${b.hpBonus || 0} HP · +${Math.round((b.critBonus || 0) * 100)}% Crit · +${b.bossDmgPct || 0}% Boss DMG · +${b.staggerBonusPct || 0}% Stagger · +${b.lootBonusPct || 0}% Loot/Gold
+        </div>
+        <div style="display:grid;gap:7px;margin-bottom:10px;">${milesHtml}</div>
+        <div style="padding:9px 11px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(22,19,17,0.85);">
+          <div style="font-weight:700;font-size:0.8rem;color:#fde68a;margin-bottom:4px;">📜 Recent Quarry Expeditions (Motherlodes: ${sum.motherlodeClears} · Cave-Ins: ${sum.caveIns})</div>
+          ${histHtml}
+        </div>
+      `;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openUlkanMinesModal(tab) {
+    if (!el.ulkanMinesModal || !UlkanMines) return;
+    if (tab) umActiveTab = tab;
+    if (!umActiveExpedition) _startUlkanExpedition('depth_copper');
+    closeAllOverlayModalsForCombat(el.ulkanMinesModal);
+    audio.playSwap();
+    renderUlkanMinesModal();
+    el.ulkanMinesModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeUlkanMinesModal() {
+    if (!el.ulkanMinesModal || el.ulkanMinesModal.classList.contains('hidden')) return;
+    el.ulkanMinesModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeHub();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnUlkanMines) el.btnUlkanMines.onclick = () => openUlkanMinesModal('dig');
+  if (el.btnUmClose) el.btnUmClose.onclick = () => closeUlkanMinesModal();
   if (el.btnTmStipend) {
     el.btnTmStipend.onclick = () => {
       const res = LandMake.claimMuseumVisitorStipend(state);
@@ -14675,6 +15026,7 @@
       if (target === 'mana_greenhouse') { switchScreen('home'); openManaGreenhouseModal('garden'); return; }
       if (target === 'ancient_shrines') { openAncientShrinesModal('radar'); return; }
       if (target === 'mana_cards') { switchScreen('home'); openManaCardsModal('duel'); return; }
+      if (target === 'ulkan_mines') { switchScreen('home'); openUlkanMinesModal('dig'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -15263,6 +15615,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.ulkanMinesModal && !el.ulkanMinesModal.classList.contains('hidden')) {
+        closeUlkanMinesModal();
+        return;
+      }
       if (el.manaCardsModal && !el.manaCardsModal.classList.contains('hidden')) {
         closeManaCardsModal();
         return;
@@ -15690,6 +16046,7 @@
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
         if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft && el.modal && !el.modal.classList.contains('hidden')) return 'modal';
+        if (el.ulkanMinesModal && !el.ulkanMinesModal.classList.contains('hidden')) return 'pause';
         if (el.manaCardsModal && !el.manaCardsModal.classList.contains('hidden')) return 'pause';
         if (el.ancientShrinesModal && !el.ancientShrinesModal.classList.contains('hidden')) return 'pause';
         if (el.manaGreenhouseModal && !el.manaGreenhouseModal.classList.contains('hidden')) return 'pause';
@@ -15741,7 +16098,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.manaCardsModal && !el.manaCardsModal.classList.contains('hidden')) closeManaCardsModal();
+        if (el.ulkanMinesModal && !el.ulkanMinesModal.classList.contains('hidden')) closeUlkanMinesModal();
+        else if (el.manaCardsModal && !el.manaCardsModal.classList.contains('hidden')) closeManaCardsModal();
         else if (el.ancientShrinesModal && !el.ancientShrinesModal.classList.contains('hidden')) closeAncientShrinesModal();
         else if (el.manaGreenhouseModal && !el.manaGreenhouseModal.classList.contains('hidden')) closeManaGreenhouseModal();
         else if (el.bondParlorModal && !el.bondParlorModal.classList.contains('hidden')) closeBondParlorModal();

@@ -86,6 +86,7 @@
       ManaGreenhouse,
       AncientShrines,
       ManaCards,
+      UlkanMines,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -768,6 +769,25 @@
           rivalsBeaten: {},
           totalWins: 0,
           totalDuels: 0,
+        };
+      }
+
+      // Ulkan Mines Crystal Quarry & 5x5 Subterranean Excavation backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (UlkanMines && typeof UlkanMines.ensureUlkanMinesState === 'function') {
+        UlkanMines.ensureUlkanMinesState(parsed);
+      } else if (!parsed.ulkanMines || typeof parsed.ulkanMines !== 'object') {
+        parsed.ulkanMines = {
+          totalDigs: 0,
+          motherlodeClears: 0,
+          caveIns: 0,
+          oreDust: 0,
+          totalGoldMined: 0,
+          discovered: [],
+          findCounts: {},
+          craftedGems: [],
+          equippedGemId: null,
+          selectedDepthId: 'depth_copper',
+          history: [],
         };
       }
 

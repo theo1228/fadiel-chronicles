@@ -109,6 +109,7 @@ const loadOrder = [
   'data/mana_greenhouse.js',
   'data/ancient_shrines.js',
   'data/mana_cards.js',
+  'data/ulkan_mines.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -130,7 +131,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, AncientShrines, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaCards, ManaGreenhouse, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, AncientShrines, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaCards, ManaGreenhouse, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, UlkanMines, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1435,6 +1436,35 @@ assertCheck(
     mainJsSrc.includes("target === 'mana_cards'") &&
     gamepadUiSrc.includes('mana-cards-modal'),
   'Cards of Mana Tactical 3x3 Card Duel Tavern parity (20 Cards, 4 AI Rivals, 3x3 Engine, 3 Milestones, Save v7, UI & Gamepad)'
+);
+
+// 58. Ulkan Mines Crystal Quarry & 5x5 Subterranean Excavation Parity Gate (4 Depths, 16 Finds, 3 Tools, 4 Dwarven Aspect Gems, 3 Milestones, Save v7, UI & Gamepad)
+const umAllValid =
+  Boolean(UlkanMines) &&
+  Array.isArray(UlkanMines.MINE_DEPTHS) &&
+  UlkanMines.MINE_DEPTHS.length === 4 &&
+  UlkanMines.MINE_DEPTHS.every((d) => fs.existsSync(path.join(fadielRoot, d.bgImage))) &&
+  Array.isArray(UlkanMines.GEODE_CATALOG) &&
+  UlkanMines.GEODE_CATALOG.length === 16 &&
+  Array.isArray(UlkanMines.MINING_TOOLS) &&
+  UlkanMines.MINING_TOOLS.length === 3 &&
+  Array.isArray(UlkanMines.ASPECT_GEMS) &&
+  UlkanMines.ASPECT_GEMS.length === 4 &&
+  Array.isArray(UlkanMines.MINER_MILESTONES) &&
+  UlkanMines.MINER_MILESTONES.length === 3;
+assertCheck(
+  umAllValid &&
+    typeof UlkanMines.createDigExpedition === 'function' &&
+    typeof UlkanMines.applyMiningTool === 'function' &&
+    typeof UlkanMines.settleExpedition === 'function' &&
+    typeof UlkanMines.craftAspectGem === 'function' &&
+    saveSchemaSrc.includes('ulkanMines') &&
+    indexHtml.includes('id="ulkan-mines-modal"') &&
+    indexHtml.includes('id="btn-ulkan-mines"') &&
+    mainJsSrc.includes('openUlkanMinesModal') &&
+    mainJsSrc.includes("target === 'ulkan_mines'") &&
+    gamepadUiSrc.includes('ulkan-mines-modal'),
+  'Ulkan Mines Crystal Quarry & 5x5 Subterranean Excavation parity (4 Depths, 16 Finds, 3 Tools, 4 Aspect Gems, 3 Milestones, Save v7, UI & Gamepad)'
 );
 
 // Print summary

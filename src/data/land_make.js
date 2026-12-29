@@ -245,6 +245,11 @@
       ? require('./mana_cards.js')
       : (root.LOM && root.LOM.ManaCards) || null;
 
+  const UlkanMines =
+    typeof module !== 'undefined' && module.exports
+      ? require('./ulkan_mines.js')
+      : (root.LOM && root.LOM.UlkanMines) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -591,6 +596,19 @@
         rivalsBeaten: {},
         totalWins: 0,
         totalDuels: 0,
+      },
+      ulkanMines: UlkanMines ? UlkanMines.createDefaultUlkanMinesState() : {
+        totalDigs: 0,
+        motherlodeClears: 0,
+        caveIns: 0,
+        oreDust: 0,
+        totalGoldMined: 0,
+        discovered: [],
+        findCounts: {},
+        craftedGems: [],
+        equippedGemId: null,
+        selectedDepthId: 'depth_copper',
+        history: [],
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -2560,6 +2578,9 @@
     const manaCardsBonuses = ManaCards && typeof ManaCards.getManaCardsBonuses === 'function'
       ? ManaCards.getManaCardsBonuses(state)
       : { ownedCount: 6, totalCards: 20, beatenCount: 0, totalRivals: 4, totalWins: 0, atkBonus: 0, critBonus: 0, lootBonusPct: 0, bossDmgPct: 0 };
+    const ulkanMinesBonuses = UlkanMines && typeof UlkanMines.getUlkanMinesBonuses === 'function'
+      ? UlkanMines.getUlkanMinesBonuses(state)
+      : { atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, bossDmgPct: 0, staggerBonusPct: 0, lootBonusPct: 0, activeGemId: null, activeGemName: null, activeGemIcon: null, unlockedMilestones: 0, totalDigs: 0, discoveredCount: 0 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2598,6 +2619,7 @@
       (greenhouseBonuses.atkBonus || 0) +
       (shrineBonuses.atkBonus || 0) +
       (manaCardsBonuses.atkBonus || 0) +
+      (ulkanMinesBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2743,6 +2765,11 @@
       manaCardsBonusAtk: manaCardsBonuses.atkBonus || 0,
       manaCardsBossDmgPct: manaCardsBonuses.bossDmgPct || 0,
       manaCardsProfile: manaCardsBonuses,
+      ulkanMinesBonusAtk: ulkanMinesBonuses.atkBonus || 0,
+      ulkanMinesBonusDef: ulkanMinesBonuses.defBonus || 0,
+      ulkanMinesBonusHp: ulkanMinesBonuses.hpBonus || 0,
+      ulkanMinesBossDmgPct: ulkanMinesBonuses.bossDmgPct || 0,
+      ulkanMinesProfile: ulkanMinesBonuses,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
@@ -2751,9 +2778,9 @@
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0) + (museumBonuses.defBonus || 0) + (classBonuses.defBonus || 0) + (armorSmithyBonuses.defBonus || 0) + (shrineBonuses.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0) + (museumBonuses.defBonus || 0) + (classBonuses.defBonus || 0) + (armorSmithyBonuses.defBonus || 0) + (shrineBonuses.defBonus || 0) + (ulkanMinesBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0) + (classBonuses.critBonus || 0) + (greenhouseBonuses.critBonus || 0) + (shrineBonuses.critBonus || 0) + (manaCardsBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0) + (classBonuses.critBonus || 0) + (greenhouseBonuses.critBonus || 0) + (shrineBonuses.critBonus || 0) + (manaCardsBonuses.critBonus || 0) + (ulkanMinesBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -2811,7 +2838,7 @@
         (1 + (classBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
       instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (classBonuses.instBonus || 0) + (spellBonuses.instBonus || 0) + (bossSoulBonuses.instBonus || 0) + (armorSmithyBonuses.instBonus || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (museumBonuses.lootBonusPct || 0) + (classBonuses.lootBonusPct || 0) + (greenhouseBonuses.lootBonusPct || 0) + (manaCardsBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (museumBonuses.lootBonusPct || 0) + (classBonuses.lootBonusPct || 0) + (greenhouseBonuses.lootBonusPct || 0) + (manaCardsBonuses.lootBonusPct || 0) + (ulkanMinesBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (hofBonuses.parryBonus || 0) + (classBonuses.parryBonus || 0) + (armorSmithyBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + ((estateBonuses.companionDmgPct || 0) + (bondParlorBonuses.allyAtkPct || 0)) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
@@ -3670,6 +3697,7 @@
         ManaGreenhouse,
         AncientShrines,
         ManaCards,
+        UlkanMines,
       },
       options
     );
@@ -3979,6 +4007,39 @@
       return { ok: false, reason: 'Cards of Mana unavailable.' };
     }
     return ManaCards.recordDuelOutcome(state, match);
+  }
+
+  function summarizeUlkanMines(state) {
+    if (!UlkanMines || typeof UlkanMines.summarizeUlkanMines !== 'function') return null;
+    return UlkanMines.summarizeUlkanMines(state);
+  }
+
+  function startUlkanDig(state, depthId, seedOverride) {
+    if (!UlkanMines || typeof UlkanMines.createDigExpedition !== 'function') {
+      return { ok: false, reason: 'Ulkan Mines unavailable.' };
+    }
+    return UlkanMines.createDigExpedition(state, depthId, seedOverride);
+  }
+
+  function settleUlkanDig(state, expedition) {
+    if (!UlkanMines || typeof UlkanMines.settleExpedition !== 'function') {
+      return { ok: false, reason: 'Ulkan Mines unavailable.' };
+    }
+    return UlkanMines.settleExpedition(state, expedition);
+  }
+
+  function craftUlkanAspectGem(state, gemId) {
+    if (!UlkanMines || typeof UlkanMines.craftAspectGem !== 'function') {
+      return { ok: false, reason: 'Ulkan Mines unavailable.' };
+    }
+    return UlkanMines.craftAspectGem(state, gemId);
+  }
+
+  function equipUlkanAspectGem(state, gemId) {
+    if (!UlkanMines || typeof UlkanMines.equipAspectGem !== 'function') {
+      return { ok: false, reason: 'Ulkan Mines unavailable.' };
+    }
+    return UlkanMines.equipAspectGem(state, gemId);
   }
 
   function serializeState(state) {
@@ -4750,6 +4811,11 @@
     setManaCardDeckSlot,
     buyManaCardBooster,
     recordManaCardDuel,
+    summarizeUlkanMines,
+    startUlkanDig,
+    settleUlkanDig,
+    craftUlkanAspectGem,
+    equipUlkanAspectGem,
     getWorldCompletion,
     getEffectiveHeroStats,
     switchWeaponClass,

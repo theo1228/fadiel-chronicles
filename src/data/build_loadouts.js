@@ -167,7 +167,8 @@
         (eff.bondParlorBossDmgPct || 0) +
         (eff.greenhouseBossDmgPct || 0) +
         (eff.shrineBossDmgPct || 0) +
-        (eff.manaCardsBossDmgPct || 0)
+        (eff.manaCardsBossDmgPct || 0) +
+        (eff.ulkanMinesBossDmgPct || 0)
       : 0;
     return {
       atk: eff ? eff.totalAtk : (state.hero && state.hero.baseAtk) || 14,

@@ -81,6 +81,7 @@ for (const rel of [
   'data/mana_greenhouse.js',
   'data/ancient_shrines.js',
   'data/mana_cards.js',
+  'data/ulkan_mines.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -136,6 +137,7 @@ const BondParlor = sandbox.LOM.BondParlor;
 const ManaGreenhouse = sandbox.LOM.ManaGreenhouse;
 const AncientShrines = sandbox.LOM.AncientShrines;
 const ManaCards = sandbox.LOM.ManaCards;
+const UlkanMines = sandbox.LOM.UlkanMines;
 const StarForge = sandbox.LOM.StarForge;
 const HallOfFame = sandbox.LOM.HallOfFame;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
@@ -7763,6 +7765,91 @@ check(
     mcBackfilled.ok &&
     mcBackfilled.state.manaCards.owned.includes('card_emperor'), // retroactively restored from Bestiary!
   'mana_cards_20_cards_3x3_tactical_duel_ai_deck_builder_booster_milestones_and_save_v7'
+);
+
+// Feature test: Ulkan Mines Crystal Quarry & 5x5 Subterranean Excavation (4 Depths, 16 Finds, Pickaxe/Sonar/Seismic, Motherlode & Cave-In, 4 Dwarven Aspect Gems, 3 Milestones & Save v7)
+const umState = LandMake.createInitialGameState();
+const umInitStats = LandMake.getEffectiveHeroStats(umState);
+const umCleanLv1 =
+  umInitStats.ulkanMinesBonusAtk === 0 &&
+  umInitStats.ulkanMinesBonusHp === 0 &&
+  umInitStats.ulkanMinesBossDmgPct === 0 &&
+  umState.ulkanMines.totalDigs === 0 &&
+  umState.ulkanMines.oreDust === 0;
+
+// Locked depth guard (Mythril requires 3 digs)
+const umLockedCheck = LandMake.startUlkanDig(umState, 'depth_mythril', 101);
+
+// Free Copper Gallery dig: Sonar ping + precision Pickaxe clear -> Motherlode (+40% Gold & +1 Spirit Coin)
+const umDigRes = LandMake.startUlkanDig(umState, 'depth_copper', 4242);
+const umExp = umDigRes.expedition;
+const umSonarTile = umExp.board.find((t) => t.findId);
+const umSonarRes = UlkanMines.applyMiningTool(umExp, 'sonar', umSonarTile.idx);
+// Dig all 5 hidden crystal tiles cleanly to trigger Motherlode Clear!
+umExp.board.filter((t) => t.findId).forEach((t) => {
+  while (t.layersLeft > 0 && umExp.status === 'active') {
+    UlkanMines.applyMiningTool(umExp, 'pickaxe', t.idx);
+  }
+});
+const umGoldBefore = umState.gold;
+const umCoinsBefore = umState.spiritCoins || 0;
+const umSettled = LandMake.settleUlkanDig(umState, umExp);
+const umGoldDelta1 = umState.gold - umGoldBefore;
+const umCoinsDelta1 = (umState.spiritCoins || 0) - umCoinsBefore;
+
+// Also test Seismic Blast + Cave-In 50% retention on a second dig
+const umDig2 = LandMake.startUlkanDig(umState, 'depth_copper', 7777).expedition;
+const umFirstFind2 = umDig2.board.find((t) => t.findId);
+while (umFirstFind2.layersLeft > 0 && umDig2.status === 'active') {
+  UlkanMines.applyMiningTool(umDig2, 'pickaxe', umFirstFind2.idx);
+}
+while (umDig2.status === 'active') {
+  UlkanMines.applyMiningTool(umDig2, 'seismic', 12);
+}
+const umSettled2 = LandMake.settleUlkanDig(umState, umDig2);
+
+// Craft & Socket Watts' Pyrite Ember Aspect Gem (+6 ATK, +12% Boss DMG, +10% Stagger)
+umState.gold = 500;
+umState.ulkanMines.oreDust = Math.max(umState.ulkanMines.oreDust, 12);
+// Ensure at least 4 unique finds discovered for Milestone 1 check
+['find_copper_nugget', 'find_pyrite_spark', 'find_gnome_basalt', 'find_rabite_amber'].forEach((fid) => {
+  if (!umState.ulkanMines.discovered.includes(fid)) umState.ulkanMines.discovered.push(fid);
+});
+const umCraft = LandMake.craftUlkanAspectGem(umState, 'gem_pyrite_ember');
+const umPostStats = LandMake.getEffectiveHeroStats(umState);
+// Milestone 1 (+5 ATK, +4% Crit) + Pyrite Ember (+6 ATK, +12% Boss DMG, +10% Stagger) -> +11 ATK, +12% Boss DMG, +10% Stagger
+
+// Save Schema v7 round-trip & legacy backfill
+const umSer = LandMake.serializeGameState(umState);
+const umDeser = LandMake.deserializeGameState(umSer, { silent: true });
+const umLegacyObj = JSON.parse(umSer);
+delete umLegacyObj.ulkanMines;
+const umBackfilled = LandMake.deserializeGameState(JSON.stringify(umLegacyObj), { silent: true });
+
+check(
+  umCleanLv1 &&
+    !umLockedCheck.ok &&
+    umDigRes.ok &&
+    umSonarRes.ok &&
+    umSonarRes.sonarCrystals >= 1 &&
+    umExp.status === 'motherlode' &&
+    umSettled.ok &&
+    umSettled.goldEarned > umExp.haulGold && // +40% Motherlode Gold bonus!
+    umGoldDelta1 === umSettled.goldEarned &&
+    umCoinsDelta1 >= 1 &&
+    umDig2.status === 'cave_in' &&
+    umSettled2.ok &&
+    umState.ulkanMines.caveIns === 1 &&
+    umCraft.ok &&
+    umState.ulkanMines.equippedGemId === 'gem_pyrite_ember' &&
+    umPostStats.ulkanMinesBonusAtk === 11 &&
+    umPostStats.ulkanMinesBossDmgPct === 12 &&
+    umPostStats.ulkanMinesProfile.staggerBonusPct === 10 &&
+    umDeser.ok &&
+    umDeser.state.ulkanMines.equippedGemId === 'gem_pyrite_ember' &&
+    umBackfilled.ok &&
+    umBackfilled.state.ulkanMines.totalDigs === 0,
+  'ulkan_mines_4_depths_16_finds_3_tools_motherlode_cavein_aspect_gems_milestones_and_save_v7'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);
