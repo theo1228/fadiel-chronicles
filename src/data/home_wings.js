@@ -65,12 +65,13 @@
     { id: 'btn-combo-trials', wing: 'arenas', label: 'Combo Trials' },
     { id: 'btn-sparring-dojo', wing: 'arenas', label: 'Sparring Dojo' },
 
-    // Forge & Arcana (5)
+    // Forge & Arcana (6)
     { id: 'btn-build-workbench', wing: 'forge', label: 'Build Workbench' },
     { id: 'btn-star-forge', wing: 'forge', label: 'Star-Forge' },
     { id: 'btn-arcana-grimoire', wing: 'forge', label: 'Arcana Grimoire' },
     { id: 'btn-alchemy-satchel', wing: 'forge', label: 'Alchemy Satchel' },
     { id: 'btn-constellation', wing: 'forge', label: 'Constellation' },
+    { id: 'btn-hero-classes', wing: 'forge', label: 'Class Sanctuary' },
 
     // Estate & Village (10)
     { id: 'btn-home-estate', wing: 'estate', label: 'Home Estate' },
@@ -208,6 +209,22 @@
           ? `${pts.available} Starlight Point${pts.available > 1 ? 's' : ''} ready for Starlight Exchange & Astral Infusions!`
           : `${pts.available} unspent Starlight Point${pts.available > 1 ? 's' : ''} ready for Constellation or Starlight Exchange!`;
         addBadge('btn-constellation', pts.available, hint);
+      }
+    }
+
+    // 2b. Forge: Hero Class Sanctuary promotable Light/Dark classes or unequipped Chain Abilities
+    const HeroClasses = (deps && deps.HeroClasses) || lom.HeroClasses || null;
+    if (HeroClasses && typeof HeroClasses.summarizeHeroClasses === 'function') {
+      try {
+        const clsSum = HeroClasses.summarizeHeroClasses(state, { LandMake });
+        if (clsSum && clsSum.badgeCount > 0) {
+          const hint = clsSum.promotable.length > 0
+            ? `${clsSum.promotable.length} Class Change Promotion${clsSum.promotable.length > 1 ? 's' : ''} ready!`
+            : 'Mastered Chain Ability ready to equip in Class Sanctuary!';
+          addBadge('btn-hero-classes', clsSum.badgeCount, hint);
+        }
+      } catch (_) {
+        // Optional dep fallback
       }
     }
 

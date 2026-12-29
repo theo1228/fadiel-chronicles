@@ -77,6 +77,7 @@
       ComboTrials,
       CompanionTactics,
       TreasureMuseum,
+      HeroClasses,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -654,6 +655,21 @@
           lastStipendDay: -1,
           totalVisitors: 0,
           totalStipendGold: 0,
+        };
+      }
+
+      // Trials of Mana–Inspired Hero Class & Light/Dark Class Change backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (HeroClasses && typeof HeroClasses.ensureHeroClassesState === 'function') {
+        HeroClasses.ensureHeroClassesState(parsed);
+      } else if (!parsed.heroClasses || typeof parsed.heroClasses !== 'object') {
+        parsed.heroClasses = {
+          activeClassId: 'mana_wanderer',
+          unlocked: ['mana_wanderer'],
+          classXp: { mana_wanderer: 0 },
+          mastered: [],
+          equippedChains: [null, null],
+          claimedMilestones: [],
+          totalPromotions: 0,
         };
       }
 

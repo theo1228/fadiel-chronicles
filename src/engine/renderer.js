@@ -437,6 +437,26 @@
     }
 
     _drawPlayer(ctx, p, heroState, combat) {
+      // Hero Class Light/Dark Ground Aura Ring (subtle watercolor halo around feet)
+      const clsHud = combat && combat.getHeroClassHudSnapshot ? combat.getHeroClassHudSnapshot() : null;
+      if (clsHud && clsHud.tier >= 2) {
+        const reducedFlash = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
+        const pulse = reducedFlash ? 1.0 : 0.92 + Math.sin((combat.time || 0) * 4.2) * 0.08;
+        const rx = (clsHud.tier >= 4 ? 32 : clsHud.tier === 3 ? 27 : 22) * pulse;
+        const ry = rx * 0.36;
+        ctx.save();
+        ctx.globalAlpha = reducedFlash ? 0.35 : 0.55;
+        ctx.strokeStyle = clsHud.color;
+        ctx.lineWidth = clsHud.tier >= 4 ? 2.6 : 1.8;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.z + 5, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = clsHud.auraColor;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.z + 5, rx * 0.82, ry * 0.82, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
       if (root.LOM && root.LOM.SpritesLoM && root.LOM.SpritesLoM.drawHero) {
         root.LOM.SpritesLoM.drawHero(ctx, p, heroState, combat);
         return;
@@ -3820,6 +3840,56 @@
         ctx.font = 'bold 9.6px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(tLabel, pillX + pillW / 2, tacY + 13.5);
+        ctx.restore();
+      }
+
+      // Hero Class & Light/Dark Alignment HUD Pill (stacked cleanly below all upper plaques!)
+      const classHud = combat.getHeroClassHudSnapshot ? combat.getHeroClassHudSnapshot() : null;
+      if (classHud) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const clsY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0) +
+          (rmPace ? 24 : 0) +
+          (spireHud ? 24 : 0) +
+          (weHud ? 24 : 0) +
+          (jumiHud ? 24 : 0) +
+          (feastHud ? 24 : 0) +
+          (labHud ? 24 : 0) +
+          (awHud ? 24 : 0) +
+          (patHud ? 24 : 0) +
+          (guildHud ? 24 : 0) +
+          (petColHud ? 24 : 0) +
+          (estateHud ? 24 : 0) +
+          (arcanaHud ? 24 : 0) +
+          (skyshipHud ? 24 : 0) +
+          (alchemyHud ? 24 : 0) +
+          (villageHud ? 24 : 0) +
+          (concertHud ? 24 : 0) +
+          (starForgeHud ? 24 : 0) +
+          (hofHud ? 24 : 0) +
+          (fishingHud ? 24 : 0) +
+          (buildHud ? 24 : 0) +
+          (festHud ? 24 : 0) +
+          (tacticsHud ? 24 : 0);
+        const cLabel = classHud.label;
+        const pillW = Math.max(178, Math.min(320, cLabel.length * 6.3 + 22));
+        const pillX = this.w - pillW - 14;
+        ctx.fillStyle = classHud.alignment === 'dark' ? 'rgba(34, 20, 48, 0.92)' : classHud.alignment === 'light' ? 'rgba(46, 36, 16, 0.92)' : 'rgba(42, 31, 24, 0.90)';
+        ctx.strokeStyle = classHud.color || '#d9a441';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(pillX, clsY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = classHud.alignment === 'dark' ? '#f3d9fa' : '#fff9db';
+        ctx.font = 'bold 9.6px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(cLabel, pillX + pillW / 2, clsY + 13.5);
         ctx.restore();
       }
 

@@ -283,6 +283,9 @@
       this.fishingProfile = (this.heroStats && this.heroStats.fishingProfile) || null;
       this.buildProfile = (this.heroStats && this.heroStats.buildProfile) || null;
       this.festivalProfile = (this.heroStats && this.heroStats.festivalProfile) || null;
+      this.heroClassProfile = (this.heroStats && this.heroStats.heroClassProfile) || null;
+      this.classTraitCd = 0;
+      this.classBastionEmpowered = false;
       this.sandboxOptions = (this.encounter && this.encounter.isSandbox && this.encounter.sandboxOptions) || null;
       this.starConduitCd = 0;
       this.alchemySatchel = opts.alchemySatchel || null;
@@ -388,12 +391,14 @@
       this.activeSTSlot = (this.heroState && this.heroState.activeSTSlot) || 0;
       this.activeSTId = (this.heroState && this.heroState.activeSTId) || null;
 
+      const classHpAdd = (this.heroStats && this.heroStats.classBonusHp) || 0;
+      const baseHeroMaxHp = (this.heroState.maxHp || 100) + classHpAdd;
       const boonHeal = this.storyBoon && this.storyBoon.healPct
-        ? Math.round(this.heroState.maxHp * this.storyBoon.healPct)
+        ? Math.round(baseHeroMaxHp * this.storyBoon.healPct)
         : 0;
       const sealMaxHp = this.activeSeals.includes('glass_blade')
-        ? Math.max(40, Math.round(this.heroState.maxHp * 0.75))
-        : this.heroState.maxHp;
+        ? Math.max(40, Math.round(baseHeroMaxHp * 0.75))
+        : baseHeroMaxHp;
       const effMaxHp = (this.encounter && this.encounter.isLabyrinth && this.encounter.labyrinthRunMaxHp)
         ? Math.max(40, Math.round(this.encounter.labyrinthRunMaxHp))
         : (this.dailyMutator && this.dailyMutator.heroHpMult && this.dailyMutator.heroHpMult !== 1.0)
@@ -401,7 +406,7 @@
           : sealMaxHp;
       const startHp = (this.encounter && this.encounter.isLabyrinth && this.encounter.labyrinthRunHp)
         ? Math.max(1, Math.min(effMaxHp, Math.round(this.encounter.labyrinthRunHp)))
-        : Math.min(effMaxHp, this.heroState.hp + boonHeal);
+        : Math.min(effMaxHp, (this.heroState.hp || baseHeroMaxHp) + classHpAdd + boonHeal);
       const startSt = Math.min(100, (this.encounter.isDojo ? 100 : 40) + ((this.storyBoon && this.storyBoon.startSt) || 0));
 
       this.player = {
@@ -1396,12 +1401,52 @@
       };
     }
 
+    getHeroClassHudSnapshot() {
+      const cp = this.heroClassProfile;
+      const cls = cp && cp.activeClass;
+      if (!cls) return null;
+      const chains = Array.isArray(cp.equippedChains) ? cp.equippedChains.length : 0;
+      const chTag = chains > 0 ? ` · ${chains} CHAIN${chains === 1 ? '' : 'S'}` : '';
+      return {
+        id: cls.id,
+        tier: cls.tier || 1,
+        alignment: cls.alignment || 'neutral',
+        color: cls.color || '#d9a441',
+        auraColor: cls.auraColor || 'rgba(248,217,124,0.45)',
+        label: `⚜ ${cls.icon} ${cls.name.toUpperCase()} T${cls.tier}${chTag}`,
+      };
+    }
+
+    _triggerHeroClassParryTrait(p) {
+      const trait = this.heroClassProfile && this.heroClassProfile.trait;
+      if (!trait || !p) return;
+      if (trait.id === 'solar_aegis') {
+        p.hp = Math.min(p.maxHp, p.hp + 14);
+        p.st = Math.min(100, p.st + 10);
+        this._spawnFloatingText(p.x, p.z - 72, '☀ SOLAR AEGIS! +14 HP +10 ST', '#ffd43b', false);
+      } else if (trait.id === 'sacred_bastion') {
+        p.hp = Math.min(p.maxHp, p.hp + 20);
+        p.st = Math.min(100, p.st + 12);
+        this.classBastionEmpowered = true;
+        this._spawnBurst(p.x, p.z, 18, '#ffe066', 14);
+        this._spawnFloatingText(p.x, p.z - 72, '🛡 SACRED BASTION! +20 HP · EMPOWERED!', '#ffe066', true);
+      } else if (trait.id === 'sovereign_radiance' && (this.time || 0) >= (this.classTraitCd || 0)) {
+        this.classTraitCd = (this.time || 0) + 3.5;
+        p.hp = Math.min(p.maxHp, p.hp + 24);
+        p.st = Math.min(100, p.st + 14);
+        this.classBastionEmpowered = true;
+        this._spawnBurst(p.x, p.z, 24, '#fff3bf', 18);
+        this._spawnFloatingText(p.x, p.z - 72, '👑 SOVEREIGN RADIANCE! +24 HP +14 ST!', '#fff3bf', true);
+      }
+    }
+
     updateHeroStats(newStats, toastText) {
       if (newStats) {
         this.heroStats = newStats;
         this.jumiProfile = newStats.jumiProfile || this.jumiProfile;
         this.awakeningProfile = newStats.awakeningProfile || null;
         this.starForgeProfile = newStats.starForgeProfile || null;
+        this.heroClassProfile = newStats.heroClassProfile || this.heroClassProfile;
       }
       if (toastText) {
         this._spawnFloatingText(this.player.x, this.player.z - 54, toastText, '#ffe8a3', false);
@@ -4793,9 +4838,58 @@
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
       // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert + Star-Forge + HoF Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0);
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
+      }
+      // Trials of Mana–Inspired Hero Class Signature Combat Traits
+      if (this.classBastionEmpowered) {
+        this.classBastionEmpowered = false;
+        totalDmg = Math.round(totalDmg * 1.25);
+        this._spawnFloatingText(e.x, e.z - 54, '🛡 BASTION STRIKE!', '#ffe066', false);
+      }
+      const clsTrait = this.heroClassProfile && this.heroClassProfile.trait;
+      if (clsTrait) {
+        if (clsTrait.id === 'wanderer_stride' && this.player.isDashStrike) {
+          totalDmg = Math.round(totalDmg * 1.12);
+          this.player.st = Math.min(100, this.player.st + 4);
+        } else if (clsTrait.id === 'umbral_edge' && isCrit) {
+          totalDmg = Math.round(totalDmg * 1.15);
+          this.player.st = Math.min(100, this.player.st + 5);
+        } else if (clsTrait.id === 'harmonic_chorus' && (isSpecial || (opts && opts.isInstrument))) {
+          totalDmg = Math.round(totalDmg * 1.18);
+          if ((this.time || 0) >= (this.classTraitCd || 0)) {
+            this.classTraitCd = (this.time || 0) + 4.0;
+            this.player.hp = Math.min(this.player.maxHp, this.player.hp + 10);
+            this._spawnFloatingText(this.player.x, this.player.z - 58, '🎵 +10 HP CHORUS!', '#74c0fc', false);
+          }
+        } else if (clsTrait.id === 'warlord_cleave' && (isHeavy || (opts && opts.isFinisher))) {
+          totalDmg = Math.round(totalDmg * 1.22);
+          if (e.maxStagger > 0 && e.breakTimer <= 0) {
+            e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + Math.round(e.maxStagger * 0.12));
+          }
+        } else if (clsTrait.id === 'phantom_blitz' && (this.player.isDashStrike || isAirJuggle)) {
+          totalDmg = Math.round(totalDmg * 1.24);
+          this.player.st = Math.min(100, this.player.st + 8);
+        } else if (clsTrait.id === 'sovereign_radiance' && isSpecial) {
+          totalDmg = Math.round(totalDmg * 1.25);
+          if ((this.time || 0) >= (this.classTraitCd || 0)) {
+            this.classTraitCd = (this.time || 0) + 3.5;
+            this.player.hp = Math.min(this.player.maxHp, this.player.hp + 24);
+            this.player.st = Math.min(100, this.player.st + 14);
+            this._spawnBurst(this.player.x, this.player.z, 20, '#fff3bf', 14);
+            this._spawnFloatingText(this.player.x, this.player.z - 62, '👑 SOVEREIGN RADIANCE!', '#fff3bf', true);
+          }
+        } else if (clsTrait.id === 'astral_annihilation' && (isCrit || (opts && opts.isFinisher) || this.player.isDashStrike)) {
+          totalDmg = Math.round(totalDmg * 1.26);
+          if ((this.time || 0) >= (this.classTraitCd || 0)) {
+            this.classTraitCd = (this.time || 0) + 2.5;
+            if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0) {
+              e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + Math.round(e.maxStagger * 0.15));
+            }
+            this._spawnBurst(e.x, e.z, 18, '#c59bff', 12);
+          }
+        }
       }
       // Celestial Star-Forge 6 Legendary Weapon Live Passives
       const legW = this.starForgeProfile && this.starForgeProfile.activeWeapon;
@@ -6312,6 +6406,7 @@
           this.stats.parriesLanded += 1;
           this._recordTrialEvent('parry', 1);
           this._triggerJumiProcs('parry', attackerEnemy || null);
+          this._triggerHeroClassParryTrait(p);
           if (this.awakeningProfile && this.awakeningProfile.parryHeal > 0) {
             p.hp = Math.min(p.maxHp, p.hp + this.awakeningProfile.parryHeal);
             this._spawnFloatingText(p.x, p.z - 64, `+${this.awakeningProfile.parryHeal} HP 🛡`, '#98f5e1', false);

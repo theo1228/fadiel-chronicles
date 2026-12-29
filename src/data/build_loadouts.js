@@ -134,6 +134,7 @@
       StarForge: (deps && deps.StarForge) || lom.StarForge || null,
       HallOfFame: (deps && deps.HallOfFame) || lom.HallOfFame || null,
       FishingPier: (deps && deps.FishingPier) || lom.FishingPier || null,
+      HeroClasses: (deps && deps.HeroClasses) || lom.HeroClasses || null,
       getEffectiveHeroStats: (deps && deps.getEffectiveHeroStats) || (lom.LandMake && lom.LandMake.getEffectiveHeroStats) || null,
       evaluateResonances: (deps && deps.evaluateResonances) || (lom.LandMake && lom.LandMake.evaluateResonances) || null,
       switchWeaponClass: (deps && deps.switchWeaponClass) || (lom.LandMake && lom.LandMake.switchWeaponClass) || null,
@@ -153,7 +154,8 @@
         (eff.concertBossDmgPct || 0) +
         (eff.starForgeBossDmgPct || 0) +
         (eff.hofBossDmgPct || 0) +
-        (eff.fishingBossDmgPct || 0)
+        (eff.fishingBossDmgPct || 0) +
+        (eff.classBossDmgPct || 0)
       : 0;
     return {
       atk: eff ? eff.totalAtk : (state.hero && state.hero.baseAtk) || 14,
@@ -197,6 +199,10 @@
       concertEncoreId: (state.concertHall && state.concertHall.activeEncoreId) || null,
       hofTitleId: (state.hallOfFame && state.hallOfFame.activeTitleId) || null,
       aquariumFishId: (state.fishingPier && state.fishingPier.featuredFishId) || null,
+      heroClassId: (state.heroClasses && state.heroClasses.activeClassId) || 'mana_wanderer',
+      heroClassChains: state.heroClasses && Array.isArray(state.heroClasses.equippedChains)
+        ? state.heroClasses.equippedChains.slice(0, 2)
+        : [null, null],
     };
   }
 
@@ -366,6 +372,15 @@
     if (state.fishingPier) {
       const af = snap.aquariumFishId;
       state.fishingPier.featuredFishId = af && state.fishingPier.discovered && state.fishingPier.discovered[af] ? af : null;
+    }
+    if (state.heroClasses) {
+      if (snap.heroClassId && Array.isArray(state.heroClasses.unlocked) && state.heroClasses.unlocked.includes(snap.heroClassId)) {
+        state.heroClasses.activeClassId = snap.heroClassId;
+      }
+      if (Array.isArray(snap.heroClassChains) && d.HeroClasses && typeof d.HeroClasses.equipChainAbility === 'function') {
+        d.HeroClasses.equipChainAbility(state, 0, snap.heroClassChains[0] || null);
+        d.HeroClasses.equipChainAbility(state, 1, snap.heroClassChains[1] || null);
+      }
     }
     appliedSystems += 1;
 

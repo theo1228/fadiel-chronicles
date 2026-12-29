@@ -200,6 +200,11 @@
       ? require('./treasure_museum.js')
       : (root.LOM && root.LOM.TreasureMuseum) || null;
 
+  const HeroClasses =
+    typeof module !== 'undefined' && module.exports
+      ? require('./hero_classes.js')
+      : (root.LOM && root.LOM.HeroClasses) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -495,6 +500,15 @@
         lastStipendDay: -1,
         totalVisitors: 0,
         totalStipendGold: 0,
+      },
+      heroClasses: HeroClasses ? HeroClasses.createDefaultHeroClassesState() : {
+        activeClassId: 'mana_wanderer',
+        unlocked: ['mana_wanderer'],
+        classXp: { mana_wanderer: 0 },
+        mastered: [],
+        equippedChains: [null, null],
+        claimedMilestones: [],
+        totalPromotions: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -2434,6 +2448,9 @@
     const museumBonuses = TreasureMuseum && typeof TreasureMuseum.getMuseumBonuses === 'function'
       ? TreasureMuseum.getMuseumBonuses(state, museumDeps)
       : { discovered: 0, total: 106, pct: 0, prestige: 0, defBonus: 0, lootBonusPct: 0, stipendReady: false };
+    const classBonuses = HeroClasses && typeof HeroClasses.getHeroClassBonuses === 'function'
+      ? HeroClasses.getHeroClassBonuses(state)
+      : { activeClass: null, alignment: 'neutral', trait: null, equippedChains: [], atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, speedBonus: 0, stMultBonus: 0, instBonus: 0, parryBonus: 0, hpRegen: 0, lootBonusPct: 0, bossDmgPct: 0, unlockedCount: 1, masteredCount: 0, totalClasses: 9 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2463,6 +2480,7 @@
       (fishingBonuses.atkBonus || 0) +
       (festivalBonuses.atkBonus || 0) +
       (comboTrialBonuses.atkBonus || 0) +
+      (classBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2570,6 +2588,11 @@
       museumBonusDef: museumBonuses.defBonus || 0,
       museumBonusLootPct: museumBonuses.lootBonusPct || 0,
       museumProfile: museumBonuses,
+      classBonusAtk: classBonuses.atkBonus || 0,
+      classBonusDef: classBonuses.defBonus || 0,
+      classBonusHp: classBonuses.hpBonus || 0,
+      classBossDmgPct: classBonuses.bossDmgPct || 0,
+      heroClassProfile: classBonuses,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
@@ -2578,9 +2601,9 @@
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0) + (museumBonuses.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0) + (museumBonuses.defBonus || 0) + (classBonuses.defBonus || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0) + (classBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -2609,6 +2632,7 @@
         (1 + (fishingBonuses.stMultBonus || 0)) *
         (1 + (festivalBonuses.stMultBonus || 0)) *
         (1 + (comboTrialBonuses.stMultBonus || 0)) *
+        (1 + (classBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -2629,13 +2653,14 @@
         (1 + (concertBonuses.speedBonus || 0)) *
         (1 + (starForgeBonuses.speedBonus || 0)) *
         (1 + (hofBonuses.speedBonus || 0)) *
+        (1 + (classBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
-      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (guestAura.instBonus || 0),
-      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (museumBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
-      parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (hofBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
+      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (classBonuses.instBonus || 0) + (guestAura.instBonus || 0),
+      dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (museumBonuses.lootBonusPct || 0) + (classBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
+      parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (hofBonuses.parryBonus || 0) + (classBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + (estateBonuses.companionDmgPct || 0) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
-      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0) + (villageBonuses.hpRegen || 0) + (concertBonuses.hpRegen || 0) + (festivalBonuses.hpRegen || 0)).toFixed(2)),
+      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0) + (villageBonuses.hpRegen || 0) + (concertBonuses.hpRegen || 0) + (festivalBonuses.hpRegen || 0) + (classBonuses.hpRegen || 0)).toFixed(2)),
       guestHpRegen: Number((guestAura.hpRegen || 0).toFixed(2)),
       noFutureMode: Boolean(state.noFutureMode),
       challengeSeals: Array.isArray(state.challengeSeals) ? state.challengeSeals.slice() : [],
@@ -3478,6 +3503,7 @@
         ComboTrials,
         CompanionTactics,
         TreasureMuseum,
+        HeroClasses,
       },
       options
     );
@@ -3553,6 +3579,37 @@
       return { ok: false, reason: 'Artifact Museum unavailable.' };
     }
     return TreasureMuseum.claimVisitorStipend(state, _getMuseumDeps());
+  }
+
+  function summarizeHeroClasses(state) {
+    if (!HeroClasses || typeof HeroClasses.summarizeHeroClasses !== 'function') return null;
+    return HeroClasses.summarizeHeroClasses(state, { LandMake: { getAvailableStarPoints } });
+  }
+
+  function unlockHeroClass(state, classId, payWith = 'auto') {
+    if (!HeroClasses || typeof HeroClasses.unlockHeroClass !== 'function') {
+      return { ok: false, reason: 'Hero Class Sanctuary unavailable.' };
+    }
+    return HeroClasses.unlockHeroClass(state, classId, payWith, { LandMake: { getAvailableStarPoints } });
+  }
+
+  function equipHeroClass(state, classId) {
+    if (!HeroClasses || typeof HeroClasses.equipHeroClass !== 'function') {
+      return { ok: false, reason: 'Hero Class Sanctuary unavailable.' };
+    }
+    return HeroClasses.equipHeroClass(state, classId);
+  }
+
+  function equipClassChainAbility(state, slotIdx, chainId) {
+    if (!HeroClasses || typeof HeroClasses.equipChainAbility !== 'function') {
+      return { ok: false, reason: 'Hero Class Sanctuary unavailable.' };
+    }
+    return HeroClasses.equipChainAbility(state, slotIdx, chainId);
+  }
+
+  function recordClassBattleXp(state, amount = 25) {
+    if (!HeroClasses || typeof HeroClasses.recordClassBattleXp !== 'function') return null;
+    return HeroClasses.recordClassBattleXp(state, amount);
   }
 
   function serializeState(state) {
@@ -4287,6 +4344,11 @@
     summarizeTreasureMuseum,
     toggleMuseumFeaturedExhibit,
     claimMuseumVisitorStipend,
+    summarizeHeroClasses,
+    unlockHeroClass,
+    equipHeroClass,
+    equipClassChainAbility,
+    recordClassBattleXp,
     getWorldCompletion,
     getEffectiveHeroStats,
     switchWeaponClass,

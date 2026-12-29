@@ -538,6 +538,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const hcModal = document.getElementById('hero-classes-modal');
+        if (hcModal && !hcModal.classList.contains('hidden')) return hcModal;
         const tmModal = document.getElementById('treasure-museum-modal');
         if (tmModal && !tmModal.classList.contains('hidden')) return tmModal;
         const lcModal = document.getElementById('lore-compendium-modal');

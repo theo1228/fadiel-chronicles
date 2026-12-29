@@ -42,6 +42,7 @@
   const PhotoStudio = window.LOM.PhotoStudio || null;
   const LoreCompendium = window.LOM.LoreCompendium || null;
   const TreasureMuseum = window.LOM.TreasureMuseum || null;
+  const HeroClasses = window.LOM.HeroClasses || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -277,6 +278,12 @@
     tmMilestones: document.getElementById('tm-milestones'),
     tmTabs: document.getElementById('tm-tabs'),
     tmBody: document.getElementById('tm-body'),
+    btnHeroClasses: document.getElementById('btn-hero-classes'),
+    heroClassesModal: document.getElementById('hero-classes-modal'),
+    btnHcClose: document.getElementById('btn-hc-close'),
+    hcSummary: document.getElementById('hc-summary'),
+    hcTabs: document.getElementById('hc-tabs'),
+    hcBody: document.getElementById('hc-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -579,7 +586,7 @@
 
   function closeAllOverlayModalsForCombat(exceptModal = null) {
     const modals = [
-      el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
+      el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
       el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
       el.audioStudioModal, el.commandPaletteModal, el.seasonalFestivalsModal,
       el.buildWorkbenchModal, el.fishingPierModal, el.hallOfFameModal,
@@ -2576,6 +2583,16 @@
       starPts.available > 0
         ? (starPts.treeMaxed ? `🌌 Starlight Exchange (${starPts.available} ★!)` : `🌌 Constellation (${starPts.available} ★!)`)
         : `🌌 Constellation (${starPts.spent}★)`;
+    if (el.btnHeroClasses && HeroClasses && LandMake.summarizeHeroClasses) {
+      const clsSum = LandMake.summarizeHeroClasses(state);
+      if (clsSum) {
+        const ac = clsSum.activeClass;
+        el.btnHeroClasses.textContent =
+          clsSum.promotable.length > 0
+            ? `⚜ ${ac.icon} ${ac.name} (${clsSum.promotable.length} PROMOTE!)`
+            : `⚜ ${ac.icon} ${ac.name}${clsSum.isActiveMastered ? ' ★' : ` (${clsSum.activeXp}/${clsSum.maxXp})`}`;
+      }
+    }
     const curOutfit = Schemas.HERO_OUTFITS[state.hero.outfitId] || Schemas.HERO_OUTFITS.classic;
     el.btnWardrobe.textContent = `👗 ${curOutfit.name}`;
     const nextDay = Schemas.MANA_DAYS[((state.manaDayIdx || 0) + 1) % Schemas.MANA_DAYS.length];
@@ -5374,6 +5391,291 @@
 
   if (el.btnTreasureMuseum) el.btnTreasureMuseum.onclick = () => openTreasureMuseumModal('all');
   if (el.btnTmClose) el.btnTmClose.onclick = () => closeTreasureMuseumModal();
+
+  // ---- Trials of Mana–Inspired Hero Class & Light/Dark Class Change Sanctuary Modal ----
+  let hcActiveTab = 'tree';
+  let hcSelectedClassId = null;
+
+  function renderHeroClassesModal() {
+    if (!el.heroClassesModal || !HeroClasses || !LandMake.summarizeHeroClasses) return;
+    const sum = LandMake.summarizeHeroClasses(state);
+    if (!sum) return;
+    if (!hcSelectedClassId || !HeroClasses.CLASS_BY_ID[hcSelectedClassId]) {
+      hcSelectedClassId = sum.activeClass.id;
+    }
+    const sel = sum.classes.find((c) => c.id === hcSelectedClassId) || sum.classes[0];
+    const b = sum.bonuses;
+    const starPts = LandMake.getAvailableStarPoints(state);
+
+    if (el.hcSummary) {
+      el.hcSummary.textContent =
+        `Active: ${sum.activeClass.icon} ${sum.activeClass.name} (Tier ${sum.activeClass.tier} ${sum.activeClass.alignment.toUpperCase()} · ${sum.activeXp}/${sum.maxXp} XP${sum.isActiveMastered ? ' ★ MASTERED' : ''}) · ` +
+        `Unlocked ${sum.unlocked.length}/${HeroClasses.HERO_CLASSES.length} · Mastered ${sum.mastered.length}/${HeroClasses.HERO_CLASSES.length} · ` +
+        `Total Bonuses: +${b.atkBonus} ATK · +${b.defBonus} DEF · +${b.hpBonus} HP · +${Math.round(b.critBonus * 100)}% Crit · +${b.bossDmgPct}% Boss`;
+    }
+
+    if (el.hcTabs) {
+      const tabs = [
+        { id: 'tree', label: `🌳 Light/Dark Tree (${sum.unlocked.length}/${HeroClasses.HERO_CLASSES.length})` },
+        { id: 'chains', label: `🔗 Chain Abilities (${sum.equippedChains.filter(Boolean).length}/2 Equipped · ${sum.unlockedChains.length} Learned)` },
+        { id: 'milestones', label: `👑 Mastery Milestones (${sum.milestones.filter((m) => m.unlocked).length}/${sum.milestones.length})` },
+      ];
+      el.hcTabs.innerHTML = tabs.map((t) => `
+        <button class="btn ${hcActiveTab === t.id ? 'btn-primary' : ''}" data-hc-tab="${t.id}" style="padding:5px 10px;font-size:0.78rem;">${t.label}</button>
+      `).join('');
+      el.hcTabs.querySelectorAll('[data-hc-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          hcActiveTab = btn.dataset.hcTab;
+          audio.playSwap();
+          renderHeroClassesModal();
+        };
+      });
+    }
+
+    if (el.hcBody) {
+      if (hcActiveTab === 'tree') {
+        const svgHtml = HeroClasses.buildClassTreeSvg(state, sel.id, { LandMake });
+        const nodeButtons = sum.classes.map((c) => {
+          const tag = c.isActive ? ' [ACTIVE]' : c.isMastered ? ' ★' : c.canUnlock ? ' [NEW!]' : c.isUnlocked ? '' : ' 🔒';
+          return `<button class="btn ${c.id === sel.id ? 'btn-primary' : ''}" data-hc-pick="${c.id}" style="padding:4px 8px;font-size:0.73rem;">${c.icon} ${c.name}${tag}</button>`;
+        }).join('');
+
+        const s = sel.stats || {};
+        const statPills = [
+          s.atkBonus ? `+${s.atkBonus} ATK` : '',
+          s.defBonus ? `+${s.defBonus} DEF` : '',
+          s.hpBonus ? `+${s.hpBonus} Max HP` : '',
+          s.critBonus ? `+${Math.round(s.critBonus * 100)}% Crit` : '',
+          s.speedBonus ? `+${Math.round(s.speedBonus * 100)}% Speed` : '',
+          s.stMultBonus ? `+${Math.round(s.stMultBonus * 100)}% ST` : '',
+          s.instBonus ? `+${s.instBonus} Music` : '',
+          s.parryBonus ? `+${Math.round(s.parryBonus * 1000)}ms Parry` : '',
+          s.hpRegen ? `+${s.hpRegen} HP/s` : '',
+          s.lootBonusPct ? `+${s.lootBonusPct}% Loot` : '',
+          s.bossDmgPct ? `+${s.bossDmgPct}% Boss` : '',
+        ].filter(Boolean).join(' · ');
+
+        const alignLabel = sel.alignment === 'light' ? '☀ LIGHT PATH' : sel.alignment === 'dark' ? '🌙 DARK PATH' : '🧭 NEUTRAL STARTER';
+        const alignColor = sel.alignment === 'light' ? '#b87b00' : sel.alignment === 'dark' ? '#7048e8' : '#6e5a47';
+        const xpPct = Math.min(100, Math.round((sel.xp / sel.maxXp) * 100));
+
+        let actionBtnsHtml = '';
+        if (sel.isActive) {
+          actionBtnsHtml = `<span style="font-weight:bold;color:#2b8a3e;font-size:0.82rem;">✓ Currently Equipped Class</span>`;
+        } else if (sel.isUnlocked) {
+          actionBtnsHtml = `<button class="btn btn-primary" data-hc-equip="${sel.id}" style="padding:6px 12px;font-size:0.8rem;">⚔ Equip ${sel.name}</button>`;
+        } else if (sel.canUnlock) {
+          const coinBtn = sel.canPayCoins
+            ? `<button class="btn btn-primary" data-hc-unlock-coins="${sel.id}" style="padding:6px 12px;font-size:0.78rem;">✨ Promote (${sel.costCoins} Spirit Coin${sel.costCoins > 1 ? 's' : ''})</button>`
+            : '';
+          const starBtn = sel.canPayStars
+            ? `<button class="btn btn-primary" data-hc-unlock-stars="${sel.id}" style="padding:6px 12px;font-size:0.78rem;">🌌 Promote (${sel.costStars} ★ Starlight)</button>`
+            : '';
+          actionBtnsHtml = `<div style="display:flex;gap:6px;flex-wrap:wrap;">${coinBtn}${starBtn}</div>`;
+        } else {
+          actionBtnsHtml = `<span style="color:#a45a16;font-size:0.78rem;font-weight:bold;">🔒 ${sel.lockReason}</span>`;
+        }
+
+        el.hcBody.innerHTML = `
+          <div style="display:grid;grid-template-columns:minmax(280px,1.15fr) minmax(260px,1fr);gap:12px;align-items:start;">
+            <div>
+              ${svgHtml}
+              <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px;justify-content:center;">${nodeButtons}</div>
+            </div>
+            <div style="padding:11px 12px;border-radius:11px;border:2px solid ${sel.color};background:#fffdf6;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <h3 style="margin:0;font-size:1.05rem;">${sel.icon} ${sel.name}</h3>
+                <span style="font-size:0.72rem;font-weight:bold;color:${alignColor};">TIER ${sel.tier} · ${alignLabel}</span>
+              </div>
+              <p class="muted" style="margin:5px 0 8px;font-size:0.78rem;font-style:italic;">${sel.lore}</p>
+              <div style="font-size:0.78rem;padding:6px 8px;border-radius:8px;background:#fff8e4;border:1px solid #e2c992;margin-bottom:7px;">
+                <b>Stats:</b> ${statPills}
+              </div>
+              <div style="font-size:0.78rem;padding:6px 8px;border-radius:8px;background:#f4f0ff;border:1px solid #d0bfff;margin-bottom:7px;">
+                <b>⚡ 2.5D Signature Trait — ${sel.trait.name}:</b><br>
+                <span style="color:#4a3d63;">${sel.trait.desc}</span>
+              </div>
+              <div style="font-size:0.78rem;padding:6px 8px;border-radius:8px;background:#ebfbee;border:1px solid #b2f2bb;margin-bottom:8px;">
+                <b>🔗 Mastery Chain Ability — ${sel.chain.icon} ${sel.chain.name}:</b> ${sel.isMastered ? '<span style="color:#2b8a3e;font-weight:bold;">UNLOCKED ★</span>' : '<span class="muted">(Unlock at 100 Class XP)</span>'}<br>
+                <span style="color:#2d5a3b;">${sel.chain.desc}</span>
+              </div>
+              <div style="margin-bottom:9px;">
+                <div style="display:flex;justify-content:space-between;font-size:0.74rem;margin-bottom:3px;">
+                  <span><b>Class Mastery XP</b></span>
+                  <span>${sel.xp}/${sel.maxXp}${sel.isMastered ? ' ★ MASTERED' : ''}</span>
+                </div>
+                <div style="height:8px;border-radius:5px;background:rgba(74,54,34,0.14);overflow:hidden;">
+                  <div style="height:100%;width:${xpPct}%;background:${sel.color};"></div>
+                </div>
+              </div>
+              <div style="font-size:0.72rem;color:#6e5a47;margin-bottom:8px;">
+                Wallet: ✨ <b>${state.spiritCoins || 0}</b> Spirit Coins · 🌌 <b>${starPts.available} ★</b> Starlight · Hero <b>Lv.${(state.hero && state.hero.level) || 1}</b>
+              </div>
+              <div>${actionBtnsHtml}</div>
+            </div>
+          </div>
+        `;
+
+        el.hcBody.querySelectorAll('[data-class-node]').forEach((g) => {
+          g.onclick = () => {
+            hcSelectedClassId = g.dataset.classNode;
+            audio.playSwap();
+            renderHeroClassesModal();
+          };
+        });
+        el.hcBody.querySelectorAll('[data-hc-pick]').forEach((btn) => {
+          btn.onclick = () => {
+            hcSelectedClassId = btn.dataset.hcPick;
+            audio.playSwap();
+            renderHeroClassesModal();
+          };
+        });
+        el.hcBody.querySelectorAll('[data-hc-equip]').forEach((btn) => {
+          btn.onclick = () => {
+            const res = LandMake.equipHeroClass(state, btn.dataset.hcEquip);
+            if (res.ok) {
+              audio.playResonance();
+              showToast(`⚜ Equipped Class: ${res.cls.icon} ${res.cls.name}!`);
+              renderHomeHub();
+              renderTopStatus();
+              autoSave();
+              renderHeroClassesModal();
+            } else {
+              showToast(res.reason);
+            }
+          };
+        });
+        const wireUnlock = (attr, mode) => {
+          el.hcBody.querySelectorAll(`[${attr}]`).forEach((btn) => {
+            btn.onclick = () => {
+              const cid = btn.getAttribute(attr);
+              const res = LandMake.unlockHeroClass(state, cid, mode);
+              if (res.ok) {
+                audio.playVictory();
+                showToast(`⚜ CLASS CHANGE! Ascended to ${res.cls.icon} ${res.cls.name} (Tier ${res.cls.tier})!`);
+                renderHomeHub();
+                renderTopStatus();
+                autoSave();
+                renderHeroClassesModal();
+              } else {
+                showToast(res.reason);
+              }
+            };
+          });
+        };
+        wireUnlock('data-hc-unlock-coins', 'coins');
+        wireUnlock('data-hc-unlock-stars', 'starlight');
+      } else if (hcActiveTab === 'chains') {
+        const slotCards = [0, 1].map((idx) => {
+          const chId = sum.equippedChains[idx];
+          const ch = chId && HeroClasses.CHAIN_BY_ID[chId];
+          return `
+            <div style="padding:9px 11px;border-radius:10px;border:2px solid ${ch ? ch.color : '#d5bd8a'};background:${ch ? '#fffdf2' : '#f7f1e1'};display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div>
+                <div style="font-size:0.72rem;font-weight:bold;color:#7a654a;">CHAIN SLOT ${idx + 1}</div>
+                <div style="font-weight:bold;font-size:0.9rem;">${ch ? `${ch.icon} ${ch.name}` : 'Empty Chain Slot'}</div>
+                <div class="muted" style="font-size:0.76rem;">${ch ? ch.desc : 'Master any class (100 XP) and equip its passive here.'}</div>
+              </div>
+              ${ch ? `<button class="btn" data-hc-clear-chain="${idx}" style="padding:4px 9px;font-size:0.74rem;">Clear</button>` : ''}
+            </div>
+          `;
+        }).join('');
+
+        const chainRows = sum.classes.map((c) => {
+          const ch = c.chain;
+          const slot0 = sum.equippedChains[0] === ch.id;
+          const slot1 = sum.equippedChains[1] === ch.id;
+          const btns = c.isMastered
+            ? `<div style="display:flex;gap:5px;flex-shrink:0;">
+                <button class="btn ${slot0 ? 'btn-primary' : ''}" data-hc-chain-slot="0" data-hc-chain-id="${ch.id}" style="padding:4px 8px;font-size:0.74rem;">${slot0 ? '✓ Slot 1' : 'Slot 1'}</button>
+                <button class="btn ${slot1 ? 'btn-primary' : ''}" data-hc-chain-slot="1" data-hc-chain-id="${ch.id}" style="padding:4px 8px;font-size:0.74rem;">${slot1 ? '✓ Slot 2' : 'Slot 2'}</button>
+               </div>`
+            : `<span class="muted" style="font-size:0.74rem;flex-shrink:0;">🔒 ${c.xp}/${c.maxXp} XP</span>`;
+          return `
+            <div style="padding:8px 10px;border-radius:9px;border:1.5px solid ${c.isMastered ? c.color : '#dec99c'};background:${c.isMastered ? '#fffdf6' : '#f5efe0'};display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;">
+              <div>
+                <b>${ch.icon} ${ch.name}</b> <span class="muted" style="font-size:0.74rem;">(from ${c.icon} ${c.name})</span><br>
+                <small style="color:#5b4a38;">${ch.desc}</small>
+              </div>
+              ${btns}
+            </div>
+          `;
+        }).join('');
+
+        el.hcBody.innerHTML = `
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">${slotCards}</div>
+          <div class="muted" style="font-size:0.76rem;margin-bottom:6px;"><b>All 9 Shareable Class Chain Abilities</b> (Mix Light &amp; Dark passives freely!):</div>
+          ${chainRows}
+        `;
+
+        el.hcBody.querySelectorAll('[data-hc-clear-chain]').forEach((btn) => {
+          btn.onclick = () => {
+            LandMake.equipClassChainAbility(state, Number(btn.dataset.hcClearChain), null);
+            audio.playSwap();
+            renderHomeHub();
+            renderTopStatus();
+            autoSave();
+            renderHeroClassesModal();
+          };
+        });
+        el.hcBody.querySelectorAll('[data-hc-chain-slot]').forEach((btn) => {
+          btn.onclick = () => {
+            const slotIdx = Number(btn.dataset.hcChainSlot);
+            const chId = btn.dataset.hcChainId;
+            const res = LandMake.equipClassChainAbility(state, slotIdx, chId);
+            if (res.ok) {
+              audio.playResonance();
+              showToast(`🔗 Equipped ${res.chain.icon} ${res.chain.name} in Chain Slot ${slotIdx + 1}!`);
+              renderHomeHub();
+              renderTopStatus();
+              autoSave();
+              renderHeroClassesModal();
+            } else {
+              showToast(res.reason);
+            }
+          };
+        });
+      } else {
+        const msRows = sum.milestones.map((m) => `
+          <div style="padding:10px 12px;border-radius:10px;border:2px solid ${m.unlocked ? '#2f9e44' : '#d5bd8a'};background:${m.unlocked ? '#ebfbee' : '#fffdf6'};margin-bottom:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <b>${m.icon} ${m.title}</b>
+              <span style="font-size:0.76rem;font-weight:bold;color:${m.unlocked ? '#2b8a3e' : '#7a654a'};">${m.unlocked ? '✓ ACTIVE' : `${sum.mastered.length}/${m.reqMastered} Mastered`}</span>
+            </div>
+            <div class="muted" style="font-size:0.78rem;margin-top:3px;">${m.desc}</div>
+          </div>
+        `).join('');
+        el.hcBody.innerHTML = `
+          <div style="font-size:0.82rem;margin-bottom:8px;">Fight battles with any equipped class to earn <b>Class XP</b> (100 XP = Mastered). Mastery Milestones stack permanently across all classes!</div>
+          ${msRows}
+        `;
+      }
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openHeroClassesModal(tab) {
+    if (!el.heroClassesModal || !HeroClasses) return;
+    if (tab) hcActiveTab = tab;
+    closeAllOverlayModalsForCombat(el.heroClassesModal);
+    audio.playSwap();
+    renderHeroClassesModal();
+    el.heroClassesModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeHeroClassesModal() {
+    if (!el.heroClassesModal || el.heroClassesModal.classList.contains('hidden')) return;
+    el.heroClassesModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeHub();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnHeroClasses) el.btnHeroClasses.onclick = () => openHeroClassesModal('tree');
+  if (el.btnHcClose) el.btnHcClose.onclick = () => closeHeroClassesModal();
   if (el.btnTmStipend) {
     el.btnTmStipend.onclick = () => {
       const res = LandMake.claimMuseumVisitorStipend(state);
@@ -6135,6 +6437,18 @@
         audio.playTitleUnlock();
       }
     }
+    if (HeroClasses && LandMake.recordClassBattleXp && activeEncounterArtifactId !== 'custom_sandbox' && activeEncounterArtifactId !== 'home_sparring_dojo') {
+      const hasBossKill = activeCombat.defeatedCounts
+        ? Object.keys(activeCombat.defeatedCounts).some((k) => Schemas.ENEMIES[k] && Schemas.ENEMIES[k].isBoss && activeCombat.defeatedCounts[k] > 0)
+        : false;
+      const gradeObj = activeCombat.getBattleGrade ? activeCombat.getBattleGrade() : null;
+      const classXpGain = (hasBossKill ? 40 : 25) + (gradeObj && String(gradeObj.grade).includes('S') ? 5 : 0);
+      const clsRes = LandMake.recordClassBattleXp(state, classXpGain);
+      if (clsRes && clsRes.newlyMastered) {
+        if (audio && audio.playTrophy) audio.playTrophy();
+        showToast(`🌟 CLASS MASTERED: ${clsRes.cls.icon} ${clsRes.cls.name} — Unlocked Chain: ${clsRes.cls.chain.icon} ${clsRes.cls.chain.name}!`);
+      }
+    }
     const victoryTelHtml =
       CombatTelemetry && activeCombat && typeof activeCombat.getVictoryTelemetrySummary === 'function'
         ? CombatTelemetry.formatVictoryTelemetryHtml(activeCombat.getVictoryTelemetrySummary())
@@ -6606,6 +6920,9 @@
     }
     if (activeEncounterArtifactId === 'endless_mana_spire' && activeCombat) {
       const res = LandMake.recordEndlessProgress(state, activeCombat.endlessFloor, activeCombat.collectedLoot, activeCombat.defeatedCounts);
+      if (HeroClasses && LandMake.recordClassBattleXp && activeCombat.endlessFloor > 1) {
+        LandMake.recordClassBattleXp(state, Math.min(100, (activeCombat.endlessFloor - 1) * 15));
+      }
       const dailySpireRes = activeCombat.dailySeedKey
         ? LandMake.recordDailySpireResult(state, activeCombat.endlessFloor, activeCombat.dailySeedKey)
         : null;
@@ -6661,6 +6978,9 @@
     stopCombatLoop();
     if (activeEncounterArtifactId === 'endless_mana_spire' && activeCombat && activeCombat.endlessFloor > 1) {
       const res = LandMake.recordEndlessProgress(state, activeCombat.endlessFloor, activeCombat.collectedLoot, activeCombat.defeatedCounts);
+      if (HeroClasses && LandMake.recordClassBattleXp) {
+        LandMake.recordClassBattleXp(state, Math.min(100, (activeCombat.endlessFloor - 1) * 15));
+      }
       if (activeCombat.dailySeedKey) {
         LandMake.recordDailySpireResult(state, activeCombat.endlessFloor, activeCombat.dailySeedKey);
       }
@@ -12246,6 +12566,7 @@
       if (target === 'audio_studio') { openAudioStudioModal('mixer'); return; }
       if (target === 'photo_studio') { openPhotoStudioModal('compose'); return; }
       if (target === 'treasure_museum') { switchScreen('home'); openTreasureMuseumModal('all'); return; }
+      if (target === 'hero_classes') { switchScreen('home'); openHeroClassesModal('tree'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -12817,6 +13138,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.heroClassesModal && !el.heroClassesModal.classList.contains('hidden')) {
+        closeHeroClassesModal();
+        return;
+      }
       if (el.treasureMuseumModal && !el.treasureMuseumModal.classList.contains('hidden')) {
         closeTreasureMuseumModal();
         return;
@@ -13206,6 +13531,7 @@
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
         if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft && el.modal && !el.modal.classList.contains('hidden')) return 'modal';
+        if (el.heroClassesModal && !el.heroClassesModal.classList.contains('hidden')) return 'pause';
         if (el.treasureMuseumModal && !el.treasureMuseumModal.classList.contains('hidden')) return 'pause';
         if (el.loreCompendiumModal && !el.loreCompendiumModal.classList.contains('hidden')) return 'pause';
         if (el.photoStudioModal && !el.photoStudioModal.classList.contains('hidden')) return 'pause';
@@ -13248,7 +13574,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.treasureMuseumModal && !el.treasureMuseumModal.classList.contains('hidden')) closeTreasureMuseumModal();
+        if (el.heroClassesModal && !el.heroClassesModal.classList.contains('hidden')) closeHeroClassesModal();
+        else if (el.treasureMuseumModal && !el.treasureMuseumModal.classList.contains('hidden')) closeTreasureMuseumModal();
         else if (el.loreCompendiumModal && !el.loreCompendiumModal.classList.contains('hidden')) closeLoreCompendiumModal();
         else if (el.photoStudioModal && !el.photoStudioModal.classList.contains('hidden')) closePhotoStudioModal();
         else if (el.companionTacticsModal && !el.companionTacticsModal.classList.contains('hidden')) closeCompanionTacticsModal();

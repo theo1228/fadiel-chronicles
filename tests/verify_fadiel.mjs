@@ -72,6 +72,7 @@ for (const rel of [
   'data/star_forge.js',
   'data/hall_of_fame.js',
   'data/fishing_pier.js',
+  'data/hero_classes.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -118,6 +119,7 @@ const SkyshipFleet = sandbox.LOM.SkyshipFleet;
 const AlchemySatchel = sandbox.LOM.AlchemySatchel;
 const VillageTheater = sandbox.LOM.VillageTheater;
 const ConcertHall = sandbox.LOM.ConcertHall;
+const HeroClasses = sandbox.LOM.HeroClasses;
 const StarForge = sandbox.LOM.StarForge;
 const HallOfFame = sandbox.LOM.HallOfFame;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
@@ -6979,6 +6981,98 @@ check(
     slBackfilled.state.starlightSpentOther === 0 &&
     slBackfilled.state.starlightAscension.might === 0,
   'constellation_overflow_starlight_exchanges_astral_infusions_and_respec_safety'
+);
+
+// Feature test: Trials of Mana–Style Hero Class & Light/Dark Class Change System (9 Classes, Promotions via Coins & Starlight, Mastery, 2 Chain Slots, Build Loadouts, 2.5D Combat Procs, SVG Tree & Save v7)
+const hcState = LandMake.createInitialGameState();
+const hcInit = LandMake.summarizeHeroClasses(hcState);
+// Cannot unlock Tier 2 at Lv.1
+const hcEarlyUnlock = LandMake.unlockHeroClass(hcState, 'dawn_knight', 'coins');
+// Raise to Lv.15 with Spirit Coins + Starlight Points
+hcState.hero.level = 15;
+hcState.spiritCoins = 10;
+// Unlock Light path with Spirit Coins (Dawn Knight -> Grand Paladin -> Mana Sovereign)
+const hcDawn = LandMake.unlockHeroClass(hcState, 'dawn_knight', 'coins');
+const hcPaladin = LandMake.unlockHeroClass(hcState, 'grand_paladin', 'coins');
+const hcSov = LandMake.unlockHeroClass(hcState, 'mana_sovereign', 'coins');
+// Unlock Dark path using Starlight Points (Dusk Striker -> Eclipse Warlord)
+const hcStarsBefore = LandMake.getAvailableStarPoints(hcState).available;
+const hcDusk = LandMake.unlockHeroClass(hcState, 'dusk_striker', 'starlight');
+const hcWarlord = LandMake.unlockHeroClass(hcState, 'eclipse_warlord', 'starlight');
+const hcStarsAfter = LandMake.getAvailableStarPoints(hcState).available;
+// Master Eclipse Warlord & Mana Sovereign (100 Class XP each -> unlocks 2 Chain Abilities + Dual Disciple Milestone!)
+const hcXp1 = LandMake.recordClassBattleXp(hcState, 100); // Active is eclipse_warlord
+LandMake.equipHeroClass(hcState, 'mana_sovereign');
+const hcXp2 = LandMake.recordClassBattleXp(hcState, 100);
+// Mix Light & Dark Chain Abilities across Slot 1 & Slot 2!
+const hcCh0 = LandMake.equipClassChainAbility(hcState, 0, 'chain_eclipse_warlord');
+const hcCh1 = LandMake.equipClassChainAbility(hcState, 1, 'chain_mana_sovereign');
+const hcStatsSov = LandMake.getEffectiveHeroStats(hcState);
+const hcSvg = HeroClasses.buildClassTreeSvg(hcState, 'mana_sovereign', { LandMake });
+
+// Build Loadouts capture & restore active Hero Class + Chain Abilities!
+const hcBuildSave = LandMake.saveMasterBuildProfile(hcState, 'slot_1', { name: 'Light Sovereign' });
+LandMake.equipHeroClass(hcState, 'eclipse_warlord');
+LandMake.equipClassChainAbility(hcState, 1, null);
+const hcBuildLoad = LandMake.applyMasterBuildProfile(hcState, 'slot_1');
+const hcRestoredOk = hcState.heroClasses.activeClassId === 'mana_sovereign' && hcState.heroClasses.equippedChains[1] === 'chain_mana_sovereign';
+
+// Live 2.5D Combat: Mana Sovereign HP bonus, HUD snapshot & Sovereign Radiance Parry Trait proc!
+const hcFight = new Combat25D({
+  encounterId: 'whispering_woods_1',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, dominantElement: 'light' },
+  heroStats: hcStatsSov,
+  hero: hcState.hero,
+  corral: hcState.corral,
+  golem: hcState.golem,
+});
+const hcHudSnap = hcFight.getHeroClassHudSnapshot();
+hcFight.player.hp = Math.max(1, hcFight.player.maxHp - 40);
+const hcHpPreParry = hcFight.player.hp;
+hcFight._triggerHeroClassParryTrait(hcFight.player);
+const hcParryHealed = hcFight.player.hp === hcHpPreParry + 24 && hcFight.classBastionEmpowered === true;
+
+// Save Schema v7 round-trip & legacy backfill
+const hcSer = LandMake.serializeGameState(hcState);
+const hcDeser = LandMake.deserializeGameState(hcSer, { silent: true });
+const hcLegacyObj = JSON.parse(hcSer);
+delete hcLegacyObj.heroClasses;
+const hcBackfilled = LandMake.deserializeGameState(JSON.stringify(hcLegacyObj), { silent: true });
+
+check(
+  Boolean(hcInit) &&
+    hcInit.activeClass.id === 'mana_wanderer' &&
+    hcEarlyUnlock.ok === false &&
+    hcDawn.ok &&
+    hcPaladin.ok &&
+    hcSov.ok &&
+    hcDusk.ok &&
+    hcWarlord.ok &&
+    hcStarsBefore - hcStarsAfter === 3 && // 1 star (Dusk) + 2 stars (Warlord)
+    hcXp1.newlyMastered === true &&
+    hcXp2.newlyMastered === true &&
+    hcXp2.newlyClaimedMilestones.some((m) => m.id === 'class_initiate') &&
+    hcCh0.ok &&
+    hcCh1.ok &&
+    hcStatsSov.classBonusAtk === 25 && // 10 (Sov) + 6 (Titan Breaker) + 6 (Crown) + 3 (Dual Disciple)
+    hcStatsSov.classBossDmgPct >= 25 &&
+    hcSvg.includes('<svg') &&
+    hcSvg.includes('data-class-node="mana_sovereign"') &&
+    hcSvg.includes('data-class-node="astral_nemesis"') &&
+    hcBuildSave.ok &&
+    hcBuildLoad.ok &&
+    hcRestoredOk &&
+    Boolean(hcHudSnap) &&
+    hcHudSnap.label.includes('MANA SOVEREIGN') &&
+    hcHudSnap.label.includes('2 CHAINS') &&
+    hcFight.player.maxHp >= hcState.hero.maxHp + hcStatsSov.classBonusHp &&
+    hcParryHealed &&
+    hcDeser.ok &&
+    hcDeser.state.heroClasses.activeClassId === 'mana_sovereign' &&
+    hcDeser.state.heroClasses.mastered.length === 2 &&
+    hcBackfilled.ok &&
+    hcBackfilled.state.heroClasses.activeClassId === 'mana_wanderer',
+  'hero_classes_light_dark_tree_promotions_chains_loadouts_combat_procs_and_save_v7'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

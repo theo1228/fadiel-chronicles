@@ -100,6 +100,7 @@ const loadOrder = [
   'data/star_forge.js',
   'data/hall_of_fame.js',
   'data/fishing_pier.js',
+  'data/hero_classes.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -121,7 +122,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1172,6 +1173,32 @@ assertCheck(
     mainJsSrc.includes("target === 'treasure_museum'") &&
     gamepadUiSrc.includes('treasure-museum-modal'),
   'Fa\'Diel Artifact Museum & Grand Exhibition Hall parity (106 Exhibits / 6 Galleries, 3 Pedestals, SVG Hall, Stipend, Milestones, Save v7, UI & Gamepad)'
+);
+
+// 49. Trials of Mana–Style Hero Class & Light/Dark Class Change Parity Gate (9 Classes / 4 Tiers, Light & Dark Paths, 9 Chain Abilities / 2 Slots, 3 Milestones, SVG Tree, Combat Procs & HUD, Save v7, UI & Gamepad)
+assertCheck(
+  Boolean(HeroClasses) &&
+    HeroClasses.CLASS_MASTERY_XP === 100 &&
+    HeroClasses.MAX_EQUIPPED_CHAINS === 2 &&
+    Array.isArray(HeroClasses.HERO_CLASSES) &&
+    HeroClasses.HERO_CLASSES.length === 9 &&
+    HeroClasses.HERO_CLASSES.filter((c) => c.alignment === 'light').length === 4 &&
+    HeroClasses.HERO_CLASSES.filter((c) => c.alignment === 'dark').length === 4 &&
+    Array.isArray(HeroClasses.CLASS_MASTERY_MILESTONES) &&
+    HeroClasses.CLASS_MASTERY_MILESTONES.length === 3 &&
+    typeof HeroClasses.buildClassTreeSvg === 'function' &&
+    typeof HeroClasses.unlockHeroClass === 'function' &&
+    typeof HeroClasses.equipChainAbility === 'function' &&
+    saveSchemaSrc.includes('heroClasses') &&
+    combatJsSrc.includes('getHeroClassHudSnapshot') &&
+    combatJsSrc.includes('_triggerHeroClassParryTrait') &&
+    rendererJsSrc.includes('getHeroClassHudSnapshot') &&
+    indexHtml.includes('id="hero-classes-modal"') &&
+    indexHtml.includes('id="btn-hero-classes"') &&
+    mainJsSrc.includes('openHeroClassesModal') &&
+    mainJsSrc.includes("target === 'hero_classes'") &&
+    gamepadUiSrc.includes('hero-classes-modal'),
+  'Trials of Mana–Style Hero Class & Light/Dark Class Change parity (9 Classes / 4 Tiers, 2 Chain Slots, 3 Milestones, SVG Tree, Combat Procs & HUD, Save v7, UI & Gamepad)'
 );
 
 // Print summary
