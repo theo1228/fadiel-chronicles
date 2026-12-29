@@ -538,6 +538,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const sgModal = document.getElementById('spell-grimoire-modal');
+        if (sgModal && !sgModal.classList.contains('hidden')) return sgModal;
         const hcModal = document.getElementById('hero-classes-modal');
         if (hcModal && !hcModal.classList.contains('hidden')) return hcModal;
         const tmModal = document.getElementById('treasure-museum-modal');

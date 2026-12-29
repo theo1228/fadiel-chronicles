@@ -73,6 +73,7 @@ for (const rel of [
   'data/hall_of_fame.js',
   'data/fishing_pier.js',
   'data/hero_classes.js',
+  'data/spell_grimoire.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -120,6 +121,7 @@ const AlchemySatchel = sandbox.LOM.AlchemySatchel;
 const VillageTheater = sandbox.LOM.VillageTheater;
 const ConcertHall = sandbox.LOM.ConcertHall;
 const HeroClasses = sandbox.LOM.HeroClasses;
+const SpellGrimoire = sandbox.LOM.SpellGrimoire;
 const StarForge = sandbox.LOM.StarForge;
 const HallOfFame = sandbox.LOM.HallOfFame;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
@@ -7073,6 +7075,115 @@ check(
     hcBackfilled.ok &&
     hcBackfilled.state.heroClasses.activeClassId === 'mana_wanderer',
   'hero_classes_light_dark_tree_promotions_chains_loadouts_combat_procs_and_save_v7'
+);
+
+// Feature test: Elemental Spellweaving & 8-Spirit Combat Grimoire (8 Spells, Rank I->III via Essences/Coins, Hero Class Synergies, Spellweave Resonance + Thermal Shatter, Build Loadouts, SVG Wheel, 2.5D Combat & Save v7)
+const sgState = LandMake.createInitialGameState();
+const sgInit = LandMake.summarizeSpellGrimoire(sgState);
+// Default starter spell Wisp Solar Lance Rank I is unlocked & bound in Slot A, zero passive bloat at Lv.1
+const sgInitOk =
+  sgInit.bonuses.unlockedCount === 1 &&
+  sgInit.equippedSlots[0] === 'wisp_solar_lance' &&
+  sgInit.equippedSlots[1] === null &&
+  sgInit.bonuses.atkBonus === 0;
+
+// Unlock Sala Crimson Meteor (Essence+Gold) & Undine Tidal Surge (Spirit Coins), then upgrade Solar Lance to Rank II
+sgState.gold = 2000;
+sgState.spiritCoins = 12;
+sgState.spiritEssences = { wisp: 6, shade: 6, dryad: 6, aura: 6, sala: 6, gnome: 6, jinn: 6, undine: 6 };
+const sgSala = LandMake.upgradeOrUnlockSpell(sgState, 'sala_crimson_meteor', 'essence');
+const sgUndine = LandMake.upgradeOrUnlockSpell(sgState, 'undine_tidal_surge', 'coins');
+const sgWispR2 = LandMake.upgradeOrUnlockSpell(sgState, 'wisp_solar_lance', 'essence');
+const sgBind0 = LandMake.bindSpellSlot(sgState, 0, 'sala_crimson_meteor');
+const sgBind1 = LandMake.bindSpellSlot(sgState, 1, 'undine_tidal_surge');
+
+// Archmage Milestone 1 (3+ Spells Unlocked -> +3 Music Power, +5% ST Charge)
+const sgBonuses3 = SpellGrimoire.getSpellGrimoireBonuses(sgState);
+const sgMilestone1Ok = sgBonuses3.unlockedCount === 3 && sgBonuses3.instBonus === 3 && sgBonuses3.stMultBonus === 0.05;
+
+// Hero Class Synergies: Lumina Sage (-25% ST & +20% Power) vs Astral Nemesis (1.40x Spellweave Combo!)
+const sgBaseSala = SpellGrimoire.getSpellStatsAtRank(SpellGrimoire.SPELL_BY_ID.sala_crimson_meteor, 1, null);
+const sgSageSala = SpellGrimoire.getSpellStatsAtRank(SpellGrimoire.SPELL_BY_ID.sala_crimson_meteor, 1, 'lumina_sage');
+const sgAstralSala = SpellGrimoire.getSpellStatsAtRank(SpellGrimoire.SPELL_BY_ID.sala_crimson_meteor, 1, 'astral_nemesis');
+const sgClassSynergyOk =
+  sgSageSala.stCost < sgBaseSala.stCost &&
+  sgSageSala.powerMult > sgBaseSala.powerMult &&
+  sgAstralSala.spellweaveMult === 1.4 &&
+  sgBaseSala.spellweaveMult === 1.25;
+
+// Build Loadouts capture & restore active spellSlots
+const sgBuildSave = LandMake.saveMasterBuildProfile(sgState, 'slot_2', { name: 'Thermal Cataclysm Mage' });
+LandMake.bindSpellSlot(sgState, 0, 'wisp_solar_lance');
+LandMake.bindSpellSlot(sgState, 1, null);
+const sgBuildLoad = LandMake.applyMasterBuildProfile(sgState, 'slot_2');
+const sgLoadoutOk =
+  sgBuildSave.ok &&
+  sgBuildLoad.ok &&
+  sgState.spellGrimoire.equippedSlots[0] === 'sala_crimson_meteor' &&
+  sgState.spellGrimoire.equippedSlots[1] === 'undine_tidal_surge';
+
+// Live 2.5D Combat: Cast Slot A (Crimson Meteor -> primes Fire) then Slot B (Tidal Surge -> Spellweave Thermal Cataclysm + Thermal Shatter!)
+const sgFight = new Combat25D({
+  encounterId: 'whispering_woods_1',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, dominantElement: 'fire' },
+  heroStats: LandMake.getEffectiveHeroStats(sgState),
+  hero: sgState.hero,
+  corral: sgState.corral,
+  golem: sgState.golem,
+  spellGrimoire: sgState.spellGrimoire,
+});
+sgFight.player.st = 100;
+const sgTarget = sgFight.enemies[0];
+sgTarget.x = sgFight.player.x + 95;
+sgTarget.z = sgFight.player.z;
+sgTarget.hp = 500;
+sgTarget.maxHp = 500;
+const sgCast0 = sgFight.castSpellSlot(0);
+const sgCast1 = sgFight.castSpellSlot(1);
+const sgHudSnap = sgFight.getSpellGrimoireHudSnapshot();
+const sgSvg = SpellGrimoire.buildSpellwheelSvg(sgState, 'sala_crimson_meteor');
+
+// Save Schema v7 round-trip & legacy backfill
+const sgSer = LandMake.serializeGameState(sgState);
+const sgDeser = LandMake.deserializeGameState(sgSer, { silent: true });
+const sgLegacyObj = JSON.parse(sgSer);
+delete sgLegacyObj.spellGrimoire;
+const sgBackfilled = LandMake.deserializeGameState(JSON.stringify(sgLegacyObj), { silent: true });
+
+check(
+  sgInitOk &&
+    sgSala.ok &&
+    sgUndine.ok &&
+    sgWispR2.ok &&
+    sgWispR2.rank === 2 &&
+    sgBind0.ok &&
+    sgBind1.ok &&
+    sgMilestone1Ok &&
+    sgClassSynergyOk &&
+    sgLoadoutOk &&
+    sgCast0.ok &&
+    sgCast1.ok &&
+    sgCast1.isSpellweave === true &&
+    sgCast1.weavePair &&
+    sgCast1.weavePair.name === 'Thermal Cataclysm' &&
+    sgFight.stats.spellsCast === 2 &&
+    sgFight.stats.spellweavesTriggered === 1 &&
+    sgState.spellGrimoire.totalCasts === 2 &&
+    sgState.spellGrimoire.totalSpellweaves === 1 &&
+    sgFight.spellVfx.length >= 2 &&
+    Boolean(sgHudSnap) &&
+    sgHudSnap.slots.length === 2 &&
+    sgHudSnap.slots[0].cd > 0 &&
+    sgHudSnap.slots[1].cd > 0 &&
+    sgSvg.includes('<svg') &&
+    sgSvg.includes('data-spell-node="sala_crimson_meteor"') &&
+    sgSvg.includes('Thermal Cataclysm') &&
+    sgDeser.ok &&
+    sgDeser.state.spellGrimoire.ranks.wisp_solar_lance === 2 &&
+    sgDeser.state.spellGrimoire.equippedSlots[1] === 'undine_tidal_surge' &&
+    sgBackfilled.ok &&
+    sgBackfilled.state.spellGrimoire.equippedSlots[0] === 'wisp_solar_lance',
+  'spell_grimoire_8_spirits_ranks_class_synergies_spellweave_combat_vfx_loadouts_and_save_v7'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

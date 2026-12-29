@@ -101,6 +101,7 @@ const loadOrder = [
   'data/hall_of_fame.js',
   'data/fishing_pier.js',
   'data/hero_classes.js',
+  'data/spell_grimoire.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -122,7 +123,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1199,6 +1200,35 @@ assertCheck(
     mainJsSrc.includes("target === 'hero_classes'") &&
     gamepadUiSrc.includes('hero-classes-modal'),
   'Trials of Mana–Style Hero Class & Light/Dark Class Change parity (9 Classes / 4 Tiers, 2 Chain Slots, 3 Milestones, SVG Tree, Combat Procs & HUD, Save v7, UI & Gamepad)'
+);
+
+// 50. Elemental Spellweaving & 8-Spirit Combat Grimoire Parity Gate (8 Spells / Rank I-III, 2 Combat Slots, 6 Named Spellweave Pairs, 3 Archmage Milestones, SVG Wheel, 2.5D Casting/VFX/HUD, Save v7, UI & Gamepad)
+assertCheck(
+  Boolean(SpellGrimoire) &&
+    SpellGrimoire.MAX_RANK === 3 &&
+    SpellGrimoire.MAX_SLOTS === 2 &&
+    Array.isArray(SpellGrimoire.SPELLS) &&
+    SpellGrimoire.SPELLS.length === 8 &&
+    Array.isArray(SpellGrimoire.SPELLWEAVE_PAIRS) &&
+    SpellGrimoire.SPELLWEAVE_PAIRS.length === 6 &&
+    Array.isArray(SpellGrimoire.ARCHMAGE_MILESTONES) &&
+    SpellGrimoire.ARCHMAGE_MILESTONES.length === 3 &&
+    typeof SpellGrimoire.buildSpellwheelSvg === 'function' &&
+    typeof SpellGrimoire.upgradeOrUnlockSpell === 'function' &&
+    typeof SpellGrimoire.bindSpellSlot === 'function' &&
+    saveSchemaSrc.includes('spellGrimoire') &&
+    combatJsSrc.includes('castSpellSlot') &&
+    combatJsSrc.includes('getSpellGrimoireHudSnapshot') &&
+    rendererJsSrc.includes('_drawSpellVfx') &&
+    rendererJsSrc.includes('getSpellGrimoireHudSnapshot') &&
+    indexHtml.includes('id="spell-grimoire-modal"') &&
+    indexHtml.includes('id="btn-spell-grimoire"') &&
+    indexHtml.includes('id="btn-combat-spell0"') &&
+    indexHtml.includes('id="btn-combat-spell1"') &&
+    mainJsSrc.includes('openSpellGrimoireModal') &&
+    mainJsSrc.includes("target === 'spell_grimoire'") &&
+    gamepadUiSrc.includes('spell-grimoire-modal'),
+  'Elemental Spellweaving & 8-Spirit Combat Grimoire parity (8 Spells / Rank I-III, 2 Slots, 6 Pairs, 3 Milestones, SVG Wheel, 2.5D VFX/HUD, Save v7, UI & Gamepad)'
 );
 
 // Print summary

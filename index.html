@@ -897,7 +897,7 @@
       88% { opacity: 0.65; }
       100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
     }
-    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal, #guild-hall-modal, #pet-colosseum-modal, #home-estate-modal, #arcana-grimoire-modal, #skyship-fleet-modal, #alchemy-satchel-modal, #village-theater-modal, #concert-hall-modal, #star-forge-modal, #hall-of-fame-modal, #fishing-pier-modal, #build-workbench-modal, #seasonal-festivals-modal, #command-palette-modal, #audio-studio-modal, #map-blueprints-modal, #combo-trials-modal, #companion-tactics-modal, #photo-studio-modal, #lore-compendium-modal, #treasure-museum-modal, #hero-classes-modal {
+    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal, #guild-hall-modal, #pet-colosseum-modal, #home-estate-modal, #arcana-grimoire-modal, #skyship-fleet-modal, #alchemy-satchel-modal, #village-theater-modal, #concert-hall-modal, #star-forge-modal, #hall-of-fame-modal, #fishing-pier-modal, #build-workbench-modal, #seasonal-festivals-modal, #command-palette-modal, #audio-studio-modal, #map-blueprints-modal, #combo-trials-modal, #companion-tactics-modal, #photo-studio-modal, #lore-compendium-modal, #treasure-museum-modal, #hero-classes-modal, #spell-grimoire-modal {
       position: fixed;
       inset: 0;
       background: rgba(34, 24, 16, 0.68);
@@ -1146,6 +1146,7 @@
         <button id="btn-alchemy-satchel" class="btn btn-primary">🧪 Alchemy Satchel</button>
         <button id="btn-constellation" class="btn btn-primary">🌌 Constellation</button>
         <button id="btn-hero-classes" class="btn btn-primary">⚜ Class Sanctuary</button>
+        <button id="btn-spell-grimoire" class="btn btn-primary">🔮 Spell Grimoire</button>
         <button id="btn-home-estate" class="btn btn-primary">🏰 Home Estate</button>
         <button id="btn-skyship-fleet" class="btn btn-primary">⛵ Skyship Fleet</button>
         <button id="btn-fishing-pier" class="btn btn-primary">🎣 Fishing Pier</button>
@@ -1315,7 +1316,7 @@
     <canvas id="combat-canvas" width="960" height="480"></canvas>
     <div class="controls-strip">
       <div>
-        P1: <kbd>WASD</kbd> · Quick <kbd>J</kbd> / Heavy <kbd>K</kbd> (Guard-Break &amp; Cracked Walls) · ST <kbd>U</kbd> (Cycle <kbd>C</kbd>) · Ability Slots <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> (or <kbd>Space</kbd>/<kbd>N</kbd>/<kbd>L</kbd>/<kbd>M</kbd>) · Music <kbd>I</kbd> · Overdrive <kbd>F</kbd> · Unite <kbd>R</kbd> · Ring <kbd>Tab</kbd>
+        P1: <kbd>WASD</kbd> · Quick <kbd>J</kbd> / Heavy <kbd>K</kbd> (Guard-Break &amp; Cracked Walls) · ST <kbd>U</kbd> (Cycle <kbd>C</kbd>) · Ability Slots <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> (or <kbd>Space</kbd>/<kbd>N</kbd>/<kbd>L</kbd>/<kbd>M</kbd>) · Spells <kbd>6</kbd>/<kbd>7</kbd> · Music <kbd>I</kbd> · Overdrive <kbd>F</kbd> · Unite <kbd>R</kbd> · Ring <kbd>Tab</kbd>
         <span style="color:#6e5a47;">(Combine Abilities to 💡Spark Chains like Lunge+Jump → Dragon Dive! · Step on Pressure Plates &amp; break Cracked Walls for Secret Rooms! · P2: Arrows + <kbd>O</kbd>/<kbd>P</kbd>/<kbd>/</kbd>)</span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -1323,6 +1324,8 @@
         <button id="btn-ability-jump" class="btn">⬆ Slot 4 [4]</button>
         <button id="btn-cycle-st" class="btn btn-primary">★ Cycle ST [C]</button>
         <button id="btn-combat-deck" class="btn">⚡ Deck &amp; Feel</button>
+        <button id="btn-combat-spell0" class="btn btn-primary">🔮 Spell A [6]</button>
+        <button id="btn-combat-spell1" class="btn btn-primary">✨ Spell B [7]</button>
         <button id="btn-spirit-call" class="btn btn-primary">✨ Spirit Call [B]</button>
         <button id="btn-combat-overdrive" class="btn btn-primary">🔥 Overdrive [F]</button>
         <button id="btn-combat-unite" class="btn btn-primary">🌟 Unite [R]</button>
@@ -1969,6 +1972,21 @@
     </div>
   </div>
 
+  <!-- ELEMENTAL SPELLWEAVING & 8-SPIRIT COMBAT GRIMOIRE MODAL -->
+  <div id="spell-grimoire-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Elemental Spellweaving and 8-Spirit Combat Grimoire">
+    <div class="modal-card" style="max-width:920px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">🔮 Elemental Spellweaving &amp; 8-Spirit Combat Grimoire</h2>
+          <div id="sg-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button id="btn-sg-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <div id="sg-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px;"></div>
+      <div id="sg-body" style="max-height:60vh;overflow-y:auto;padding-right:4px;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -2012,7 +2030,8 @@
   <script src="src/data/hall_of_fame.js?v=81"></script>
   <script src="src/data/fishing_pier.js?v=83"></script>
   <script src="src/data/hero_classes.js?v=105"></script>
-  <script src="src/data/build_loadouts.js?v=105"></script>
+  <script src="src/data/spell_grimoire.js?v=106"></script>
+  <script src="src/data/build_loadouts.js?v=106"></script>
   <script src="src/data/overworld_oracle.js?v=85"></script>
   <script src="src/data/combat_telemetry.js?v=87"></script>
   <script src="src/data/seasonal_festivals.js?v=88"></script>
@@ -2024,19 +2043,19 @@
   <script src="src/data/photo_studio.js?v=96"></script>
   <script src="src/data/lore_compendium.js?v=97"></script>
   <script src="src/data/treasure_museum.js?v=99"></script>
-  <script src="src/data/command_palette.js?v=105"></script>
-  <script src="src/data/home_wings.js?v=105"></script>
-  <script src="src/data/save_schema.js?v=105"></script>
-  <script src="src/data/land_make.js?v=105"></script>
+  <script src="src/data/command_palette.js?v=106"></script>
+  <script src="src/data/home_wings.js?v=106"></script>
+  <script src="src/data/save_schema.js?v=106"></script>
+  <script src="src/data/land_make.js?v=106"></script>
   <script src="src/engine/asset_loader.js?v=52"></script>
   <script src="src/data/biome_audio.js?v=52"></script>
   <script src="src/engine/audio.js?v=100"></script>
   <script src="src/engine/difficulty_manager.js?v=55"></script>
   <script src="src/engine/companion_sync.js?v=52"></script>
-  <script src="src/engine/combat_25d.js?v=105"></script>
+  <script src="src/engine/combat_25d.js?v=106"></script>
   <script src="src/engine/sprites_lom.js?v=52"></script>
-  <script src="src/engine/renderer.js?v=105"></script>
-  <script src="src/engine/gamepad_ui.js?v=105"></script>
-  <script src="src/main.js?v=105"></script>
+  <script src="src/engine/renderer.js?v=106"></script>
+  <script src="src/engine/gamepad_ui.js?v=106"></script>
+  <script src="src/main.js?v=106"></script>
 </body>
 </html>

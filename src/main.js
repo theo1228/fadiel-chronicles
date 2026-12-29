@@ -43,6 +43,7 @@
   const LoreCompendium = window.LOM.LoreCompendium || null;
   const TreasureMuseum = window.LOM.TreasureMuseum || null;
   const HeroClasses = window.LOM.HeroClasses || null;
+  const SpellGrimoire = window.LOM.SpellGrimoire || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -78,7 +79,7 @@
 
   // Live Keyboard, Gamepad & Touch Input State for 2.5D Combat (P1 + Optional P2 Co-Op!)
   const keysDown = new Set();
-  const edgeActions = { light: false, heavy: false, heavyRelease: false, dash: false, backflip: false, jump: false, ability0: false, ability1: false, ability2: false, ability3: false, special: false, instrument: false, unite: false, overdrive: false, cheer: false, spiritCall: false };
+  const edgeActions = { light: false, heavy: false, heavyRelease: false, dash: false, backflip: false, jump: false, ability0: false, ability1: false, ability2: false, ability3: false, spell0: false, spell1: false, special: false, instrument: false, unite: false, overdrive: false, cheer: false, spiritCall: false };
   const p2EdgeActions = { light: false, heavy: false, dash: false };
   const touchState = { left: false, right: false, up: false, down: false, guard: false };
   let prevPadButtons = [];
@@ -284,6 +285,12 @@
     hcSummary: document.getElementById('hc-summary'),
     hcTabs: document.getElementById('hc-tabs'),
     hcBody: document.getElementById('hc-body'),
+    btnSpellGrimoire: document.getElementById('btn-spell-grimoire'),
+    spellGrimoireModal: document.getElementById('spell-grimoire-modal'),
+    btnSgClose: document.getElementById('btn-sg-close'),
+    sgSummary: document.getElementById('sg-summary'),
+    sgTabs: document.getElementById('sg-tabs'),
+    sgBody: document.getElementById('sg-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -370,6 +377,8 @@
     btnForgeCodex: document.getElementById('btn-forge-codex'),
     btnOrchardAlmanac: document.getElementById('btn-orchard-almanac'),
     btnCombatOverdrive: document.getElementById('btn-combat-overdrive'),
+    btnCombatSpell0: document.getElementById('btn-combat-spell0'),
+    btnCombatSpell1: document.getElementById('btn-combat-spell1'),
     btnSpiritCall: document.getElementById('btn-spirit-call'),
     btnCombatUnite: document.getElementById('btn-combat-unite'),
     btnPetCheer: document.getElementById('btn-pet-cheer'),
@@ -586,7 +595,7 @@
 
   function closeAllOverlayModalsForCombat(exceptModal = null) {
     const modals = [
-      el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
+      el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
       el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
       el.audioStudioModal, el.commandPaletteModal, el.seasonalFestivalsModal,
       el.buildWorkbenchModal, el.fishingPierModal, el.hallOfFameModal,
@@ -1870,6 +1879,7 @@
           storyGuest: LandMake.getStoryGuestProfile(state),
           orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -1900,6 +1910,7 @@
           storyGuest: LandMake.getStoryGuestProfile(state),
           orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -1930,6 +1941,7 @@
           storyGuest: LandMake.getStoryGuestProfile(state),
           orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -2591,6 +2603,16 @@
           clsSum.promotable.length > 0
             ? `⚜ ${ac.icon} ${ac.name} (${clsSum.promotable.length} PROMOTE!)`
             : `⚜ ${ac.icon} ${ac.name}${clsSum.isActiveMastered ? ' ★' : ` (${clsSum.activeXp}/${clsSum.maxXp})`}`;
+      }
+    }
+    if (el.btnSpellGrimoire && SpellGrimoire && LandMake.summarizeSpellGrimoire) {
+      const spSum = LandMake.summarizeSpellGrimoire(state);
+      if (spSum) {
+        const eqIcons = spSum.bonuses.equipped.filter(Boolean).map((s) => s.icon).join('') || '🔮';
+        el.btnSpellGrimoire.textContent =
+          spSum.upgradeableCount > 0
+            ? `🔮 Spells ${eqIcons} (${spSum.bonuses.unlockedCount}/8 · ${spSum.upgradeableCount} UPGRADE!)`
+            : `🔮 Spells ${eqIcons} (${spSum.bonuses.unlockedCount}/8)`;
       }
     }
     const curOutfit = Schemas.HERO_OUTFITS[state.hero.outfitId] || Schemas.HERO_OUTFITS.classic;
@@ -3771,6 +3793,7 @@
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -3786,7 +3809,7 @@
     if (!draft || !Array.isArray(draft.choices) || !activeCombat) return;
     closeAllOverlayModalsForCombat();
     keysDown.clear();
-    edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
+    edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.spell0 = edgeActions.spell1 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
     p2EdgeActions.light = p2EdgeActions.heavy = p2EdgeActions.dash = false;
     activeCombat.paused = true;
 
@@ -3876,7 +3899,7 @@
       if (el.combatView) el.combatView.classList.remove('hidden');
       closeAllOverlayModalsForCombat();
       keysDown.clear();
-      edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
+      edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.spell0 = edgeActions.spell1 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
       p2EdgeActions.light = p2EdgeActions.heavy = p2EdgeActions.dash = false;
       hideStoryModal();
       snapshotCombatGamepadState();
@@ -3909,6 +3932,7 @@
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -3934,6 +3958,7 @@
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
       spiritCoins: Math.max(2, state.spiritCoins || 0),
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -4540,6 +4565,7 @@
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
       spiritCoins: Math.max(2, state.spiritCoins || 0),
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -5676,6 +5702,263 @@
 
   if (el.btnHeroClasses) el.btnHeroClasses.onclick = () => openHeroClassesModal('tree');
   if (el.btnHcClose) el.btnHcClose.onclick = () => closeHeroClassesModal();
+
+  // ==================== ELEMENTAL SPELLWEAVING & 8-SPIRIT COMBAT GRIMOIRE MODAL ====================
+  let sgActiveTab = 'wheel';
+  let sgSelectedSpellId = 'wisp_solar_lance';
+
+  function renderSpellGrimoireModal() {
+    if (!el.spellGrimoireModal || !SpellGrimoire || !LandMake.summarizeSpellGrimoire) return;
+    const sum = LandMake.summarizeSpellGrimoire(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+    const activeCls = HeroClasses && b.activeClassId && HeroClasses.CLASS_BY_ID[b.activeClassId];
+    const isLightCaster = b.activeClassId === 'lumina_sage' || b.activeClassId === 'mana_sovereign';
+    const isAstral = b.activeClassId === 'astral_nemesis';
+    const clsNote = isLightCaster
+      ? `<span style="color:#b45309;font-weight:bold;">✨ ${activeCls.icon} ${activeCls.name} Synergy: -25% ST Cost &amp; +20% Spell Power!</span>`
+      : isAstral
+        ? `<span style="color:#6d28d9;font-weight:bold;">🌌 ${activeCls.icon} ${activeCls.name} Synergy: +40% Spellweave Combo Bonus &amp; +15% Spell Power!</span>`
+        : `<span class="muted">Tip: Ascend to Lumina Sage / Mana Sovereign (-25% ST, +20% Power) or Astral Nemesis (+40% Spellweave!)</span>`;
+
+    if (el.sgSummary) {
+      el.sgSummary.innerHTML =
+        `Unlocked: <b>${b.unlockedCount}/${b.totalSpells}</b> · Mastered (Rank III): <b>${b.masteredCount}/${b.totalSpells}</b> · ` +
+        `Casts: <b>${sum.totalCasts}</b> · Spellweaves: <b>${sum.totalSpellweaves}</b> · ` +
+        `Gold: <b>${state.gold || 0}g</b> · Coins: <b>${state.spiritCoins || 0} 🪙</b><br>${clsNote}`;
+    }
+
+    if (el.sgTabs) {
+      const tabs = [
+        { id: 'wheel', label: `🔮 8-Spirit Spellwheel${sum.upgradeableCount > 0 ? ` (${sum.upgradeableCount}★)` : ''}` },
+        { id: 'pairs', label: `✨ Spellweave Pairs (${SpellGrimoire.SPELLWEAVE_PAIRS.length})` },
+        { id: 'milestones', label: `🏆 Archmage Mastery (${sum.milestones.filter((m) => m.unlocked).length}/3)` },
+      ];
+      el.sgTabs.innerHTML = tabs.map((t) =>
+        `<button class="btn${sgActiveTab === t.id ? ' btn-primary' : ''}" data-sg-tab="${t.id}" style="font-size:0.78rem;padding:5px 10px;">${t.label}</button>`
+      ).join('');
+      el.sgTabs.querySelectorAll('[data-sg-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          sgActiveTab = btn.dataset.sgTab;
+          audio.playSwap();
+          renderSpellGrimoireModal();
+        };
+      });
+    }
+
+    if (!el.sgBody) return;
+
+    if (sgActiveTab === 'wheel') {
+      const selSpell = sum.spells.find((s) => s.id === sgSelectedSpellId) || sum.spells[0];
+      sgSelectedSpellId = selSpell.id;
+      const svgHtml = SpellGrimoire.buildSpellwheelSvg(state, sgSelectedSpellId);
+
+      const slotCards = [0, 1].map((idx) => {
+        const eq = b.equipped[idx];
+        const keyHint = idx === 0 ? '[6] / LB+X' : '[7] / LB+Y';
+        return `
+          <div style="padding:8px 10px;border-radius:10px;border:2px solid ${eq ? eq.color : '#d5bd8a'};background:${eq ? '#fffdf2' : '#f5efe0'};display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <div>
+              <div style="font-size:0.7rem;font-weight:bold;color:#7a654a;">COMBAT SLOT ${idx === 0 ? 'A' : 'B'} · ${keyHint}</div>
+              <div style="font-weight:bold;font-size:0.86rem;">${eq ? `${eq.icon} ${eq.name} <small>(Rk ${eq.rank})</small>` : 'Empty Spell Slot'}</div>
+              <div class="muted" style="font-size:0.72rem;">${eq ? `${eq.stCost} ST · ${eq.cooldown}s CD · ${eq.powerMult}x Power` : 'Select an unlocked spell below and bind it.'}</div>
+            </div>
+            ${eq ? `<button class="btn" data-sg-clear-slot="${idx}" style="padding:3px 8px;font-size:0.72rem;">Clear</button>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      const rankStars = selSpell.unlocked ? '★'.repeat(selSpell.rank) + '☆'.repeat(SpellGrimoire.MAX_RANK - selSpell.rank) : '🔒 Locked';
+      const getSpiritLabel = (sid) =>
+        (Schemas.MANA_SPIRIT_META && Schemas.MANA_SPIRIT_META[sid] && Schemas.MANA_SPIRIT_META[sid].name) ||
+        (sid ? sid[0].toUpperCase() + sid.slice(1) : 'Mana');
+      const selSpiritName = getSpiritLabel(selSpell.spiritId);
+      const essHave = (state.spiritEssences && state.spiritEssences[selSpell.spiritId]) || 0;
+      const nextAction = selSpell.mastered
+        ? '<span style="color:#2b8a3e;font-weight:bold;font-size:0.8rem;">👑 MAX RANK III MASTERED</span>'
+        : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+            <button class="btn ${selSpell.canPayEssence ? 'btn-primary' : ''}" data-sg-upgrade-ess="${selSpell.id}" ${selSpell.canPayEssence ? '' : 'disabled'} style="font-size:0.75rem;padding:5px 10px;">
+              ${selSpell.unlocked ? `⬆ Rank ${selSpell.rank + 1}` : '✨ Unlock'} (${selSpell.nextCost.essences} ${selSpiritName} Essence [${essHave}] + ${selSpell.nextCost.gold}g)
+            </button>
+            <button class="btn ${selSpell.canPayCoins ? 'btn-primary' : ''}" data-sg-upgrade-coins="${selSpell.id}" ${selSpell.canPayCoins ? '' : 'disabled'} style="font-size:0.75rem;padding:5px 10px;">
+              🪙 ${selSpell.unlocked ? `Rank ${selSpell.rank + 1}` : 'Unlock'} (${selSpell.nextCost.coins} Coins)
+            </button>
+          </div>`;
+
+      const bindBtns = selSpell.unlocked
+        ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;">
+            <button class="btn ${selSpell.slotIndex === 0 ? 'btn-primary' : ''}" data-sg-bind-slot="0" data-sg-spell="${selSpell.id}" style="font-size:0.75rem;padding:4px 10px;">${selSpell.slotIndex === 0 ? '✓ Bound to Slot A [6]' : 'Bind Slot A [6]'}</button>
+            <button class="btn ${selSpell.slotIndex === 1 ? 'btn-primary' : ''}" data-sg-bind-slot="1" data-sg-spell="${selSpell.id}" style="font-size:0.75rem;padding:4px 10px;">${selSpell.slotIndex === 1 ? '✓ Bound to Slot B [7]' : 'Bind Slot B [7]'}</button>
+          </div>`
+        : '';
+
+      const quickList = sum.spells.map((sp) => {
+        const isSel = sp.id === selSpell.id;
+        const slotLbl = sp.slotIndex === 0 ? ' [A]' : sp.slotIndex === 1 ? ' [B]' : '';
+        return `<button class="btn${isSel ? ' btn-primary' : ''}" data-sg-select="${sp.id}" style="font-size:0.74rem;padding:4px 8px;border-color:${sp.unlocked ? sp.color : '#cbb68c'};">${sp.icon} ${getSpiritLabel(sp.spiritId)}${sp.unlocked ? ` R${sp.rank}` : ' 🔒'}${slotLbl}${sp.canUpgrade ? ' ★' : ''}</button>`;
+      }).join('');
+
+      el.sgBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:9px;">${slotCards}</div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:9px;">${quickList}</div>
+        <div style="display:grid;grid-template-columns:minmax(260px,360px) 1fr;gap:12px;align-items:start;">
+          <div>${svgHtml}</div>
+          <div style="padding:11px 13px;border-radius:11px;border:2px solid ${selSpell.color};background:#fffdf6;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <b style="font-size:1.02rem;">${selSpell.icon} ${selSpell.name}</b>
+              <span style="font-size:0.8rem;font-weight:bold;color:#b45309;">${rankStars}</span>
+            </div>
+            <div class="muted" style="font-size:0.74rem;margin:2px 0 6px;">Spirit: <b>${selSpiritName}</b> · Role: <b>${selSpell.role}</b> · Essence: <b>${selSpiritName}</b> (Have: ${essHave})</div>
+            <div style="font-size:0.82rem;margin-bottom:8px;">${selSpell.desc}</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;font-size:0.75rem;text-align:center;">
+              <div style="padding:5px;border-radius:7px;background:#f7eed9;"><b>${selSpell.computed.stCost} ST</b><br><span class="muted">Cost</span></div>
+              <div style="padding:5px;border-radius:7px;background:#f7eed9;"><b>${selSpell.computed.cooldown}s</b><br><span class="muted">Cooldown</span></div>
+              <div style="padding:5px;border-radius:7px;background:#f7eed9;"><b>${selSpell.computed.powerMult}x</b><br><span class="muted">Power</span></div>
+            </div>
+            ${selSpell.computed.healAmt ? `<div style="font-size:0.76rem;color:#2b8a3e;margin-bottom:4px;">💚 Heals <b>+${selSpell.computed.healAmt} HP</b> to Hero &amp; Companion on cast.</div>` : ''}
+            ${selSpell.computed.invulnSec ? `<div style="font-size:0.76rem;color:#b45309;margin-bottom:4px;">🛡 Grants <b>${selSpell.computed.invulnSec}s</b> Golden Aegis invulnerability.</div>` : ''}
+            <div style="font-size:0.74rem;color:#6d28d9;margin-bottom:6px;">⚡ Chain into another Spell within 4s for <b>+${Math.round((selSpell.computed.spellweaveMult - 1) * 100)}% Spellweave Combo</b>!</div>
+            ${bindBtns}
+            ${nextAction}
+          </div>
+        </div>
+      `;
+
+      el.sgBody.querySelectorAll('[data-spell-node]').forEach((node) => {
+        node.onclick = () => {
+          sgSelectedSpellId = node.getAttribute('data-spell-node');
+          audio.playSwap();
+          renderSpellGrimoireModal();
+        };
+      });
+      el.sgBody.querySelectorAll('[data-sg-select]').forEach((btn) => {
+        btn.onclick = () => {
+          sgSelectedSpellId = btn.dataset.sgSelect;
+          audio.playSwap();
+          renderSpellGrimoireModal();
+        };
+      });
+      el.sgBody.querySelectorAll('[data-sg-clear-slot]').forEach((btn) => {
+        btn.onclick = () => {
+          LandMake.bindSpellSlot(state, Number(btn.dataset.sgClearSlot), null);
+          audio.playSwap();
+          autoSave();
+          renderHomeHub();
+          renderSpellGrimoireModal();
+        };
+      });
+      el.sgBody.querySelectorAll('[data-sg-bind-slot]').forEach((btn) => {
+        btn.onclick = () => {
+          const slotIdx = Number(btn.dataset.sgBindSlot);
+          const res = LandMake.bindSpellSlot(state, slotIdx, btn.dataset.sgSpell);
+          if (res.ok) {
+            audio.playResonance();
+            showToast(`🔮 Bound ${res.spell.icon} ${res.spell.name} to Slot ${slotIdx === 0 ? 'A [6]' : 'B [7]'}!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderSpellGrimoireModal();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+      const wireUpgrade = (attr, mode) => {
+        el.sgBody.querySelectorAll(`[${attr}]`).forEach((btn) => {
+          btn.onclick = () => {
+            const res = LandMake.upgradeOrUnlockSpell(state, btn.getAttribute(attr), mode);
+            if (res.ok) {
+              audio.playVictory();
+              showToast(`🔮 ${res.spell.icon} ${res.spell.name} ${res.rank === 1 ? 'UNLOCKED' : `upgraded to Rank ${res.rank}`}!`);
+              autoSave();
+              renderHomeHub();
+              renderTopStatus();
+              renderSpellGrimoireModal();
+            } else {
+              showToast(res.reason);
+            }
+          };
+        });
+      };
+      wireUpgrade('data-sg-upgrade-ess', 'essence');
+      wireUpgrade('data-sg-upgrade-coins', 'coins');
+    } else if (sgActiveTab === 'pairs') {
+      const slotA = sum.equippedSlots[0];
+      const slotB = sum.equippedSlots[1];
+      const activePair = SpellGrimoire.findSpellweavePair(slotA, slotB);
+      const pairRows = SpellGrimoire.SPELLWEAVE_PAIRS.map((p) => {
+        const spA = SpellGrimoire.SPELL_BY_ID[p.a];
+        const spB = SpellGrimoire.SPELL_BY_ID[p.b];
+        const isEq = activePair && activePair.name === p.name;
+        const canEquip = (state.spellGrimoire && state.spellGrimoire.ranks[p.a] >= 1) && (state.spellGrimoire && state.spellGrimoire.ranks[p.b] >= 1);
+        return `
+          <div style="padding:10px 12px;border-radius:10px;border:2px solid ${isEq ? p.color : '#d5bd8a'};background:${isEq ? '#fff9e6' : '#fffdf6'};margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <b>${p.icon} ${p.name}</b> ${isEq ? '<span style="color:#b45309;font-size:0.74rem;font-weight:bold;">★ EQUIPPED</span>' : ''}
+              <div style="font-size:0.76rem;margin-top:2px;">${spA.icon} <b>${spA.name}</b> + ${spB.icon} <b>${spB.name}</b></div>
+              <div class="muted" style="font-size:0.74rem;">${p.desc}</div>
+            </div>
+            ${canEquip
+              ? `<button class="btn ${isEq ? '' : 'btn-primary'}" data-sg-equip-pair-a="${p.a}" data-sg-equip-pair-b="${p.b}" style="font-size:0.74rem;padding:5px 10px;">${isEq ? '✓ Active Pair' : '⚡ Bind Pair A+B'}</button>`
+              : '<span class="muted" style="font-size:0.72rem;">Unlock both spells</span>'}
+          </div>
+        `;
+      }).join('');
+      el.sgBody.innerHTML = `
+        <div style="font-size:0.8rem;margin-bottom:8px;">Cast Slot A (<kbd>6</kbd> / <b>LB+X</b>) then Slot B (<kbd>7</kbd> / <b>LB+Y</b>) within <b>4.0 seconds</b> to trigger <b>Spellweave Resonance</b> (+25% power, or +40% as Astral Nemesis)!</div>
+        ${pairRows}
+      `;
+      el.sgBody.querySelectorAll('[data-sg-equip-pair-a]').forEach((btn) => {
+        btn.onclick = () => {
+          LandMake.bindSpellSlot(state, 0, btn.dataset.sgEquipPairA);
+          LandMake.bindSpellSlot(state, 1, btn.dataset.sgEquipPairB);
+          audio.playResonance();
+          showToast('✨ Spellweave Pair bound to Slots A [6] & B [7]!');
+          autoSave();
+          renderHomeHub();
+          renderSpellGrimoireModal();
+        };
+      });
+    } else {
+      const msRows = sum.milestones.map((m) => `
+        <div style="padding:10px 12px;border-radius:10px;border:2px solid ${m.unlocked ? '#2f9e44' : '#d5bd8a'};background:${m.unlocked ? '#ebfbee' : '#fffdf6'};margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b>${m.icon} ${m.title}</b>
+            <span style="font-size:0.76rem;font-weight:bold;color:${m.unlocked ? '#2b8a3e' : '#7a654a'};">${m.unlocked ? '✓ ACTIVE' : 'Locked'}</span>
+          </div>
+          <div class="muted" style="font-size:0.78rem;margin-top:3px;">${m.desc}</div>
+        </div>
+      `).join('');
+      el.sgBody.innerHTML = `
+        <div style="font-size:0.8rem;margin-bottom:8px;">Unlocking &amp; mastering Mana Spirit Spells permanently strengthens your Hero across all Lands, Spires, and Trials!</div>
+        ${msRows}
+      `;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openSpellGrimoireModal(tab) {
+    if (!el.spellGrimoireModal || !SpellGrimoire) return;
+    if (tab) sgActiveTab = tab;
+    closeAllOverlayModalsForCombat(el.spellGrimoireModal);
+    audio.playSwap();
+    renderSpellGrimoireModal();
+    el.spellGrimoireModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeSpellGrimoireModal() {
+    if (!el.spellGrimoireModal || el.spellGrimoireModal.classList.contains('hidden')) return;
+    el.spellGrimoireModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeHub();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnSpellGrimoire) el.btnSpellGrimoire.onclick = () => openSpellGrimoireModal('wheel');
+  if (el.btnSgClose) el.btnSgClose.onclick = () => closeSpellGrimoireModal();
   if (el.btnTmStipend) {
     el.btnTmStipend.onclick = () => {
       const res = LandMake.claimMuseumVisitorStipend(state);
@@ -5757,6 +6040,7 @@
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
       spiritCoins: state.spiritCoins || 0,
       activeAllyMode: state.activeAllyMode,
       instrumentTuning: state.instrumentTuning,
@@ -6127,6 +6411,7 @@
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -6237,9 +6522,17 @@
       if (edge(binds.light)) edgeActions.light = true;
       if (edge(binds.dash)) edgeActions.dash = true;
     }
-    if (edge(binds.heavy)) edgeActions.heavy = true;
-    if (released(binds.heavy)) edgeActions.heavyRelease = true;
-    if (edge(binds.instrument)) edgeActions.instrument = true;
+    if (guardHeld && edge(binds.heavy)) {
+      edgeActions.spell0 = true;
+    } else {
+      if (edge(binds.heavy)) edgeActions.heavy = true;
+      if (released(binds.heavy)) edgeActions.heavyRelease = true;
+    }
+    if (guardHeld && edge(binds.instrument)) {
+      edgeActions.spell1 = true;
+    } else if (edge(binds.instrument)) {
+      edgeActions.instrument = true;
+    }
     if (edge(binds.unite)) edgeActions.unite = true;
     if (edge(binds.special)) edgeActions.special = true;
     if (edge(binds.overdrive)) edgeActions.overdrive = true;
@@ -6318,7 +6611,7 @@
           (el.modal && !el.modal.classList.contains('hidden')) ||
           Boolean(activeCombat && activeCombat.pendingSpireDraft);
         if (isPausedModal) {
-          edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
+          edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.spell0 = edgeActions.spell1 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
           p2EdgeActions.light = p2EdgeActions.heavy = p2EdgeActions.dash = false;
           snapshotCombatGamepadState();
           renderer.render(activeCombat);
@@ -6363,6 +6656,8 @@
           ability1: edgeActions.ability1,
           ability2: edgeActions.ability2,
           ability3: edgeActions.ability3,
+          spell0: edgeActions.spell0,
+          spell1: edgeActions.spell1,
           special: edgeActions.special,
           instrument: edgeActions.instrument,
           unite: edgeActions.unite,
@@ -6371,7 +6666,7 @@
           spiritCall: edgeActions.spiritCall,
           p2: p2Input,
         });
-        edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
+        edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.spell0 = edgeActions.spell1 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = false;
         p2EdgeActions.light = p2EdgeActions.heavy = p2EdgeActions.dash = false;
 
         renderer.render(activeCombat);
@@ -7728,6 +8023,7 @@
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -7892,6 +8188,7 @@
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -7934,6 +8231,7 @@
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -8643,6 +8941,7 @@
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -9594,6 +9893,7 @@
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -11562,6 +11862,7 @@
       storyGuest: LandMake.getStoryGuestProfile(state),
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -12567,6 +12868,7 @@
       if (target === 'photo_studio') { openPhotoStudioModal('compose'); return; }
       if (target === 'treasure_museum') { switchScreen('home'); openTreasureMuseumModal('all'); return; }
       if (target === 'hero_classes') { switchScreen('home'); openHeroClassesModal('tree'); return; }
+      if (target === 'spell_grimoire') { switchScreen('home'); openSpellGrimoireModal('wheel'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -13038,6 +13340,23 @@
     };
   }
 
+  if (el.btnCombatSpell0) {
+    el.btnCombatSpell0.onclick = () => {
+      if (activeCombat) {
+        const res = activeCombat.castSpellSlot(0);
+        if (!res.ok) showToast(res.reason);
+      }
+    };
+  }
+  if (el.btnCombatSpell1) {
+    el.btnCombatSpell1.onclick = () => {
+      if (activeCombat) {
+        const res = activeCombat.castSpellSlot(1);
+        if (!res.ok) showToast(res.reason);
+      }
+    };
+  }
+
   el.btnSpiritCall.onclick = () => {
     if (activeCombat && !activeCombat.triggerSpiritSummon()) {
       const rem = activeCombat.spiritSummonCharges || 0;
@@ -13138,6 +13457,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.spellGrimoireModal && !el.spellGrimoireModal.classList.contains('hidden')) {
+        closeSpellGrimoireModal();
+        return;
+      }
       if (el.heroClassesModal && !el.heroClassesModal.classList.contains('hidden')) {
         closeHeroClassesModal();
         return;
@@ -13350,6 +13673,8 @@
         const res = activeCombat.useEquippedElixir();
         if (!res.ok) showToast(res.reason);
       }
+      if (e.code === 'Digit6') edgeActions.spell0 = true;
+      if (e.code === 'Digit7') edgeActions.spell1 = true;
       if (e.code === 'KeyN') edgeActions.backflip = true;
       if (e.code === 'KeyM') edgeActions.jump = true;
       if (e.code === 'KeyC' && activeCombat) activeCombat.cycleActiveST();
@@ -13531,6 +13856,7 @@
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
         if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft && el.modal && !el.modal.classList.contains('hidden')) return 'modal';
+        if (el.spellGrimoireModal && !el.spellGrimoireModal.classList.contains('hidden')) return 'pause';
         if (el.heroClassesModal && !el.heroClassesModal.classList.contains('hidden')) return 'pause';
         if (el.treasureMuseumModal && !el.treasureMuseumModal.classList.contains('hidden')) return 'pause';
         if (el.loreCompendiumModal && !el.loreCompendiumModal.classList.contains('hidden')) return 'pause';
@@ -13574,7 +13900,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.heroClassesModal && !el.heroClassesModal.classList.contains('hidden')) closeHeroClassesModal();
+        if (el.spellGrimoireModal && !el.spellGrimoireModal.classList.contains('hidden')) closeSpellGrimoireModal();
+        else if (el.heroClassesModal && !el.heroClassesModal.classList.contains('hidden')) closeHeroClassesModal();
         else if (el.treasureMuseumModal && !el.treasureMuseumModal.classList.contains('hidden')) closeTreasureMuseumModal();
         else if (el.loreCompendiumModal && !el.loreCompendiumModal.classList.contains('hidden')) closeLoreCompendiumModal();
         else if (el.photoStudioModal && !el.photoStudioModal.classList.contains('hidden')) closePhotoStudioModal();

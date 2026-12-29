@@ -205,6 +205,11 @@
       ? require('./hero_classes.js')
       : (root.LOM && root.LOM.HeroClasses) || null;
 
+  const SpellGrimoire =
+    typeof module !== 'undefined' && module.exports
+      ? require('./spell_grimoire.js')
+      : (root.LOM && root.LOM.SpellGrimoire) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -509,6 +514,12 @@
         equippedChains: [null, null],
         claimedMilestones: [],
         totalPromotions: 0,
+      },
+      spellGrimoire: SpellGrimoire ? SpellGrimoire.createDefaultSpellGrimoireState() : {
+        ranks: { wisp_solar_lance: 1 },
+        equippedSlots: ['wisp_solar_lance', null],
+        totalCasts: 0,
+        totalSpellweaves: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -2451,6 +2462,9 @@
     const classBonuses = HeroClasses && typeof HeroClasses.getHeroClassBonuses === 'function'
       ? HeroClasses.getHeroClassBonuses(state)
       : { activeClass: null, alignment: 'neutral', trait: null, equippedChains: [], atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, speedBonus: 0, stMultBonus: 0, instBonus: 0, parryBonus: 0, hpRegen: 0, lootBonusPct: 0, bossDmgPct: 0, unlockedCount: 1, masteredCount: 0, totalClasses: 9 };
+    const spellBonuses = SpellGrimoire && typeof SpellGrimoire.getSpellGrimoireBonuses === 'function'
+      ? SpellGrimoire.getSpellGrimoireBonuses(state)
+      : { unlockedCount: 1, masteredCount: 0, totalSpells: 8, activeClassId: null, atkBonus: 0, hpBonus: 0, instBonus: 0, stMultBonus: 0, bossDmgPct: 0, equipped: [null, null] };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2481,6 +2495,7 @@
       (festivalBonuses.atkBonus || 0) +
       (comboTrialBonuses.atkBonus || 0) +
       (classBonuses.atkBonus || 0) +
+      (spellBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2593,6 +2608,10 @@
       classBonusHp: classBonuses.hpBonus || 0,
       classBossDmgPct: classBonuses.bossDmgPct || 0,
       heroClassProfile: classBonuses,
+      spellBonusAtk: spellBonuses.atkBonus || 0,
+      spellBonusHp: spellBonuses.hpBonus || 0,
+      spellBossDmgPct: spellBonuses.bossDmgPct || 0,
+      spellGrimoireProfile: spellBonuses,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
@@ -2633,6 +2652,7 @@
         (1 + (festivalBonuses.stMultBonus || 0)) *
         (1 + (comboTrialBonuses.stMultBonus || 0)) *
         (1 + (classBonuses.stMultBonus || 0)) *
+        (1 + (spellBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -2655,7 +2675,7 @@
         (1 + (hofBonuses.speedBonus || 0)) *
         (1 + (classBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
-      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (classBonuses.instBonus || 0) + (guestAura.instBonus || 0),
+      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (classBonuses.instBonus || 0) + (spellBonuses.instBonus || 0) + (guestAura.instBonus || 0),
       dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (museumBonuses.lootBonusPct || 0) + (classBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (hofBonuses.parryBonus || 0) + (classBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + (estateBonuses.companionDmgPct || 0) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
@@ -3504,6 +3524,7 @@
         CompanionTactics,
         TreasureMuseum,
         HeroClasses,
+        SpellGrimoire,
       },
       options
     );
@@ -3610,6 +3631,25 @@
   function recordClassBattleXp(state, amount = 25) {
     if (!HeroClasses || typeof HeroClasses.recordClassBattleXp !== 'function') return null;
     return HeroClasses.recordClassBattleXp(state, amount);
+  }
+
+  function summarizeSpellGrimoire(state) {
+    if (!SpellGrimoire || typeof SpellGrimoire.summarizeSpellGrimoire !== 'function') return null;
+    return SpellGrimoire.summarizeSpellGrimoire(state);
+  }
+
+  function upgradeOrUnlockSpell(state, spellId, payWith = 'auto') {
+    if (!SpellGrimoire || typeof SpellGrimoire.upgradeOrUnlockSpell !== 'function') {
+      return { ok: false, reason: 'Spellweaving Grimoire unavailable.' };
+    }
+    return SpellGrimoire.upgradeOrUnlockSpell(state, spellId, payWith);
+  }
+
+  function bindSpellSlot(state, slotIdx, spellId) {
+    if (!SpellGrimoire || typeof SpellGrimoire.bindSpellSlot !== 'function') {
+      return { ok: false, reason: 'Spellweaving Grimoire unavailable.' };
+    }
+    return SpellGrimoire.bindSpellSlot(state, slotIdx, spellId);
   }
 
   function serializeState(state) {
@@ -4349,6 +4389,9 @@
     equipHeroClass,
     equipClassChainAbility,
     recordClassBattleXp,
+    summarizeSpellGrimoire,
+    upgradeOrUnlockSpell,
+    bindSpellSlot,
     getWorldCompletion,
     getEffectiveHeroStats,
     switchWeaponClass,

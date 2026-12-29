@@ -135,6 +135,7 @@
       HallOfFame: (deps && deps.HallOfFame) || lom.HallOfFame || null,
       FishingPier: (deps && deps.FishingPier) || lom.FishingPier || null,
       HeroClasses: (deps && deps.HeroClasses) || lom.HeroClasses || null,
+      SpellGrimoire: (deps && deps.SpellGrimoire) || lom.SpellGrimoire || null,
       getEffectiveHeroStats: (deps && deps.getEffectiveHeroStats) || (lom.LandMake && lom.LandMake.getEffectiveHeroStats) || null,
       evaluateResonances: (deps && deps.evaluateResonances) || (lom.LandMake && lom.LandMake.evaluateResonances) || null,
       switchWeaponClass: (deps && deps.switchWeaponClass) || (lom.LandMake && lom.LandMake.switchWeaponClass) || null,
@@ -155,7 +156,8 @@
         (eff.starForgeBossDmgPct || 0) +
         (eff.hofBossDmgPct || 0) +
         (eff.fishingBossDmgPct || 0) +
-        (eff.classBossDmgPct || 0)
+        (eff.classBossDmgPct || 0) +
+        (eff.spellBossDmgPct || 0)
       : 0;
     return {
       atk: eff ? eff.totalAtk : (state.hero && state.hero.baseAtk) || 14,
@@ -203,6 +205,9 @@
       heroClassChains: state.heroClasses && Array.isArray(state.heroClasses.equippedChains)
         ? state.heroClasses.equippedChains.slice(0, 2)
         : [null, null],
+      spellSlots: state.spellGrimoire && Array.isArray(state.spellGrimoire.equippedSlots)
+        ? state.spellGrimoire.equippedSlots.slice(0, 2)
+        : ['wisp_solar_lance', null],
     };
   }
 
@@ -381,6 +386,10 @@
         d.HeroClasses.equipChainAbility(state, 0, snap.heroClassChains[0] || null);
         d.HeroClasses.equipChainAbility(state, 1, snap.heroClassChains[1] || null);
       }
+    }
+    if (state.spellGrimoire && Array.isArray(snap.spellSlots) && d.SpellGrimoire && typeof d.SpellGrimoire.bindSpellSlot === 'function') {
+      d.SpellGrimoire.bindSpellSlot(state, 0, snap.spellSlots[0] || null);
+      d.SpellGrimoire.bindSpellSlot(state, 1, snap.spellSlots[1] || null);
     }
     appliedSystems += 1;
 

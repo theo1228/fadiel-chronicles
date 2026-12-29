@@ -65,13 +65,14 @@
     { id: 'btn-combo-trials', wing: 'arenas', label: 'Combo Trials' },
     { id: 'btn-sparring-dojo', wing: 'arenas', label: 'Sparring Dojo' },
 
-    // Forge & Arcana (6)
+    // Forge & Arcana (7)
     { id: 'btn-build-workbench', wing: 'forge', label: 'Build Workbench' },
     { id: 'btn-star-forge', wing: 'forge', label: 'Star-Forge' },
     { id: 'btn-arcana-grimoire', wing: 'forge', label: 'Arcana Grimoire' },
     { id: 'btn-alchemy-satchel', wing: 'forge', label: 'Alchemy Satchel' },
     { id: 'btn-constellation', wing: 'forge', label: 'Constellation' },
     { id: 'btn-hero-classes', wing: 'forge', label: 'Class Sanctuary' },
+    { id: 'btn-spell-grimoire', wing: 'forge', label: 'Spell Grimoire' },
 
     // Estate & Village (10)
     { id: 'btn-home-estate', wing: 'estate', label: 'Home Estate' },
@@ -222,6 +223,22 @@
             ? `${clsSum.promotable.length} Class Change Promotion${clsSum.promotable.length > 1 ? 's' : ''} ready!`
             : 'Mastered Chain Ability ready to equip in Class Sanctuary!';
           addBadge('btn-hero-classes', clsSum.badgeCount, hint);
+        }
+      } catch (_) {
+        // Optional dep fallback
+      }
+    }
+
+    // 2c. Forge: 8-Spirit Spellweaving Grimoire unlockable/upgradeable spells or empty Slot B
+    const SpellGrimoire = (deps && deps.SpellGrimoire) || lom.SpellGrimoire || null;
+    if (SpellGrimoire && typeof SpellGrimoire.summarizeSpellGrimoire === 'function') {
+      try {
+        const spSum = SpellGrimoire.summarizeSpellGrimoire(state);
+        if (spSum && spSum.badgeCount > 0) {
+          const hint = spSum.upgradeableCount > 0
+            ? `${spSum.upgradeableCount} Mana Spirit Spell${spSum.upgradeableCount > 1 ? 's' : ''} ready to learn/upgrade!`
+            : 'Bind a 2nd Spell in Slot B for Spellweave Combos!';
+          addBadge('btn-spell-grimoire', spSum.badgeCount, hint);
         }
       } catch (_) {
         // Optional dep fallback

@@ -286,6 +286,11 @@
       this.heroClassProfile = (this.heroStats && this.heroStats.heroClassProfile) || null;
       this.classTraitCd = 0;
       this.classBastionEmpowered = false;
+      this.spellGrimoireProfile = (this.heroStats && this.heroStats.spellGrimoireProfile) || null;
+      this.spellGrimoireState = opts.spellGrimoire || null;
+      this.spellSlotCds = [0, 0];
+      this.lastSpellCast = null;
+      this.spellVfx = [];
       this.sandboxOptions = (this.encounter && this.encounter.isSandbox && this.encounter.sandboxOptions) || null;
       this.starConduitCd = 0;
       this.alchemySatchel = opts.alchemySatchel || null;
@@ -391,7 +396,7 @@
       this.activeSTSlot = (this.heroState && this.heroState.activeSTSlot) || 0;
       this.activeSTId = (this.heroState && this.heroState.activeSTId) || null;
 
-      const classHpAdd = (this.heroStats && this.heroStats.classBonusHp) || 0;
+      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0);
       const baseHeroMaxHp = (this.heroState.maxHp || 100) + classHpAdd;
       const boonHeal = this.storyBoon && this.storyBoon.healPct
         ? Math.round(baseHeroMaxHp * this.storyBoon.healPct)
@@ -637,7 +642,7 @@
       this.ambientSpiritHarvested = false;
       this.companionSyncWindow = null;
       this.lastCompanionBark = null;
-      this.stats = { damageDealt: 0, peakHit: 0, critsLanded: 0, airJuggles: 0, shadowsteps: 0, propsSmashed: 0, reactionsTriggered: 0, spiritCallsUsed: 0, parriesLanded: 0, instrumentsPlayed: 0, uniteArtsUsed: 0, spiritsCharmed: 0, totalKills: 0, xpCrystalsCollected: 0, stSparksUnlocked: 0, companionSyncFollowUps: 0, jumiProcsTriggered: 0, awakenedFinishersUsed: 0 };
+      this.stats = { damageDealt: 0, peakHit: 0, critsLanded: 0, airJuggles: 0, shadowsteps: 0, propsSmashed: 0, reactionsTriggered: 0, spiritCallsUsed: 0, spellsCast: 0, spellweavesTriggered: 0, parriesLanded: 0, instrumentsPlayed: 0, uniteArtsUsed: 0, spiritsCharmed: 0, totalKills: 0, xpCrystalsCollected: 0, stSparksUnlocked: 0, companionSyncFollowUps: 0, jumiProcsTriggered: 0, awakenedFinishersUsed: 0 };
       this.manaSpirit =
         (this.tileModifiers.totalMana || 0) >= 3 || this.encounter.isBossRush || this.encounter.isBossRematch || (this.storyBoon && this.storyBoon.forceSpirit)
           ? {
@@ -1417,6 +1422,213 @@
       };
     }
 
+    getSpellGrimoireHudSnapshot() {
+      const prof = this.spellGrimoireProfile;
+      if (!prof || !Array.isArray(prof.equipped)) return null;
+      const slots = [0, 1].map((idx) => {
+        const sp = prof.equipped[idx] || null;
+        if (!sp) return null;
+        const cd = Math.max(0, Number(this.spellSlotCds[idx] || 0));
+        return {
+          slotIdx: idx,
+          id: sp.id,
+          name: sp.name,
+          icon: sp.icon,
+          color: sp.color,
+          rank: sp.rank || 1,
+          stCost: sp.stCost,
+          cd: Number(cd.toFixed(1)),
+          maxCd: sp.cooldown || 7,
+          ready: cd <= 0 && this.player && this.player.st >= sp.stCost,
+        };
+      });
+      if (!slots[0] && !slots[1]) return null;
+      const weaveRem = this.lastSpellCast
+        ? Math.max(0, 4.0 - ((this.time || 0) - this.lastSpellCast.time))
+        : 0;
+      return {
+        slots,
+        lastSpellId: weaveRem > 0 ? this.lastSpellCast.spellId : null,
+        weaveRem: Number(weaveRem.toFixed(1)),
+      };
+    }
+
+    castSpellSlot(slotIdx) {
+      if (this.status !== 'fighting' || this.paused) return { ok: false, reason: 'Not in active combat.' };
+      const idx = Number(slotIdx);
+      if (idx !== 0 && idx !== 1) return { ok: false, reason: 'Invalid spell slot.' };
+      const prof = this.spellGrimoireProfile;
+      const sp = prof && Array.isArray(prof.equipped) ? prof.equipped[idx] : null;
+      if (!sp) return { ok: false, reason: `Spell Slot ${idx === 0 ? 'A' : 'B'} is empty.` };
+      if ((this.spellSlotCds[idx] || 0) > 0) {
+        return { ok: false, reason: `${sp.name} recharging (${this.spellSlotCds[idx].toFixed(1)}s).` };
+      }
+      const p = this.player;
+      if (p.st < sp.stCost) {
+        return { ok: false, reason: `Need ${sp.stCost} ST to cast ${sp.name}.` };
+      }
+
+      p.st = Math.max(0, p.st - sp.stCost);
+      this.spellSlotCds[idx] = sp.cooldown || 7.0;
+      this.stats.spellsCast = (this.stats.spellsCast || 0) + 1;
+      if (this.spellGrimoireState) {
+        this.spellGrimoireState.totalCasts = (this.spellGrimoireState.totalCasts || 0) + 1;
+      }
+
+      // Check Spellweave Resonance Combo (chaining two distinct spells within 4.0s!)
+      const SG = root.LOM && root.LOM.SpellGrimoire;
+      const isSpellweave = Boolean(
+        this.lastSpellCast &&
+        this.lastSpellCast.spellId !== sp.id &&
+        ((this.time || 0) - this.lastSpellCast.time) <= 4.0
+      );
+      const weavePair = isSpellweave && SG && typeof SG.findSpellweavePair === 'function'
+        ? SG.findSpellweavePair(this.lastSpellCast.spellId, sp.id)
+        : null;
+      const weaveMult = isSpellweave ? (sp.spellweaveMult || 1.25) : 1.0;
+      if (isSpellweave) {
+        this.stats.spellweavesTriggered = (this.stats.spellweavesTriggered || 0) + 1;
+        if (this.spellGrimoireState) {
+          this.spellGrimoireState.totalSpellweaves = (this.spellGrimoireState.totalSpellweaves || 0) + 1;
+        }
+        this.lastSpellCast = null;
+      } else {
+        this.lastSpellCast = { spellId: sp.id, time: this.time || 0 };
+      }
+
+      const basePower = Math.round(((this.heroStats.totalAtk || 14) + (this.heroStats.instBonus || 0) * 0.85) * (sp.powerMult || 1.8) * weaveMult);
+      const living = this.enemies.filter((e) => e.hp > 0);
+      let targetX = clamp(p.x + p.facing * 180, ARENA.minX + 30, ARENA.maxX - 30);
+      let targetZ = p.z;
+      if (living.length > 0) {
+        let nearest = living[0];
+        let bestD = Infinity;
+        for (const e of living) {
+          const d = Math.hypot(e.x - p.x, e.z - p.z);
+          if (d < bestD) { bestD = d; nearest = e; }
+        }
+        targetX = nearest.x;
+        targetZ = nearest.z;
+      }
+
+      let hits = 0;
+      if (sp.id === 'wisp_solar_lance') {
+        for (const e of living) {
+          const ahead = (e.x - p.x) * p.facing >= -36;
+          if (ahead && Math.abs(e.z - p.z) <= 84) {
+            this._damageEnemy(e, basePower, p.facing, true, true, { isInstrument: true, spellElement: 'light' });
+            if (e.maxStagger > 0 && e.breakTimer <= 0) e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + Math.round(e.maxStagger * 0.22));
+            hits++;
+          }
+        }
+      } else if (sp.id === 'shade_eclipse_vortex') {
+        for (const e of living) {
+          const d = Math.hypot(e.x - targetX, e.z - targetZ);
+          if (d <= 220) {
+            e.x = clamp(e.x + (targetX - e.x) * 0.45, ARENA.minX + 20, ARENA.maxX - 20);
+            e.z = clamp(e.z + (targetZ - e.z) * 0.45, ARENA.minZ + 10, ARENA.maxZ - 10);
+            this._damageEnemy(e, basePower, p.facing, true, true, { isInstrument: true, spellElement: 'dark' });
+            hits++;
+          }
+        }
+      } else if (sp.id === 'dryad_mana_bloom') {
+        const healAmt = Math.round((sp.healAmt || 26) * weaveMult);
+        p.hp = Math.min(p.maxHp, p.hp + healAmt);
+        this._spawnFloatingText(p.x, p.z - 62, `🌿 +${healAmt} HP BLOOM!`, '#69db7c', true);
+        for (const e of living) {
+          if (Math.hypot(e.x - p.x, e.z - p.z) <= 195) {
+            this._damageEnemy(e, basePower, Math.sign(e.x - p.x) || p.facing, true, true, { isInstrument: true, spellElement: 'earth' });
+            hits++;
+          }
+        }
+      } else if (sp.id === 'aura_golden_aegis') {
+        p.invuln = Math.max(p.invuln || 0, (sp.invulnSec || 2.0) * (isSpellweave ? 1.25 : 1.0));
+        if (isSpellweave) p.st = Math.min(100, p.st + 12);
+        for (const e of living) {
+          if (Math.hypot(e.x - p.x, e.z - p.z) <= 210) {
+            this._damageEnemy(e, basePower, Math.sign(e.x - p.x) || p.facing, true, true, { breaksGuard: true, isInstrument: true, spellElement: 'light' });
+            if (e.maxStagger > 0 && e.breakTimer <= 0) e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + Math.round(e.maxStagger * 0.24));
+            hits++;
+          }
+        }
+      } else if (sp.id === 'sala_crimson_meteor') {
+        for (const e of living) {
+          if (Math.hypot(e.x - targetX, e.z - targetZ) <= 185) {
+            this._damageEnemy(e, basePower, p.facing, true, true, { breaksGuard: true, isInstrument: true, spellElement: 'fire' });
+            e.burnTimer = Math.max(e.burnTimer || 0, 4.0);
+            e.burnTick = 0.5;
+            e.primedElement = 'fire';
+            e.primedTimer = 5.5;
+            hits++;
+          }
+        }
+      } else if (sp.id === 'gnome_terra_fissure') {
+        this._checkShortcutWallHit(true, true, p.x + p.facing * 90, p.z, 170, 90);
+        for (const e of living) {
+          if (Math.hypot(e.x - p.x, e.z - p.z) <= 240) {
+            this._damageEnemy(e, basePower, Math.sign(e.x - p.x) || p.facing, true, true, { breaksGuard: true, isInstrument: true, spellElement: 'earth' });
+            if (e.maxStagger > 0 && e.breakTimer <= 0) {
+              e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + Math.round(e.maxStagger * 0.28));
+              if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
+            }
+            hits++;
+          }
+        }
+      } else if (sp.id === 'jinn_tempest_cyclone') {
+        for (const e of living) {
+          if (Math.hypot(e.x - targetX, e.z - targetZ) <= 210) {
+            if (!e.isBoss) {
+              e.vy = Math.max(e.vy || 0, 260);
+              e.y = Math.max(e.y || 0, 14);
+            }
+            e.primedElement = 'wind';
+            e.primedTimer = 5.0;
+            this._damageEnemy(e, basePower, p.facing, true, true, { isInstrument: true, spellElement: 'wind' });
+            hits++;
+          }
+        }
+      } else if (sp.id === 'undine_tidal_surge') {
+        for (const e of living) {
+          if (Math.abs(e.z - p.z) <= 130) {
+            const hadFire = e.primedElement === 'fire' || (e.burnTimer || 0) > 0;
+            const dmg = hadFire ? Math.round(basePower * 1.25) : basePower;
+            if (hadFire) {
+              this.stats.reactionsTriggered = (this.stats.reactionsTriggered || 0) + 1;
+              this._spawnFloatingText(e.x, e.z - 58, '💥 THERMAL SHATTER!', '#ff922b', true);
+            }
+            e.chillTimer = Math.max(e.chillTimer || 0, 3.5);
+            e.primedElement = 'water';
+            e.primedTimer = 5.0;
+            this._damageEnemy(e, dmg, p.facing, true, true, { isInstrument: true, spellElement: 'water' });
+            hits++;
+          }
+        }
+      }
+
+      this.spellVfx.push({
+        kind: sp.vfxKind || 'solar_beam',
+        x: (sp.vfxKind === 'eclipse_vortex' || sp.vfxKind === 'crimson_meteor' || sp.vfxKind === 'tempest_cyclone') ? targetX : p.x,
+        z: (sp.vfxKind === 'eclipse_vortex' || sp.vfxKind === 'crimson_meteor' || sp.vfxKind === 'tempest_cyclone') ? targetZ : p.z,
+        facing: p.facing || 1,
+        color: sp.color || '#ffe066',
+        accent: sp.accent || '#ffffff',
+        life: 0.72,
+        maxLife: 0.72,
+        isSpellweave,
+      });
+      if (this.spellVfx.length > 10) this.spellVfx.shift();
+
+      this._spawnBurst(targetX, targetZ, 22, sp.color || '#ffe066', isSpellweave ? 24 : 16);
+      this._addDirectionalShake(isSpellweave ? 9 : 6, p.facing, 0.25);
+      if (this.audio && this.audio.playInstrument) this.audio.playInstrument(sp.element || 'light');
+      if (this.onRumble) this.onRumble(isSpellweave ? 110 : 75, isSpellweave ? 0.55 : 0.35, 0.45);
+      const castBanner = isSpellweave && weavePair
+        ? `${weavePair.icon} SPELLWEAVE: ${weavePair.name.toUpperCase()}!`
+        : `${sp.icon} ${sp.name.toUpperCase()}!`;
+      this._spawnFloatingText(p.x, p.z - 76, castBanner, isSpellweave && weavePair ? weavePair.color : sp.color, true);
+      return { ok: true, spell: sp, hits, isSpellweave, weavePair, damage: basePower };
+    }
+
     _triggerHeroClassParryTrait(p) {
       const trait = this.heroClassProfile && this.heroClassProfile.trait;
       if (!trait || !p) return;
@@ -1447,6 +1659,7 @@
         this.awakeningProfile = newStats.awakeningProfile || null;
         this.starForgeProfile = newStats.starForgeProfile || null;
         this.heroClassProfile = newStats.heroClassProfile || this.heroClassProfile;
+        this.spellGrimoireProfile = newStats.spellGrimoireProfile || this.spellGrimoireProfile;
       }
       if (toastText) {
         this._spawnFloatingText(this.player.x, this.player.z - 54, toastText, '#ffe8a3', false);
@@ -4124,6 +4337,16 @@
           if (this.slashRibbons[i].life <= 0) this.slashRibbons.splice(i, 1);
         }
       }
+      if (this.spellVfx && this.spellVfx.length > 0) {
+        for (let i = this.spellVfx.length - 1; i >= 0; i--) {
+          this.spellVfx[i].life -= step;
+          if (this.spellVfx[i].life <= 0) this.spellVfx.splice(i, 1);
+        }
+      }
+      if (this.spellSlotCds) {
+        if (this.spellSlotCds[0] > 0) this.spellSlotCds[0] = Math.max(0, this.spellSlotCds[0] - step);
+        if (this.spellSlotCds[1] > 0) this.spellSlotCds[1] = Math.max(0, this.spellSlotCds[1] - step);
+      }
       if (this.shake > 0) this.shake = Math.max(0, this.shake - step * 32);
       if (this.zoomPulse > 0) this.zoomPulse = Math.max(0, this.zoomPulse - step * 0.24);
       if (this.petCheerCd > 0) this.petCheerCd = Math.max(0, this.petCheerCd - step);
@@ -4190,6 +4413,8 @@
       const inp = input || {};
       // Capture discrete presses even during hitstop so impacts never swallow gamepad/keyboard inputs!
       if (inp.spiritCall) this._bufferAction('spiritCall');
+      if (inp.spell0) this._bufferAction('spell0');
+      if (inp.spell1) this._bufferAction('spell1');
       if (inp.cheer) this._bufferAction('cheer');
       if (inp.overdrive) this._bufferAction('overdrive');
       if (inp.unite) this._bufferAction('unite');
@@ -4214,6 +4439,8 @@
 
       // Consume buffered actions in fixed priority order (each press fires at most once)
       if (this._hasBuffered('spiritCall') && this.triggerSpiritSummon()) this._consumeBuffered('spiritCall');
+      if (this._hasBuffered('spell0') && this.castSpellSlot(0).ok) this._consumeBuffered('spell0');
+      if (this._hasBuffered('spell1') && this.castSpellSlot(1).ok) this._consumeBuffered('spell1');
       if (this._hasBuffered('cheer') && this.triggerPetCheer()) this._consumeBuffered('cheer');
       if (this._hasBuffered('overdrive') && this.triggerOverdrive()) this._consumeBuffered('overdrive');
       if (this._hasBuffered('unite') && this.triggerUniteArt()) this._consumeBuffered('unite');
@@ -4838,7 +5065,7 @@
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
       // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert + Star-Forge + HoF Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0);
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
       }

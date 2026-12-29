@@ -160,6 +160,7 @@
       this._drawBiomeAtmosphere(ctx, combat);
       this._drawWeather(ctx, combat);
       this._drawSlashRibbons(ctx, combat);
+      this._drawSpellVfx(ctx, combat);
       this._drawParticles(ctx, combat.particles);
       this._drawFloatingTexts(ctx, combat.floatingTexts);
 
@@ -199,6 +200,93 @@
       }
 
       ctx.restore();
+    }
+
+    _drawSpellVfx(ctx, combat) {
+      const list = combat && combat.spellVfx;
+      if (!Array.isArray(list) || list.length === 0) return;
+      const reducedFlash = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
+      for (const fx of list) {
+        const t = Math.max(0, Math.min(1, fx.life / (fx.maxLife || 0.7)));
+        const prog = 1 - t;
+        const alpha = (reducedFlash ? 0.45 : 0.82) * t;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        if (fx.kind === 'solar_beam') {
+          const x0 = fx.x + fx.facing * 20;
+          const x1 = fx.facing > 0 ? this.w - 10 : 10;
+          const h = Math.max(4, (fx.isSpellweave ? 34 : 24) * t);
+          ctx.fillStyle = fx.color;
+          ctx.fillRect(Math.min(x0, x1), fx.z - 28 - h / 2, Math.abs(x1 - x0), h);
+          ctx.fillStyle = fx.accent;
+          ctx.fillRect(Math.min(x0, x1), fx.z - 28 - h * 0.25, Math.abs(x1 - x0), h * 0.5);
+        } else if (fx.kind === 'eclipse_vortex') {
+          const r = Math.max(8, (1 - prog * 0.55) * 95);
+          ctx.strokeStyle = fx.color;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.ellipse(fx.x, fx.z - 12, r, r * 0.42, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(42, 18, 72, 0.55)';
+          ctx.beginPath();
+          ctx.ellipse(fx.x, fx.z - 12, r * 0.65, r * 0.28, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (fx.kind === 'mana_bloom' || fx.kind === 'golden_aegis') {
+          const r = Math.max(10, 26 + prog * 115);
+          ctx.strokeStyle = fx.color;
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.ellipse(fx.x, fx.z - 8, r, r * 0.44, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = fx.accent;
+          ctx.globalAlpha = alpha * 0.28;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.z - 24, r * 0.52, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (fx.kind === 'crimson_meteor') {
+          const dropY = (1 - Math.min(1, prog * 2.2)) * 240;
+          const r = Math.max(8, 28 + prog * 70);
+          ctx.fillStyle = fx.color;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.z - 22 - dropY, 24 * t + 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = fx.accent;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.ellipse(fx.x, fx.z, r, r * 0.36, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (fx.kind === 'terra_fissure') {
+          const r = Math.max(12, 30 + prog * 130);
+          ctx.strokeStyle = fx.color;
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(fx.x - r, fx.z + 4);
+          ctx.lineTo(fx.x - r * 0.4, fx.z - 10);
+          ctx.lineTo(fx.x + r * 0.35, fx.z + 8);
+          ctx.lineTo(fx.x + r, fx.z - 6);
+          ctx.stroke();
+        } else if (fx.kind === 'tempest_cyclone') {
+          for (let ring = 0; ring < 3; ring++) {
+            const ry = fx.z - 10 - ring * 26 - prog * 18;
+            const rr = Math.max(8, (24 + ring * 18) * (0.7 + prog * 0.5));
+            ctx.strokeStyle = ring % 2 === 0 ? fx.color : fx.accent;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.ellipse(fx.x, ry, rr, rr * 0.34, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else if (fx.kind === 'tidal_surge') {
+          const waveX = fx.x + fx.facing * (prog * 360);
+          ctx.fillStyle = fx.color;
+          ctx.beginPath();
+          ctx.ellipse(waveX, fx.z - 18, 42, 74, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = fx.accent;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
 
     _drawSlashRibbons(ctx, combat) {
@@ -3890,6 +3978,43 @@
         ctx.font = 'bold 9.6px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(cLabel, pillX + pillW / 2, clsY + 13.5);
+        ctx.restore();
+      }
+
+      // Bottom-Left 8-Spirit Spellweaving Active Slots Strip ([6] / LB+X & [7] / LB+Y)
+      const spellHud = combat.getSpellGrimoireHudSnapshot ? combat.getSpellGrimoireHudSnapshot() : null;
+      if (spellHud && Array.isArray(spellHud.slots)) {
+        ctx.save();
+        const baseX = 14;
+        const baseY = this.h - 46;
+        spellHud.slots.forEach((sl, idx) => {
+          if (!sl) return;
+          const sx = baseX + idx * 176;
+          const sw = 168;
+          const sh = 32;
+          const weaveGlow = Boolean(spellHud.weaveRem > 0 && spellHud.lastSpellId && spellHud.lastSpellId !== sl.id && sl.ready);
+          ctx.fillStyle = sl.ready ? 'rgba(30, 22, 42, 0.90)' : 'rgba(28, 24, 24, 0.72)';
+          ctx.strokeStyle = weaveGlow ? '#ffe066' : sl.ready ? (sl.color || '#d9a441') : 'rgba(180,165,140,0.45)';
+          ctx.lineWidth = weaveGlow ? 2.4 : 1.5;
+          ctx.beginPath();
+          ctx.roundRect(sx, baseY, sw, sh, 9);
+          ctx.fill();
+          ctx.stroke();
+          if (sl.cd > 0 && sl.maxCd > 0) {
+            const pct = Math.max(0, Math.min(1, sl.cd / sl.maxCd));
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+            ctx.fillRect(sx + 2, baseY + sh - 5, (sw - 4) * (1 - pct), 3);
+          }
+          ctx.fillStyle = sl.ready ? '#fff9db' : '#b8ad9c';
+          ctx.font = 'bold 9.5px monospace';
+          ctx.textAlign = 'left';
+          const keyLbl = idx === 0 ? '[6]' : '[7]';
+          const rightLbl = sl.cd > 0 ? `${sl.cd}s` : `${sl.stCost}ST`;
+          ctx.fillText(`${keyLbl} ${sl.icon} ${sl.name.slice(0, 12)}`, sx + 7, baseY + 13.5);
+          ctx.fillStyle = weaveGlow ? '#ffe066' : sl.ready ? '#8ce99a' : '#ffa8a8';
+          ctx.font = 'bold 8.8px monospace';
+          ctx.fillText(weaveGlow ? `✨ WEAVE! (${spellHud.weaveRem}s)` : `${'★'.repeat(sl.rank)} · ${rightLbl}`, sx + 7, baseY + 25.5);
+        });
         ctx.restore();
       }
 

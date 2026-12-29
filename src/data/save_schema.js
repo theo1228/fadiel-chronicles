@@ -78,6 +78,7 @@
       CompanionTactics,
       TreasureMuseum,
       HeroClasses,
+      SpellGrimoire,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -670,6 +671,18 @@
           equippedChains: [null, null],
           claimedMilestones: [],
           totalPromotions: 0,
+        };
+      }
+
+      // Elemental Spellweaving & 8-Spirit Combat Grimoire backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (SpellGrimoire && typeof SpellGrimoire.ensureSpellGrimoireState === 'function') {
+        SpellGrimoire.ensureSpellGrimoireState(parsed);
+      } else if (!parsed.spellGrimoire || typeof parsed.spellGrimoire !== 'object') {
+        parsed.spellGrimoire = {
+          ranks: { wisp_solar_lance: 1 },
+          equippedSlots: ['wisp_solar_lance', null],
+          totalCasts: 0,
+          totalSpellweaves: 0,
         };
       }
 
