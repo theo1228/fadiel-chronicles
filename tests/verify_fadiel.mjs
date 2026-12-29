@@ -79,6 +79,7 @@ for (const rel of [
   'data/boss_crucible.js',
   'data/bond_parlor.js',
   'data/mana_greenhouse.js',
+  'data/ancient_shrines.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -132,6 +133,7 @@ const ArmorSmithy = sandbox.LOM.ArmorSmithy;
 const BossCrucible = sandbox.LOM.BossCrucible;
 const BondParlor = sandbox.LOM.BondParlor;
 const ManaGreenhouse = sandbox.LOM.ManaGreenhouse;
+const AncientShrines = sandbox.LOM.AncientShrines;
 const StarForge = sandbox.LOM.StarForge;
 const HallOfFame = sandbox.LOM.HallOfFame;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
@@ -7628,6 +7630,77 @@ check(
     mghBackfilled.ok &&
     mghBackfilled.state.manaGreenhouse.plots.length === 9,
   'mana_greenhouse_3x3_crossbreed_spirit_mutations_rest_growth_combat_dew_svg_and_save_v7'
+);
+
+// Feature test: Ancient Mana Shrines & 6x6 Overworld Ley-Line Puzzles (8 Shrines, Retroactive 6x6 Mana Detection, 2-Choice Oath Riddles, Treasure Vaults, Active Combat Seal + HUD, Build Loadouts, 3 Milestones, SVG Radar & Save v7)
+const shState = LandMake.createInitialGameState();
+const shInitStats = LandMake.getEffectiveHeroStats(shState);
+const shCleanLv1 =
+  shInitStats.shrineBonusAtk === 0 &&
+  shInitStats.shrineBonusHp === 0 &&
+  AncientShrines.evaluateShrineCondition(shState, 'shrine_dawn').met === false;
+
+// Align 6x6 World Map ley-lines: set tile (2,2) mana so Light/Fire/Convergence conditions are met!
+shState.grid[2][2].mana = { earth: 2, fire: 5, water: 2, wind: 2, light: 5, dark: 1 };
+const shGoldBefore = shState.gold || 0;
+const shCoinsBefore = shState.spiritCoins || 0;
+const shAw1 = LandMake.awakenAncientShrine(shState, 'shrine_dawn', 'courage');
+const shAw2 = LandMake.awakenAncientShrine(shState, 'shrine_embers', 'anvil');
+const shAw3 = LandMake.awakenAncientShrine(shState, 'shrine_convergence', 'balance'); // 3rd Shrine -> Ley-Line Cartographer Milestone!
+const shEquipConv = LandMake.equipAncientShrineSeal(shState, 'shrine_convergence');
+const shPostStats = LandMake.getEffectiveHeroStats(shState);
+
+// Build Loadouts capture & restore activeShrineSealId
+const shBuildSave = LandMake.saveMasterBuildProfile(shState, 'slot_1', { name: 'Shrine Nexus' });
+LandMake.equipAncientShrineSeal(shState, 'shrine_dawn');
+const shBuildLoad = LandMake.applyMasterBuildProfile(shState, 'slot_1');
+const shLoadoutOk =
+  shBuildSave.ok &&
+  shBuildLoad.ok &&
+  shState.ancientShrines.activeSealId === 'shrine_convergence';
+
+// Live 2.5D Combat: Shrine Seal HUD snapshot & Boss Stagger / ATK bonuses active
+const shFight = new Combat25D({
+  encounterId: 'whispering_woods_1',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, dominantElement: 'light' },
+  heroStats: shPostStats,
+  hero: shState.hero,
+  corral: shState.corral,
+  golem: shState.golem,
+});
+const shHudSnap = shFight.getShrineSealHudSnapshot();
+const shSvg = AncientShrines.buildShrineRadarSvg(shState, 'shrine_convergence');
+
+// Save Schema v7 round-trip & legacy backfill
+const shSer = LandMake.serializeGameState(shState);
+const shDeser = LandMake.deserializeGameState(shSer, { silent: true });
+const shLegacyObj = JSON.parse(shSer);
+delete shLegacyObj.ancientShrines;
+const shBackfilled = LandMake.deserializeGameState(JSON.stringify(shLegacyObj), { silent: true });
+
+check(
+  shCleanLv1 &&
+    shAw1.ok &&
+    shAw1.firstTime === true &&
+    shAw2.ok &&
+    shAw3.ok &&
+    shEquipConv.ok &&
+    (shState.gold - shGoldBefore) >= 470 &&
+    (shState.spiritCoins - shCoinsBefore) >= 7 &&
+    shPostStats.shrineBonusAtk >= 26 && // 3+4+5 (passives) + 9 (Convergence seal) + 5 (Cartographer milestone)
+    shPostStats.shrineProfile.staggerBonusPct === 15 &&
+    LandMake.summarizeAncientShrines(shState).milestones.some((m) => m.id === 'shrine_initiate' && m.unlocked) &&
+    shLoadoutOk &&
+    Boolean(shHudSnap) &&
+    shHudSnap.id === 'shrine_convergence' &&
+    shHudSnap.awakenedCount === 3 &&
+    shSvg.includes('<svg') &&
+    shSvg.includes('data-shrine-pin="shrine_mana_tree"') &&
+    shDeser.ok &&
+    shDeser.state.ancientShrines.activeSealId === 'shrine_convergence' &&
+    shBackfilled.ok &&
+    shBackfilled.state.ancientShrines.activeSealId === null,
+  'ancient_shrines_8_leyline_puzzles_oath_riddles_vaults_combat_seals_loadouts_radar_and_save_v7'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

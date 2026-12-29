@@ -107,6 +107,7 @@ const loadOrder = [
   'data/boss_crucible.js',
   'data/bond_parlor.js',
   'data/mana_greenhouse.js',
+  'data/ancient_shrines.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -128,7 +129,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaGreenhouse, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, AncientShrines, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaGreenhouse, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1383,6 +1384,31 @@ assertCheck(
     mainJsSrc.includes("target === 'mana_greenhouse'") &&
     gamepadUiSrc.includes('mana-greenhouse-modal'),
   "Trent's 3x3 Botanical Mana Greenhouse parity (9 Plots, 4 Seeds, 8 Spirit Dews, 12 Hybrids, Combat Dew HUD, 3 Milestones, SVG Diorama, Save v7, UI & Gamepad)"
+);
+
+// 56. Ancient Mana Shrines & 6x6 Overworld Ley-Line Puzzles Parity Gate (8 Shrines, 2-Choice Oath Riddles, Treasure Vaults, Active Combat Seals, 3 Milestones, 6x6 SVG Radar, Build Loadouts, Save v7, UI & Gamepad)
+const shAllValid =
+  Boolean(AncientShrines) &&
+  Array.isArray(AncientShrines.SHRINES) &&
+  AncientShrines.SHRINES.length === 8 &&
+  AncientShrines.SHRINES.every((s) => Array.isArray(s.choices) && s.choices.length === 2 && s.vault && s.sealName);
+assertCheck(
+  shAllValid &&
+    Array.isArray(AncientShrines.SHRINE_MILESTONES) &&
+    AncientShrines.SHRINE_MILESTONES.length === 3 &&
+    typeof AncientShrines.buildShrineRadarSvg === 'function' &&
+    typeof AncientShrines.awakenShrine === 'function' &&
+    typeof AncientShrines.equipShrineSeal === 'function' &&
+    saveSchemaSrc.includes('ancientShrines') &&
+    combatJsSrc.includes('getShrineSealHudSnapshot') &&
+    rendererJsSrc.includes('getShrineSealHudSnapshot') &&
+    indexHtml.includes('id="ancient-shrines-modal"') &&
+    indexHtml.includes('id="btn-ancient-shrines"') &&
+    indexHtml.includes('id="btn-overworld-shrines"') &&
+    mainJsSrc.includes('openAncientShrinesModal') &&
+    mainJsSrc.includes("target === 'ancient_shrines'") &&
+    gamepadUiSrc.includes('ancient-shrines-modal'),
+  'Ancient Mana Shrines & 6x6 Ley-Line Puzzles parity (8 Shrines, 2-Choice Riddles, Vaults, Combat Seals & HUD, 3 Milestones, SVG Radar, Save v7, UI & Gamepad)'
 );
 
 // Print summary

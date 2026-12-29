@@ -103,6 +103,7 @@
     { id: 'btn-ng-plus', wing: 'modes', label: 'New Game+ Modes' },
     { id: 'btn-new-game-plus', wing: 'modes', label: 'New Game+' },
     { id: 'btn-home-almanac', wing: 'modes', label: 'Grand Almanac' },
+    { id: 'btn-ancient-shrines', wing: 'modes', label: 'Ancient Shrines' },
     { id: 'btn-bestiary', wing: 'modes', label: 'Codex (ST & Bestiary)' },
     { id: 'btn-lore-compendium', wing: 'modes', label: 'World Atlas & Lore' },
     { id: 'btn-trophies', wing: 'modes', label: 'Trophies' },
@@ -327,6 +328,23 @@
             'btn-mana-greenhouse',
             mgSum.badgeCount,
             `${mgSum.badgeCount} ripe Mana Greenhouse crop${mgSum.badgeCount > 1 ? 's' : ''} ready to harvest!`
+          );
+        }
+      } catch (_) {
+        // Optional dep fallback
+      }
+    }
+
+    // 2i. Modes: Ancient Mana Shrines aligned on 6x6 World Map & ready to awaken
+    const AncientShrines = (deps && deps.AncientShrines) || lom.AncientShrines || null;
+    if (AncientShrines && typeof AncientShrines.summarizeAncientShrines === 'function') {
+      try {
+        const shSum = AncientShrines.summarizeAncientShrines(state);
+        if (shSum && shSum.badgeCount > 0) {
+          addBadge(
+            'btn-ancient-shrines',
+            shSum.badgeCount,
+            `${shSum.badgeCount} Ancient Mana Shrine${shSum.badgeCount > 1 ? 's' : ''} aligned & ready to awaken!`
           );
         }
       } catch (_) {

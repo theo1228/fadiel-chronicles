@@ -84,6 +84,7 @@
       BossCrucible,
       BondParlor,
       ManaGreenhouse,
+      AncientShrines,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -743,6 +744,16 @@
           discovered: {},
           activeDew: null,
           totalHarvests: 0,
+        };
+      }
+
+      // Ancient Mana Shrines & 6x6 Overworld Ley-Line Puzzles backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (AncientShrines && typeof AncientShrines.ensureAncientShrinesState === 'function') {
+        AncientShrines.ensureAncientShrinesState(parsed);
+      } else if (!parsed.ancientShrines || typeof parsed.ancientShrines !== 'object') {
+        parsed.ancientShrines = {
+          awakened: {},
+          activeSealId: null,
         };
       }
 

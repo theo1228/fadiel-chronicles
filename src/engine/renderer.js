@@ -4338,6 +4338,28 @@
         ctx.restore();
       }
 
+      // Compact Bottom-Right Ancient Shrine Seal Crest Pill (stacks cleanly above Armor/Dew pills!)
+      const shHud = combat.getShrineSealHudSnapshot ? combat.getShrineSealHudSnapshot() : null;
+      if (shHud) {
+        ctx.save();
+        const sw = 196;
+        const sh = 22;
+        const sx = this.w - sw - 14;
+        const sy = this.h - 40 - (armHud ? 34 : 0) - (dewHud ? 28 : 0);
+        ctx.fillStyle = 'rgba(36, 28, 20, 0.86)';
+        ctx.strokeStyle = shHud.color || '#ffe066';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(sx, sy, sw, sh, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff3bf';
+        ctx.font = 'bold 8.8px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`🏛 ${shHud.icon} ${shHud.sealName.slice(0, 20)}`, sx + 7, sy + 14.5);
+        ctx.restore();
+      }
+
       // Step 10: Active Elemental Mana Weather Pill under Top-Right Plaque
       if (combat.weather) {
         ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';

@@ -309,6 +309,7 @@
       this.guestEncoreBuff = null;
       this.guestUniteVfx = [];
       this.greenhouseProfile = (this.heroStats && this.heroStats.greenhouseProfile) || null;
+      this.shrineProfile = (this.heroStats && this.heroStats.shrineProfile) || null;
       this.sandboxOptions = (this.encounter && this.encounter.isSandbox && this.encounter.sandboxOptions) || null;
       this.starConduitCd = 0;
       this.alchemySatchel = opts.alchemySatchel || null;
@@ -414,7 +415,7 @@
       this.activeSTSlot = (this.heroState && this.heroState.activeSTSlot) || 0;
       this.activeSTId = (this.heroState && this.heroState.activeSTId) || null;
 
-      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0) + ((this.heroStats && this.heroStats.crucibleBonusHp) || 0) + ((this.heroStats && this.heroStats.bondParlorBonusHp) || 0) + ((this.heroStats && this.heroStats.greenhouseBonusHp) || 0);
+      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0) + ((this.heroStats && this.heroStats.crucibleBonusHp) || 0) + ((this.heroStats && this.heroStats.bondParlorBonusHp) || 0) + ((this.heroStats && this.heroStats.greenhouseBonusHp) || 0) + ((this.heroStats && this.heroStats.shrineBonusHp) || 0);
       const baseHeroMaxHp = (this.heroState.maxHp || 100) + classHpAdd;
       const boonHeal = this.storyBoon && this.storyBoon.healPct
         ? Math.round(baseHeroMaxHp * this.storyBoon.healPct)
@@ -1955,6 +1956,19 @@
         icon: dew.icon,
         color: dew.color,
         battlesLeft: dew.battlesLeft || 1,
+      };
+    }
+
+    /** Compact HUD snapshot for equipped Active Ancient Shrine Seal */
+    getShrineSealHudSnapshot() {
+      const seal = this.shrineProfile && this.shrineProfile.activeSeal;
+      if (!seal) return null;
+      return {
+        id: seal.id,
+        sealName: seal.sealName,
+        icon: seal.icon,
+        color: seal.color,
+        awakenedCount: this.shrineProfile.awakenedCount || 1,
       };
     }
 
@@ -5476,7 +5490,7 @@
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
       // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert + Star-Forge + HoF Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0) + ((this.heroStats && this.heroStats.armorSmithyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.crucibleBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bondParlorBossDmgPct) || 0) + ((this.heroStats && this.heroStats.greenhouseBossDmgPct) || 0);
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0) + ((this.heroStats && this.heroStats.armorSmithyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.crucibleBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bondParlorBossDmgPct) || 0) + ((this.heroStats && this.heroStats.greenhouseBossDmgPct) || 0) + ((this.heroStats && this.heroStats.shrineBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
       }
@@ -5645,7 +5659,8 @@
         const legStagMult = (legW && legW.passiveId === 'thunder_break')
           ? ((legW.stars || 1) >= 3 ? 1.65 : (legW.stars || 1) === 2 ? 1.50 : 1.35)
           : 1.0;
-        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0) * jumiStagMult * labStagMult * awStagMult * sanctStagMult * legStagMult);
+        const shrineStagMult = 1 + (((this.shrineProfile && this.shrineProfile.staggerBonusPct) || 0) / 100);
+        const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0) * jumiStagMult * labStagMult * awStagMult * sanctStagMult * legStagMult * shrineStagMult);
         e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + stagGain);
         if (e.stagger >= e.maxStagger) {
           this._triggerBossBreak(e);

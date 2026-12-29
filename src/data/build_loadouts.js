@@ -138,6 +138,7 @@
       SpellGrimoire: (deps && deps.SpellGrimoire) || lom.SpellGrimoire || null,
       BossSouls: (deps && deps.BossSouls) || lom.BossSouls || null,
       ArmorSmithy: (deps && deps.ArmorSmithy) || lom.ArmorSmithy || null,
+      AncientShrines: (deps && deps.AncientShrines) || lom.AncientShrines || null,
       getEffectiveHeroStats: (deps && deps.getEffectiveHeroStats) || (lom.LandMake && lom.LandMake.getEffectiveHeroStats) || null,
       evaluateResonances: (deps && deps.evaluateResonances) || (lom.LandMake && lom.LandMake.evaluateResonances) || null,
       switchWeaponClass: (deps && deps.switchWeaponClass) || (lom.LandMake && lom.LandMake.switchWeaponClass) || null,
@@ -164,7 +165,8 @@
         (eff.armorSmithyBossDmgPct || 0) +
         (eff.crucibleBossDmgPct || 0) +
         (eff.bondParlorBossDmgPct || 0) +
-        (eff.greenhouseBossDmgPct || 0)
+        (eff.greenhouseBossDmgPct || 0) +
+        (eff.shrineBossDmgPct || 0)
       : 0;
     return {
       atk: eff ? eff.totalAtk : (state.hero && state.hero.baseAtk) || 14,
@@ -224,6 +226,7 @@
       armorSmithyEquipped: state.armorSmithy && state.armorSmithy.equipped
         ? Object.assign({ helm: null, mail: null, mantle: null }, state.armorSmithy.equipped)
         : { helm: null, mail: null, mantle: null },
+      activeShrineSealId: (state.ancientShrines && state.ancientShrines.activeSealId) || null,
     };
   }
 
@@ -417,6 +420,9 @@
       d.ArmorSmithy.equipArmorPiece(state, 'helm', snap.armorSmithyEquipped.helm || null);
       d.ArmorSmithy.equipArmorPiece(state, 'mail', snap.armorSmithyEquipped.mail || null);
       d.ArmorSmithy.equipArmorPiece(state, 'mantle', snap.armorSmithyEquipped.mantle || null);
+    }
+    if (state.ancientShrines && snap.activeShrineSealId !== undefined && d.AncientShrines && typeof d.AncientShrines.equipShrineSeal === 'function') {
+      d.AncientShrines.equipShrineSeal(state, snap.activeShrineSealId || null);
     }
     appliedSystems += 1;
 

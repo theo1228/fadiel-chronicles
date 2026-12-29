@@ -538,6 +538,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const shModal = document.getElementById('ancient-shrines-modal');
+        if (shModal && !shModal.classList.contains('hidden')) return shModal;
         const ghModal = document.getElementById('mana-greenhouse-modal');
         if (ghModal && !ghModal.classList.contains('hidden')) return ghModal;
         const parlorModal = document.getElementById('bond-parlor-modal');

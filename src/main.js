@@ -49,6 +49,7 @@
   const BossCrucible = window.LOM.BossCrucible || null;
   const BondParlor = window.LOM.BondParlor || null;
   const ManaGreenhouse = window.LOM.ManaGreenhouse || null;
+  const AncientShrines = window.LOM.AncientShrines || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -326,6 +327,13 @@
     ghSummary: document.getElementById('gh-summary'),
     ghTabs: document.getElementById('gh-tabs'),
     ghBody: document.getElementById('gh-body'),
+    btnAncientShrines: document.getElementById('btn-ancient-shrines'),
+    btnOverworldShrines: document.getElementById('btn-overworld-shrines'),
+    ancientShrinesModal: document.getElementById('ancient-shrines-modal'),
+    btnShrineClose: document.getElementById('btn-shrine-close'),
+    shrineSummary: document.getElementById('shrine-summary'),
+    shrineTabs: document.getElementById('shrine-tabs'),
+    shrineBody: document.getElementById('shrine-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -630,7 +638,7 @@
 
   function closeAllOverlayModalsForCombat(exceptModal = null) {
     const modals = [
-      el.manaGreenhouseModal, el.bondParlorModal, el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
+      el.ancientShrinesModal, el.manaGreenhouseModal, el.bondParlorModal, el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
       el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
       el.audioStudioModal, el.commandPaletteModal, el.seasonalFestivalsModal,
       el.buildWorkbenchModal, el.fishingPierModal, el.hallOfFameModal,
@@ -2702,6 +2710,16 @@
           mgSum.ripeCount > 0
             ? `🌱 Greenhouse (${mgSum.bonuses.discoveredCount}/12 · ${mgSum.ripeCount} RIPE!)`
             : `🌱 Greenhouse (${mgSum.bonuses.discoveredCount}/12)`;
+      }
+    }
+    if (AncientShrines && LandMake.summarizeAncientShrines) {
+      const shSum = LandMake.summarizeAncientShrines(state);
+      if (shSum) {
+        const lbl = shSum.readyCount > 0
+          ? `🏛 Shrines (${shSum.bonuses.awakenedCount}/8 · ${shSum.readyCount} READY!)`
+          : `🏛 Shrines (${shSum.bonuses.awakenedCount}/8)`;
+        if (el.btnAncientShrines) el.btnAncientShrines.textContent = lbl;
+        if (el.btnOverworldShrines) el.btnOverworldShrines.textContent = lbl;
       }
     }
     const curOutfit = Schemas.HERO_OUTFITS[state.hero.outfitId] || Schemas.HERO_OUTFITS.classic;
@@ -7161,6 +7179,242 @@
 
   if (el.btnManaGreenhouse) el.btnManaGreenhouse.onclick = () => openManaGreenhouseModal('garden');
   if (el.btnGhClose) el.btnGhClose.onclick = () => closeManaGreenhouseModal();
+
+  // ==================== ANCIENT MANA SHRINES & 6x6 LEY-LINE PUZZLES MODAL ====================
+  let shrineActiveTab = 'radar';
+  let shrineSelectedId = 'shrine_dawn';
+  let shrineShowingRiddle = false;
+  let shrineLastReply = null;
+
+  function renderAncientShrinesModal() {
+    if (!el.ancientShrinesModal || !AncientShrines || !LandMake.summarizeAncientShrines) return;
+    const sum = LandMake.summarizeAncientShrines(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.shrineSummary) {
+      const sealTxt = b.activeSeal ? `${b.activeSeal.icon} ${b.activeSeal.sealName}` : 'None equipped';
+      el.shrineSummary.innerHTML =
+        `Awakened: <b>${b.awakenedCount}/8</b> · Ready to Awaken: <b>${sum.readyCount}</b> · Active Seal: <b>${sealTxt}</b><br>` +
+        `Total Bonuses: <b>+${b.atkBonus} ATK, +${b.defBonus} DEF, +${b.hpBonus} HP, +${b.bossDmgPct}% Boss DMG, +${b.staggerBonusPct}% Boss Stagger</b>`;
+    }
+
+    if (el.shrineTabs) {
+      const tabs = [
+        { id: 'radar', label: `🏛 6×6 Shrine Radar & Riddles${sum.readyCount > 0 ? ` (${sum.readyCount}★)` : ''}` },
+        { id: 'seals', label: `✨ Active Shrine Seals (${b.awakenedCount}/8)` },
+        { id: 'milestones', label: `👑 Shrine Milestones (${sum.milestones.filter((m) => m.unlocked).length}/3)` },
+      ];
+      el.shrineTabs.innerHTML = tabs.map((t) =>
+        `<button class="btn${shrineActiveTab === t.id ? ' btn-primary' : ''}" data-shrine-tab="${t.id}" style="font-size:0.78rem;padding:5px 10px;">${t.label}</button>`
+      ).join('');
+      el.shrineTabs.querySelectorAll('[data-shrine-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          shrineActiveTab = btn.dataset.shrineTab;
+          shrineShowingRiddle = false;
+          shrineLastReply = null;
+          audio.playSwap();
+          renderAncientShrinesModal();
+        };
+      });
+    }
+
+    if (!el.shrineBody) return;
+
+    if (shrineActiveTab === 'radar') {
+      const sel = sum.shrines.find((s) => s.id === shrineSelectedId) || sum.shrines[0];
+      shrineSelectedId = sel.id;
+      const svgHtml = AncientShrines.buildShrineRadarSvg(state, sel.id);
+      const quickList = sum.shrines.map((s) => {
+        const isSel = s.id === sel.id;
+        const tag = s.awakened ? ' ✓' : s.readyToAwaken ? ' ★' : ' 🔒';
+        return `<button class="btn${isSel ? ' btn-primary' : ''}" data-shrine-pick="${s.id}" style="font-size:0.72rem;padding:4px 8px;border-color:${s.awakened || s.readyToAwaken ? s.color : '#cbb68c'};">${s.icon} ${s.name.replace('Shrine of ', '').replace('Apex ', '').slice(0, 13)}${tag}</button>`;
+      }).join('');
+
+      let rightHtml = '';
+      if (shrineShowingRiddle && (sel.readyToAwaken || sel.awakened)) {
+        const choiceBtns = sel.choices.map((ch) => `
+          <button class="btn btn-primary" data-shrine-choice="${ch.id}" style="width:100%;text-align:left;padding:8px 11px;margin-bottom:6px;font-size:0.78rem;">
+            ${ch.label}<br><small style="opacity:0.86;">Grants: ${ch.oathTitle}</small>
+          </button>
+        `).join('');
+        rightHtml = `
+          <div style="padding:12px 13px;border-radius:11px;border:2px solid ${sel.color};background:#fffdf6;">
+            <b style="font-size:0.98rem;">${sel.icon} ${sel.name} — Shrine Oath Riddle</b>
+            <div style="font-size:0.82rem;margin:8px 0 10px;padding:8px 10px;border-radius:8px;background:#f8f0dc;font-style:italic;">${sel.riddlePrompt}</div>
+            ${choiceBtns}
+            <button class="btn" id="btn-shrine-cancel-riddle" style="font-size:0.73rem;padding:4px 9px;">← Back</button>
+          </div>
+        `;
+      } else {
+        const replyHtml = shrineLastReply
+          ? `<div style="padding:8px 10px;border-radius:8px;border:1.5px solid ${sel.color};background:#fff9e6;font-size:0.77rem;margin-bottom:8px;"><b>${sel.icon} Ancient Voice:</b> ${shrineLastReply}</div>`
+          : '';
+        const actionBtns = sel.readyToAwaken
+          ? `<button class="btn btn-primary" id="btn-shrine-enter" style="font-size:0.77rem;padding:5px 12px;">✨ Awaken Shrine &amp; Claim Vault!</button>`
+          : sel.awakened
+            ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+                 <button class="btn ${sel.isActiveSeal ? '' : 'btn-primary'}" id="btn-shrine-equip" style="font-size:0.75rem;padding:5px 10px;">${sel.isActiveSeal ? '✓ Active Combat Seal' : '🏛 Equip Active Seal'}</button>
+                 <button class="btn" id="btn-shrine-enter" style="font-size:0.74rem;padding:5px 10px;">🔁 Revisit Oath Riddle</button>
+               </div>`
+            : `<div class="muted" style="font-size:0.75rem;">🔒 Align your 6×6 World Map to meet the Ley-Line Condition above to awaken this Shrine!</div>`;
+
+        rightHtml = `
+          <div style="padding:11px 13px;border-radius:11px;border:2px solid ${sel.color};background:#fffdf6;">
+            ${replyHtml}
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+              <b style="font-size:0.98rem;">${sel.icon} ${sel.name}</b>
+              <span style="font-size:0.75rem;font-weight:bold;color:${sel.awakened ? '#2b8a3e' : sel.readyToAwaken ? '#d97706' : '#7a654a'};">${sel.awakened ? '✓ AWAKENED' : sel.readyToAwaken ? '★ ALIGNED!' : 'Unaligned'}</span>
+            </div>
+            <div class="muted" style="font-size:0.73rem;margin:3px 0 6px;">Map Coord: (${sel.coord.col + 1},${sel.coord.row + 1}) · Condition: <b>${sel.conditionLabel}</b> (${sel.condition.progressText})</div>
+            ${sel.oathTitle ? `<div style="font-size:0.74rem;color:#b45309;margin-bottom:5px;">📜 <b>${sel.oathTitle}</b></div>` : ''}
+            <div style="font-size:0.76rem;margin-bottom:4px;"><b>Permanent Passive:</b> ${sel.passiveDesc}</div>
+            <div style="font-size:0.76rem;margin-bottom:6px;"><b>Active Combat Seal (${sel.sealName}):</b> ${sel.sealDesc}</div>
+            <div class="muted" style="font-size:0.72rem;margin-bottom:8px;"><b>Treasure Vault:</b> +${sel.vault.gold}g · +${sel.vault.coins} 🪙 Spirit Coins · +${sel.vault.essenceQty} ${sel.vault.essence} Essence</div>
+            ${actionBtns}
+          </div>
+        `;
+      }
+
+      el.shrineBody.innerHTML = `
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:9px;">${quickList}</div>
+        <div style="display:grid;grid-template-columns:minmax(240px,360px) 1fr;gap:12px;align-items:start;">
+          <div>${svgHtml}</div>
+          <div>${rightHtml}</div>
+        </div>
+      `;
+
+      el.shrineBody.querySelectorAll('[data-shrine-pin]').forEach((node) => {
+        node.onclick = () => {
+          shrineSelectedId = node.getAttribute('data-shrine-pin');
+          shrineShowingRiddle = false;
+          shrineLastReply = null;
+          audio.playSwap();
+          renderAncientShrinesModal();
+        };
+      });
+      el.shrineBody.querySelectorAll('[data-shrine-pick]').forEach((btn) => {
+        btn.onclick = () => {
+          shrineSelectedId = btn.dataset.shrinePick;
+          shrineShowingRiddle = false;
+          shrineLastReply = null;
+          audio.playSwap();
+          renderAncientShrinesModal();
+        };
+      });
+      const enterBtn = document.getElementById('btn-shrine-enter');
+      if (enterBtn) {
+        enterBtn.onclick = () => {
+          shrineShowingRiddle = true;
+          shrineLastReply = null;
+          audio.playSwap();
+          renderAncientShrinesModal();
+        };
+      }
+      const cancelBtn = document.getElementById('btn-shrine-cancel-riddle');
+      if (cancelBtn) {
+        cancelBtn.onclick = () => {
+          shrineShowingRiddle = false;
+          renderAncientShrinesModal();
+        };
+      }
+      el.shrineBody.querySelectorAll('[data-shrine-choice]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.awakenAncientShrine(state, sel.id, btn.dataset.shrineChoice);
+          if (res.ok) {
+            shrineShowingRiddle = false;
+            shrineLastReply = res.choice.reply;
+            audio.playVictory();
+            showToast(
+              res.firstTime
+                ? `🏛 Awakened ${res.shrine.icon} ${res.shrine.name}! Vault: +${res.vaultAward.gold}g & +${res.vaultAward.coins} 🪙 Spirit Coins!`
+                : `🏛 Renewed Shrine Oath: ${res.choice.oathTitle}!`
+            );
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderAncientShrinesModal();
+          } else showToast(res.reason);
+        };
+      });
+      const eqBtn = document.getElementById('btn-shrine-equip');
+      if (eqBtn) {
+        eqBtn.onclick = () => {
+          const res = LandMake.equipAncientShrineSeal(state, sel.id);
+          if (res.ok) {
+            audio.playResonance();
+            showToast(`🏛 Active Combat Seal: ${res.shrine.icon} ${res.shrine.sealName}!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderAncientShrinesModal();
+          } else showToast(res.reason);
+        };
+      }
+    } else if (shrineActiveTab === 'seals') {
+      el.shrineBody.innerHTML = sum.shrines.map((s) => `
+        <div style="padding:9px 11px;border-radius:10px;border:2px solid ${s.isActiveSeal ? s.color : s.awakened ? '#74b87e' : '#d5bd8a'};background:${s.isActiveSeal ? '#fff9e6' : s.awakened ? '#fffdf7' : '#f3ece0'};margin-bottom:7px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <b>${s.icon} ${s.sealName}</b> <span class="muted" style="font-size:0.72rem;">(${s.name})</span>
+            <div style="font-size:0.75rem;">${s.sealDesc}</div>
+          </div>
+          ${s.awakened
+            ? `<button class="btn ${s.isActiveSeal ? '' : 'btn-primary'}" data-shrine-seal-eq="${s.id}" style="font-size:0.73rem;padding:4px 9px;">${s.isActiveSeal ? '✓ Active Seal' : 'Equip Seal'}</button>`
+            : '<span class="muted" style="font-size:0.72rem;">🔒 Awaken Shrine first</span>'}
+        </div>
+      `).join('');
+      el.shrineBody.querySelectorAll('[data-shrine-seal-eq]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.equipAncientShrineSeal(state, btn.dataset.shrineSealEq);
+          if (res.ok) {
+            audio.playResonance();
+            showToast(`🏛 Active Seal: ${res.shrine.icon} ${res.shrine.sealName}!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderAncientShrinesModal();
+          }
+        };
+      });
+    } else {
+      el.shrineBody.innerHTML = sum.milestones.map((ms) => `
+        <div style="padding:10px 12px;border-radius:10px;border:2px solid ${ms.unlocked ? '#2f9e44' : '#d5bd8a'};background:${ms.unlocked ? '#ebfbee' : '#fffdf6'};margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b>${ms.icon} ${ms.title}</b>
+            <span style="font-size:0.76rem;font-weight:bold;color:${ms.unlocked ? '#2b8a3e' : '#7a654a'};">${ms.unlocked ? '✓ ACTIVE' : 'Locked'}</span>
+          </div>
+          <div class="muted" style="font-size:0.78rem;margin-top:3px;">${ms.desc}</div>
+        </div>
+      `).join('');
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openAncientShrinesModal(tab) {
+    if (!el.ancientShrinesModal || !AncientShrines) return;
+    if (tab) shrineActiveTab = tab;
+    shrineShowingRiddle = false;
+    shrineLastReply = null;
+    closeAllOverlayModalsForCombat(el.ancientShrinesModal);
+    audio.playSwap();
+    renderAncientShrinesModal();
+    el.ancientShrinesModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeAncientShrinesModal() {
+    if (!el.ancientShrinesModal || el.ancientShrinesModal.classList.contains('hidden')) return;
+    el.ancientShrinesModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeHub();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnAncientShrines) el.btnAncientShrines.onclick = () => openAncientShrinesModal('radar');
+  if (el.btnOverworldShrines) el.btnOverworldShrines.onclick = () => openAncientShrinesModal('radar');
+  if (el.btnShrineClose) el.btnShrineClose.onclick = () => closeAncientShrinesModal();
   if (el.btnTmStipend) {
     el.btnTmStipend.onclick = () => {
       const res = LandMake.claimMuseumVisitorStipend(state);
@@ -14130,6 +14384,7 @@
       if (target === 'boss_crucible') { switchScreen('home'); openBossCrucibleModal('ladder'); return; }
       if (target === 'bond_parlor') { switchScreen('home'); openBondParlorModal('parlor'); return; }
       if (target === 'mana_greenhouse') { switchScreen('home'); openManaGreenhouseModal('garden'); return; }
+      if (target === 'ancient_shrines') { openAncientShrinesModal('radar'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -14718,6 +14973,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.ancientShrinesModal && !el.ancientShrinesModal.classList.contains('hidden')) {
+        closeAncientShrinesModal();
+        return;
+      }
       if (el.manaGreenhouseModal && !el.manaGreenhouseModal.classList.contains('hidden')) {
         closeManaGreenhouseModal();
         return;
@@ -15137,6 +15396,7 @@
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
         if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft && el.modal && !el.modal.classList.contains('hidden')) return 'modal';
+        if (el.ancientShrinesModal && !el.ancientShrinesModal.classList.contains('hidden')) return 'pause';
         if (el.manaGreenhouseModal && !el.manaGreenhouseModal.classList.contains('hidden')) return 'pause';
         if (el.bondParlorModal && !el.bondParlorModal.classList.contains('hidden')) return 'pause';
         if (el.bossCrucibleModal && !el.bossCrucibleModal.classList.contains('hidden')) return 'pause';
@@ -15186,7 +15446,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.manaGreenhouseModal && !el.manaGreenhouseModal.classList.contains('hidden')) closeManaGreenhouseModal();
+        if (el.ancientShrinesModal && !el.ancientShrinesModal.classList.contains('hidden')) closeAncientShrinesModal();
+        else if (el.manaGreenhouseModal && !el.manaGreenhouseModal.classList.contains('hidden')) closeManaGreenhouseModal();
         else if (el.bondParlorModal && !el.bondParlorModal.classList.contains('hidden')) closeBondParlorModal();
         else if (el.bossCrucibleModal && !el.bossCrucibleModal.classList.contains('hidden')) closeBossCrucibleModal();
         else if (el.armorSmithyModal && !el.armorSmithyModal.classList.contains('hidden')) closeArmorSmithyModal();
