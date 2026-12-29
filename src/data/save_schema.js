@@ -80,6 +80,7 @@
       HeroClasses,
       SpellGrimoire,
       BossSouls,
+      ArmorSmithy,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -696,6 +697,17 @@
           majorId: null,
           minorIds: [null, null],
           totalProcs: 0,
+        };
+      }
+
+      // Armor & Mantle Smithy backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (ArmorSmithy && typeof ArmorSmithy.ensureArmorSmithyState === 'function') {
+        ArmorSmithy.ensureArmorSmithyState(parsed);
+      } else if (!parsed.armorSmithy || typeof parsed.armorSmithy !== 'object') {
+        parsed.armorSmithy = {
+          forged: {},
+          equipped: { helm: null, mail: null, mantle: null },
+          totalForges: 0,
         };
       }
 

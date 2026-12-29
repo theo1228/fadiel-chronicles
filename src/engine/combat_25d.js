@@ -295,6 +295,11 @@
       this.bossSoulsState = opts.bossSouls || null;
       this.bossSoulCd = 0;
       this.bossSoulVfx = [];
+      this.armorSmithyProfile = (this.heroStats && this.heroStats.armorSmithyProfile) || null;
+      this.armorPrismShieldMax = (this.armorSmithyProfile && this.armorSmithyProfile.prismShieldHp) || 0;
+      this.armorPrismShield = this.armorPrismShieldMax;
+      this.armorTraitCd = 0;
+      this.armorVfx = [];
       this.sandboxOptions = (this.encounter && this.encounter.isSandbox && this.encounter.sandboxOptions) || null;
       this.starConduitCd = 0;
       this.alchemySatchel = opts.alchemySatchel || null;
@@ -400,7 +405,7 @@
       this.activeSTSlot = (this.heroState && this.heroState.activeSTSlot) || 0;
       this.activeSTId = (this.heroState && this.heroState.activeSTId) || null;
 
-      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0);
+      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0);
       const baseHeroMaxHp = (this.heroState.maxHp || 100) + classHpAdd;
       const boonHeal = this.storyBoon && this.storyBoon.healPct
         ? Math.round(baseHeroMaxHp * this.storyBoon.healPct)
@@ -968,6 +973,7 @@
       this.shortcutWalls = [];
       this.arenaHazards = [];
       this.roomTransitionTimer = 0.45;
+      if (this.armorPrismShieldMax > 0) this.armorPrismShield = this.armorPrismShieldMax;
       this.projectiles = [];
       this.meteorStrikes = [];
       this.player.x = 128;
@@ -1076,6 +1082,7 @@
       this.pressurePlates = [];
       this.shortcutWalls = [];
       this.roomTransitionTimer = 0.45;
+      if (this.armorPrismShieldMax > 0) this.armorPrismShield = this.armorPrismShieldMax;
       this.exitPortal = null;
       this.roomExits = { east: null, north: null, west: null, south: null };
       if (this.audio && this.audio.playFloorClear) this.audio.playFloorClear();
@@ -1760,6 +1767,103 @@
       return { ok: true, soul: maj, hits, damage: baseDmg };
     }
 
+    /** Compact HUD snapshot for equipped Armor & Mantle Smithy Set / Prism Shield */
+    getArmorSmithyHudSnapshot() {
+      const prof = this.armorSmithyProfile;
+      if (!prof) return null;
+      const set3 = prof.activeThreePieceSet;
+      const best2 = !set3 && Array.isArray(prof.activeSetBonuses) && prof.activeSetBonuses[0] ? prof.activeSetBonuses[0].set : null;
+      const activeSet = set3 || best2;
+      if (!activeSet && (this.armorPrismShieldMax || 0) <= 0) return null;
+      return {
+        setName: activeSet ? activeSet.name : 'Armor Set',
+        icon: activeSet ? activeSet.icon : '🛡',
+        color: activeSet ? activeSet.color : '#ae3ec9',
+        isThreePiece: Boolean(set3),
+        traitId: prof.activeTraitId || null,
+        traitName: prof.activeTraitName || (activeSet ? '2pc Set' : ''),
+        prismShield: Math.max(0, Math.round(this.armorPrismShield || 0)),
+        prismShieldMax: Math.max(0, Math.round(this.armorPrismShieldMax || 0)),
+        defBonus: prof.defBonus || 0,
+      };
+    }
+
+    /** Reactive 3-Piece Armor Set Combat Traits (Briar Dash, Ember Thorns, Lunar Ward, Chrono Parry) */
+    _triggerArmorTrait(eventKind, attackerEnemy = null) {
+      const prof = this.armorSmithyProfile;
+      const traitId = prof && prof.activeTraitId;
+      const p = this.player;
+      if (!traitId || !p) return { ok: false };
+
+      if (traitId === 'briar_dash' && eventKind === 'dash') {
+        p.invuln = Math.max(p.invuln, 0.40);
+        if ((this.armorTraitCd || 0) <= 0) {
+          this.armorTraitCd = 2.2;
+          p.hp = Math.min(p.maxHp, p.hp + 6);
+          this.stats.armorProcs = (this.stats.armorProcs || 0) + 1;
+          this.armorVfx.push({ x: p.x, z: p.z, color: '#40c057', life: 0.45, maxLife: 0.45 });
+          this._spawnFloatingText(p.x, p.z - 64, '🌿 BRIAR DASH +6 HP!', '#69db7c', false);
+          return { ok: true, traitId };
+        }
+        return { ok: true, traitId };
+      }
+
+      if (traitId === 'ember_thorns' && (eventKind === 'guard' || eventKind === 'hurt') && (this.armorTraitCd || 0) <= 0) {
+        this.armorTraitCd = 2.5;
+        this.stats.armorProcs = (this.stats.armorProcs || 0) + 1;
+        const thornDmg = Math.max(12, Math.round((this.heroStats.totalAtk || 14) * 1.15));
+        let hits = 0;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - p.x, (e.z - p.z) * 1.35) <= 155) {
+            e.burnTimer = Math.max(e.burnTimer || 0, 3.0);
+            e.burnTick = 0.55;
+            this._damageEnemy(e, thornDmg, p.facing, true, true, { isInstrument: true, spellElement: 'fire' });
+            hits++;
+          }
+        }
+        this.armorVfx.push({ x: p.x, z: p.z, color: '#ff6b6b', life: 0.52, maxLife: 0.52 });
+        this._spawnBurst(p.x, p.z, 18, '#ff6b6b', 16);
+        this._spawnFloatingText(p.x, p.z - 68, '🔥 EMBER THORNS!', '#ff8787', true);
+        return { ok: true, traitId, hits };
+      }
+
+      if (traitId === 'lunar_ward' && (eventKind === 'parry' || eventKind === 'hurt') && (this.armorTraitCd || 0) <= 0) {
+        this.armorTraitCd = 3.0;
+        this.stats.armorProcs = (this.stats.armorProcs || 0) + 1;
+        p.st = Math.min(100, p.st + 14);
+        if (this.spellSlotCds) {
+          this.spellSlotCds[0] = Math.max(0, this.spellSlotCds[0] - 1.0);
+          this.spellSlotCds[1] = Math.max(0, this.spellSlotCds[1] - 1.0);
+        }
+        this.armorVfx.push({ x: p.x, z: p.z, color: '#4dabf7', life: 0.5, maxLife: 0.5 });
+        this._spawnFloatingText(p.x, p.z - 68, '🌙 LUNAR WARD! +14 ST · -1s CD', '#74c0fc', true);
+        return { ok: true, traitId };
+      }
+
+      if (traitId === 'chrono_parry' && eventKind === 'parry') {
+        this.stats.armorProcs = (this.stats.armorProcs || 0) + 1;
+        const waveDmg = Math.max(14, Math.round((this.heroStats.totalAtk || 14) * 1.35));
+        let hits = 0;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - p.x, (e.z - p.z) * 1.35) <= 185) {
+            if (e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0) {
+              e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + 20);
+              if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
+            }
+            this._damageEnemy(e, waveDmg, p.facing, true, true, { breaksGuard: true, isInstrument: true, spellElement: 'wind' });
+            hits++;
+          }
+        }
+        this.armorVfx.push({ x: p.x, z: p.z, color: '#20c997', life: 0.56, maxLife: 0.56 });
+        this._spawnBurst(p.x, p.z, 22, '#20c997', 18);
+        this._spawnFloatingText(p.x, p.z - 76, '⚙ CHRONO PARRY SHOCKWAVE!', '#63e6be', true);
+        return { ok: true, traitId, hits };
+      }
+      return { ok: false };
+    }
+
     _triggerHeroClassParryTrait(p) {
       const trait = this.heroClassProfile && this.heroClassProfile.trait;
       if (!trait || !p) return;
@@ -1792,6 +1896,9 @@
         this.heroClassProfile = newStats.heroClassProfile || this.heroClassProfile;
         this.spellGrimoireProfile = newStats.spellGrimoireProfile || this.spellGrimoireProfile;
         this.bossSoulProfile = newStats.bossSoulProfile || this.bossSoulProfile;
+        this.armorSmithyProfile = newStats.armorSmithyProfile || this.armorSmithyProfile;
+        this.armorPrismShieldMax = (this.armorSmithyProfile && this.armorSmithyProfile.prismShieldHp) || 0;
+        if (this.armorPrismShield > this.armorPrismShieldMax) this.armorPrismShield = this.armorPrismShieldMax;
       }
       if (toastText) {
         this._spawnFloatingText(this.player.x, this.player.z - 54, toastText, '#ffe8a3', false);
@@ -3652,6 +3759,7 @@
         this._spawnBurst(p.x, p.z, 0, '#f5e6c4', 7);
       }
       this.triggerBossAspect('dash', null);
+      this._triggerArmorTrait('dash', null);
       this.recordAbilityUse('lunge');
       return true;
     }
@@ -4488,6 +4596,13 @@
           if (this.bossSoulVfx[i].life <= 0) this.bossSoulVfx.splice(i, 1);
         }
       }
+      if (this.armorTraitCd > 0) this.armorTraitCd = Math.max(0, this.armorTraitCd - step);
+      if (this.armorVfx && this.armorVfx.length > 0) {
+        for (let i = this.armorVfx.length - 1; i >= 0; i--) {
+          this.armorVfx[i].life -= step;
+          if (this.armorVfx[i].life <= 0) this.armorVfx.splice(i, 1);
+        }
+      }
       if (this.shake > 0) this.shake = Math.max(0, this.shake - step * 32);
       if (this.zoomPulse > 0) this.zoomPulse = Math.max(0, this.zoomPulse - step * 0.24);
       if (this.petCheerCd > 0) this.petCheerCd = Math.max(0, this.petCheerCd - step);
@@ -5206,7 +5321,7 @@
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
       // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert + Star-Forge + HoF Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0);
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0) + ((this.heroStats && this.heroStats.armorSmithyBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
       }
@@ -6779,6 +6894,7 @@
           this._triggerJumiProcs('parry', attackerEnemy || null);
           this._triggerHeroClassParryTrait(p);
           this.triggerBossAspect('parry', attackerEnemy || null);
+          this._triggerArmorTrait('parry', attackerEnemy || null);
           if (this.awakeningProfile && this.awakeningProfile.parryHeal > 0) {
             p.hp = Math.min(p.maxHp, p.hp + this.awakeningProfile.parryHeal);
             this._spawnFloatingText(p.x, p.z - 64, `+${this.awakeningProfile.parryHeal} HP 🛡`, '#98f5e1', false);
@@ -6818,6 +6934,7 @@
         p.st = Math.min(100, p.st + 6);
         p.invuln = 0.24;
         this._spawnFloatingText(p.x, p.z - 44, `GUARD -${chip}`, '#9fd8ff', false);
+        this._triggerArmorTrait('guard', attackerEnemy || null);
         if (p.hp <= 0) {
           if (this.encounter.isDojo) {
             p.hp = p.maxHp;
@@ -6833,11 +6950,26 @@
       // Milestone 3: Forged Armor DEF & 8-Spirit Elemental Resistance mitigation
       const totalDef = (this.heroStats && this.heroStats.totalDef) || 0;
       const hitEl = damageElement || (attackerEnemy && attackerEnemy.element) || null;
-      const resistPct = (hitEl && this.heroStats && this.heroStats.elementResistances && this.heroStats.elementResistances[hitEl]) || 0;
+      const resistPct = Math.min(60, ((hitEl && this.heroStats && this.heroStats.elementResistances && this.heroStats.elementResistances[hitEl]) || 0) + ((hitEl && this.armorSmithyProfile && this.armorSmithyProfile.elementResistances && this.armorSmithyProfile.elementResistances[hitEl]) || 0));
       const defReduction = Math.floor(totalDef * 0.35);
       const afterDef = Math.max(1, atkAmt - defReduction);
-      const traitTakenMult = (this.heroStats && this.heroStats.forgeTraits && this.heroStats.forgeTraits.dmgTakenMult) || 1.0;
-      const finalDmg = Math.max(1, Math.round(afterDef * (1 - Math.min(60, resistPct) / 100) * traitTakenMult));
+      const traitTakenMult = ((this.heroStats && this.heroStats.forgeTraits && this.heroStats.forgeTraits.dmgTakenMult) || 1.0) * (this.armorSmithyProfile && this.armorSmithyProfile.activeTraitId === 'draconic_poise' ? 0.80 : 1.0);
+      let finalDmg = Math.max(1, Math.round(afterDef * (1 - Math.min(60, resistPct) / 100) * traitTakenMult));
+
+      // Astral Jumi Regalia 3pc Trait: Jumi Prism Shield absorbs incoming damage before HP!
+      if ((this.armorPrismShield || 0) > 0) {
+        const absorbed = Math.min(this.armorPrismShield, finalDmg);
+        this.armorPrismShield = Math.max(0, this.armorPrismShield - absorbed);
+        finalDmg = Math.max(0, finalDmg - absorbed);
+        this.stats.armorProcs = (this.stats.armorProcs || 0) + 1;
+        this.armorVfx.push({ x: p.x, z: p.z, color: '#ae3ec9', life: 0.52, maxLife: 0.52 });
+        this._spawnBurst(p.x, p.z, 20, '#e599f7', 16);
+        this._spawnFloatingText(p.x, p.z - 64, this.armorPrismShield > 0 ? `💎 PRISM SHIELD -${absorbed} (${Math.round(this.armorPrismShield)} left)` : `💎 PRISM SHIELD SHATTERED!`, '#e599f7', true);
+        if (finalDmg <= 0) {
+          p.invuln = 0.28;
+          return;
+        }
+      }
 
       p.hp = Math.max(0, p.hp - finalDmg);
       // Dojo & Sandbox Practice Mode: Hero never drops below 1 HP during practice drills!
@@ -6896,7 +7028,9 @@
       p.invuln = 0.38;
       p.state = 'hurt';
       p.attackPhase = 'none';
-      p.stateTimer = 0.20;
+      const hasDraconicPoise = Boolean(this.armorSmithyProfile && this.armorSmithyProfile.activeTraitId === 'draconic_poise');
+      p.stateTimer = hasDraconicPoise ? 0.10 : 0.20;
+      this._triggerArmorTrait('hurt', attackerEnemy || null);
       const knockDir = attackerEnemy ? (p.x >= attackerEnemy.x ? 1 : -1) : -p.facing;
       this._addDirectionalShake(7.5, knockDir, 0.2);
       this._triggerRumble(100, 0.50, 0.35);

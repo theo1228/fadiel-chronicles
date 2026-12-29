@@ -74,6 +74,7 @@
     { id: 'btn-hero-classes', wing: 'forge', label: 'Class Sanctuary' },
     { id: 'btn-spell-grimoire', wing: 'forge', label: 'Spell Grimoire' },
     { id: 'btn-boss-souls', wing: 'forge', label: 'Boss Soul Ring' },
+    { id: 'btn-armor-smithy', wing: 'forge', label: 'Armor Smithy' },
 
     // Estate & Village (10)
     { id: 'btn-home-estate', wing: 'estate', label: 'Home Estate' },
@@ -256,6 +257,23 @@
             ? `${bsSum.upgradeableCount} Boss Soul Echo${bsSum.upgradeableCount > 1 ? 'es' : ''} ready to synthesize!`
             : 'Attuned Boss Soul ready to socket into your Aspect Ring!';
           addBadge('btn-boss-souls', bsSum.badgeCount, hint);
+        }
+      } catch (_) {
+        // Optional dep fallback
+      }
+    }
+
+    // 2e. Forge: Armor & Mantle Smithy forgeable / refinable pieces
+    const ArmorSmithy = (deps && deps.ArmorSmithy) || lom.ArmorSmithy || null;
+    if (ArmorSmithy && typeof ArmorSmithy.summarizeArmorSmithy === 'function') {
+      try {
+        const asSum = ArmorSmithy.summarizeArmorSmithy(state);
+        if (asSum && asSum.badgeCount > 0) {
+          addBadge(
+            'btn-armor-smithy',
+            asSum.badgeCount,
+            `${asSum.badgeCount} Armor/Mantle piece${asSum.badgeCount > 1 ? 's' : ''} ready to forge or refine!`
+          );
         }
       } catch (_) {
         // Optional dep fallback

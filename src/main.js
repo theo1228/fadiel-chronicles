@@ -45,6 +45,7 @@
   const HeroClasses = window.LOM.HeroClasses || null;
   const SpellGrimoire = window.LOM.SpellGrimoire || null;
   const BossSouls = window.LOM.BossSouls || null;
+  const ArmorSmithy = window.LOM.ArmorSmithy || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -298,6 +299,12 @@
     bsSummary: document.getElementById('bs-summary'),
     bsTabs: document.getElementById('bs-tabs'),
     bsBody: document.getElementById('bs-body'),
+    btnArmorSmithy: document.getElementById('btn-armor-smithy'),
+    armorSmithyModal: document.getElementById('armor-smithy-modal'),
+    btnArmClose: document.getElementById('btn-arm-close'),
+    armSummary: document.getElementById('arm-summary'),
+    armTabs: document.getElementById('arm-tabs'),
+    armBody: document.getElementById('arm-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -602,7 +609,7 @@
 
   function closeAllOverlayModalsForCombat(exceptModal = null) {
     const modals = [
-      el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
+      el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
       el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
       el.audioStudioModal, el.commandPaletteModal, el.seasonalFestivalsModal,
       el.buildWorkbenchModal, el.fishingPierModal, el.hallOfFameModal,
@@ -2633,6 +2640,17 @@
           bsSum.badgeCount > 0
             ? `💍 Boss Souls ${majIcon} (${bsSum.bonuses.unlockedCount}/20 · ${bsSum.badgeCount}★)`
             : `💍 Boss Souls ${majIcon} (${bsSum.bonuses.unlockedCount}/20)`;
+      }
+    }
+    if (el.btnArmorSmithy && ArmorSmithy && LandMake.summarizeArmorSmithy) {
+      const asSum = LandMake.summarizeArmorSmithy(state);
+      if (asSum) {
+        const set3 = asSum.bonuses.activeThreePieceSet;
+        const icon = set3 ? set3.icon : '🛡';
+        el.btnArmorSmithy.textContent =
+          asSum.forgeableCount > 0
+            ? `🛡 Armor ${icon} (${asSum.bonuses.forgedCount}/18 · ${asSum.forgeableCount} FORGE!)`
+            : `🛡 Armor ${icon} (${asSum.bonuses.forgedCount}/18)`;
       }
     }
     const curOutfit = Schemas.HERO_OUTFITS[state.hero.outfitId] || Schemas.HERO_OUTFITS.classic;
@@ -6219,6 +6237,214 @@
 
   if (el.btnBossSouls) el.btnBossSouls.onclick = () => openBossSoulsModal('ring');
   if (el.btnBsClose) el.btnBsClose.onclick = () => closeBossSoulsModal();
+
+  // ==================== ARMOR & MANTLE SMITHY MODAL ====================
+  let armActiveTab = 'forge';
+
+  function renderArmorSmithyModal() {
+    if (!el.armorSmithyModal || !ArmorSmithy || !LandMake.summarizeArmorSmithy) return;
+    const sum = LandMake.summarizeArmorSmithy(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.armSummary) {
+      const setTxt = b.activeThreePieceSet
+        ? `${b.activeThreePieceSet.icon} 3pc ${b.activeThreePieceSet.name} (${b.activeTraitName})`
+        : b.activeSetBonuses.length > 0
+          ? `${b.activeSetBonuses[0].set.icon} 2pc ${b.activeSetBonuses[0].set.name}`
+          : 'No Set Bonus active (equip 2 or 3 matching pieces!)';
+      el.armSummary.innerHTML =
+        `Forged: <b>${b.forgedCount}/18</b> · Masterwork (★3): <b>${b.masterworkCount}/18</b> · ` +
+        `Stats: <b>+${b.defBonus} DEF, +${b.hpBonus} HP, +${b.atkBonus} ATK</b> · Gold: <b>${state.gold || 0}g</b> · Coins: <b>${state.spiritCoins || 0} 🪙</b><br>` +
+        `Active Set: <b>${setTxt}</b>`;
+    }
+
+    if (el.armTabs) {
+      const tabs = [
+        { id: 'forge', label: `🛡 Forge & Equip${sum.forgeableCount > 0 ? ` (${sum.forgeableCount}★)` : ''}` },
+        { id: 'sets', label: `✨ 6 Armor Set Bonuses` },
+        { id: 'milestones', label: `🔨 Master Armorer (${sum.milestones.filter((m) => m.unlocked).length}/3)` },
+      ];
+      el.armTabs.innerHTML = tabs.map((t) =>
+        `<button class="btn${armActiveTab === t.id ? ' btn-primary' : ''}" data-arm-tab="${t.id}" style="font-size:0.78rem;padding:5px 10px;">${t.label}</button>`
+      ).join('');
+      el.armTabs.querySelectorAll('[data-arm-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          armActiveTab = btn.dataset.armTab;
+          audio.playSwap();
+          renderArmorSmithyModal();
+        };
+      });
+    }
+
+    if (!el.armBody) return;
+
+    if (armActiveTab === 'forge') {
+      const svgHtml = ArmorSmithy.buildArmorPaperdollSvg(state);
+      const eqSlots = ArmorSmithy.SLOTS.map((sl) => {
+        const piece = b.equippedPieces[sl.id];
+        return `
+          <div style="padding:7px 10px;border-radius:9px;border:2px solid ${piece ? piece.color : '#d5bd8a'};background:${piece ? '#fffdf4' : '#f5efe0'};display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+            <div>
+              <div style="font-size:0.68rem;font-weight:bold;color:#7a654a;">${sl.icon} ${sl.label.toUpperCase()}</div>
+              <div style="font-weight:bold;font-size:0.84rem;">${piece ? `${piece.icon} ${piece.name} ${'★'.repeat(piece.stars)}` : 'Empty Slot'}</div>
+              <div class="muted" style="font-size:0.71rem;">${piece ? `+${piece.def} DEF · +${piece.hp} HP · +${Math.round(piece.resistPct * 0.45)}% ${piece.element} Resist` : 'Forge a piece below to equip.'}</div>
+            </div>
+            ${piece ? `<button class="btn" data-arm-clear="${sl.id}" style="padding:3px 8px;font-size:0.72rem;">Unequip</button>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      const setCards = sum.sets.map((set) => {
+        const matHave = (state.materials && state.materials[set.materialId]) || 0;
+        const pieceRows = set.pieces.map((p) => {
+          const starsTxt = p.forged ? '★'.repeat(p.stars) + '☆'.repeat(ArmorSmithy.MAX_STARS - p.stars) : 'Unforged';
+          const eqBtn = p.forged
+            ? `<button class="btn${p.equipped ? ' btn-primary' : ''}" data-arm-equip-slot="${p.slot}" data-arm-piece="${p.id}" style="font-size:0.7rem;padding:3px 7px;">${p.equipped ? '✓ Equipped' : 'Equip'}</button>`
+            : '';
+          const forgeBtns = p.masterwork
+            ? '<span style="font-size:0.7rem;color:#2b8a3e;font-weight:bold;">👑 ★3 MAX</span>'
+            : `<button class="btn${p.canPayMaterial ? ' btn-primary' : ''}" data-arm-forge-mat="${p.id}" ${p.canPayMaterial ? '' : 'disabled'} style="font-size:0.69rem;padding:3px 7px;">${p.forged ? `⬆ ★${p.stars + 1}` : '🔨 Forge'} (${p.nextCost.materialQty} ${set.materialLabel} + ${p.nextCost.gold}g)</button>
+               <button class="btn${p.canPayCoins ? ' btn-primary' : ''}" data-arm-forge-coins="${p.id}" ${p.canPayCoins ? '' : 'disabled'} style="font-size:0.69rem;padding:3px 7px;">🪙 ${p.nextCost.coins}c</button>`;
+          return `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;background:${p.equipped ? '#fff7dc' : '#fffdf7'};border:1.4px solid ${p.equipped ? set.color : '#e2d3b5'};margin-top:5px;flex-wrap:wrap;">
+              <div>
+                <b style="font-size:0.78rem;">${p.slotIcon} ${p.name}</b> <span style="font-size:0.71rem;color:#b45309;font-weight:bold;">${starsTxt}</span>
+                <div class="muted" style="font-size:0.7rem;">+${p.stats.def} DEF · +${p.stats.hp} HP</div>
+              </div>
+              <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">${eqBtn}${forgeBtns}</div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div style="padding:10px 11px;border-radius:11px;border:2px solid ${set.equippedInSet >= 2 ? set.color : '#d5bd8a'};background:#faf4e4;margin-bottom:9px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <b style="font-size:0.92rem;">${set.icon} ${set.name}</b>
+                <span class="muted" style="font-size:0.72rem;"> · Tier ${set.tier} · Material: <b>${set.materialLabel}</b> (Have: ${matHave}) · Equipped: <b>${set.equippedInSet}/3</b></span>
+              </div>
+              ${set.forgedInSet > 0 ? `<button class="btn btn-primary" data-arm-equip-set="${set.id}" style="font-size:0.72rem;padding:4px 9px;">⚡ Equip Set (${set.forgedInSet}/3)</button>` : ''}
+            </div>
+            <div class="muted" style="font-size:0.71rem;margin-top:2px;"><b>2pc:</b> ${set.twoPieceDesc} · <b>3pc (${set.threePieceTraitName}):</b> ${set.threePieceDesc}</div>
+            ${pieceRows}
+          </div>
+        `;
+      }).join('');
+
+      el.armBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:minmax(240px,360px) 1fr;gap:12px;align-items:start;margin-bottom:10px;">
+          <div>${svgHtml}</div>
+          <div>${eqSlots}</div>
+        </div>
+        ${setCards}
+      `;
+
+      el.armBody.querySelectorAll('[data-arm-clear]').forEach((btn) => {
+        btn.onclick = () => {
+          LandMake.equipArmorPiece(state, btn.dataset.armClear, null);
+          audio.playSwap();
+          autoSave();
+          renderHomeHub();
+          renderTopStatus();
+          renderArmorSmithyModal();
+        };
+      });
+      el.armBody.querySelectorAll('[data-arm-equip-slot]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.equipArmorPiece(state, btn.dataset.armEquipSlot, btn.dataset.armPiece);
+          if (res.ok) {
+            audio.playResonance();
+            showToast(`🛡 Equipped ${res.piece.icon} ${res.piece.name}!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderArmorSmithyModal();
+          } else showToast(res.reason);
+        };
+      });
+      el.armBody.querySelectorAll('[data-arm-equip-set]').forEach((btn) => {
+        btn.onclick = () => {
+          const res = LandMake.equipFullArmorSet(state, btn.dataset.armEquipSet);
+          if (res.ok) {
+            audio.playResonance();
+            showToast(`🛡 Equipped ${res.equippedCount}/3 pieces of ${res.set.icon} ${res.set.name}!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderArmorSmithyModal();
+          } else showToast(res.reason);
+        };
+      });
+      const wireForge = (attr, mode) => {
+        el.armBody.querySelectorAll(`[${attr}]`).forEach((btn) => {
+          btn.onclick = () => {
+            const res = LandMake.forgeOrRefineArmorPiece(state, btn.getAttribute(attr), mode);
+            if (res.ok) {
+              audio.playVictory();
+              showToast(`🔨 ${res.stars === 1 ? 'Forged' : `Refined to ★${res.stars}`}: ${res.piece.icon} ${res.piece.name}!`);
+              autoSave();
+              renderHomeHub();
+              renderTopStatus();
+              renderArmorSmithyModal();
+            } else showToast(res.reason);
+          };
+        });
+      };
+      wireForge('data-arm-forge-mat', 'material');
+      wireForge('data-arm-forge-coins', 'coins');
+    } else if (armActiveTab === 'sets') {
+      const rows = sum.sets.map((s) => `
+        <div style="padding:10px 12px;border-radius:10px;border:2px solid ${s.equippedInSet >= 3 ? s.color : '#d5bd8a'};background:${s.equippedInSet >= 3 ? '#fff9e6' : '#fffdf6'};margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b>${s.icon} ${s.name} (Tier ${s.tier})</b>
+            <span style="font-size:0.76rem;font-weight:bold;color:${s.equippedInSet >= 2 ? '#2b8a3e' : '#7a654a'};">${s.equippedInSet}/3 Equipped</span>
+          </div>
+          <div style="font-size:0.76rem;margin-top:4px;"><b>2-Piece Bonus:</b> ${s.twoPieceDesc}</div>
+          <div style="font-size:0.76rem;margin-top:2px;"><b>3-Piece Combat Trait — ${s.threePieceTraitName}:</b> ${s.threePieceDesc}</div>
+        </div>
+      `).join('');
+      el.armBody.innerHTML = rows;
+    } else {
+      const msRows = sum.milestones.map((m) => `
+        <div style="padding:10px 12px;border-radius:10px;border:2px solid ${m.unlocked ? '#2f9e44' : '#d5bd8a'};background:${m.unlocked ? '#ebfbee' : '#fffdf6'};margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b>${m.icon} ${m.title}</b>
+            <span style="font-size:0.76rem;font-weight:bold;color:${m.unlocked ? '#2b8a3e' : '#7a654a'};">${m.unlocked ? '✓ ACTIVE' : 'Locked'}</span>
+          </div>
+          <div class="muted" style="font-size:0.78rem;margin-top:3px;">${m.desc}</div>
+        </div>
+      `).join('');
+      el.armBody.innerHTML = `
+        <div style="font-size:0.8rem;margin-bottom:8px;">Forging &amp; refining Armor Sets permanently strengthens your Hero's Workshop craft across all adventures!</div>
+        ${msRows}
+      `;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openArmorSmithyModal(tab) {
+    if (!el.armorSmithyModal || !ArmorSmithy) return;
+    if (tab) armActiveTab = tab;
+    closeAllOverlayModalsForCombat(el.armorSmithyModal);
+    audio.playSwap();
+    renderArmorSmithyModal();
+    el.armorSmithyModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeArmorSmithyModal() {
+    if (!el.armorSmithyModal || el.armorSmithyModal.classList.contains('hidden')) return;
+    el.armorSmithyModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeHub();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnArmorSmithy) el.btnArmorSmithy.onclick = () => openArmorSmithyModal('forge');
+  if (el.btnArmClose) el.btnArmClose.onclick = () => closeArmorSmithyModal();
   if (el.btnTmStipend) {
     el.btnTmStipend.onclick = () => {
       const res = LandMake.claimMuseumVisitorStipend(state);
@@ -13138,6 +13364,7 @@
       if (target === 'hero_classes') { switchScreen('home'); openHeroClassesModal('tree'); return; }
       if (target === 'spell_grimoire') { switchScreen('home'); openSpellGrimoireModal('wheel'); return; }
       if (target === 'boss_souls') { switchScreen('home'); openBossSoulsModal('ring'); return; }
+      if (target === 'armor_smithy') { switchScreen('home'); openArmorSmithyModal('forge'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -13726,6 +13953,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.armorSmithyModal && !el.armorSmithyModal.classList.contains('hidden')) {
+        closeArmorSmithyModal();
+        return;
+      }
       if (el.bossSoulsModal && !el.bossSoulsModal.classList.contains('hidden')) {
         closeBossSoulsModal();
         return;
@@ -14129,6 +14360,7 @@
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
         if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft && el.modal && !el.modal.classList.contains('hidden')) return 'modal';
+        if (el.armorSmithyModal && !el.armorSmithyModal.classList.contains('hidden')) return 'pause';
         if (el.bossSoulsModal && !el.bossSoulsModal.classList.contains('hidden')) return 'pause';
         if (el.spellGrimoireModal && !el.spellGrimoireModal.classList.contains('hidden')) return 'pause';
         if (el.heroClassesModal && !el.heroClassesModal.classList.contains('hidden')) return 'pause';
@@ -14174,7 +14406,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.bossSoulsModal && !el.bossSoulsModal.classList.contains('hidden')) closeBossSoulsModal();
+        if (el.armorSmithyModal && !el.armorSmithyModal.classList.contains('hidden')) closeArmorSmithyModal();
+        else if (el.bossSoulsModal && !el.bossSoulsModal.classList.contains('hidden')) closeBossSoulsModal();
         else if (el.spellGrimoireModal && !el.spellGrimoireModal.classList.contains('hidden')) closeSpellGrimoireModal();
         else if (el.heroClassesModal && !el.heroClassesModal.classList.contains('hidden')) closeHeroClassesModal();
         else if (el.treasureMuseumModal && !el.treasureMuseumModal.classList.contains('hidden')) closeTreasureMuseumModal();

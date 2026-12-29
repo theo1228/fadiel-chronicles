@@ -75,6 +75,7 @@ for (const rel of [
   'data/hero_classes.js',
   'data/spell_grimoire.js',
   'data/boss_souls.js',
+  'data/armor_smithy.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -124,6 +125,7 @@ const ConcertHall = sandbox.LOM.ConcertHall;
 const HeroClasses = sandbox.LOM.HeroClasses;
 const SpellGrimoire = sandbox.LOM.SpellGrimoire;
 const BossSouls = sandbox.LOM.BossSouls;
+const ArmorSmithy = sandbox.LOM.ArmorSmithy;
 const StarForge = sandbox.LOM.StarForge;
 const HallOfFame = sandbox.LOM.HallOfFame;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
@@ -7303,6 +7305,98 @@ check(
     bsBackfilled.state.bossSouls.ranks.arch_dragon_aurelion === 3 &&
     bsBackfilled.state.bossSouls.ranks.lord_brambelot === 2,
   'boss_souls_20_bosses_retroactive_sync_dual_synthesis_3slot_ring_resonances_combat_procs_and_save_v7'
+);
+
+// Feature test: Armor & Mantle Smithy (6 Sets / 18 Pieces, Dual-Path Forge & ★1->★3 Refine, 2pc/3pc Set Bonuses, Jumi Prism Shield + Ember Thorns in 2.5D Combat, Build Loadouts, SVG Paperdoll & Save v7)
+const armState = LandMake.createInitialGameState();
+const armInitStats = LandMake.getEffectiveHeroStats(armState);
+const armCleanLv1 =
+  armInitStats.armorSmithyBonusDef === 0 &&
+  armInitStats.armorSmithyBonusHp === 0 &&
+  armInitStats.armorSmithyBonusAtk === 0;
+
+// Forge full 3-piece Astral Jumi Regalia (via Materials+Gold & Spirit Coins) + refine Crown to ★2, plus 3pc Cinderforged Plate
+armState.gold = 6000;
+armState.spiritCoins = 25;
+armState.materials = { astral_gem: 10, cinder_shard: 10, moss_fiber: 10 };
+const armJumiH = LandMake.forgeOrRefineArmorPiece(armState, 'astral_jumi_regalia:helm', 'material');
+const armJumiH2 = LandMake.forgeOrRefineArmorPiece(armState, 'astral_jumi_regalia:helm', 'material'); // ★2
+const armJumiM = LandMake.forgeOrRefineArmorPiece(armState, 'astral_jumi_regalia:mail', 'coins');
+const armJumiC = LandMake.forgeOrRefineArmorPiece(armState, 'astral_jumi_regalia:mantle', 'material');
+const armEqFull = LandMake.equipFullArmorSet(armState, 'astral_jumi_regalia');
+
+// Also forge 3pc Cinderforged Plate -> hits 6 forged pieces -> Hearth Armorer Milestone unlocked!
+LandMake.forgeOrRefineArmorPiece(armState, 'cinderforged_plate:helm', 'material');
+LandMake.forgeOrRefineArmorPiece(armState, 'cinderforged_plate:mail', 'material');
+LandMake.forgeOrRefineArmorPiece(armState, 'cinderforged_plate:mantle', 'coins');
+
+const armStatsJumi = LandMake.getEffectiveHeroStats(armState);
+const armJumiOk =
+  armJumiH.ok &&
+  armJumiH2.ok &&
+  armJumiH2.stars === 2 &&
+  armJumiM.ok &&
+  armJumiC.ok &&
+  armEqFull.ok &&
+  armEqFull.equippedCount === 3 &&
+  armStatsJumi.armorSmithyProfile.activeTraitId === 'jumi_prism_shield' &&
+  armStatsJumi.armorSmithyProfile.prismShieldHp >= 45 &&
+  armStatsJumi.armorSmithyBonusDef >= 60 &&
+  LandMake.summarizeArmorSmithy(armState).milestones.some((m) => m.id === 'armorer_apprentice' && m.unlocked);
+
+// Build Loadouts capture & restore armorSmithyEquipped
+const armBuildSave = LandMake.saveMasterBuildProfile(armState, 'slot_4', { name: 'Astral Jumi Tank' });
+LandMake.equipFullArmorSet(armState, 'cinderforged_plate');
+const armSwitchedToCinder = armState.armorSmithy.equipped.mail === 'cinderforged_plate:mail';
+const armBuildLoad = LandMake.applyMasterBuildProfile(armState, 'slot_4');
+const armLoadoutOk =
+  armBuildSave.ok &&
+  armSwitchedToCinder &&
+  armBuildLoad.ok &&
+  armState.armorSmithy.equipped.mail === 'astral_jumi_regalia:mail';
+
+// Live 2.5D Combat: Jumi Prism Shield absorbs incoming damage cleanly before Hero HP & updates HUD snapshot
+const armFight = new Combat25D({
+  encounterId: 'whispering_woods_1',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(armState),
+  hero: armState.hero,
+  corral: armState.corral,
+  golem: armState.golem,
+});
+const armShieldStart = armFight.armorPrismShield;
+const armHpBefore = armFight.player.hp;
+armFight._hitPlayer(25, armFight.enemies[0], 'fire');
+const armShieldAbsorbed = armFight.armorPrismShield < armShieldStart && armFight.player.hp === armHpBefore;
+const armHudSnap = armFight.getArmorSmithyHudSnapshot();
+const armSvg = ArmorSmithy.buildArmorPaperdollSvg(armState);
+
+// Save Schema v7 round-trip & legacy backfill
+const armSer = LandMake.serializeGameState(armState);
+const armDeser = LandMake.deserializeGameState(armSer, { silent: true });
+const armLegacyObj = JSON.parse(armSer);
+delete armLegacyObj.armorSmithy;
+const armBackfilled = LandMake.deserializeGameState(JSON.stringify(armLegacyObj), { silent: true });
+
+check(
+  armCleanLv1 &&
+    armJumiOk &&
+    armLoadoutOk &&
+    armShieldStart >= 45 &&
+    armShieldAbsorbed &&
+    armFight.stats.armorProcs >= 1 &&
+    armFight.armorVfx.length >= 1 &&
+    Boolean(armHudSnap) &&
+    armHudSnap.isThreePiece === true &&
+    armHudSnap.prismShieldMax >= 45 &&
+    armSvg.includes('<svg') &&
+    armSvg.includes('JUMI PRISM SHIELD') &&
+    armDeser.ok &&
+    armDeser.state.armorSmithy.forged['astral_jumi_regalia:helm'] === 2 &&
+    armDeser.state.armorSmithy.equipped.mail === 'astral_jumi_regalia:mail' &&
+    armBackfilled.ok &&
+    armBackfilled.state.armorSmithy.equipped.helm === null,
+  'armor_smithy_6_sets_18_pieces_star_refinement_prism_shield_combat_loadouts_paperdoll_and_save_v7'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

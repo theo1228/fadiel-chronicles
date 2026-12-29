@@ -215,6 +215,11 @@
       ? require('./boss_souls.js')
       : (root.LOM && root.LOM.BossSouls) || null;
 
+  const ArmorSmithy =
+    typeof module !== 'undefined' && module.exports
+      ? require('./armor_smithy.js')
+      : (root.LOM && root.LOM.ArmorSmithy) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -531,6 +536,11 @@
         majorId: null,
         minorIds: [null, null],
         totalProcs: 0,
+      },
+      armorSmithy: ArmorSmithy ? ArmorSmithy.createDefaultArmorSmithyState() : {
+        forged: {},
+        equipped: { helm: null, mail: null, mantle: null },
+        totalForges: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -2482,6 +2492,9 @@
     const bossSoulBonuses = BossSouls && typeof BossSouls.getBossSoulBonuses === 'function'
       ? BossSouls.getBossSoulBonuses(state)
       : { unlockedCount: 0, masteredCount: 0, totalSouls: 20, majorSoul: null, minorSouls: [null, null], atkBonus: 0, hpBonus: 0, instBonus: 0, stMultBonus: 0, bossDmgPct: 0, procPowerPct: 0, activeResonances: [] };
+    const armorSmithyBonuses = ArmorSmithy && typeof ArmorSmithy.getArmorSmithyBonuses === 'function'
+      ? ArmorSmithy.getArmorSmithyBonuses(state)
+      : { forgedCount: 0, masterworkCount: 0, totalPieces: 18, equippedPieces: { helm: null, mail: null, mantle: null }, defBonus: 0, hpBonus: 0, atkBonus: 0, instBonus: 0, stMultBonus: 0, parryBonus: 0, hpRegen: 0, bossDmgPct: 0, prismShieldHp: 0, elementResistances: {}, activeSetBonuses: [], activeThreePieceSet: null, activeTraitId: null, activeTraitName: null };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2514,6 +2527,7 @@
       (classBonuses.atkBonus || 0) +
       (spellBonuses.atkBonus || 0) +
       (bossSoulBonuses.atkBonus || 0) +
+      (armorSmithyBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2634,6 +2648,11 @@
       bossSoulBonusHp: bossSoulBonuses.hpBonus || 0,
       bossSoulBossDmgPct: bossSoulBonuses.bossDmgPct || 0,
       bossSoulProfile: bossSoulBonuses,
+      armorSmithyBonusAtk: armorSmithyBonuses.atkBonus || 0,
+      armorSmithyBonusDef: armorSmithyBonuses.defBonus || 0,
+      armorSmithyBonusHp: armorSmithyBonuses.hpBonus || 0,
+      armorSmithyBossDmgPct: armorSmithyBonuses.bossDmgPct || 0,
+      armorSmithyProfile: armorSmithyBonuses,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
@@ -2642,7 +2661,7 @@
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0) + (museumBonuses.defBonus || 0) + (classBonuses.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0) + (museumBonuses.defBonus || 0) + (classBonuses.defBonus || 0) + (armorSmithyBonuses.defBonus || 0),
       elementResistances: forged.resistances,
       critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0) + (classBonuses.critBonus || 0)).toFixed(2)),
       totalAtk,
@@ -2676,6 +2695,7 @@
         (1 + (classBonuses.stMultBonus || 0)) *
         (1 + (spellBonuses.stMultBonus || 0)) *
         (1 + (bossSoulBonuses.stMultBonus || 0)) *
+        (1 + (armorSmithyBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -2698,12 +2718,12 @@
         (1 + (hofBonuses.speedBonus || 0)) *
         (1 + (classBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
-      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (classBonuses.instBonus || 0) + (spellBonuses.instBonus || 0) + (bossSoulBonuses.instBonus || 0) + (guestAura.instBonus || 0),
+      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (classBonuses.instBonus || 0) + (spellBonuses.instBonus || 0) + (bossSoulBonuses.instBonus || 0) + (armorSmithyBonuses.instBonus || 0) + (guestAura.instBonus || 0),
       dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (museumBonuses.lootBonusPct || 0) + (classBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
-      parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (hofBonuses.parryBonus || 0) + (classBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
+      parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (hofBonuses.parryBonus || 0) + (classBonuses.parryBonus || 0) + (armorSmithyBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + (estateBonuses.companionDmgPct || 0) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
       overdriveBonusSec: con.odSecBonus,
-      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0) + (villageBonuses.hpRegen || 0) + (concertBonuses.hpRegen || 0) + (festivalBonuses.hpRegen || 0) + (classBonuses.hpRegen || 0)).toFixed(2)),
+      hpRegen: Number(((relic ? relic.hpRegen || 0 : 0) + (kitchenBonuses.hpRegen || 0) + (awakeningProf.hpRegen || 0) + (sanctuaryBonuses.hpRegen || 0) + (petColBonuses.bonusHpRegen || 0) + (estateBonuses.hpRegen || 0) + (arcanaBonuses.hpRegen || 0) + (alchemyBonuses.hpRegen || 0) + (villageBonuses.hpRegen || 0) + (concertBonuses.hpRegen || 0) + (festivalBonuses.hpRegen || 0) + (classBonuses.hpRegen || 0) + (armorSmithyBonuses.hpRegen || 0)).toFixed(2)),
       guestHpRegen: Number((guestAura.hpRegen || 0).toFixed(2)),
       noFutureMode: Boolean(state.noFutureMode),
       challengeSeals: Array.isArray(state.challengeSeals) ? state.challengeSeals.slice() : [],
@@ -3549,6 +3569,7 @@
         HeroClasses,
         SpellGrimoire,
         BossSouls,
+        ArmorSmithy,
       },
       options
     );
@@ -3698,6 +3719,32 @@
   function syncBossSoulsFromBestiary(state) {
     if (!BossSouls || typeof BossSouls.syncBossSoulsFromBestiary !== 'function') return null;
     return BossSouls.syncBossSoulsFromBestiary(state);
+  }
+
+  function summarizeArmorSmithy(state) {
+    if (!ArmorSmithy || typeof ArmorSmithy.summarizeArmorSmithy !== 'function') return null;
+    return ArmorSmithy.summarizeArmorSmithy(state);
+  }
+
+  function forgeOrRefineArmorPiece(state, pieceId, payWith = 'auto') {
+    if (!ArmorSmithy || typeof ArmorSmithy.forgeOrRefineArmorPiece !== 'function') {
+      return { ok: false, reason: 'Armor & Mantle Smithy unavailable.' };
+    }
+    return ArmorSmithy.forgeOrRefineArmorPiece(state, pieceId, payWith);
+  }
+
+  function equipArmorPiece(state, slot, pieceId) {
+    if (!ArmorSmithy || typeof ArmorSmithy.equipArmorPiece !== 'function') {
+      return { ok: false, reason: 'Armor & Mantle Smithy unavailable.' };
+    }
+    return ArmorSmithy.equipArmorPiece(state, slot, pieceId);
+  }
+
+  function equipFullArmorSet(state, setId) {
+    if (!ArmorSmithy || typeof ArmorSmithy.equipFullArmorSet !== 'function') {
+      return { ok: false, reason: 'Armor & Mantle Smithy unavailable.' };
+    }
+    return ArmorSmithy.equipFullArmorSet(state, setId);
   }
 
   function serializeState(state) {
@@ -4444,6 +4491,10 @@
     equipBossSoul,
     synthesizeBossSoulRank,
     syncBossSoulsFromBestiary,
+    summarizeArmorSmithy,
+    forgeOrRefineArmorPiece,
+    equipArmorPiece,
+    equipFullArmorSet,
     getWorldCompletion,
     getEffectiveHeroStats,
     switchWeaponClass,

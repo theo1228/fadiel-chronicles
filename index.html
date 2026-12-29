@@ -897,7 +897,7 @@
       88% { opacity: 0.65; }
       100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
     }
-    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal, #guild-hall-modal, #pet-colosseum-modal, #home-estate-modal, #arcana-grimoire-modal, #skyship-fleet-modal, #alchemy-satchel-modal, #village-theater-modal, #concert-hall-modal, #star-forge-modal, #hall-of-fame-modal, #fishing-pier-modal, #build-workbench-modal, #seasonal-festivals-modal, #command-palette-modal, #audio-studio-modal, #map-blueprints-modal, #combo-trials-modal, #companion-tactics-modal, #photo-studio-modal, #lore-compendium-modal, #treasure-museum-modal, #hero-classes-modal, #spell-grimoire-modal, #boss-souls-modal {
+    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal, #guild-hall-modal, #pet-colosseum-modal, #home-estate-modal, #arcana-grimoire-modal, #skyship-fleet-modal, #alchemy-satchel-modal, #village-theater-modal, #concert-hall-modal, #star-forge-modal, #hall-of-fame-modal, #fishing-pier-modal, #build-workbench-modal, #seasonal-festivals-modal, #command-palette-modal, #audio-studio-modal, #map-blueprints-modal, #combo-trials-modal, #companion-tactics-modal, #photo-studio-modal, #lore-compendium-modal, #treasure-museum-modal, #hero-classes-modal, #spell-grimoire-modal, #boss-souls-modal, #armor-smithy-modal {
       position: fixed;
       inset: 0;
       background: rgba(34, 24, 16, 0.68);
@@ -1148,6 +1148,7 @@
         <button id="btn-hero-classes" class="btn btn-primary">⚜ Class Sanctuary</button>
         <button id="btn-spell-grimoire" class="btn btn-primary">🔮 Spell Grimoire</button>
         <button id="btn-boss-souls" class="btn btn-primary">💍 Boss Soul Ring</button>
+        <button id="btn-armor-smithy" class="btn btn-primary">🛡 Armor Smithy</button>
         <button id="btn-home-estate" class="btn btn-primary">🏰 Home Estate</button>
         <button id="btn-skyship-fleet" class="btn btn-primary">⛵ Skyship Fleet</button>
         <button id="btn-fishing-pier" class="btn btn-primary">🎣 Fishing Pier</button>
@@ -2003,6 +2004,21 @@
     </div>
   </div>
 
+  <!-- ARMOR & MANTLE SMITHY MODAL -->
+  <div id="armor-smithy-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Armor and Mantle Smithy">
+    <div class="modal-card" style="max-width:940px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">🛡 Armor &amp; Mantle Smithy — Legend of Mana Workshop</h2>
+          <div id="arm-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button id="btn-arm-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <div id="arm-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px;"></div>
+      <div id="arm-body" style="max-height:60vh;overflow-y:auto;padding-right:4px;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -2048,7 +2064,8 @@
   <script src="src/data/hero_classes.js?v=105"></script>
   <script src="src/data/spell_grimoire.js?v=106"></script>
   <script src="src/data/boss_souls.js?v=107"></script>
-  <script src="src/data/build_loadouts.js?v=107"></script>
+  <script src="src/data/armor_smithy.js?v=108"></script>
+  <script src="src/data/build_loadouts.js?v=108"></script>
   <script src="src/data/overworld_oracle.js?v=85"></script>
   <script src="src/data/combat_telemetry.js?v=87"></script>
   <script src="src/data/seasonal_festivals.js?v=88"></script>
@@ -2060,19 +2077,19 @@
   <script src="src/data/photo_studio.js?v=96"></script>
   <script src="src/data/lore_compendium.js?v=97"></script>
   <script src="src/data/treasure_museum.js?v=99"></script>
-  <script src="src/data/command_palette.js?v=107"></script>
-  <script src="src/data/home_wings.js?v=107"></script>
-  <script src="src/data/save_schema.js?v=107"></script>
-  <script src="src/data/land_make.js?v=107"></script>
+  <script src="src/data/command_palette.js?v=108"></script>
+  <script src="src/data/home_wings.js?v=108"></script>
+  <script src="src/data/save_schema.js?v=108"></script>
+  <script src="src/data/land_make.js?v=108"></script>
   <script src="src/engine/asset_loader.js?v=52"></script>
   <script src="src/data/biome_audio.js?v=52"></script>
   <script src="src/engine/audio.js?v=100"></script>
   <script src="src/engine/difficulty_manager.js?v=55"></script>
   <script src="src/engine/companion_sync.js?v=52"></script>
-  <script src="src/engine/combat_25d.js?v=107"></script>
+  <script src="src/engine/combat_25d.js?v=108"></script>
   <script src="src/engine/sprites_lom.js?v=52"></script>
-  <script src="src/engine/renderer.js?v=107"></script>
-  <script src="src/engine/gamepad_ui.js?v=107"></script>
-  <script src="src/main.js?v=107"></script>
+  <script src="src/engine/renderer.js?v=108"></script>
+  <script src="src/engine/gamepad_ui.js?v=108"></script>
+  <script src="src/main.js?v=108"></script>
 </body>
 </html>

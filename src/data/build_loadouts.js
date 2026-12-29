@@ -137,6 +137,7 @@
       HeroClasses: (deps && deps.HeroClasses) || lom.HeroClasses || null,
       SpellGrimoire: (deps && deps.SpellGrimoire) || lom.SpellGrimoire || null,
       BossSouls: (deps && deps.BossSouls) || lom.BossSouls || null,
+      ArmorSmithy: (deps && deps.ArmorSmithy) || lom.ArmorSmithy || null,
       getEffectiveHeroStats: (deps && deps.getEffectiveHeroStats) || (lom.LandMake && lom.LandMake.getEffectiveHeroStats) || null,
       evaluateResonances: (deps && deps.evaluateResonances) || (lom.LandMake && lom.LandMake.evaluateResonances) || null,
       switchWeaponClass: (deps && deps.switchWeaponClass) || (lom.LandMake && lom.LandMake.switchWeaponClass) || null,
@@ -159,7 +160,8 @@
         (eff.fishingBossDmgPct || 0) +
         (eff.classBossDmgPct || 0) +
         (eff.spellBossDmgPct || 0) +
-        (eff.bossSoulBossDmgPct || 0)
+        (eff.bossSoulBossDmgPct || 0) +
+        (eff.armorSmithyBossDmgPct || 0)
       : 0;
     return {
       atk: eff ? eff.totalAtk : (state.hero && state.hero.baseAtk) || 14,
@@ -216,6 +218,9 @@
             minorIds: Array.isArray(state.bossSouls.minorIds) ? state.bossSouls.minorIds.slice(0, 2) : [null, null],
           }
         : { majorId: null, minorIds: [null, null] },
+      armorSmithyEquipped: state.armorSmithy && state.armorSmithy.equipped
+        ? Object.assign({ helm: null, mail: null, mantle: null }, state.armorSmithy.equipped)
+        : { helm: null, mail: null, mantle: null },
     };
   }
 
@@ -404,6 +409,11 @@
       const mins = Array.isArray(snap.bossSoulRing.minorIds) ? snap.bossSoulRing.minorIds : [null, null];
       d.BossSouls.equipBossSoul(state, 'minor0', mins[0] || null);
       d.BossSouls.equipBossSoul(state, 'minor1', mins[1] || null);
+    }
+    if (state.armorSmithy && snap.armorSmithyEquipped && d.ArmorSmithy && typeof d.ArmorSmithy.equipArmorPiece === 'function') {
+      d.ArmorSmithy.equipArmorPiece(state, 'helm', snap.armorSmithyEquipped.helm || null);
+      d.ArmorSmithy.equipArmorPiece(state, 'mail', snap.armorSmithyEquipped.mail || null);
+      d.ArmorSmithy.equipArmorPiece(state, 'mantle', snap.armorSmithyEquipped.mantle || null);
     }
     appliedSystems += 1;
 

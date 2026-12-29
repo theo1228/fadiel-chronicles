@@ -162,6 +162,7 @@
       this._drawSlashRibbons(ctx, combat);
       this._drawSpellVfx(ctx, combat);
       this._drawBossSoulVfx(ctx, combat);
+      this._drawArmorVfx(ctx, combat);
       this._drawParticles(ctx, combat.particles);
       this._drawFloatingTexts(ctx, combat.floatingTexts);
 
@@ -201,6 +202,25 @@
       }
 
       ctx.restore();
+    }
+
+    _drawArmorVfx(ctx, combat) {
+      const list = combat && combat.armorVfx;
+      if (!Array.isArray(list) || list.length === 0) return;
+      const reduced = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
+      for (const fx of list) {
+        const t = Math.max(0, Math.min(1, fx.life / (fx.maxLife || 0.5)));
+        const p = 1 - t;
+        ctx.save();
+        ctx.globalAlpha = (reduced ? 0.38 : 0.78) * t;
+        ctx.strokeStyle = fx.color || '#ae3ec9';
+        ctx.lineWidth = 2.8;
+        const rad = 24 + p * 86;
+        ctx.beginPath();
+        ctx.ellipse(fx.x, fx.z - 16, rad, rad * 0.52, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     _drawBossSoulVfx(ctx, combat) {
@@ -589,6 +609,32 @@
         ctx.beginPath();
         ctx.ellipse(p.x, p.z + 5, rx * 0.82, ry * 0.82, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      }
+      // Armor & Mantle Smithy Visual Aura / Jumi Prism Shield Dome around Hero
+      const armHud = combat && combat.getArmorSmithyHudSnapshot ? combat.getArmorSmithyHudSnapshot() : null;
+      if (armHud && (armHud.prismShield > 0 || armHud.isThreePiece)) {
+        const reducedFlash = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
+        ctx.save();
+        if (armHud.prismShield > 0) {
+          ctx.globalAlpha = reducedFlash ? 0.25 : 0.42;
+          ctx.strokeStyle = '#e599f7';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.z - 22 - (p.y || 0), 26, 32, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(174, 62, 201, 0.14)';
+          ctx.fill();
+        } else if (armHud.isThreePiece) {
+          ctx.globalAlpha = reducedFlash ? 0.24 : 0.38;
+          ctx.strokeStyle = armHud.color || '#ffe066';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.z + 2, 26, 10, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
         ctx.restore();
       }
       if (root.LOM && root.LOM.SpritesLoM && root.LOM.SpritesLoM.drawHero) {
@@ -4092,6 +4138,39 @@
         ctx.font = 'bold 8.6px monospace';
         const statusTxt = bsHud.cd > 0 ? `${bsHud.cd}s CD` : `READY · ${bsHud.triggerLabel}`;
         ctx.fillText(`${'★'.repeat(bsHud.rank)} · ${statusTxt}${bsHud.resCount > 0 ? ` · ${bsHud.resCount}R` : ''}`, bx + 7, by + 25.5);
+        ctx.restore();
+      }
+
+      // Compact Bottom-Right Armor & Mantle Set / Prism Shield Pill (zero overlap with top-right or bottom-left!)
+      const armHud = combat.getArmorSmithyHudSnapshot ? combat.getArmorSmithyHudSnapshot() : null;
+      if (armHud) {
+        ctx.save();
+        const aw = 196;
+        const ah = 32;
+        const ax = this.w - aw - 14;
+        const ay = this.h - 46;
+        ctx.fillStyle = 'rgba(30, 24, 34, 0.88)';
+        ctx.strokeStyle = armHud.prismShield > 0 ? '#e599f7' : (armHud.color || '#d9a441');
+        ctx.lineWidth = armHud.prismShield > 0 ? 2.0 : 1.5;
+        ctx.beginPath();
+        ctx.roundRect(ax, ay, aw, ah, 9);
+        ctx.fill();
+        ctx.stroke();
+        if (armHud.prismShieldMax > 0) {
+          const pct = Math.max(0, Math.min(1, armHud.prismShield / armHud.prismShieldMax));
+          ctx.fillStyle = 'rgba(229, 153, 247, 0.35)';
+          ctx.fillRect(ax + 2, ay + ah - 5, (aw - 4) * pct, 3);
+        }
+        ctx.fillStyle = '#fff9db';
+        ctx.font = 'bold 9.3px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${armHud.icon} ${armHud.setName.slice(0, 17)}`, ax + 7, ay + 13.5);
+        ctx.fillStyle = armHud.prismShield > 0 ? '#e599f7' : '#a9e34b';
+        ctx.font = 'bold 8.5px monospace';
+        const sub = armHud.prismShieldMax > 0
+          ? `💎 SHIELD ${armHud.prismShield}/${armHud.prismShieldMax} · +${armHud.defBonus}D`
+          : `${armHud.isThreePiece ? `★ ${armHud.traitName}` : '2PC SET'} · +${armHud.defBonus}D`;
+        ctx.fillText(sub.slice(0, 26), ax + 7, ay + 25.5);
         ctx.restore();
       }
 

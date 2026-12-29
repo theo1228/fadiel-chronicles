@@ -103,6 +103,7 @@ const loadOrder = [
   'data/hero_classes.js',
   'data/spell_grimoire.js',
   'data/boss_souls.js',
+  'data/armor_smithy.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -124,7 +125,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1262,6 +1263,37 @@ assertCheck(
     mainJsSrc.includes("target === 'boss_souls'") &&
     gamepadUiSrc.includes('boss-souls-modal'),
   'Boss Soul Echoes & Aspect Rings parity (20 Bosses / 4 Families, 3-Slot Ring, 6 Resonances, 3 Milestones, 2.5D Procs/VFX/HUD, Save v7, UI & Gamepad)'
+);
+
+// 52. Armor & Mantle Smithy Parity Gate (6 Sets x 3 Slots = 18 Pieces, ★1-★3 Refinement, 6 Live 2.5D Set Traits, 3 Milestones, SVG Paperdoll, Build Loadouts, Save v7, UI & Gamepad)
+const armAllMatsValid =
+  Boolean(ArmorSmithy) &&
+  Array.isArray(ArmorSmithy.ARMOR_SETS) &&
+  ArmorSmithy.ARMOR_SETS.length === 6 &&
+  Array.isArray(ArmorSmithy.PIECES) &&
+  ArmorSmithy.PIECES.length === 18 &&
+  ArmorSmithy.ARMOR_SETS.every((s) => Boolean(Schemas.MATERIALS[s.materialId]));
+assertCheck(
+  armAllMatsValid &&
+    ArmorSmithy.MAX_STARS === 3 &&
+    Array.isArray(ArmorSmithy.SLOTS) &&
+    ArmorSmithy.SLOTS.length === 3 &&
+    Array.isArray(ArmorSmithy.ARMORER_MILESTONES) &&
+    ArmorSmithy.ARMORER_MILESTONES.length === 3 &&
+    typeof ArmorSmithy.buildArmorPaperdollSvg === 'function' &&
+    typeof ArmorSmithy.forgeOrRefineArmorPiece === 'function' &&
+    typeof ArmorSmithy.equipFullArmorSet === 'function' &&
+    saveSchemaSrc.includes('armorSmithy') &&
+    combatJsSrc.includes('getArmorSmithyHudSnapshot') &&
+    combatJsSrc.includes('_triggerArmorTrait') &&
+    rendererJsSrc.includes('_drawArmorVfx') &&
+    rendererJsSrc.includes('getArmorSmithyHudSnapshot') &&
+    indexHtml.includes('id="armor-smithy-modal"') &&
+    indexHtml.includes('id="btn-armor-smithy"') &&
+    mainJsSrc.includes('openArmorSmithyModal') &&
+    mainJsSrc.includes("target === 'armor_smithy'") &&
+    gamepadUiSrc.includes('armor-smithy-modal'),
+  'Armor & Mantle Smithy parity (6 Sets / 18 Pieces, ★1-★3, 6 2.5D Traits & Prism Shield, 3 Milestones, SVG Paperdoll, Save v7, UI & Gamepad)'
 );
 
 // Print summary
