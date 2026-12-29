@@ -538,6 +538,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const bsModal = document.getElementById('boss-souls-modal');
+        if (bsModal && !bsModal.classList.contains('hidden')) return bsModal;
         const sgModal = document.getElementById('spell-grimoire-modal');
         if (sgModal && !sgModal.classList.contains('hidden')) return sgModal;
         const hcModal = document.getElementById('hero-classes-modal');

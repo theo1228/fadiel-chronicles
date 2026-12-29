@@ -210,6 +210,11 @@
       ? require('./spell_grimoire.js')
       : (root.LOM && root.LOM.SpellGrimoire) || null;
 
+  const BossSouls =
+    typeof module !== 'undefined' && module.exports
+      ? require('./boss_souls.js')
+      : (root.LOM && root.LOM.BossSouls) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -520,6 +525,12 @@
         equippedSlots: ['wisp_solar_lance', null],
         totalCasts: 0,
         totalSpellweaves: 0,
+      },
+      bossSouls: BossSouls ? BossSouls.createDefaultBossSoulsState() : {
+        ranks: {},
+        majorId: null,
+        minorIds: [null, null],
+        totalProcs: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -2106,6 +2117,9 @@
     for (const [enemyId, count] of Object.entries(killsMap || {})) {
       state.bestiary[enemyId] = (state.bestiary[enemyId] || 0) + count;
     }
+    if (BossSouls && typeof BossSouls.syncBossSoulsFromBestiary === 'function') {
+      BossSouls.syncBossSoulsFromBestiary(state);
+    }
   }
 
   function completeBossRush(state, elapsedSec, battleLoot, killsMap) {
@@ -2465,6 +2479,9 @@
     const spellBonuses = SpellGrimoire && typeof SpellGrimoire.getSpellGrimoireBonuses === 'function'
       ? SpellGrimoire.getSpellGrimoireBonuses(state)
       : { unlockedCount: 1, masteredCount: 0, totalSpells: 8, activeClassId: null, atkBonus: 0, hpBonus: 0, instBonus: 0, stMultBonus: 0, bossDmgPct: 0, equipped: [null, null] };
+    const bossSoulBonuses = BossSouls && typeof BossSouls.getBossSoulBonuses === 'function'
+      ? BossSouls.getBossSoulBonuses(state)
+      : { unlockedCount: 0, masteredCount: 0, totalSouls: 20, majorSoul: null, minorSouls: [null, null], atkBonus: 0, hpBonus: 0, instBonus: 0, stMultBonus: 0, bossDmgPct: 0, procPowerPct: 0, activeResonances: [] };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2496,6 +2513,7 @@
       (comboTrialBonuses.atkBonus || 0) +
       (classBonuses.atkBonus || 0) +
       (spellBonuses.atkBonus || 0) +
+      (bossSoulBonuses.atkBonus || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2612,6 +2630,10 @@
       spellBonusHp: spellBonuses.hpBonus || 0,
       spellBossDmgPct: spellBonuses.bossDmgPct || 0,
       spellGrimoireProfile: spellBonuses,
+      bossSoulBonusAtk: bossSoulBonuses.atkBonus || 0,
+      bossSoulBonusHp: bossSoulBonuses.hpBonus || 0,
+      bossSoulBossDmgPct: bossSoulBonuses.bossDmgPct || 0,
+      bossSoulProfile: bossSoulBonuses,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
@@ -2653,6 +2675,7 @@
         (1 + (comboTrialBonuses.stMultBonus || 0)) *
         (1 + (classBonuses.stMultBonus || 0)) *
         (1 + (spellBonuses.stMultBonus || 0)) *
+        (1 + (bossSoulBonuses.stMultBonus || 0)) *
         (guestAura.stMult || 1.0),
       speedMult:
         wClass.speedMult *
@@ -2675,7 +2698,7 @@
         (1 + (hofBonuses.speedBonus || 0)) *
         (1 + (classBonuses.speedBonus || 0)) *
         (guestAura.speedMult || 1.0),
-      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (classBonuses.instBonus || 0) + (spellBonuses.instBonus || 0) + (guestAura.instBonus || 0),
+      instBonus: cards.instBonus + synInst + con.instBonus + ((forgeTraits && forgeTraits.instPowerBonus) || 0) + (awakeningProf.instBonus || 0) + (sanctuaryBonuses.instBonus || 0) + (estateBonuses.instBonus || 0) + (arcanaBonuses.instBonus || 0) + (skyshipBonuses.instBonus || 0) + (villageBonuses.instBonus || 0) + (concertBonuses.instBonus || 0) + (starForgeBonuses.instBonus || 0) + (festivalBonuses.instBonus || 0) + (classBonuses.instBonus || 0) + (spellBonuses.instBonus || 0) + (bossSoulBonuses.instBonus || 0) + (guestAura.instBonus || 0),
       dayLootBonus: (day.lootBonus || 0) + res.lootBonus + (relic ? relic.lootBonus || 0 : 0) + sb.lootBonus + con.lootBonus + orchardBonusLootPct + (weChronicle.bonusLootPct || 0) + (kitchenBonuses.lootBonusPct || 0) + (labMastery.lootBonusPct || 0) + (sanctuaryBonuses.lootBonusPct || 0) + (crownBonuses.bonusLootPct || 0) + (petColBonuses.bonusLootPct || 0) + (estateBonuses.lootBonusPct || 0) + (skyshipBonuses.lootBonusPct || 0) + (alchemyBonuses.lootBonusPct || 0) + (villageBonuses.lootBonusPct || 0) + (concertBonuses.lootBonusPct || 0) + (fishingBonuses.lootBonusPct || 0) + (festivalBonuses.lootBonusPct || 0) + (museumBonuses.lootBonusPct || 0) + (classBonuses.lootBonusPct || 0) + (guestAura.lootBonusPct || 0),
       parryWindowBonus: (relic ? relic.parryWindowBonus || 0 : 0) + con.parryBonus + (awakeningProf.parryWindowBonus || 0) + (alchemyBonuses.parryBonus || 0) + (hofBonuses.parryBonus || 0) + (classBonuses.parryBonus || 0) + (guestAura.parryBonus || 0),
       allyAtkMult: Number((con.allyAtkMult * (1 + (kitchenBonuses.allyAtkMultBonus || 0) + (estateBonuses.companionDmgPct || 0) / 100) * (petColBonuses.companionDmgMult || 1.0)).toFixed(2)),
@@ -3525,6 +3548,7 @@
         TreasureMuseum,
         HeroClasses,
         SpellGrimoire,
+        BossSouls,
       },
       options
     );
@@ -3650,6 +3674,30 @@
       return { ok: false, reason: 'Spellweaving Grimoire unavailable.' };
     }
     return SpellGrimoire.bindSpellSlot(state, slotIdx, spellId);
+  }
+
+  function summarizeBossSouls(state) {
+    if (!BossSouls || typeof BossSouls.summarizeBossSouls !== 'function') return null;
+    return BossSouls.summarizeBossSouls(state);
+  }
+
+  function equipBossSoul(state, slotType, bossId) {
+    if (!BossSouls || typeof BossSouls.equipBossSoul !== 'function') {
+      return { ok: false, reason: 'Boss Soul Echoes module unavailable.' };
+    }
+    return BossSouls.equipBossSoul(state, slotType, bossId);
+  }
+
+  function synthesizeBossSoulRank(state, bossId, payWith = 'auto') {
+    if (!BossSouls || typeof BossSouls.synthesizeSoulRank !== 'function') {
+      return { ok: false, reason: 'Boss Soul Echoes module unavailable.' };
+    }
+    return BossSouls.synthesizeSoulRank(state, bossId, payWith);
+  }
+
+  function syncBossSoulsFromBestiary(state) {
+    if (!BossSouls || typeof BossSouls.syncBossSoulsFromBestiary !== 'function') return null;
+    return BossSouls.syncBossSoulsFromBestiary(state);
   }
 
   function serializeState(state) {
@@ -4392,6 +4440,10 @@
     summarizeSpellGrimoire,
     upgradeOrUnlockSpell,
     bindSpellSlot,
+    summarizeBossSouls,
+    equipBossSoul,
+    synthesizeBossSoulRank,
+    syncBossSoulsFromBestiary,
     getWorldCompletion,
     getEffectiveHeroStats,
     switchWeaponClass,

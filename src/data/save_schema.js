@@ -79,6 +79,7 @@
       TreasureMuseum,
       HeroClasses,
       SpellGrimoire,
+      BossSouls,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -683,6 +684,18 @@
           equippedSlots: ['wisp_solar_lance', null],
           totalCasts: 0,
           totalSpellweaves: 0,
+        };
+      }
+
+      // Boss Soul Echoes & Aspect Rings backfill + retroactive Bestiary sync (keeps SAVE_SCHEMA_VERSION = 7)
+      if (BossSouls && typeof BossSouls.syncBossSoulsFromBestiary === 'function') {
+        BossSouls.syncBossSoulsFromBestiary(parsed);
+      } else if (!parsed.bossSouls || typeof parsed.bossSouls !== 'object') {
+        parsed.bossSouls = {
+          ranks: {},
+          majorId: null,
+          minorIds: [null, null],
+          totalProcs: 0,
         };
       }
 

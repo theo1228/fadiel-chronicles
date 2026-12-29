@@ -291,6 +291,10 @@
       this.spellSlotCds = [0, 0];
       this.lastSpellCast = null;
       this.spellVfx = [];
+      this.bossSoulProfile = (this.heroStats && this.heroStats.bossSoulProfile) || null;
+      this.bossSoulsState = opts.bossSouls || null;
+      this.bossSoulCd = 0;
+      this.bossSoulVfx = [];
       this.sandboxOptions = (this.encounter && this.encounter.isSandbox && this.encounter.sandboxOptions) || null;
       this.starConduitCd = 0;
       this.alchemySatchel = opts.alchemySatchel || null;
@@ -396,7 +400,7 @@
       this.activeSTSlot = (this.heroState && this.heroState.activeSTSlot) || 0;
       this.activeSTId = (this.heroState && this.heroState.activeSTId) || null;
 
-      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0);
+      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0);
       const baseHeroMaxHp = (this.heroState.maxHp || 100) + classHpAdd;
       const boonHeal = this.storyBoon && this.storyBoon.healPct
         ? Math.round(baseHeroMaxHp * this.storyBoon.healPct)
@@ -1626,7 +1630,134 @@
         ? `${weavePair.icon} SPELLWEAVE: ${weavePair.name.toUpperCase()}!`
         : `${sp.icon} ${sp.name.toUpperCase()}!`;
       this._spawnFloatingText(p.x, p.z - 76, castBanner, isSpellweave && weavePair ? weavePair.color : sp.color, true);
+      this.triggerBossAspect('spell', null);
       return { ok: true, spell: sp, hits, isSpellweave, weavePair, damage: basePower };
+    }
+
+    /** Compact HUD snapshot for the equipped Major Boss Aspect Ring */
+    getBossSoulHudSnapshot() {
+      const prof = this.bossSoulProfile;
+      const maj = prof && prof.majorSoul;
+      if (!maj) return null;
+      const cd = Math.max(0, Number((this.bossSoulCd || 0).toFixed(1)));
+      const trigMap = { parry: 'PARRY', dash: 'DASH', finisher: 'FINISH', spell: 'SPELL', kill: 'KILL' };
+      return {
+        id: maj.id,
+        name: maj.name,
+        majorName: maj.majorName,
+        icon: maj.icon,
+        color: maj.color,
+        rank: maj.rank || 1,
+        trigger: maj.trigger,
+        triggerLabel: trigMap[maj.trigger] || 'PROC',
+        cd,
+        maxCd: maj.cd || 5.5,
+        ready: cd <= 0,
+        resCount: Array.isArray(prof.activeResonances) ? prof.activeResonances.length : 0,
+      };
+    }
+
+    /** Reactive Major Boss Aspect trigger on Parry / Dash / Finisher / Spell / Kill */
+    triggerBossAspect(eventKind, contextEnemy = null) {
+      const prof = this.bossSoulProfile;
+      const maj = prof && prof.majorSoul;
+      if (!maj || maj.trigger !== eventKind) return { ok: false, reason: 'No matching Major Aspect.' };
+      if ((this.bossSoulCd || 0) > 0) return { ok: false, reason: 'Aspect recharging.' };
+      const p = this.player;
+      if (!p) return { ok: false, reason: 'No player.' };
+
+      // Set cooldown first so nested kills/hits can never recurse
+      this.bossSoulCd = maj.cd || 5.5;
+      this.stats.bossSoulProcs = (this.stats.bossSoulProcs || 0) + 1;
+      if (this.bossSoulsState) {
+        this.bossSoulsState.totalProcs = (this.bossSoulsState.totalProcs || 0) + 1;
+      }
+
+      const procBoost = 1 + ((prof.procPowerPct || 0) / 100);
+      const baseDmg = Math.max(12, Math.round((this.heroStats.totalAtk || 14) * (maj.majorMult || 1.5) * procBoost));
+      const nearest = contextEnemy && contextEnemy.hp > 0 ? contextEnemy : this.getNearestEnemy();
+      const ox = nearest ? nearest.x : Math.max(70, Math.min(this.arenaW - 70, p.x + p.facing * 105));
+      const oz = nearest ? nearest.z : p.z;
+      const eff = maj.majorEffect || 'prism_nova';
+      let hits = 0;
+
+      if (maj.healAmt && maj.healAmt > 0) {
+        p.hp = Math.min(p.maxHp, p.hp + maj.healAmt);
+      }
+
+      const hitInRadius = (cx, cz, rad, extra = {}) => {
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - cx, (e.z - cz) * 1.35) <= rad) {
+            if (extra.burn) { e.burnTimer = Math.max(e.burnTimer || 0, 3.0); e.burnTick = 0.55; }
+            if (extra.chill) { e.chillTimer = Math.max(e.chillTimer || 0, 3.0); }
+            if (extra.pull) { e.x += (cx - e.x) * 0.45; e.z += (cz - e.z) * 0.45; }
+            if (extra.launch && !e.isBoss) { e.vy = Math.max(e.vy || 0, 260); }
+            if (extra.stagger && e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0) {
+              e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + extra.stagger);
+              if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
+            }
+            this._damageEnemy(e, baseDmg, p.facing, true, true, { breaksGuard: Boolean(extra.breaksGuard), isInstrument: true, spellElement: maj.element });
+            hits++;
+          }
+        }
+      };
+
+      if (eff === 'thorn_wave' || eff === 'mirror_slash') {
+        hitInRadius(p.x + p.facing * 50, p.z, 155, { stagger: 14 });
+        if (eff === 'mirror_slash') p.st = Math.min(100, p.st + 10);
+      } else if (eff === 'prism_nova' || eff === 'solar_flare') {
+        hitInRadius(p.x, p.z, 185, { breaksGuard: true, stagger: 24, burn: eff === 'solar_flare' });
+        p.st = Math.min(100, p.st + 14);
+      } else if (eff === 'soul_siphon' || eff === 'void_pulse') {
+        hitInRadius(ox, oz, 175, { pull: eff === 'void_pulse', stagger: 16 });
+        if (eff === 'void_pulse') p.st = Math.min(100, p.st + 12);
+      } else if (eff === 'flame_pillar') {
+        hitInRadius(ox, oz, 155, { burn: true, breaksGuard: true, stagger: 18 });
+      } else if (eff === 'tidal_crush') {
+        hitInRadius(ox, oz, 185, { chill: true, stagger: 16 });
+      } else if (eff === 'gale_ring') {
+        hitInRadius(p.x, p.z, 170, { launch: true, stagger: 14 });
+        p.st = Math.min(100, p.st + 12);
+        if (this.spellSlotCds) {
+          this.spellSlotCds[0] = Math.max(0, this.spellSlotCds[0] - 1.3);
+          this.spellSlotCds[1] = Math.max(0, this.spellSlotCds[1] - 1.3);
+        }
+      } else if (eff === 'dragon_breath') {
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          const dx = (e.x - p.x) * p.facing;
+          if (dx >= -30 && dx <= 430 && Math.abs(e.z - p.z) <= 84) {
+            this._damageEnemy(e, baseDmg, p.facing, true, true, { breaksGuard: true, isInstrument: true, spellElement: maj.element });
+            hits++;
+          }
+        }
+        p.st = Math.min(100, p.st + 12);
+      } else if (eff === 'crystal_eruption') {
+        hitInRadius(ox, oz, 175, { breaksGuard: true, stagger: 28 });
+      } else {
+        // eternity_nova
+        hitInRadius(p.x + p.facing * 60, p.z, 225, { breaksGuard: true, stagger: 30 });
+        p.st = Math.min(100, p.st + 12);
+      }
+
+      this.bossSoulVfx.push({
+        kind: eff,
+        x: (eff === 'flame_pillar' || eff === 'tidal_crush' || eff === 'crystal_eruption' || eff === 'soul_siphon' || eff === 'void_pulse') ? ox : p.x,
+        z: (eff === 'flame_pillar' || eff === 'tidal_crush' || eff === 'crystal_eruption' || eff === 'soul_siphon' || eff === 'void_pulse') ? oz : p.z,
+        facing: p.facing || 1,
+        icon: maj.icon,
+        color: maj.color || '#ffe066',
+        life: 0.68,
+        maxLife: 0.68,
+      });
+      if (this.bossSoulVfx.length > 6) this.bossSoulVfx.shift();
+
+      this._spawnBurst(ox, oz, 24, maj.color || '#ffe066', 18);
+      this._addDirectionalShake(6.5, p.facing, 0.22);
+      if (this.onRumble) this.onRumble(80, 0.4, 0.45);
+      this._spawnFloatingText(p.x, p.z - 86, `💍 ${maj.icon} ${maj.majorName.toUpperCase()}!`, maj.color || '#ffe066', true);
+      return { ok: true, soul: maj, hits, damage: baseDmg };
     }
 
     _triggerHeroClassParryTrait(p) {
@@ -1660,6 +1791,7 @@
         this.starForgeProfile = newStats.starForgeProfile || null;
         this.heroClassProfile = newStats.heroClassProfile || this.heroClassProfile;
         this.spellGrimoireProfile = newStats.spellGrimoireProfile || this.spellGrimoireProfile;
+        this.bossSoulProfile = newStats.bossSoulProfile || this.bossSoulProfile;
       }
       if (toastText) {
         this._spawnFloatingText(this.player.x, this.player.z - 54, toastText, '#ffe8a3', false);
@@ -3187,6 +3319,7 @@
       if (p.comboStep === 3) {
         this._triggerElementalFinisher(p);
         this._triggerAwakenedFinisher(p);
+        this.triggerBossAspect('finisher', null);
       }
       return true;
     }
@@ -3518,6 +3651,7 @@
         if (this.audio) this.audio.playDash();
         this._spawnBurst(p.x, p.z, 0, '#f5e6c4', 7);
       }
+      this.triggerBossAspect('dash', null);
       this.recordAbilityUse('lunge');
       return true;
     }
@@ -4347,6 +4481,13 @@
         if (this.spellSlotCds[0] > 0) this.spellSlotCds[0] = Math.max(0, this.spellSlotCds[0] - step);
         if (this.spellSlotCds[1] > 0) this.spellSlotCds[1] = Math.max(0, this.spellSlotCds[1] - step);
       }
+      if (this.bossSoulCd > 0) this.bossSoulCd = Math.max(0, this.bossSoulCd - step);
+      if (this.bossSoulVfx && this.bossSoulVfx.length > 0) {
+        for (let i = this.bossSoulVfx.length - 1; i >= 0; i--) {
+          this.bossSoulVfx[i].life -= step;
+          if (this.bossSoulVfx[i].life <= 0) this.bossSoulVfx.splice(i, 1);
+        }
+      }
       if (this.shake > 0) this.shake = Math.max(0, this.shake - step * 32);
       if (this.zoomPulse > 0) this.zoomPulse = Math.max(0, this.zoomPulse - step * 0.24);
       if (this.petCheerCd > 0) this.petCheerCd = Math.max(0, this.petCheerCd - step);
@@ -5065,7 +5206,7 @@
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
       // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert + Star-Forge + HoF Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0);
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
       }
@@ -5461,7 +5602,10 @@
         hitType
       );
 
-      if (e.hp <= 0) this._onEnemyDefeated(e);
+      if (e.hp <= 0) {
+        this._onEnemyDefeated(e);
+        this.triggerBossAspect('kill', e);
+      }
     }
 
     /** Step 18: Boss Guard Break — 3.2s stunned vulnerability (+50% DMG & bonus crystals!) */
@@ -6634,6 +6778,7 @@
           this._recordTrialEvent('parry', 1);
           this._triggerJumiProcs('parry', attackerEnemy || null);
           this._triggerHeroClassParryTrait(p);
+          this.triggerBossAspect('parry', attackerEnemy || null);
           if (this.awakeningProfile && this.awakeningProfile.parryHeal > 0) {
             p.hp = Math.min(p.maxHp, p.hp + this.awakeningProfile.parryHeal);
             this._spawnFloatingText(p.x, p.z - 64, `+${this.awakeningProfile.parryHeal} HP 🛡`, '#98f5e1', false);

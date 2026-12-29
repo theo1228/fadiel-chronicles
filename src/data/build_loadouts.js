@@ -136,6 +136,7 @@
       FishingPier: (deps && deps.FishingPier) || lom.FishingPier || null,
       HeroClasses: (deps && deps.HeroClasses) || lom.HeroClasses || null,
       SpellGrimoire: (deps && deps.SpellGrimoire) || lom.SpellGrimoire || null,
+      BossSouls: (deps && deps.BossSouls) || lom.BossSouls || null,
       getEffectiveHeroStats: (deps && deps.getEffectiveHeroStats) || (lom.LandMake && lom.LandMake.getEffectiveHeroStats) || null,
       evaluateResonances: (deps && deps.evaluateResonances) || (lom.LandMake && lom.LandMake.evaluateResonances) || null,
       switchWeaponClass: (deps && deps.switchWeaponClass) || (lom.LandMake && lom.LandMake.switchWeaponClass) || null,
@@ -157,7 +158,8 @@
         (eff.hofBossDmgPct || 0) +
         (eff.fishingBossDmgPct || 0) +
         (eff.classBossDmgPct || 0) +
-        (eff.spellBossDmgPct || 0)
+        (eff.spellBossDmgPct || 0) +
+        (eff.bossSoulBossDmgPct || 0)
       : 0;
     return {
       atk: eff ? eff.totalAtk : (state.hero && state.hero.baseAtk) || 14,
@@ -208,6 +210,12 @@
       spellSlots: state.spellGrimoire && Array.isArray(state.spellGrimoire.equippedSlots)
         ? state.spellGrimoire.equippedSlots.slice(0, 2)
         : ['wisp_solar_lance', null],
+      bossSoulRing: state.bossSouls
+        ? {
+            majorId: state.bossSouls.majorId || null,
+            minorIds: Array.isArray(state.bossSouls.minorIds) ? state.bossSouls.minorIds.slice(0, 2) : [null, null],
+          }
+        : { majorId: null, minorIds: [null, null] },
     };
   }
 
@@ -390,6 +398,12 @@
     if (state.spellGrimoire && Array.isArray(snap.spellSlots) && d.SpellGrimoire && typeof d.SpellGrimoire.bindSpellSlot === 'function') {
       d.SpellGrimoire.bindSpellSlot(state, 0, snap.spellSlots[0] || null);
       d.SpellGrimoire.bindSpellSlot(state, 1, snap.spellSlots[1] || null);
+    }
+    if (state.bossSouls && snap.bossSoulRing && d.BossSouls && typeof d.BossSouls.equipBossSoul === 'function') {
+      d.BossSouls.equipBossSoul(state, 'major', snap.bossSoulRing.majorId || null);
+      const mins = Array.isArray(snap.bossSoulRing.minorIds) ? snap.bossSoulRing.minorIds : [null, null];
+      d.BossSouls.equipBossSoul(state, 'minor0', mins[0] || null);
+      d.BossSouls.equipBossSoul(state, 'minor1', mins[1] || null);
     }
     appliedSystems += 1;
 

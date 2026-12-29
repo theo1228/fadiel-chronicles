@@ -74,6 +74,7 @@ for (const rel of [
   'data/fishing_pier.js',
   'data/hero_classes.js',
   'data/spell_grimoire.js',
+  'data/boss_souls.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -122,6 +123,7 @@ const VillageTheater = sandbox.LOM.VillageTheater;
 const ConcertHall = sandbox.LOM.ConcertHall;
 const HeroClasses = sandbox.LOM.HeroClasses;
 const SpellGrimoire = sandbox.LOM.SpellGrimoire;
+const BossSouls = sandbox.LOM.BossSouls;
 const StarForge = sandbox.LOM.StarForge;
 const HallOfFame = sandbox.LOM.HallOfFame;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
@@ -7184,6 +7186,123 @@ check(
     sgBackfilled.ok &&
     sgBackfilled.state.spellGrimoire.equippedSlots[0] === 'wisp_solar_lance',
   'spell_grimoire_8_spirits_ranks_class_synergies_spellweave_combat_vfx_loadouts_and_save_v7'
+);
+
+// Feature test: Boss Soul Echoes & Aspect Rings (20 Bosses, Retroactive Bestiary Sync, Dual-Path Rank I-III, 3-Slot Ring & 6 Resonances, Build Loadouts, 2.5D Procs/VFX/HUD, SVG Ring & Save v7)
+const bsState = LandMake.createInitialGameState();
+const bsInit = LandMake.summarizeBossSouls(bsState);
+const bsInitStats = LandMake.getEffectiveHeroStats(bsState);
+const bsCleanLv1 =
+  bsInit.bonuses.unlockedCount === 0 &&
+  bsInitStats.bossSoulBonusAtk === 0 &&
+  bsInitStats.bossSoulBonusHp === 0;
+
+// Record 5 distinct Boss defeats (retroactive Bestiary -> auto-attunes Rank I, II at 3 kills, III at 6 kills + Echo Seeker milestone!)
+LandMake.recordBestiaryKills(bsState, {
+  lord_brambelot: 3,        // Rank II automatically
+  arch_dragon_aurelion: 6,  // Rank III automatically
+  jumi_guardian: 1,         // Rank I
+  flame_abbot_ignis: 1,     // Rank I
+  abyssal_kraken_thalassa: 1, // Rank I
+});
+const bsAfterKills = LandMake.summarizeBossSouls(bsState);
+const bsRetroOk =
+  bsAfterKills.bonuses.unlockedCount === 5 &&
+  bsAfterKills.bonuses.masteredCount === 1 &&
+  bsState.bossSouls.ranks.lord_brambelot === 2 &&
+  bsState.bossSouls.ranks.arch_dragon_aurelion === 3 &&
+  bsAfterKills.milestones.some((m) => m.id === 'soul_seeker' && m.unlocked);
+
+// Dual-Path Synthesis: Essence+Gold (jumi_guardian -> Rank II) AND Spirit Coins (flame_abbot_ignis -> Rank II)
+bsState.gold = 2000;
+bsState.spiritCoins = 10;
+bsState.essences = { light: 6, fire: 6, water: 6, dark: 6, earth: 6, wind: 6 };
+const bsSynthEss = LandMake.synthesizeBossSoulRank(bsState, 'jumi_guardian', 'essence');
+const bsSynthCoins = LandMake.synthesizeBossSoulRank(bsState, 'flame_abbot_ignis', 'coins');
+
+// Socket 3-Slot Aspect Ring: Major = jumi_guardian (light, knights), Minor I = lord_brambelot (dark, knights), Minor II = arch_dragon_aurelion (light, wyrms)
+// Activates 2 Named Ring Resonances simultaneously: Jumi & Briar Covenant + Twilight Monarchs!
+const bsEqM = LandMake.equipBossSoul(bsState, 'major', 'jumi_guardian');
+const bsEq0 = LandMake.equipBossSoul(bsState, 'minor0', 'lord_brambelot');
+const bsEq1 = LandMake.equipBossSoul(bsState, 'minor1', 'arch_dragon_aurelion');
+const bsRingBonuses = BossSouls.getBossSoulBonuses(bsState);
+const bsResIds = bsRingBonuses.activeResonances.map((r) => r.id);
+const bsRingOk =
+  bsEqM.ok &&
+  bsEq0.ok &&
+  bsEq1.ok &&
+  bsResIds.includes('res_knights_oath') &&
+  bsResIds.includes('res_twilight_monarchs') &&
+  bsRingBonuses.atkBonus >= 30 &&
+  bsRingBonuses.procPowerPct >= 15;
+
+// Build Loadouts capture & restore bossSoulRing
+const bsBuildSave = LandMake.saveMasterBuildProfile(bsState, 'slot_3', { name: 'Jumi Twilight Ring' });
+LandMake.equipBossSoul(bsState, 'major', 'flame_abbot_ignis');
+LandMake.equipBossSoul(bsState, 'minor1', null);
+const bsBuildLoad = LandMake.applyMasterBuildProfile(bsState, 'slot_3');
+const bsLoadoutOk =
+  bsBuildSave.ok &&
+  bsBuildLoad.ok &&
+  bsState.bossSouls.majorId === 'jumi_guardian' &&
+  bsState.bossSouls.minorIds[1] === 'arch_dragon_aurelion';
+
+// Live 2.5D Combat: triggerBossAspect('parry') fires Jumi Prism Counter, damages nearby enemy, spawns bossSoulVfx, sets CD & updates HUD snapshot
+const bsFight = new Combat25D({
+  encounterId: 'whispering_woods_1',
+  tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, dominantElement: 'light' },
+  heroStats: LandMake.getEffectiveHeroStats(bsState),
+  hero: bsState.hero,
+  corral: bsState.corral,
+  golem: bsState.golem,
+  bossSouls: bsState.bossSouls,
+});
+const bsTarget = bsFight.enemies[0];
+bsTarget.x = bsFight.player.x + 80;
+bsTarget.z = bsFight.player.z;
+bsTarget.hp = 500;
+bsTarget.maxHp = 500;
+const bsProc1 = bsFight.triggerBossAspect('parry', bsTarget);
+const bsProcBlockedCd = bsFight.triggerBossAspect('parry', bsTarget); // blocked by CD
+const bsHudSnap = bsFight.getBossSoulHudSnapshot();
+const bsSvg = BossSouls.buildAspectRingSvg(bsState);
+
+// Save Schema v7 round-trip & legacy backfill (retroactively restores unlocked Boss Souls from Bestiary!)
+const bsSer = LandMake.serializeGameState(bsState);
+const bsDeser = LandMake.deserializeGameState(bsSer, { silent: true });
+const bsLegacyObj = JSON.parse(bsSer);
+delete bsLegacyObj.bossSouls;
+const bsBackfilled = LandMake.deserializeGameState(JSON.stringify(bsLegacyObj), { silent: true });
+
+check(
+  bsCleanLv1 &&
+    bsRetroOk &&
+    bsSynthEss.ok &&
+    bsSynthEss.rank === 2 &&
+    bsSynthCoins.ok &&
+    bsSynthCoins.rank === 2 &&
+    bsRingOk &&
+    bsLoadoutOk &&
+    bsProc1.ok &&
+    bsProc1.hits >= 1 &&
+    bsProcBlockedCd.ok === false &&
+    bsFight.stats.bossSoulProcs === 1 &&
+    bsState.bossSouls.totalProcs === 1 &&
+    bsFight.bossSoulVfx.length === 1 &&
+    Boolean(bsHudSnap) &&
+    bsHudSnap.id === 'jumi_guardian' &&
+    bsHudSnap.triggerLabel === 'PARRY' &&
+    bsHudSnap.cd > 0 &&
+    bsSvg.includes('<svg') &&
+    bsSvg.includes('MAJOR ASPECT') &&
+    bsSvg.includes('2 RES') &&
+    bsDeser.ok &&
+    bsDeser.state.bossSouls.majorId === 'jumi_guardian' &&
+    bsDeser.state.bossSouls.ranks.jumi_guardian === 2 &&
+    bsBackfilled.ok &&
+    bsBackfilled.state.bossSouls.ranks.arch_dragon_aurelion === 3 &&
+    bsBackfilled.state.bossSouls.ranks.lord_brambelot === 2,
+  'boss_souls_20_bosses_retroactive_sync_dual_synthesis_3slot_ring_resonances_combat_procs_and_save_v7'
 );
 
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);

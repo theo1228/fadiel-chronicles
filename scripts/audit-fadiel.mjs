@@ -102,6 +102,7 @@ const loadOrder = [
   'data/fishing_pier.js',
   'data/hero_classes.js',
   'data/spell_grimoire.js',
+  'data/boss_souls.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -123,7 +124,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, ArcanaGrimoire, AudioStudio, BiomeAudio, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1229,6 +1230,38 @@ assertCheck(
     mainJsSrc.includes("target === 'spell_grimoire'") &&
     gamepadUiSrc.includes('spell-grimoire-modal'),
   'Elemental Spellweaving & 8-Spirit Combat Grimoire parity (8 Spells / Rank I-III, 2 Slots, 6 Pairs, 3 Milestones, SVG Wheel, 2.5D VFX/HUD, Save v7, UI & Gamepad)'
+);
+
+// 51. Boss Soul Echoes & Aspect Rings Parity Gate (20 Bosses / 4 Families, 3-Slot Ring, 6 Resonances, 3 Milestones, Portraits on Disk, 2.5D Triggers/VFX/HUD, Save v7, UI & Gamepad)
+const bsAllValid =
+  Boolean(BossSouls) &&
+  Array.isArray(BossSouls.BOSS_SOULS) &&
+  BossSouls.BOSS_SOULS.length === 20 &&
+  BossSouls.BOSS_SOULS.every((s) => Schemas.ENEMIES[s.id] && Schemas.ENEMIES[s.id].isBoss && fs.existsSync(path.join(fadielRoot, s.portrait)));
+assertCheck(
+  bsAllValid &&
+    BossSouls.MAX_RANK === 3 &&
+    Array.isArray(BossSouls.FAMILIES) &&
+    BossSouls.FAMILIES.length === 4 &&
+    Array.isArray(BossSouls.RING_RESONANCES) &&
+    BossSouls.RING_RESONANCES.length === 6 &&
+    Array.isArray(BossSouls.SOULBINDER_MILESTONES) &&
+    BossSouls.SOULBINDER_MILESTONES.length === 3 &&
+    typeof BossSouls.buildAspectRingSvg === 'function' &&
+    typeof BossSouls.syncBossSoulsFromBestiary === 'function' &&
+    typeof BossSouls.equipBossSoul === 'function' &&
+    typeof BossSouls.synthesizeSoulRank === 'function' &&
+    saveSchemaSrc.includes('bossSouls') &&
+    combatJsSrc.includes('triggerBossAspect') &&
+    combatJsSrc.includes('getBossSoulHudSnapshot') &&
+    rendererJsSrc.includes('_drawBossSoulVfx') &&
+    rendererJsSrc.includes('getBossSoulHudSnapshot') &&
+    indexHtml.includes('id="boss-souls-modal"') &&
+    indexHtml.includes('id="btn-boss-souls"') &&
+    mainJsSrc.includes('openBossSoulsModal') &&
+    mainJsSrc.includes("target === 'boss_souls'") &&
+    gamepadUiSrc.includes('boss-souls-modal'),
+  'Boss Soul Echoes & Aspect Rings parity (20 Bosses / 4 Families, 3-Slot Ring, 6 Resonances, 3 Milestones, 2.5D Procs/VFX/HUD, Save v7, UI & Gamepad)'
 );
 
 // Print summary

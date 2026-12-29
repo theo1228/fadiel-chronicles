@@ -161,6 +161,7 @@
       this._drawWeather(ctx, combat);
       this._drawSlashRibbons(ctx, combat);
       this._drawSpellVfx(ctx, combat);
+      this._drawBossSoulVfx(ctx, combat);
       this._drawParticles(ctx, combat.particles);
       this._drawFloatingTexts(ctx, combat.floatingTexts);
 
@@ -200,6 +201,51 @@
       }
 
       ctx.restore();
+    }
+
+    _drawBossSoulVfx(ctx, combat) {
+      const list = combat && combat.bossSoulVfx;
+      if (!Array.isArray(list) || list.length === 0) return;
+      const reduced = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
+      for (const fx of list) {
+        const t = Math.max(0, Math.min(1, fx.life / (fx.maxLife || 0.68)));
+        const p = 1 - t;
+        const alpha = (reduced ? 0.42 : 0.85) * t;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = fx.color || '#ffe066';
+        ctx.lineWidth = 3.2;
+        const rad = 26 + p * 124;
+        ctx.beginPath();
+        ctx.ellipse(fx.x, fx.z - 6, rad, rad * 0.44, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Inner rune ring & radiant spokes
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.ellipse(fx.x, fx.z - 6, rad * 0.66, rad * 0.28, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (fx.kind === 'dragon_breath') {
+          const dir = fx.facing || 1;
+          const grad = ctx.createLinearGradient(fx.x, fx.z - 28, fx.x + dir * 360, fx.z - 28);
+          grad.addColorStop(0, fx.color || '#fab005');
+          grad.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.roundRect(dir > 0 ? fx.x : fx.x - 360, fx.z - 46, 360, 32 * (0.4 + t * 0.6), 14);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = fx.color || '#ffe066';
+          ctx.globalAlpha = alpha * 0.24;
+          ctx.beginPath();
+          ctx.ellipse(fx.x, fx.z - 12, rad * 0.82, rad * 0.36, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
     }
 
     _drawSpellVfx(ctx, combat) {
@@ -4015,6 +4061,37 @@
           ctx.font = 'bold 8.8px monospace';
           ctx.fillText(weaveGlow ? `✨ WEAVE! (${spellHud.weaveRem}s)` : `${'★'.repeat(sl.rank)} · ${rightLbl}`, sx + 7, baseY + 25.5);
         });
+        ctx.restore();
+      }
+
+      // Compact Major Boss Aspect Ring Pill beside Bottom-Left Spell Strip
+      const bsHud = combat.getBossSoulHudSnapshot ? combat.getBossSoulHudSnapshot() : null;
+      if (bsHud) {
+        ctx.save();
+        const bx = 366;
+        const by = this.h - 46;
+        const bw = 188;
+        const bh = 32;
+        ctx.fillStyle = bsHud.ready ? 'rgba(38, 22, 34, 0.90)' : 'rgba(28, 24, 24, 0.72)';
+        ctx.strokeStyle = bsHud.ready ? (bsHud.color || '#ffe066') : 'rgba(180,165,140,0.45)';
+        ctx.lineWidth = bsHud.ready ? 2.0 : 1.4;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, 9);
+        ctx.fill();
+        ctx.stroke();
+        if (bsHud.cd > 0 && bsHud.maxCd > 0) {
+          const pct = Math.max(0, Math.min(1, bsHud.cd / bsHud.maxCd));
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+          ctx.fillRect(bx + 2, by + bh - 5, (bw - 4) * (1 - pct), 3);
+        }
+        ctx.fillStyle = bsHud.ready ? '#fff9db' : '#b8ad9c';
+        ctx.font = 'bold 9.5px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`💍 ${bsHud.icon} ${bsHud.name.slice(0, 14)}`, bx + 7, by + 13.5);
+        ctx.fillStyle = bsHud.ready ? (bsHud.color || '#ffe066') : '#ffa8a8';
+        ctx.font = 'bold 8.6px monospace';
+        const statusTxt = bsHud.cd > 0 ? `${bsHud.cd}s CD` : `READY · ${bsHud.triggerLabel}`;
+        ctx.fillText(`${'★'.repeat(bsHud.rank)} · ${statusTxt}${bsHud.resCount > 0 ? ` · ${bsHud.resCount}R` : ''}`, bx + 7, by + 25.5);
         ctx.restore();
       }
 

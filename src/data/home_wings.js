@@ -73,6 +73,7 @@
     { id: 'btn-constellation', wing: 'forge', label: 'Constellation' },
     { id: 'btn-hero-classes', wing: 'forge', label: 'Class Sanctuary' },
     { id: 'btn-spell-grimoire', wing: 'forge', label: 'Spell Grimoire' },
+    { id: 'btn-boss-souls', wing: 'forge', label: 'Boss Soul Ring' },
 
     // Estate & Village (10)
     { id: 'btn-home-estate', wing: 'estate', label: 'Home Estate' },
@@ -239,6 +240,22 @@
             ? `${spSum.upgradeableCount} Mana Spirit Spell${spSum.upgradeableCount > 1 ? 's' : ''} ready to learn/upgrade!`
             : 'Bind a 2nd Spell in Slot B for Spellweave Combos!';
           addBadge('btn-spell-grimoire', spSum.badgeCount, hint);
+        }
+      } catch (_) {
+        // Optional dep fallback
+      }
+    }
+
+    // 2d. Forge: Boss Soul Echoes & Aspect Rings synthesis or open Ring Socket
+    const BossSouls = (deps && deps.BossSouls) || lom.BossSouls || null;
+    if (BossSouls && typeof BossSouls.summarizeBossSouls === 'function') {
+      try {
+        const bsSum = BossSouls.summarizeBossSouls(state);
+        if (bsSum && bsSum.badgeCount > 0) {
+          const hint = bsSum.upgradeableCount > 0
+            ? `${bsSum.upgradeableCount} Boss Soul Echo${bsSum.upgradeableCount > 1 ? 'es' : ''} ready to synthesize!`
+            : 'Attuned Boss Soul ready to socket into your Aspect Ring!';
+          addBadge('btn-boss-souls', bsSum.badgeCount, hint);
         }
       } catch (_) {
         // Optional dep fallback

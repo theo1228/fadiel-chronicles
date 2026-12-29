@@ -44,6 +44,7 @@
   const TreasureMuseum = window.LOM.TreasureMuseum || null;
   const HeroClasses = window.LOM.HeroClasses || null;
   const SpellGrimoire = window.LOM.SpellGrimoire || null;
+  const BossSouls = window.LOM.BossSouls || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -291,6 +292,12 @@
     sgSummary: document.getElementById('sg-summary'),
     sgTabs: document.getElementById('sg-tabs'),
     sgBody: document.getElementById('sg-body'),
+    btnBossSouls: document.getElementById('btn-boss-souls'),
+    bossSoulsModal: document.getElementById('boss-souls-modal'),
+    btnBsClose: document.getElementById('btn-bs-close'),
+    bsSummary: document.getElementById('bs-summary'),
+    bsTabs: document.getElementById('bs-tabs'),
+    bsBody: document.getElementById('bs-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -595,7 +602,7 @@
 
   function closeAllOverlayModalsForCombat(exceptModal = null) {
     const modals = [
-      el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
+      el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
       el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
       el.audioStudioModal, el.commandPaletteModal, el.seasonalFestivalsModal,
       el.buildWorkbenchModal, el.fishingPierModal, el.hallOfFameModal,
@@ -1880,6 +1887,7 @@
           orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -1911,6 +1919,7 @@
           orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -1942,6 +1951,7 @@
           orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -2613,6 +2623,16 @@
           spSum.upgradeableCount > 0
             ? `🔮 Spells ${eqIcons} (${spSum.bonuses.unlockedCount}/8 · ${spSum.upgradeableCount} UPGRADE!)`
             : `🔮 Spells ${eqIcons} (${spSum.bonuses.unlockedCount}/8)`;
+      }
+    }
+    if (el.btnBossSouls && BossSouls && LandMake.summarizeBossSouls) {
+      const bsSum = LandMake.summarizeBossSouls(state);
+      if (bsSum) {
+        const majIcon = bsSum.bonuses.majorSoul ? bsSum.bonuses.majorSoul.icon : '💍';
+        el.btnBossSouls.textContent =
+          bsSum.badgeCount > 0
+            ? `💍 Boss Souls ${majIcon} (${bsSum.bonuses.unlockedCount}/20 · ${bsSum.badgeCount}★)`
+            : `💍 Boss Souls ${majIcon} (${bsSum.bonuses.unlockedCount}/20)`;
       }
     }
     const curOutfit = Schemas.HERO_OUTFITS[state.hero.outfitId] || Schemas.HERO_OUTFITS.classic;
@@ -3794,6 +3814,7 @@
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -3933,6 +3954,7 @@
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -3959,6 +3981,7 @@
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
       spiritCoins: Math.max(2, state.spiritCoins || 0),
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -4566,6 +4589,7 @@
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
       spiritCoins: Math.max(2, state.spiritCoins || 0),
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -5959,6 +5983,242 @@
 
   if (el.btnSpellGrimoire) el.btnSpellGrimoire.onclick = () => openSpellGrimoireModal('wheel');
   if (el.btnSgClose) el.btnSgClose.onclick = () => closeSpellGrimoireModal();
+
+  // ==================== BOSS SOUL ECHOES & ASPECT RINGS MODAL ====================
+  let bsActiveTab = 'ring';
+  let bsFamilyFilter = 'all';
+
+  function renderBossSoulsModal() {
+    if (!el.bossSoulsModal || !BossSouls || !LandMake.summarizeBossSouls) return;
+    const sum = LandMake.summarizeBossSouls(state);
+    if (!sum) return;
+    const b = sum.bonuses;
+
+    if (el.bsSummary) {
+      const resTxt = b.activeResonances.length > 0
+        ? b.activeResonances.map((r) => `${r.icon} ${r.name}`).join(' · ')
+        : 'None active (pair 2+ matching family or Light+Dark!)';
+      el.bsSummary.innerHTML =
+        `Attuned: <b>${b.unlockedCount}/20</b> · Mastered (Rank III): <b>${b.masteredCount}/20</b> · ` +
+        `Combat Procs: <b>${sum.totalProcs}</b> · Ring Bonuses: <b>+${b.atkBonus} ATK, +${b.hpBonus} HP, +${b.bossDmgPct}% Boss</b><br>` +
+        `Active Resonances: <b>${resTxt}</b>`;
+    }
+
+    if (el.bsTabs) {
+      const tabs = [
+        { id: 'ring', label: `💍 Aspect Ring & 20 Bosses${sum.badgeCount > 0 ? ` (${sum.badgeCount}★)` : ''}` },
+        { id: 'resonances', label: `✨ Ring Resonances (${b.activeResonances.length}/6)` },
+        { id: 'milestones', label: `👑 Soulbinder Milestones (${sum.milestones.filter((m) => m.unlocked).length}/3)` },
+      ];
+      el.bsTabs.innerHTML = tabs.map((t) =>
+        `<button class="btn${bsActiveTab === t.id ? ' btn-primary' : ''}" data-bs-tab="${t.id}" style="font-size:0.78rem;padding:5px 10px;">${t.label}</button>`
+      ).join('');
+      el.bsTabs.querySelectorAll('[data-bs-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          bsActiveTab = btn.dataset.bsTab;
+          audio.playSwap();
+          renderBossSoulsModal();
+        };
+      });
+    }
+
+    if (!el.bsBody) return;
+
+    if (bsActiveTab === 'ring') {
+      const svgHtml = BossSouls.buildAspectRingSvg(state);
+      const slotDefs = [
+        { type: 'major', title: 'MAJOR ASPECT (Reactive Trigger)', soul: b.majorSoul, hint: 'Fires its signature Boss Power in 2.5D combat + 50% minor stats!' },
+        { type: 'minor0', title: 'MINOR ECHO I (Full Passive)', soul: b.minorSouls[0], hint: 'Grants 100% minor stats & fuels Ring Resonances.' },
+        { type: 'minor1', title: 'MINOR ECHO II (Full Passive)', soul: b.minorSouls[1], hint: 'Grants 100% minor stats & fuels Ring Resonances.' },
+      ];
+      const slotHtml = slotDefs.map((sl) => {
+        const s = sl.soul;
+        const trig = s && BossSouls.TRIGGER_META[s.trigger];
+        return `
+          <div style="padding:8px 10px;border-radius:10px;border:2px solid ${s ? s.color : '#d5bd8a'};background:${s ? '#fffdf3' : '#f5efe0'};display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px;">
+            <div>
+              <div style="font-size:0.69rem;font-weight:bold;color:#7a654a;">${sl.title}</div>
+              <div style="font-weight:bold;font-size:0.86rem;">${s ? `${s.icon} ${s.name} <small>(Rk ${s.rank})</small>` : 'Empty Socket'}</div>
+              <div class="muted" style="font-size:0.72rem;">${s ? (sl.type === 'major' ? `[${trig ? trig.label : 'PROC'} · ${s.cd}s CD] ${s.majorName}: ${s.majorDesc}` : s.minorDesc) : sl.hint}</div>
+            </div>
+            ${s ? `<button class="btn" data-bs-clear="${sl.type}" style="padding:3px 8px;font-size:0.72rem;flex-shrink:0;">Clear</button>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      const filterBtns = [
+        { id: 'all', label: `All (${b.unlockedCount}/20)` },
+        ...BossSouls.FAMILIES.map((f) => ({
+          id: f.id,
+          label: `${f.icon} ${f.name.split(' ')[0]} (${sum.souls.filter((s) => s.family === f.id && s.unlocked).length}/5)`,
+        })),
+      ].map((fp) =>
+        `<button class="btn${bsFamilyFilter === fp.id ? ' btn-primary' : ''}" data-bs-fam="${fp.id}" style="font-size:0.73rem;padding:4px 9px;">${fp.label}</button>`
+      ).join('');
+
+      const visibleSouls = bsFamilyFilter === 'all'
+        ? sum.souls
+        : sum.souls.filter((s) => s.family === bsFamilyFilter);
+
+      const cardsHtml = visibleSouls.map((s) => {
+        const fam = BossSouls.FAMILY_BY_ID[s.family];
+        const trig = BossSouls.TRIGGER_META[s.trigger];
+        const stars = s.unlocked ? '★'.repeat(s.rank) + '☆'.repeat(BossSouls.MAX_RANK - s.rank) : '🔒 Undefeated';
+        const slotTag = s.slot === 'major' ? '👑 MAJOR' : s.slot === 'minor0' ? '💍 MINOR I' : s.slot === 'minor1' ? '💍 MINOR II' : '';
+        const essHave = (state.essences && state.essences[s.element]) || 0;
+        const equipControls = s.unlocked
+          ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">
+              <button class="btn${s.slot === 'major' ? ' btn-primary' : ''}" data-bs-equip-slot="major" data-bs-id="${s.id}" style="font-size:0.7rem;padding:3px 7px;">${s.slot === 'major' ? '✓ Major' : 'Major'}</button>
+              <button class="btn${s.slot === 'minor0' ? ' btn-primary' : ''}" data-bs-equip-slot="minor0" data-bs-id="${s.id}" style="font-size:0.7rem;padding:3px 7px;">${s.slot === 'minor0' ? '✓ Minor I' : 'Minor I'}</button>
+              <button class="btn${s.slot === 'minor1' ? ' btn-primary' : ''}" data-bs-equip-slot="minor1" data-bs-id="${s.id}" style="font-size:0.7rem;padding:3px 7px;">${s.slot === 'minor1' ? '✓ Minor II' : 'Minor II'}</button>
+            </div>`
+          : `<div class="muted" style="font-size:0.71rem;margin-top:5px;">⚔ Defeat <b>${s.name}</b> once (Dungeon, Rematch, Spire or Boss Rush) to auto-attune!</div>`;
+
+        const synthControls = s.unlocked && !s.mastered && s.nextCost
+          ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px;">
+              <button class="btn${s.canPayEssence ? ' btn-primary' : ''}" data-bs-synth-ess="${s.id}" ${s.canPayEssence ? '' : 'disabled'} style="font-size:0.69rem;padding:3px 7px;">⬆ Rk ${s.rank + 1} (${s.nextCost.gold}g + ${s.nextCost.essenceQty} ${s.element} [${essHave}])</button>
+              <button class="btn${s.canPayCoins ? ' btn-primary' : ''}" data-bs-synth-coins="${s.id}" ${s.canPayCoins ? '' : 'disabled'} style="font-size:0.69rem;padding:3px 7px;">🪙 ${s.nextCost.coins} Coins</button>
+              <span class="muted" style="font-size:0.68rem;align-self:center;">or ${s.kills}/${s.nextCost.reqKills} kills</span>
+            </div>`
+          : s.mastered
+            ? '<div style="font-size:0.71rem;color:#2b8a3e;font-weight:bold;margin-top:4px;">👑 MAX RANK III MASTERED</div>'
+            : '';
+
+        return `
+          <div style="padding:9px 10px;border-radius:10px;border:2px solid ${s.slot ? s.color : s.unlocked ? '#c9b07e' : '#dcd0b8'};background:${s.unlocked ? '#fffdf7' : '#f3ece0'};opacity:${s.unlocked ? '1' : '0.84'};display:flex;gap:9px;align-items:flex-start;">
+            <img src="${s.portrait}" alt="${s.name}" style="width:52px;height:52px;border-radius:8px;object-fit:cover;border:2px solid ${s.color};flex-shrink:0;filter:${s.unlocked ? 'none' : 'grayscale(85%) brightness(0.75)'};" />
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                <b style="font-size:0.84rem;">${s.icon} ${s.name}</b>
+                <span style="font-size:0.72rem;font-weight:bold;color:#b45309;">${stars} ${slotTag}</span>
+              </div>
+              <div class="muted" style="font-size:0.7rem;">${fam ? fam.icon + ' ' + fam.name : ''} · Kills: <b>${s.kills}</b> · Major [${trig ? trig.label : 'PROC'} ${s.scaled.cd}s]: <b>${s.majorName}</b></div>
+              <div style="font-size:0.72rem;margin-top:2px;"><b>Major:</b> ${s.majorDesc}</div>
+              <div class="muted" style="font-size:0.71rem;"><b>Minor:</b> ${s.minorDesc}</div>
+              ${equipControls}
+              ${synthControls}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      el.bsBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:minmax(240px,360px) 1fr;gap:12px;align-items:start;margin-bottom:10px;">
+          <div>${svgHtml}</div>
+          <div>${slotHtml}</div>
+        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">${filterBtns}</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:8px;">${cardsHtml}</div>
+      `;
+
+      el.bsBody.querySelectorAll('[data-bs-fam]').forEach((btn) => {
+        btn.onclick = () => {
+          bsFamilyFilter = btn.dataset.bsFam;
+          audio.playSwap();
+          renderBossSoulsModal();
+        };
+      });
+      el.bsBody.querySelectorAll('[data-bs-clear]').forEach((btn) => {
+        btn.onclick = () => {
+          LandMake.equipBossSoul(state, btn.dataset.bsClear, null);
+          audio.playSwap();
+          autoSave();
+          renderHomeHub();
+          renderTopStatus();
+          renderBossSoulsModal();
+        };
+      });
+      el.bsBody.querySelectorAll('[data-bs-equip-slot]').forEach((btn) => {
+        btn.onclick = () => {
+          const slotType = btn.dataset.bsEquipSlot;
+          const res = LandMake.equipBossSoul(state, slotType, btn.dataset.bsId);
+          if (res.ok) {
+            audio.playResonance();
+            const label = slotType === 'major' ? 'Major Aspect' : slotType === 'minor0' ? 'Minor I' : 'Minor II';
+            showToast(`💍 Socketed ${res.soul.icon} ${res.soul.name} into ${label}!`);
+            autoSave();
+            renderHomeHub();
+            renderTopStatus();
+            renderBossSoulsModal();
+          } else {
+            showToast(res.reason);
+          }
+        };
+      });
+      const wireSynth = (attr, mode) => {
+        el.bsBody.querySelectorAll(`[${attr}]`).forEach((btn) => {
+          btn.onclick = () => {
+            const res = LandMake.synthesizeBossSoulRank(state, btn.getAttribute(attr), mode);
+            if (res.ok) {
+              audio.playVictory();
+              showToast(`💍 Synthesized ${res.soul.icon} ${res.soul.name} Echo to Rank ${res.rank}/3!`);
+              autoSave();
+              renderHomeHub();
+              renderTopStatus();
+              renderBossSoulsModal();
+            } else {
+              showToast(res.reason);
+            }
+          };
+        });
+      };
+      wireSynth('data-bs-synth-ess', 'essence');
+      wireSynth('data-bs-synth-coins', 'coins');
+    } else if (bsActiveTab === 'resonances') {
+      const rows = sum.resonances.map((r) => `
+        <div style="padding:10px 12px;border-radius:10px;border:2px solid ${r.active ? r.color : '#d5bd8a'};background:${r.active ? '#fff9e6' : '#fffdf6'};margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b>${r.icon} ${r.name}</b>
+            <span style="font-size:0.76rem;font-weight:bold;color:${r.active ? '#2b8a3e' : '#7a654a'};">${r.active ? '★ ACTIVE' : 'Inactive'}</span>
+          </div>
+          <div class="muted" style="font-size:0.78rem;margin-top:3px;">${r.desc}</div>
+        </div>
+      `).join('');
+      el.bsBody.innerHTML = `
+        <div style="font-size:0.8rem;margin-bottom:8px;">Combine Boss Soul Families or Light/Dark polarities across your 3 Aspect Ring sockets to awaken stacking <b>Ring Resonances</b>!</div>
+        ${rows}
+      `;
+    } else {
+      const msRows = sum.milestones.map((m) => `
+        <div style="padding:10px 12px;border-radius:10px;border:2px solid ${m.unlocked ? '#2f9e44' : '#d5bd8a'};background:${m.unlocked ? '#ebfbee' : '#fffdf6'};margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b>${m.icon} ${m.title}</b>
+            <span style="font-size:0.76rem;font-weight:bold;color:${m.unlocked ? '#2b8a3e' : '#7a654a'};">${m.unlocked ? '✓ ACTIVE' : 'Locked'}</span>
+          </div>
+          <div class="muted" style="font-size:0.78rem;margin-top:3px;">${m.desc}</div>
+        </div>
+      `).join('');
+      el.bsBody.innerHTML = `
+        <div style="font-size:0.8rem;margin-bottom:8px;">Collecting &amp; mastering Boss Soul Echoes empowers your Aspect Ring with stacking Soulbinder blessings (active whenever any Boss Soul Echo is socketed)!</div>
+        ${msRows}
+      `;
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openBossSoulsModal(tab) {
+    if (!el.bossSoulsModal || !BossSouls) return;
+    if (tab) bsActiveTab = tab;
+    if (LandMake.syncBossSoulsFromBestiary) LandMake.syncBossSoulsFromBestiary(state);
+    closeAllOverlayModalsForCombat(el.bossSoulsModal);
+    audio.playSwap();
+    renderBossSoulsModal();
+    el.bossSoulsModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeBossSoulsModal() {
+    if (!el.bossSoulsModal || el.bossSoulsModal.classList.contains('hidden')) return;
+    el.bossSoulsModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeHub();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnBossSouls) el.btnBossSouls.onclick = () => openBossSoulsModal('ring');
+  if (el.btnBsClose) el.btnBsClose.onclick = () => closeBossSoulsModal();
   if (el.btnTmStipend) {
     el.btnTmStipend.onclick = () => {
       const res = LandMake.claimMuseumVisitorStipend(state);
@@ -6041,6 +6301,7 @@
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
       spiritCoins: state.spiritCoins || 0,
       activeAllyMode: state.activeAllyMode,
       instrumentTuning: state.instrumentTuning,
@@ -6412,6 +6673,7 @@
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -8024,6 +8286,7 @@
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -8189,6 +8452,7 @@
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -8232,6 +8496,7 @@
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -8942,6 +9207,7 @@
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -9894,6 +10160,7 @@
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -11863,6 +12130,7 @@
       orchard: state.orchard,
       alchemySatchel: state.alchemySatchel,
       spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -12869,6 +13137,7 @@
       if (target === 'treasure_museum') { switchScreen('home'); openTreasureMuseumModal('all'); return; }
       if (target === 'hero_classes') { switchScreen('home'); openHeroClassesModal('tree'); return; }
       if (target === 'spell_grimoire') { switchScreen('home'); openSpellGrimoireModal('wheel'); return; }
+      if (target === 'boss_souls') { switchScreen('home'); openBossSoulsModal('ring'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -13457,6 +13726,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.bossSoulsModal && !el.bossSoulsModal.classList.contains('hidden')) {
+        closeBossSoulsModal();
+        return;
+      }
       if (el.spellGrimoireModal && !el.spellGrimoireModal.classList.contains('hidden')) {
         closeSpellGrimoireModal();
         return;
@@ -13856,6 +14129,7 @@
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
         if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft && el.modal && !el.modal.classList.contains('hidden')) return 'modal';
+        if (el.bossSoulsModal && !el.bossSoulsModal.classList.contains('hidden')) return 'pause';
         if (el.spellGrimoireModal && !el.spellGrimoireModal.classList.contains('hidden')) return 'pause';
         if (el.heroClassesModal && !el.heroClassesModal.classList.contains('hidden')) return 'pause';
         if (el.treasureMuseumModal && !el.treasureMuseumModal.classList.contains('hidden')) return 'pause';
@@ -13900,7 +14174,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.spellGrimoireModal && !el.spellGrimoireModal.classList.contains('hidden')) closeSpellGrimoireModal();
+        if (el.bossSoulsModal && !el.bossSoulsModal.classList.contains('hidden')) closeBossSoulsModal();
+        else if (el.spellGrimoireModal && !el.spellGrimoireModal.classList.contains('hidden')) closeSpellGrimoireModal();
         else if (el.heroClassesModal && !el.heroClassesModal.classList.contains('hidden')) closeHeroClassesModal();
         else if (el.treasureMuseumModal && !el.treasureMuseumModal.classList.contains('hidden')) closeTreasureMuseumModal();
         else if (el.loreCompendiumModal && !el.loreCompendiumModal.classList.contains('hidden')) closeLoreCompendiumModal();
