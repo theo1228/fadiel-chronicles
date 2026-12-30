@@ -15,6 +15,7 @@
       this.entries = new Map();
       this.imageLoader = opts.imageLoader || null;
       this.audioProber = opts.audioProber || null;
+      this.probeOptional = typeof opts.probeOptional === 'boolean' ? opts.probeOptional : null;
       this.loadedCount = 0;
       this.fallbackCount = 0;
       this.totalCount = 0;
@@ -85,6 +86,19 @@
       return null;
     }
 
+    _shouldProbeOptional(kind) {
+      if (this.probeOptional === true) return true;
+      if (this.probeOptional === false) return false;
+      // Custom injected loaders/probers (e.g., headless tests or explicit integrations) always probe
+      if (kind === 'image' && this.imageLoader) return true;
+      if (kind === 'audio' && this.audioProber) return true;
+      // Opt-in via ?externalAssets=1 query param for users dropping custom sprites/audio into assets/
+      if (typeof window !== 'undefined' && window.location && typeof window.location.search === 'string') {
+        if (window.location.search.includes('externalAssets=1')) return true;
+      }
+      return false;
+    }
+
     async preload(manifest, onProgress) {
       const m = manifest || (root.LOM && root.LOM.Schemas && root.LOM.Schemas.ASSET_MANIFEST) || {};
       const imgList = [
@@ -108,8 +122,9 @@
       const tasks = [];
       for (const item of imgList) {
         tasks.push((async () => {
+          const skipOptional = Boolean(item.optional) && !this._shouldProbeOptional('image');
           const timeoutMs = item.optional ? 750 : 2000;
-          const img = await this._probeImage(item.src, timeoutMs);
+          const img = skipOptional ? null : await this._probeImage(item.src, timeoutMs);
           if (img) {
             this.images.set(item.id, img);
             this.images.set(item.src, img);
@@ -128,7 +143,8 @@
 
       for (const item of audioList) {
         tasks.push((async () => {
-          const foundUrl = await this._probeAudioSources(item.sources || [item.src], 750);
+          const skipOptional = Boolean(item.optional) && !this._shouldProbeOptional('audio');
+          const foundUrl = skipOptional ? null : await this._probeAudioSources(item.sources || [item.src], 750);
           if (foundUrl) {
             this.audioUrls.set(item.id, foundUrl);
             this.entries.set(item.id, { status: 'loaded', fallback: false, src: foundUrl, kind: item.kind || 'audio' });

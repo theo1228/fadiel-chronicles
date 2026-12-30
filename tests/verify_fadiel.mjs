@@ -8137,4 +8137,26 @@ check(
   );
 }
 
+// Verify AssetLoader skips optional drop-in sprite/audio network probes by default (zero startup 404 noise)
+{
+  let optProbeCalls = 0;
+  const silentLoader = new AssetLoader({
+    probeOptional: false,
+    imageLoader: async () => { optProbeCalls++; return null; },
+    audioProber: async () => { optProbeCalls++; return false; },
+  });
+  const silentSum = await silentLoader.preload({
+    sprites: [{ id: 'hero', src: 'assets/sprites/hero.png', optional: true }],
+    audio: [{ id: 'bgm_overworld', sources: ['assets/audio/bgm_overworld.ogg'], kind: 'bgm', optional: true }],
+  });
+  check(
+    optProbeCalls === 0 &&
+      silentSum.ready === true &&
+      silentSum.fallbacks === 2 &&
+      silentLoader.getStatus('hero').fallback === true &&
+      silentLoader.getStatus('bgm_overworld').fallback === true,
+    'asset_loader_skips_optional_dropin_probes_by_default_zero_404_noise'
+  );
+}
+
 console.log(`LOM_VERTICAL_SLICE_TESTS: ${passed} passed, 0 failed`);
