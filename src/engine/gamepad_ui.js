@@ -538,6 +538,8 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const nbModal = document.getElementById('niccolo-bazaar-modal');
+        if (nbModal && !nbModal.classList.contains('hidden')) return nbModal;
         const gaModal = document.getElementById('geo-academy-modal');
         if (gaModal && !gaModal.classList.contains('hidden')) return gaModal;
         const umModal = document.getElementById('ulkan-mines-modal');

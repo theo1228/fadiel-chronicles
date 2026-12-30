@@ -897,7 +897,7 @@
       88% { opacity: 0.65; }
       100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
     }
-    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal, #guild-hall-modal, #pet-colosseum-modal, #home-estate-modal, #arcana-grimoire-modal, #skyship-fleet-modal, #alchemy-satchel-modal, #village-theater-modal, #concert-hall-modal, #star-forge-modal, #hall-of-fame-modal, #fishing-pier-modal, #build-workbench-modal, #seasonal-festivals-modal, #command-palette-modal, #audio-studio-modal, #map-blueprints-modal, #combo-trials-modal, #companion-tactics-modal, #photo-studio-modal, #lore-compendium-modal, #treasure-museum-modal, #hero-classes-modal, #spell-grimoire-modal, #boss-souls-modal, #armor-smithy-modal, #boss-crucible-modal, #bond-parlor-modal, #mana-greenhouse-modal, #ancient-shrines-modal, #mana-cards-modal, #ulkan-mines-modal, #geo-academy-modal {
+    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal, #guild-hall-modal, #pet-colosseum-modal, #home-estate-modal, #arcana-grimoire-modal, #skyship-fleet-modal, #alchemy-satchel-modal, #village-theater-modal, #concert-hall-modal, #star-forge-modal, #hall-of-fame-modal, #fishing-pier-modal, #build-workbench-modal, #seasonal-festivals-modal, #command-palette-modal, #audio-studio-modal, #map-blueprints-modal, #combo-trials-modal, #companion-tactics-modal, #photo-studio-modal, #lore-compendium-modal, #treasure-museum-modal, #hero-classes-modal, #spell-grimoire-modal, #boss-souls-modal, #armor-smithy-modal, #boss-crucible-modal, #bond-parlor-modal, #mana-greenhouse-modal, #ancient-shrines-modal, #mana-cards-modal, #ulkan-mines-modal, #geo-academy-modal, #niccolo-bazaar-modal {
       position: fixed;
       inset: 0;
       background: rgba(34, 24, 16, 0.68);
@@ -1161,6 +1161,7 @@
         <button id="btn-bond-parlor" class="btn btn-primary">💛 Bond Parlor</button>
         <button id="btn-mana-greenhouse" class="btn btn-primary">🌱 Mana Greenhouse</button>
         <button id="btn-mana-cards" class="btn btn-primary">🃏 Cards of Mana</button>
+        <button id="btn-niccolo-bazaar" class="btn btn-primary">🪙 Niccolo's Bazaar</button>
         <button id="btn-concert-hall" class="btn btn-primary">🎵 Concert Hall</button>
         <button id="btn-daily-board" class="btn btn-primary">📅 Daily Board</button>
         <button id="btn-rename-hero" class="btn">✍ Name Hero</button>
@@ -2132,6 +2133,21 @@
     </div>
   </div>
 
+  <!-- NICCOLO'S GRAND BAZAAR & FA'DIEL TRADE CARAVAN MODAL -->
+  <div id="niccolo-bazaar-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Niccolo's Grand Bazaar and Fa'Diel Trade Caravan">
+    <div class="modal-card" style="max-width:940px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">🪙 Niccolo's Grand Bazaar &amp; Fa'Diel Trade Caravan</h2>
+          <div id="nb-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button id="btn-nb-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <div id="nb-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px;"></div>
+      <div id="nb-body" style="max-height:62vh;overflow-y:auto;padding-right:4px;"></div>
+    </div>
+  </div>
+
   <div id="toast-banner"></div>
   <div id="gamepad-bar" class="hidden" aria-live="polite"></div>
 
@@ -2185,7 +2201,8 @@
   <script src="src/data/mana_cards.js?v=113"></script>
   <script src="src/data/ulkan_mines.js?v=114"></script>
   <script src="src/data/geo_academy.js?v=115"></script>
-  <script src="src/data/build_loadouts.js?v=115"></script>
+  <script src="src/data/niccolo_bazaar.js?v=116"></script>
+  <script src="src/data/build_loadouts.js?v=116"></script>
   <script src="src/data/overworld_oracle.js?v=85"></script>
   <script src="src/data/combat_telemetry.js?v=87"></script>
   <script src="src/data/seasonal_festivals.js?v=88"></script>

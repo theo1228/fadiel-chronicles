@@ -53,6 +53,7 @@
   const ManaCards = window.LOM.ManaCards || null;
   const UlkanMines = window.LOM.UlkanMines || null;
   const GeoAcademy = window.LOM.GeoAcademy || null;
+  const NiccoloBazaar = window.LOM.NiccoloBazaar || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
   const Combat25D = window.LOM.Combat25D;
@@ -355,6 +356,12 @@
     gaSummary: document.getElementById('ga-summary'),
     gaTabs: document.getElementById('ga-tabs'),
     gaBody: document.getElementById('ga-body'),
+    btnNiccoloBazaar: document.getElementById('btn-niccolo-bazaar'),
+    niccoloBazaarModal: document.getElementById('niccolo-bazaar-modal'),
+    btnNbClose: document.getElementById('btn-nb-close'),
+    nbSummary: document.getElementById('nb-summary'),
+    nbTabs: document.getElementById('nb-tabs'),
+    nbBody: document.getElementById('nb-body'),
     homeCoreActions: document.getElementById('home-core-actions'),
     homeWingBar: document.getElementById('home-wing-bar'),
     homeWingSubtitle: document.getElementById('home-wing-subtitle'),
@@ -659,7 +666,7 @@
 
   function closeAllOverlayModalsForCombat(exceptModal = null) {
     const modals = [
-      el.geoAcademyModal, el.ulkanMinesModal, el.manaCardsModal, el.ancientShrinesModal, el.manaGreenhouseModal, el.bondParlorModal, el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
+      el.niccoloBazaarModal, el.geoAcademyModal, el.ulkanMinesModal, el.manaCardsModal, el.ancientShrinesModal, el.manaGreenhouseModal, el.bondParlorModal, el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
       el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
       el.audioStudioModal, el.commandPaletteModal, el.seasonalFestivalsModal,
       el.buildWorkbenchModal, el.fishingPierModal, el.hallOfFameModal,
@@ -1947,6 +1954,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -1981,6 +1989,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -2015,6 +2024,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
           spiritCoins: state.spiritCoins || 0,
           coopEnabled: state.coopEnabled,
           feelSettings: state.feelSettings,
@@ -3937,6 +3947,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -4079,6 +4090,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -4108,6 +4120,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
       spiritCoins: Math.max(2, state.spiritCoins || 0),
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -4718,6 +4731,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
       spiritCoins: Math.max(2, state.spiritCoins || 0),
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -6588,6 +6602,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -8464,6 +8479,356 @@
 
   if (el.btnGeoAcademy) el.btnGeoAcademy.onclick = () => openGeoAcademyModal('lab');
   if (el.btnGaClose) el.btnGaClose.onclick = () => closeGeoAcademyModal();
+
+  // ---- Niccolo's Grand Bazaar & Fa'Diel Trade Caravan Modal ----
+  let nbActiveTab = 'market';
+  let nbHaggleSession = null;
+
+  function renderNiccoloBazaarModal() {
+    if (!el.niccoloBazaarModal || !NiccoloBazaar || !LandMake.summarizeBazaar) return;
+    const sum = LandMake.summarizeBazaar(state);
+    if (!sum) return;
+    const nbState = NiccoloBazaar.ensureBazaarState(state);
+
+    if (el.nbSummary) {
+      const eqTxt = sum.equippedSignet
+        ? `${sum.equippedSignet.icon} ${sum.equippedSignet.name} ${'★'.repeat(sum.equippedRank)}`
+        : 'No Merchant Signet Equipped';
+      el.nbSummary.textContent = `${sum.rank.icon} ${sum.rank.title} · Rep: ${sum.reputation} · Marks: ${sum.marks} · Cargo: ${sum.cargoUsed}/${sum.cargoCap} · Gold: ${state.gold}g · ${eqTxt}`;
+    }
+
+    if (el.nbTabs) {
+      const tabs = [
+        { id: 'market', label: `🐫 Trade Caravan (${sum.cargoUsed}/${sum.cargoCap})` },
+        { id: 'haggle', label: `⚖️ Curiosity Haggling (${sum.dealsSealed} Deals)` },
+        { id: 'signets', label: `🪙 Signets & Guild (${sum.signetsOwnedCount}/${sum.signetsTotal})` },
+      ];
+      el.nbTabs.innerHTML = tabs
+        .map((t) => `<button class="btn ${nbActiveTab === t.id ? 'btn-primary' : ''}" data-nb-tab="${t.id}" style="padding:5px 11px;font-size:0.78rem;">${t.label}</button>`)
+        .join('');
+      el.nbTabs.querySelectorAll('[data-nb-tab]').forEach((btn) => {
+        btn.onclick = () => {
+          nbActiveTab = btn.getAttribute('data-nb-tab');
+          audio.playSwap();
+          renderNiccoloBazaarModal();
+        };
+      });
+    }
+
+    if (!el.nbBody) return;
+
+    if (nbActiveTab === 'market') {
+      const snap = NiccoloBazaar.getMarketSnapshot(state);
+      const postBtns = NiccoloBazaar.TRADE_POSTS.map((p) => {
+        const isHere = p.id === snap.post.id;
+        return `<button class="btn ${isHere ? 'btn-primary' : ''}" data-nb-post="${p.id}" style="padding:5px 10px;font-size:0.75rem;">${p.icon} ${p.name}${isHere ? ' (Here)' : ''}</button>`;
+      }).join('');
+
+      const rowsHtml = snap.listings.map((item) => {
+        const g = item.good;
+        const trendTag = item.trend === 'boom'
+          ? `<span style="color:#ff8787;font-weight:700;">▲ BOOM</span>`
+          : item.trend === 'glut'
+            ? `<span style="color:#69db7c;font-weight:700;">▼ GLUT</span>`
+            : `<span class="muted">• Steady</span>`;
+        const roleTag = item.isSpecialty
+          ? `<span style="font-size:0.68rem;color:#69db7c;">Source</span>`
+          : item.isDemand
+            ? `<span style="font-size:0.68rem;color:#ffd43b;">High Demand</span>`
+            : '';
+        const diff = item.held > 0 ? item.price - item.avgCost : 0;
+        const heldTxt = item.held > 0
+          ? `<b>${item.held}</b> <span style="font-size:0.7rem;color:${diff >= 0 ? '#69db7c' : '#ffa8a8'};">(avg ${item.avgCost}G, ${diff >= 0 ? '+' : ''}${diff}G)</span>`
+          : `<span class="muted">0</span>`;
+        const canBuy = (state.gold || 0) >= item.price && sum.cargoUsed < sum.cargoCap;
+        return `
+          <div style="display:grid;grid-template-columns:1.5fr 0.7fr 0.85fr 1.1fr auto;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;background:rgba(24,20,26,0.84);border:1px solid rgba(255,255,255,0.09);font-size:0.76rem;">
+            <div><b>${g.icon} ${g.name}</b> ${roleTag}<div class="muted" style="font-size:0.69rem;">${g.desc}</div></div>
+            <div style="font-weight:700;color:#ffe066;">${item.price}G</div>
+            <div>${trendTag}</div>
+            <div>Hold: ${heldTxt}</div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+              <button class="btn" data-nb-buy="${g.id}" data-qty="1" ${canBuy ? '' : 'disabled'} style="padding:3px 7px;font-size:0.71rem;${canBuy ? '' : 'opacity:0.45;'}">+1</button>
+              <button class="btn" data-nb-sell="${g.id}" data-qty="1" ${item.held > 0 ? '' : 'disabled'} style="padding:3px 7px;font-size:0.71rem;${item.held > 0 ? '' : 'opacity:0.45;'}">Sell 1</button>
+              ${item.held > 1 ? `<button class="btn btn-primary" data-nb-sell="${g.id}" data-qty="${item.held}" style="padding:3px 7px;font-size:0.71rem;">All</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      el.nbBody.innerHTML = `
+        <div style="border-radius:10px;overflow:hidden;border:1px solid rgba(255,212,59,0.34);margin-bottom:9px;background:linear-gradient(90deg,rgba(26,20,16,0.92),rgba(26,20,16,0.72)),url('${snap.post.bgImage}') center/cover;">
+          <div style="padding:9px 12px;">
+            <div style="font-weight:700;font-size:0.88rem;color:${snap.post.color};">${snap.post.icon} ${snap.post.name} <span class="muted" style="font-weight:400;font-size:0.74rem;">· Host: ${snap.post.host} · Cycle #${snap.cycle}</span></div>
+            <div style="font-size:0.74rem;color:#f5ebd6;margin-top:2px;">${snap.post.desc}</div>
+            <div style="font-size:0.74rem;color:#ffe066;margin-top:4px;">📣 ${snap.rumor.text}</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+          <span class="muted" style="font-size:0.73rem;font-weight:700;">Free Caravan Travel (Advances Cycle):</span>
+          ${postBtns}
+        </div>
+        <div style="display:grid;gap:5px;">${rowsHtml}</div>
+      `;
+
+      el.nbBody.querySelectorAll('[data-nb-post]').forEach((btn) => {
+        btn.onclick = () => {
+          const pid = btn.getAttribute('data-nb-post');
+          const r = LandMake.travelBazaarPost(state, pid);
+          if (r.ok) {
+            audio.playSwap();
+            autoSave();
+            renderNiccoloBazaarModal();
+          }
+        };
+      });
+      el.nbBody.querySelectorAll('[data-nb-buy]').forEach((btn) => {
+        btn.onclick = () => {
+          const gid = btn.getAttribute('data-nb-buy');
+          const qty = Number(btn.getAttribute('data-qty') || 1);
+          const r = LandMake.buyBazaarGood(state, gid, qty);
+          if (!r.ok) { showToast(r.reason || 'Cannot buy good.'); return; }
+          audio.playSwap();
+          autoSave();
+          renderTopStatus();
+          renderNiccoloBazaarModal();
+        };
+      });
+      el.nbBody.querySelectorAll('[data-nb-sell]').forEach((btn) => {
+        btn.onclick = () => {
+          const gid = btn.getAttribute('data-nb-sell');
+          const qty = Number(btn.getAttribute('data-qty') || 1);
+          const r = LandMake.sellBazaarGood(state, gid, qty);
+          if (!r.ok) { showToast(r.reason || 'Cannot sell good.'); return; }
+          if (r.profit > 0 && audio && audio.playArtifact) audio.playArtifact();
+          else audio.playSwap();
+          autoSave();
+          renderTopStatus();
+          showToast(`🪙 Sold ${r.qty}× ${r.good.name} for ${r.revenue}G (${r.profit >= 0 ? '+' : ''}${r.profit}G profit · +${r.marksEarned} Marks)!`);
+          renderNiccoloBazaarModal();
+        };
+      });
+    } else if (nbActiveTab === 'haggle') {
+      if (!nbHaggleSession) {
+        const started = LandMake.startBazaarHaggle(state);
+        if (started.ok) nbHaggleSession = started.session;
+      }
+      const s = nbHaggleSession;
+      const patColor = s.patience >= 60 ? '#69db7c' : s.patience >= 30 ? '#ffd43b' : '#ff6b6b';
+      const active = s.status === 'active';
+      const canTactic = active && s.roundsLeft > 0;
+      const canSeal = active && (state.gold || 0) >= s.currentPrice;
+
+      const lotBtns = NiccoloBazaar.CURIOSITY_LOTS.map((l) =>
+        `<button class="btn ${s.lotId === l.id ? 'btn-primary' : ''}" data-nb-lot="${l.id}" style="padding:4px 8px;font-size:0.72rem;">${l.icon} ${l.name.split(' ')[0]}</button>`
+      ).join('');
+
+      const outcomeHtml = s.outcome
+        ? `<div style="margin-top:8px;padding:9px 11px;border-radius:10px;background:rgba(105,219,124,0.14);border:1px solid rgba(105,219,124,0.45);font-size:0.78rem;">
+            <div style="font-weight:700;color:#b2f2bb;">🤝 Deal Sealed! Grade ${s.outcome.grade} Bargain (Paid ${s.outcome.paidGold}G · Saved ${s.outcome.savings}G)</div>
+            <div style="margin-top:3px;">Received: <b>+${s.outcome.materialQty} ${s.outcome.materialId.replace('_', ' ')}</b> · <b>+${s.outcome.essenceEarned} Essence</b>${s.outcome.spiritCoinsEarned ? ` · <b>+${s.outcome.spiritCoinsEarned} Spirit Coin</b>` : ''} · <b>+${s.outcome.marksEarned} Marks</b> · <b>+${s.outcome.repEarned} Rep</b></div>
+          </div>`
+        : s.status === 'walked'
+          ? `<div style="margin-top:8px;padding:9px 11px;border-radius:10px;background:rgba(255,107,107,0.14);border:1px solid rgba(255,107,107,0.45);font-size:0.78rem;color:#ffc9c9;">💨 ${s.lot.npc} walked away! Pick another Curiosity Lot to negotiate fresh.</div>`
+          : '';
+
+      const logHtml = s.log.slice(0, 6).map((line) => `<div style="font-size:0.73rem;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.06);">${line}</div>`).join('');
+
+      el.nbBody.innerHTML = `
+        <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+          <span class="muted" style="font-size:0.73rem;font-weight:700;">Curiosity Lots:</span>
+          ${lotBtns}
+          <button class="btn" id="btn-nb-new-lot" style="padding:4px 9px;font-size:0.72rem;">🎲 Random Lot</button>
+        </div>
+
+        <div style="padding:11px 13px;border-radius:10px;background:rgba(28,22,30,0.9);border:1px solid rgba(255,212,59,0.34);margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div>
+              <div style="font-weight:700;font-size:0.92rem;color:#ffe066;">${s.lot.icon} ${s.lot.name} <span class="muted" style="font-weight:400;font-size:0.75rem;">(Seller: ${s.lot.npc})</span></div>
+              <div style="font-size:0.76rem;margin-top:3px;">
+                Asking Price: <b style="color:#ffd43b;font-size:0.9rem;">${s.currentPrice}G</b>
+                ${s.appraised ? ` · <span style="color:#69db7c;">Fair Value: ${s.lot.fairValue}G (${s.lot.materialQty}× ${s.lot.materialId.replace('_', ' ')})</span>` : ' · <span class="muted">(Unappraised — Fair Value hidden)</span>'}
+              </div>
+            </div>
+            <div style="min-width:175px;">
+              <div style="display:flex;justify-content:space-between;font-size:0.72rem;margin-bottom:3px;">
+                <span>${s.lot.npc}'s Patience</span>
+                <b style="color:${patColor};">${s.patience}% · ${s.roundsLeft} rounds left</b>
+              </div>
+              <div style="height:8px;border-radius:99px;background:rgba(255,255,255,0.12);overflow:hidden;">
+                <div style="width:${s.patience}%;height:100%;background:${patColor};transition:width 0.15s ease;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;">
+            <button class="btn" data-nb-act="appraise" ${canTactic && !s.appraised ? '' : 'disabled'} style="padding:6px 11px;font-size:0.76rem;${canTactic && !s.appraised ? '' : 'opacity:0.45;'}">🔍 Appraise (-15% Price, -20% Pat)</button>
+            <button class="btn" data-nb-act="charm" ${canTactic && !s.charmed ? '' : 'disabled'} style="padding:6px 11px;font-size:0.76rem;${canTactic && !s.charmed ? '' : 'opacity:0.45;'}">🍵 Charm (-10% Price, +20% Pat)</button>
+            <button class="btn" data-nb-act="hardball" ${canTactic ? '' : 'disabled'} style="padding:6px 11px;font-size:0.76rem;${canTactic ? '' : 'opacity:0.45;'}">⚖️ Hardball (-28% Price, -40% Pat)</button>
+            <button class="btn btn-primary" data-nb-act="seal" ${canSeal ? '' : 'disabled'} style="padding:6px 12px;font-size:0.76rem;${canSeal ? '' : 'opacity:0.45;'}">🤝 Seal Deal (${s.currentPrice}G)</button>
+          </div>
+          ${outcomeHtml}
+        </div>
+
+        <div style="padding:9px 11px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(20,17,22,0.85);">
+          <div style="font-weight:700;font-size:0.78rem;color:#fde68a;margin-bottom:4px;">💬 Negotiation Chatter</div>
+          ${logHtml}
+        </div>
+      `;
+
+      el.nbBody.querySelectorAll('[data-nb-lot]').forEach((btn) => {
+        btn.onclick = () => {
+          const lid = btn.getAttribute('data-nb-lot');
+          const r = LandMake.startBazaarHaggle(state, lid);
+          if (r.ok) {
+            nbHaggleSession = r.session;
+            audio.playSwap();
+            renderNiccoloBazaarModal();
+          }
+        };
+      });
+      const btnRndLot = el.nbBody.querySelector('#btn-nb-new-lot');
+      if (btnRndLot) {
+        btnRndLot.onclick = () => {
+          const r = LandMake.startBazaarHaggle(state);
+          if (r.ok) {
+            nbHaggleSession = r.session;
+            audio.playSwap();
+            renderNiccoloBazaarModal();
+          }
+        };
+      }
+      el.nbBody.querySelectorAll('[data-nb-act]').forEach((btn) => {
+        btn.onclick = () => {
+          const act = btn.getAttribute('data-nb-act');
+          const r = LandMake.doBazaarHaggle(state, nbHaggleSession, act);
+          if (!r.ok) { showToast(r.reason || 'Action unavailable.'); return; }
+          if (act === 'seal' && r.outcome) {
+            if (audio && audio.playArtifact) audio.playArtifact();
+            autoSave();
+            renderTopStatus();
+            showToast(`🤝 ${r.outcome.grade}-Rank Deal! +${r.outcome.marksEarned} Marks · +${r.outcome.materialQty} ${r.outcome.materialId}!`);
+          } else {
+            audio.playSwap();
+          }
+          renderNiccoloBazaarModal();
+        };
+      });
+    } else {
+      const b = sum.bonuses || {};
+      const sigCards = NiccoloBazaar.MERCHANT_SIGNETS.map((s) => {
+        const rank = nbState.signetRanks[s.id] || 0;
+        const owned = rank >= 1;
+        const equipped = nbState.equippedSignetId === s.id;
+        const scaled = owned ? NiccoloBazaar.getScaledSignetBonuses(s.id, rank) : s.baseBonuses;
+        const statParts = [];
+        if (scaled.atkBonus) statParts.push(`+${scaled.atkBonus} ATK`);
+        if (scaled.defBonus) statParts.push(`+${scaled.defBonus} DEF`);
+        if (scaled.hpBonus) statParts.push(`+${scaled.hpBonus} HP`);
+        if (scaled.critBonus) statParts.push(`+${Math.round(scaled.critBonus * 100)}% Crit`);
+        if (scaled.stMultBonus) statParts.push(`+${Math.round(scaled.stMultBonus * 100)}% ST`);
+        if (scaled.bossDmgPct) statParts.push(`+${scaled.bossDmgPct}% Boss DMG`);
+        if (scaled.staggerBonusPct) statParts.push(`+${scaled.staggerBonusPct}% Stagger`);
+        if (scaled.lootBonusPct) statParts.push(`+${scaled.lootBonusPct}% Loot`);
+        if (scaled.instBonus) statParts.push(`+${scaled.instBonus} Inst`);
+        const nextCost = rank === 0 ? s.buyCost : rank === 1 ? s.upgrade2 : rank === 2 ? s.upgrade3 : null;
+        const repMet = rank > 0 || nbState.reputation >= s.minRep;
+        const canAfford = Boolean(
+          nextCost && repMet &&
+          nbState.marks >= nextCost.marks &&
+          (state.gold || 0) >= nextCost.gold &&
+          (state.manaEssence || 0) >= (nextCost.essence || 0)
+        );
+        return `
+          <div style="padding:9px 11px;border-radius:10px;border:1px solid ${equipped ? s.color : 'rgba(255,255,255,0.14)'};background:${equipped ? 'rgba(54,42,22,0.9)' : 'rgba(24,20,26,0.84)'};">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <div style="font-weight:700;font-size:0.84rem;color:${owned ? s.color : '#a69a8a'};">${s.icon} ${s.name} ${owned ? '★'.repeat(rank) : repMet ? '🛒' : `🔒 (${s.minRep} Rep)`}</div>
+              ${equipped ? `<span style="font-size:0.7rem;padding:2px 7px;border-radius:99px;background:${s.color}33;color:${s.color};font-weight:700;">EQUIPPED</span>` : ''}
+            </div>
+            <div style="font-size:0.74rem;color:#ece3d2;margin-top:3px;"><b>Stats:</b> ${statParts.join(' · ')}</div>
+            <div class="muted" style="font-size:0.72rem;margin-top:2px;"><b>2.5D Proc (${s.procName}):</b> ${s.desc}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;">
+              ${owned ? `<button class="btn ${equipped ? '' : 'btn-primary'}" data-nb-equip="${equipped ? '' : s.id}" style="padding:4px 10px;font-size:0.73rem;">${equipped ? 'Unequip' : '🪙 Equip Signet'}</button>` : ''}
+              ${nextCost
+                ? `<button class="btn ${owned ? '' : 'btn-primary'}" data-nb-buy-sig="${s.id}" ${canAfford ? '' : 'disabled'} style="padding:4px 10px;font-size:0.73rem;${canAfford ? '' : 'opacity:0.48;'}">${owned ? `⬆ Rank ${rank + 1}` : '🪙 Acquire'} (${nextCost.marks} Mk · ${nextCost.gold}G${nextCost.essence ? ` · ${nextCost.essence} Ess` : ''})</button>`
+                : `<span style="font-size:0.72rem;color:#ffd43b;align-self:center;">★ Max Rank III</span>`
+              }
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const milesHtml = NiccoloBazaar.BAZAAR_MILESTONES.map((m) => {
+        const done = sum.unlockedMilestones.some((u) => u.id === m.id);
+        return `
+          <div style="padding:7px 10px;border-radius:9px;border:1px solid ${done ? '#69db7c' : 'rgba(255,255,255,0.14)'};background:${done ? 'rgba(60,140,80,0.16)' : 'rgba(24,20,26,0.82)'};font-size:0.76rem;">
+            <div style="font-weight:700;color:${done ? '#b2f2bb' : '#f1ece1'};">${done ? '✅' : '⬜'} ${m.icon} ${m.name}</div>
+            <div class="muted" style="font-size:0.72rem;margin-top:2px;">${m.desc}</div>
+          </div>
+        `;
+      }).join('');
+
+      el.nbBody.innerHTML = `
+        <div style="padding:9px 12px;border-radius:10px;background:rgba(255,212,59,0.11);border:1px solid rgba(255,212,59,0.36);margin-bottom:9px;font-size:0.77rem;">
+          <div style="font-weight:700;color:${sum.rank.color};">${sum.rank.icon} ${sum.rank.title} · Cargo Cap: ${sum.cargoCap} Crates · Profit: ${sum.totalProfitGold}G · S-Rank Bargains: ${sum.sRankBargains} · 2.5D Procs: ${sum.totalProcs}</div>
+          <div style="font-style:italic;color:#f5ebd6;margin-top:2px;">${sum.rank.banter}</div>
+          <div style="margin-top:4px;"><b>Active Bazaar Combat Bonuses:</b> +${b.atkBonus || 0} ATK · +${b.defBonus || 0} DEF · +${b.hpBonus || 0} HP · +${Math.round((b.critBonus || 0) * 100)}% Crit · +${Math.round((b.stMultBonus || 0) * 100)}% ST · +${b.bossDmgPct || 0}% Boss DMG · +${b.staggerBonusPct || 0}% Stagger · +${b.lootBonusPct || 0}% Loot</div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(290px, 1fr));gap:8px;margin-bottom:10px;">
+          ${sigCards}
+        </div>
+        <div style="display:grid;gap:6px;">${milesHtml}</div>
+      `;
+
+      el.nbBody.querySelectorAll('[data-nb-equip]').forEach((btn) => {
+        btn.onclick = () => {
+          const sid = btn.getAttribute('data-nb-equip') || null;
+          const r = LandMake.equipBazaarSignet(state, sid);
+          if (!r.ok) { showToast(r.reason || 'Cannot equip Signet.'); return; }
+          audio.playSwap();
+          autoSave();
+          renderTopStatus();
+          renderNiccoloBazaarModal();
+        };
+      });
+      el.nbBody.querySelectorAll('[data-nb-buy-sig]').forEach((btn) => {
+        btn.onclick = () => {
+          const sid = btn.getAttribute('data-nb-buy-sig');
+          const r = LandMake.acquireBazaarSignet(state, sid);
+          if (!r.ok) { showToast(r.reason || 'Cannot acquire Signet.'); return; }
+          if (audio && audio.playArtifact) audio.playArtifact();
+          autoSave();
+          renderTopStatus();
+          showToast(`🪙 ${r.signet.name} reached Rank ${r.rank}!`);
+          renderNiccoloBazaarModal();
+        };
+      });
+    }
+
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function openNiccoloBazaarModal(tab) {
+    if (!el.niccoloBazaarModal || !NiccoloBazaar) return;
+    if (tab) nbActiveTab = tab;
+    closeAllOverlayModalsForCombat(el.niccoloBazaarModal);
+    audio.playSwap();
+    renderNiccoloBazaarModal();
+    el.niccoloBazaarModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeNiccoloBazaarModal() {
+    if (!el.niccoloBazaarModal || el.niccoloBazaarModal.classList.contains('hidden')) return;
+    el.niccoloBazaarModal.classList.add('hidden');
+    audio.duckMusic(false);
+    renderHomeHub();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnNiccoloBazaar) el.btnNiccoloBazaar.onclick = () => openNiccoloBazaarModal('market');
+  if (el.btnNbClose) el.btnNbClose.onclick = () => closeNiccoloBazaarModal();
   if (el.btnTmStipend) {
     el.btnTmStipend.onclick = () => {
       const res = LandMake.claimMuseumVisitorStipend(state);
@@ -8549,6 +8914,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
       spiritCoins: state.spiritCoins || 0,
       activeAllyMode: state.activeAllyMode,
       instrumentTuning: state.instrumentTuning,
@@ -8923,6 +9289,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -10576,6 +10943,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -10744,6 +11112,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -10790,6 +11159,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -11503,6 +11873,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -12458,6 +12829,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -14430,6 +14802,7 @@
       bossSouls: state.bossSouls,
       bondParlor: state.bondParlor,
       geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
       spiritCoins: state.spiritCoins || 0,
       coopEnabled: state.coopEnabled,
       feelSettings: state.feelSettings,
@@ -15445,6 +15818,7 @@
       if (target === 'mana_cards') { switchScreen('home'); openManaCardsModal('duel'); return; }
       if (target === 'ulkan_mines') { switchScreen('home'); openUlkanMinesModal('dig'); return; }
       if (target === 'geo_academy') { switchScreen('home'); openGeoAcademyModal('lab'); return; }
+      if (target === 'niccolo_bazaar') { switchScreen('home'); openNiccoloBazaarModal('market'); return; }
       if (target === 'jumi_workshop') { switchScreen('home'); openJumiWorkshopModal('sockets'); return; }
       if (target === 'hearth_kitchen') { switchScreen('home'); openHearthKitchenModal('recipes'); return; }
       if (target === 'mana_labyrinth') { switchScreen('home'); openManaLabyrinthModal('map'); return; }
@@ -16033,6 +16407,10 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.niccoloBazaarModal && !el.niccoloBazaarModal.classList.contains('hidden')) {
+        closeNiccoloBazaarModal();
+        return;
+      }
       if (el.geoAcademyModal && !el.geoAcademyModal.classList.contains('hidden')) {
         closeGeoAcademyModal();
         return;
@@ -16468,6 +16846,7 @@
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
         if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft && el.modal && !el.modal.classList.contains('hidden')) return 'modal';
+        if (el.niccoloBazaarModal && !el.niccoloBazaarModal.classList.contains('hidden')) return 'pause';
         if (el.geoAcademyModal && !el.geoAcademyModal.classList.contains('hidden')) return 'pause';
         if (el.ulkanMinesModal && !el.ulkanMinesModal.classList.contains('hidden')) return 'pause';
         if (el.manaCardsModal && !el.manaCardsModal.classList.contains('hidden')) return 'pause';
@@ -16521,7 +16900,8 @@
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.geoAcademyModal && !el.geoAcademyModal.classList.contains('hidden')) closeGeoAcademyModal();
+        if (el.niccoloBazaarModal && !el.niccoloBazaarModal.classList.contains('hidden')) closeNiccoloBazaarModal();
+        else if (el.geoAcademyModal && !el.geoAcademyModal.classList.contains('hidden')) closeGeoAcademyModal();
         else if (el.ulkanMinesModal && !el.ulkanMinesModal.classList.contains('hidden')) closeUlkanMinesModal();
         else if (el.manaCardsModal && !el.manaCardsModal.classList.contains('hidden')) closeManaCardsModal();
         else if (el.ancientShrinesModal && !el.ancientShrinesModal.classList.contains('hidden')) closeAncientShrinesModal();

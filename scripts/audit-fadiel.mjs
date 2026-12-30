@@ -111,6 +111,7 @@ const loadOrder = [
   'data/mana_cards.js',
   'data/ulkan_mines.js',
   'data/geo_academy.js',
+  'data/niccolo_bazaar.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -132,7 +133,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, AncientShrines, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GeoAcademy, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaCards, ManaGreenhouse, ManaLabyrinth, MapBlueprints, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, UlkanMines, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, AncientShrines, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GeoAcademy, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaCards, ManaGreenhouse, ManaLabyrinth, MapBlueprints, NiccoloBazaar, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, UlkanMines, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1501,6 +1502,43 @@ assertCheck(
     combatJsSrc.includes('getGeoSigilHudSnapshot') &&
     rendererSrc.includes('_drawGeoSigilVfx'),
   'Geo Academy of Magic & Mana Conduit Circuitry parity (4 Tiers, 8 Theses, 8 Sigils, 4 Ranks, 3 Milestones, 2.5D Proc/VFX/HUD, Save v7, UI & Gamepad)'
+);
+
+// 60. Niccolo's Grand Bazaar & Fa'Diel Trade Caravan Parity Gate (4 Trade Posts, 8 Goods, 6 Curiosity Lots, 6 Upgradeable Signets, 4 Ranks, 3 Milestones, 2.5D Proc/VFX/HUD, Save v7, UI & Gamepad)
+const nbAllValid =
+  Boolean(NiccoloBazaar) &&
+  Array.isArray(NiccoloBazaar.TRADE_POSTS) &&
+  NiccoloBazaar.TRADE_POSTS.length === 4 &&
+  NiccoloBazaar.TRADE_POSTS.every((p) => fs.existsSync(path.join(fadielRoot, p.bgImage))) &&
+  Array.isArray(NiccoloBazaar.TRADE_GOODS) &&
+  NiccoloBazaar.TRADE_GOODS.length === 8 &&
+  Array.isArray(NiccoloBazaar.CURIOSITY_LOTS) &&
+  NiccoloBazaar.CURIOSITY_LOTS.length === 6 &&
+  Array.isArray(NiccoloBazaar.MERCHANT_SIGNETS) &&
+  NiccoloBazaar.MERCHANT_SIGNETS.length === 6 &&
+  Array.isArray(NiccoloBazaar.GUILD_RANKS) &&
+  NiccoloBazaar.GUILD_RANKS.length === 4 &&
+  Array.isArray(NiccoloBazaar.BAZAAR_MILESTONES) &&
+  NiccoloBazaar.BAZAAR_MILESTONES.length === 3;
+assertCheck(
+  nbAllValid &&
+    typeof NiccoloBazaar.getMarketSnapshot === 'function' &&
+    typeof NiccoloBazaar.travelToTradePost === 'function' &&
+    typeof NiccoloBazaar.buyTradeGood === 'function' &&
+    typeof NiccoloBazaar.sellTradeGood === 'function' &&
+    typeof NiccoloBazaar.startHaggleSession === 'function' &&
+    typeof NiccoloBazaar.performHaggleAction === 'function' &&
+    typeof NiccoloBazaar.acquireOrUpgradeSignet === 'function' &&
+    typeof NiccoloBazaar.equipMerchantSignet === 'function' &&
+    saveSchemaSrc.includes('niccoloBazaar') &&
+    indexHtml.includes('id="niccolo-bazaar-modal"') &&
+    indexHtml.includes('id="btn-niccolo-bazaar"') &&
+    mainJsSrc.includes('openNiccoloBazaarModal') &&
+    mainJsSrc.includes("target === 'niccolo_bazaar'") &&
+    gamepadUiSrc.includes('niccolo-bazaar-modal') &&
+    combatJsSrc.includes('getBazaarSignetHudSnapshot') &&
+    rendererSrc.includes('_drawBazaarSignetVfx'),
+  "Niccolo's Grand Bazaar & Fa'Diel Trade Caravan parity (4 Posts, 8 Goods, 6 Lots, 6 Signets, 4 Ranks, 3 Milestones, 2.5D Proc/VFX/HUD, Save v7, UI & Gamepad)"
 );
 
 // Print summary

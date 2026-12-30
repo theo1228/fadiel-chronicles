@@ -83,6 +83,7 @@ for (const rel of [
   'data/mana_cards.js',
   'data/ulkan_mines.js',
   'data/geo_academy.js',
+  'data/niccolo_bazaar.js',
   'data/build_loadouts.js',
   'data/overworld_oracle.js',
   'data/combat_telemetry.js',
@@ -140,6 +141,7 @@ const AncientShrines = sandbox.LOM.AncientShrines;
 const ManaCards = sandbox.LOM.ManaCards;
 const UlkanMines = sandbox.LOM.UlkanMines;
 const GeoAcademy = sandbox.LOM.GeoAcademy;
+const NiccoloBazaar = sandbox.LOM.NiccoloBazaar;
 const StarForge = sandbox.LOM.StarForge;
 const HallOfFame = sandbox.LOM.HallOfFame;
 const DifficultyManager = sandbox.LOM.DifficultyManager;
@@ -8011,6 +8013,127 @@ check(
       geoBackfilled.ok &&
       geoBackfilled.state.geoAcademy.totalCircuitsSolved === 0,
     'geo_academy_4_tiers_8_theses_procedural_practice_8_sigils_loadouts_25d_proc_vfx_hud_and_save_v7'
+  );
+}
+
+// Feature test: Niccolo's Grand Bazaar & Fa'Diel Trade Caravan (4 Posts, 8 Goods, Free Travel Arbitrage, 3-Round Patience Haggling, 6 Upgradeable Signets, Loadouts, 2.5D Lucre Proc + VFX + HUD & Save v7)
+{
+  const nbState = LandMake.createInitialGameState();
+  const nbInitStats = LandMake.getEffectiveHeroStats(nbState);
+  const nbCleanLv1 =
+    nbInitStats.bazaarBonusAtk === 0 &&
+    nbInitStats.bazaarBonusDef === 0 &&
+    nbInitStats.bazaarBonusHp === 0 &&
+    nbInitStats.bazaarBossDmgPct === 0 &&
+    nbState.niccoloBazaar.reputation === 0 &&
+    nbState.niccoloBazaar.marks === 0;
+
+  // Regional Caravan trading: buy specialty Rabite Velvet at Domina, travel to Geo (high demand), sell for Gold + Marks + Rep!
+  nbState.gold = 300;
+  const nbBuy = LandMake.buyBazaarGood(nbState, 'good_rabite_silk', 3);
+  const nbCargoAfterBuy = NiccoloBazaar.getCargoUsed(nbState);
+  const nbTravel = LandMake.travelBazaarPost(nbState, 'post_geo');
+  const nbSell = LandMake.sellBazaarGood(nbState, 'good_rabite_silk', 3);
+
+  // Interactive 3-Round Patience Haggling: Appraise -> Charm -> Hardball -> Seal Deal for S-Rank Bargain + real Forge Material!
+  const nbMatBefore = (nbState.materials && nbState.materials.moon_dew) || 0;
+  const nbHagStart = LandMake.startBazaarHaggle(nbState, 'lot_teapo_amphora', 4444);
+  const nbSess = nbHagStart.session;
+  const nbActApp = LandMake.doBazaarHaggle(nbState, nbSess, 'appraise');
+  const nbActCharm = LandMake.doBazaarHaggle(nbState, nbSess, 'charm');
+  const nbActHard = LandMake.doBazaarHaggle(nbState, nbSess, 'hardball');
+  const nbActSeal = LandMake.doBazaarHaggle(nbState, nbSess, 'seal');
+  const nbMatDelta = ((nbState.materials && nbState.materials.moon_dew) || 0) - nbMatBefore;
+
+  // Patience depletion walk-away check (3x Hardball = -120% Patience -> walked!)
+  const nbWalkStart = LandMake.startBazaarHaggle(nbState, 'lot_domina_crate', 5555);
+  LandMake.doBazaarHaggle(nbState, nbWalkStart.session, 'hardball');
+  LandMake.doBazaarHaggle(nbState, nbWalkStart.session, 'hardball');
+  const nbWalkEnd = LandMake.doBazaarHaggle(nbState, nbWalkStart.session, 'hardball');
+
+  // Acquire & upgrade Signets + verify Milestones & Sovereign of Lucre Rank
+  nbState.gold = 3000;
+  nbState.manaEssence = 30;
+  nbState.niccoloBazaar.marks = 500;
+  nbState.niccoloBazaar.reputation = 200;
+  nbState.niccoloBazaar.totalProfitGold = 200;
+  nbState.niccoloBazaar.dealsSealed = 5;
+  const nbBuy1 = LandMake.acquireBazaarSignet(nbState, 'signet_lucky_coin');
+  const nbBuy2 = LandMake.acquireBazaarSignet(nbState, 'signet_velvet_ledger');
+  const nbBuy3 = LandMake.acquireBazaarSignet(nbState, 'signet_bullion_crest');
+  const nbBuy4 = LandMake.acquireBazaarSignet(nbState, 'signet_royal_brooch');
+  const nbUp2 = LandMake.acquireBazaarSignet(nbState, 'signet_royal_brooch');
+  const nbUp3 = LandMake.acquireBazaarSignet(nbState, 'signet_royal_brooch');
+  const nbEqRoyal = LandMake.equipBazaarSignet(nbState, 'signet_royal_brooch');
+  const nbSum = LandMake.summarizeBazaar(nbState);
+  const nbPostStats = LandMake.getEffectiveHeroStats(nbState);
+
+  // Build Loadouts snapshot & restore of equippedBazaarSignetId
+  const nbLoSave = BuildLoadouts.saveBuildProfile(nbState, 'slot_2', { name: 'Lucre Sovereign' }, { LOM: sandbox.LOM });
+  LandMake.equipBazaarSignet(nbState, 'signet_lucky_coin');
+  const nbLoApply = BuildLoadouts.applyBuildProfile(nbState, 'slot_2', { LOM: sandbox.LOM });
+  const nbLoRestored = nbLoSave.ok && nbLoApply.ok && nbState.niccoloBazaar.equippedSignetId === 'signet_royal_brooch';
+
+  // Live 2.5D Combat integration: HUD pill snapshot + Golden Lucre Proc + Coin-Spiral VFX!
+  const nbCombat = new Combat25D({
+    encounterId: 'whispering_woods_1',
+    tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, dominantElement: 'gold' },
+    heroStats: nbPostStats,
+    hero: nbState.hero,
+    corral: nbState.corral,
+    golem: nbState.golem,
+    niccoloBazaar: nbState.niccoloBazaar,
+  });
+  const nbHudBefore = nbCombat.getBazaarSignetHudSnapshot();
+  const nbProcRes = nbCombat.triggerBazaarSignetProc('crit', nbCombat.enemies[0] || null);
+  const nbHudAfter = nbCombat.getBazaarSignetHudSnapshot();
+
+  // Save Schema v7 round-trip & legacy backfill
+  const nbSer = LandMake.serializeGameState(nbState);
+  const nbDeser = LandMake.deserializeGameState(nbSer, { silent: true });
+  const nbLegacy = JSON.parse(nbSer);
+  delete nbLegacy.niccoloBazaar;
+  const nbBackfilled = LandMake.deserializeGameState(JSON.stringify(nbLegacy), { silent: true });
+
+  check(
+    nbCleanLv1 &&
+      nbBuy.ok &&
+      nbCargoAfterBuy === 3 &&
+      nbTravel.ok &&
+      nbTravel.cycle === 2 &&
+      nbSell.ok &&
+      nbSell.marksEarned >= 1 &&
+      nbHagStart.ok &&
+      nbActApp.ok &&
+      nbActCharm.ok &&
+      nbActHard.ok &&
+      nbActSeal.ok &&
+      nbActSeal.outcome.grade === 'S' &&
+      nbMatDelta === 2 &&
+      nbWalkEnd.ok &&
+      nbWalkStart.session.status === 'walked' &&
+      nbBuy1.ok && nbBuy2.ok && nbBuy3.ok && nbBuy4.ok &&
+      nbUp2.ok && nbUp2.rank === 2 &&
+      nbUp3.ok && nbUp3.rank === 3 &&
+      nbEqRoyal.ok &&
+      nbSum.rank.id === 'guild_sovereign' &&
+      nbSum.cargoCap === 22 &&
+      nbSum.unlockedMilestones.length === 3 &&
+      nbPostStats.bazaarBonusAtk > 0 &&
+      nbPostStats.bazaarBossDmgPct > 0 &&
+      nbLoRestored &&
+      Boolean(nbHudBefore && nbHudBefore.ready && nbHudBefore.rank === 3) &&
+      nbProcRes.ok && nbProcRes.fired && nbProcRes.goldBonus > 0 &&
+      nbCombat.stats.bazaarSignetProcs === 1 &&
+      nbCombat.bazaarSignetVfx.length >= 1 &&
+      nbState.niccoloBazaar.totalProcs >= 1 &&
+      Boolean(nbHudAfter && !nbHudAfter.ready && nbHudAfter.cd > 0) &&
+      nbDeser.ok &&
+      nbDeser.state.niccoloBazaar.equippedSignetId === 'signet_royal_brooch' &&
+      nbDeser.state.niccoloBazaar.signetRanks.signet_royal_brooch === 3 &&
+      nbBackfilled.ok &&
+      nbBackfilled.state.niccoloBazaar.cycle === 1,
+    'niccolo_bazaar_4_posts_8_goods_haggling_6_signets_loadouts_25d_proc_vfx_hud_and_save_v7'
   );
 }
 

@@ -165,6 +165,7 @@
       this._drawArmorVfx(ctx, combat);
       this._drawGuestUniteVfx(ctx, combat);
       this._drawGeoSigilVfx(ctx, combat);
+      this._drawBazaarSignetVfx(ctx, combat);
       this._drawParticles(ctx, combat.particles);
       this._drawFloatingTexts(ctx, combat.floatingTexts);
 
@@ -302,6 +303,43 @@
           ctx.beginPath();
           ctx.arc(nx, ny, 3.2 + (1 - p) * 2.2, 0, Math.PI * 2);
           ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    _drawBazaarSignetVfx(ctx, combat) {
+      const list = combat && combat.bazaarSignetVfx;
+      if (!Array.isArray(list) || list.length === 0) return;
+      const reduced = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
+      for (const fx of list) {
+        const t = Math.max(0, Math.min(1, fx.life / (fx.maxLife || 0.85)));
+        const p = 1 - t;
+        const alpha = (reduced ? 0.42 : 0.90) * t;
+        const rx = 26 + p * ((fx.rad || 185) * 0.74);
+        const ry = rx * 0.42;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = fx.color || '#ffd43b';
+        ctx.fillStyle = '#ffe066';
+
+        // Golden starburst wave
+        ctx.lineWidth = 3.0;
+        ctx.beginPath();
+        ctx.ellipse(fx.x, fx.z, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 10 orbiting spinning Lucre coins spiraling upward/outward
+        for (let i = 0; i < 10; i++) {
+          const ang = (i / 10) * Math.PI * 2 + p * 3.1;
+          const cx = fx.x + Math.cos(ang) * rx * 0.92;
+          const cy = fx.z + Math.sin(ang) * ry * 0.92 - p * 36 - (i % 3) * 8;
+          const spinW = Math.max(1.5, Math.abs(Math.cos(p * 9 + i)) * 5.2);
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, spinW, 5.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
         }
         ctx.restore();
       }
@@ -4311,6 +4349,58 @@
         ctx.font = 'bold 9.6px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(gLabel, pillX + pillW / 2, geoY + 13.5);
+        ctx.restore();
+      }
+
+      // Niccolo's Grand Bazaar Active Merchant Signet HUD Pill (stacked cleanly below all upper plaques!)
+      const bazHud = combat.getBazaarSignetHudSnapshot ? combat.getBazaarSignetHudSnapshot() : null;
+      if (bazHud) {
+        ctx.save();
+        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
+        const bazY =
+          78 +
+          (combat.weather ? 26 : 0) +
+          (combat.storyGuest ? 48 : 0) +
+          (combat.noEncounters ? 24 : 0) +
+          (ddaShown ? 24 : 0) +
+          (rmPace ? 24 : 0) +
+          (spireHud ? 24 : 0) +
+          (weHud ? 24 : 0) +
+          (jumiHud ? 24 : 0) +
+          (feastHud ? 24 : 0) +
+          (labHud ? 24 : 0) +
+          (awHud ? 24 : 0) +
+          (patHud ? 24 : 0) +
+          (guildHud ? 24 : 0) +
+          (petColHud ? 24 : 0) +
+          (estateHud ? 24 : 0) +
+          (arcanaHud ? 24 : 0) +
+          (skyshipHud ? 24 : 0) +
+          (alchemyHud ? 24 : 0) +
+          (villageHud ? 24 : 0) +
+          (concertHud ? 24 : 0) +
+          (starForgeHud ? 24 : 0) +
+          (hofHud ? 24 : 0) +
+          (fishingHud ? 24 : 0) +
+          (buildHud ? 24 : 0) +
+          (festHud ? 24 : 0) +
+          (tacticsHud ? 24 : 0) +
+          (classHud ? 24 : 0) +
+          (geoHud ? 24 : 0);
+        const bLabel = bazHud.label;
+        const pillW = Math.max(178, Math.min(320, bLabel.length * 6.3 + 22));
+        const pillX = this.w - pillW - 14;
+        ctx.fillStyle = bazHud.ready ? 'rgba(46, 34, 14, 0.92)' : 'rgba(34, 28, 22, 0.88)';
+        ctx.strokeStyle = bazHud.color || '#ffd43b';
+        ctx.lineWidth = bazHud.ready ? 1.7 : 1.3;
+        ctx.beginPath();
+        ctx.roundRect(pillX, bazY, pillW, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff9db';
+        ctx.font = 'bold 9.6px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(bLabel, pillX + pillW / 2, bazY + 13.5);
         ctx.restore();
       }
 

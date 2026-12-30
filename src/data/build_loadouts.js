@@ -140,6 +140,7 @@
       ArmorSmithy: (deps && deps.ArmorSmithy) || lom.ArmorSmithy || null,
       AncientShrines: (deps && deps.AncientShrines) || lom.AncientShrines || null,
       GeoAcademy: (deps && deps.GeoAcademy) || lom.GeoAcademy || null,
+      NiccoloBazaar: (deps && deps.NiccoloBazaar) || lom.NiccoloBazaar || null,
       getEffectiveHeroStats: (deps && deps.getEffectiveHeroStats) || (lom.LandMake && lom.LandMake.getEffectiveHeroStats) || null,
       evaluateResonances: (deps && deps.evaluateResonances) || (lom.LandMake && lom.LandMake.evaluateResonances) || null,
       switchWeaponClass: (deps && deps.switchWeaponClass) || (lom.LandMake && lom.LandMake.switchWeaponClass) || null,
@@ -170,7 +171,8 @@
         (eff.shrineBossDmgPct || 0) +
         (eff.manaCardsBossDmgPct || 0) +
         (eff.ulkanMinesBossDmgPct || 0) +
-        (eff.geoAcademyBossDmgPct || 0)
+        (eff.geoAcademyBossDmgPct || 0) +
+        (eff.bazaarBossDmgPct || 0)
       : 0;
     return {
       atk: eff ? eff.totalAtk : (state.hero && state.hero.baseAtk) || 14,
@@ -232,6 +234,7 @@
         : { helm: null, mail: null, mantle: null },
       activeShrineSealId: (state.ancientShrines && state.ancientShrines.activeSealId) || null,
       equippedGeoSigilId: (state.geoAcademy && state.geoAcademy.equippedSigilId) || null,
+      equippedBazaarSignetId: (state.niccoloBazaar && state.niccoloBazaar.equippedSignetId) || null,
     };
   }
 
@@ -431,6 +434,9 @@
     }
     if (state.geoAcademy && snap.equippedGeoSigilId !== undefined && d.GeoAcademy && typeof d.GeoAcademy.equipArcaneSigil === 'function') {
       d.GeoAcademy.equipArcaneSigil(state, snap.equippedGeoSigilId || null);
+    }
+    if (state.niccoloBazaar && snap.equippedBazaarSignetId !== undefined && d.NiccoloBazaar && typeof d.NiccoloBazaar.equipMerchantSignet === 'function') {
+      d.NiccoloBazaar.equipMerchantSignet(state, snap.equippedBazaarSignetId || null);
     }
     appliedSystems += 1;
 

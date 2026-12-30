@@ -317,6 +317,11 @@
       this.geoSigilHits = 0;
       this.geoSigilVfx = [];
       this.geoSigilGoldEarned = 0;
+      this.bazaarProfile = (this.heroStats && this.heroStats.bazaarProfile) || null;
+      this.bazaarState = opts.niccoloBazaar || null;
+      this.bazaarSignetCd = 0;
+      this.bazaarSignetVfx = [];
+      this.bazaarGoldEarned = 0;
       this.sandboxOptions = (this.encounter && this.encounter.isSandbox && this.encounter.sandboxOptions) || null;
       this.starConduitCd = 0;
       this.alchemySatchel = opts.alchemySatchel || null;
@@ -422,7 +427,7 @@
       this.activeSTSlot = (this.heroState && this.heroState.activeSTSlot) || 0;
       this.activeSTId = (this.heroState && this.heroState.activeSTId) || null;
 
-      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0) + ((this.heroStats && this.heroStats.crucibleBonusHp) || 0) + ((this.heroStats && this.heroStats.bondParlorBonusHp) || 0) + ((this.heroStats && this.heroStats.greenhouseBonusHp) || 0) + ((this.heroStats && this.heroStats.shrineBonusHp) || 0) + ((this.heroStats && this.heroStats.ulkanMinesBonusHp) || 0) + ((this.heroStats && this.heroStats.geoAcademyBonusHp) || 0);
+      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0) + ((this.heroStats && this.heroStats.crucibleBonusHp) || 0) + ((this.heroStats && this.heroStats.bondParlorBonusHp) || 0) + ((this.heroStats && this.heroStats.greenhouseBonusHp) || 0) + ((this.heroStats && this.heroStats.shrineBonusHp) || 0) + ((this.heroStats && this.heroStats.ulkanMinesBonusHp) || 0) + ((this.heroStats && this.heroStats.geoAcademyBonusHp) || 0) + ((this.heroStats && this.heroStats.bazaarBonusHp) || 0);
       const baseHeroMaxHp = (this.heroState.maxHp || 100) + classHpAdd;
       const boonHeal = this.storyBoon && this.storyBoon.healPct
         ? Math.round(baseHeroMaxHp * this.storyBoon.healPct)
@@ -1773,6 +1778,101 @@
       this._addDirectionalShake(5, p.facing || 1, 0.2);
       this._spawnFloatingText(ox, oz - 68, `${sig.icon} ${sig.procName.toUpperCase()}!`, sig.color || '#ffe066', true);
       return { ok: true, fired: true, sigil: sig, hits, damage: baseDmg };
+    }
+
+    /** Compact HUD snapshot for the equipped Niccolo's Grand Bazaar Golden Merchant Signet */
+    getBazaarSignetHudSnapshot() {
+      const sig = this.bazaarProfile && this.bazaarProfile.activeSignet;
+      if (!sig) return null;
+      const cd = Math.max(0, Number((this.bazaarSignetCd || 0).toFixed(1)));
+      const shortName = sig.name.replace(/^(Niccolo's|Domina|Geo|Polpota|Ulkan|Teapo's)\s+/i, '');
+      const statusTxt = cd > 0 ? `${cd}s` : 'READY';
+      return {
+        id: sig.id,
+        name: sig.name,
+        procName: sig.procName,
+        icon: sig.icon,
+        color: sig.color,
+        rank: sig.rank || 1,
+        cd,
+        maxCd: sig.procCd || 8.0,
+        ready: cd <= 0,
+        label: `🪙 ${sig.icon} ${shortName} ${'★'.repeat(sig.rank || 1)} · ${statusTxt}`,
+      };
+    }
+
+    /** Triggers the equipped Merchant Signet's live 2.5D Golden Lucre Proc on Crits, Heavies, or Enemy Kills */
+    triggerBazaarSignetProc(triggerKind, contextEnemy = null) {
+      const sig = this.bazaarProfile && this.bazaarProfile.activeSignet;
+      if (!sig) return { ok: false, reason: 'No Merchant Signet equipped.' };
+      if ((this.bazaarSignetCd || 0) > 0) return { ok: false, reason: 'Signet recharging.' };
+      const p = this.player;
+      if (!p) return { ok: false, reason: 'No player.' };
+
+      // Arm cooldown immediately to prevent any recursive proc loops
+      this.bazaarSignetCd = sig.procCd || 8.0;
+      this.stats.bazaarSignetProcs = (this.stats.bazaarSignetProcs || 0) + 1;
+      if (this.bazaarState) {
+        this.bazaarState.totalProcs = (this.bazaarState.totalProcs || 0) + 1;
+      }
+
+      const nearest = contextEnemy && contextEnemy.hp > 0 ? contextEnemy : this.getNearestEnemy();
+      const ox = nearest ? nearest.x : Math.max(70, Math.min(this.arenaW - 70, p.x + (p.facing || 1) * 90));
+      const oz = nearest ? nearest.z : p.z;
+      const baseDmg = Math.max(12, Math.round((this.heroStats.totalAtk || 14) * (sig.procMult || 1.4)));
+      const rad = sig.procKind === 'pearl_surge' ? 235 : sig.procKind === 'sovereign_jackpot' ? 215 : 185;
+      let hits = 0;
+
+      if (sig.procHealPct && sig.procHealPct > 0) {
+        const heal = Math.max(4, Math.round((p.maxHp || 100) * sig.procHealPct));
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+      }
+      if (sig.procStGain && sig.procStGain > 0) {
+        p.st = Math.min(100, (p.st || 0) + sig.procStGain);
+      }
+      if (sig.procGoldBonus && sig.procGoldBonus > 0) {
+        this.bazaarGoldEarned = (this.bazaarGoldEarned || 0) + sig.procGoldBonus;
+      }
+
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - ox, (e.z - oz) * 1.35) <= rad) {
+          if (sig.procKind === 'bullion_nova') {
+            e.burnTimer = Math.max(e.burnTimer || 0, 3.5);
+            e.burnTick = 0.55;
+          } else if (sig.procKind === 'sapphire_chill') {
+            e.chillTimer = Math.max(e.chillTimer || 0, 3.5);
+          }
+          if (sig.procStagger && e.isBoss && e.maxStagger > 0 && e.breakTimer <= 0) {
+            e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + sig.procStagger);
+            if (e.stagger >= e.maxStagger) this._triggerBossBreak(e);
+          }
+          this._damageEnemy(e, baseDmg, p.facing || 1, true, true, {
+            breaksGuard: sig.procKind === 'bullion_nova' || sig.procKind === 'sovereign_jackpot',
+            isInstrument: true,
+            isBazaarSignetProc: true,
+            spellElement: sig.element,
+          });
+          hits += 1;
+        }
+      }
+
+      this.bazaarSignetVfx.push({
+        x: ox,
+        z: oz,
+        rad,
+        color: sig.color || '#ffd43b',
+        icon: sig.icon || '🪙',
+        kind: sig.procKind || 'coin_spiral',
+        life: 0.85,
+        maxLife: 0.85,
+      });
+      if (this.bazaarSignetVfx.length > 4) this.bazaarSignetVfx.shift();
+      this._spawnBurst(ox, oz, 16, sig.color || '#ffd43b', 18);
+      this._addDirectionalShake(5, p.facing || 1, 0.2);
+      const goldTag = sig.procGoldBonus ? ` (+${sig.procGoldBonus}G)` : '';
+      this._spawnFloatingText(ox, oz - 74, `${sig.icon} ${sig.procName.toUpperCase()}!${goldTag}`, sig.color || '#ffd43b', true);
+      return { ok: true, fired: true, triggerKind, signet: sig, hits, damage: baseDmg, goldBonus: sig.procGoldBonus || 0 };
     }
 
     /** Compact HUD snapshot for the equipped Major Boss Aspect Ring */
@@ -4878,6 +4978,13 @@
           if (this.geoSigilVfx[i].life <= 0) this.geoSigilVfx.splice(i, 1);
         }
       }
+      if (this.bazaarSignetCd > 0) this.bazaarSignetCd = Math.max(0, this.bazaarSignetCd - step);
+      if (this.bazaarSignetVfx && this.bazaarSignetVfx.length > 0) {
+        for (let i = this.bazaarSignetVfx.length - 1; i >= 0; i--) {
+          this.bazaarSignetVfx[i].life -= step;
+          if (this.bazaarSignetVfx[i].life <= 0) this.bazaarSignetVfx.splice(i, 1);
+        }
+      }
       if (this.crucibleMatch && this.status === 'fighting') {
         const livingBosses = this.enemies.filter((e) => e.isBoss && e.hp > 0);
         if (livingBosses.length >= 2) {
@@ -5613,7 +5720,7 @@
         totalDmg = Math.round(totalDmg * (1 + this.awakeningProfile.heavyDmgBonus));
       }
       // Guild Hunter Rank + Home Estate Trophy Hall + Arcana + Skyship + Alchemy Relic + Village + Concert + Star-Forge + HoF Boss DMG bonus
-      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0) + ((this.heroStats && this.heroStats.armorSmithyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.crucibleBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bondParlorBossDmgPct) || 0) + ((this.heroStats && this.heroStats.greenhouseBossDmgPct) || 0) + ((this.heroStats && this.heroStats.shrineBossDmgPct) || 0) + ((this.heroStats && this.heroStats.manaCardsBossDmgPct) || 0) + ((this.heroStats && this.heroStats.ulkanMinesBossDmgPct) || 0) + ((this.heroStats && this.heroStats.geoAcademyBossDmgPct) || 0);
+      const guildBossPct = ((this.heroStats && this.heroStats.guildBossDmgPct) || 0) + ((this.heroStats && this.heroStats.estateBossDmgPct) || 0) + ((this.heroStats && this.heroStats.arcanaBossDmgPct) || 0) + ((this.heroStats && this.heroStats.skyshipBossDmgPct) || 0) + ((this.heroStats && this.heroStats.alchemyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.villageBossDmgPct) || 0) + ((this.heroStats && this.heroStats.concertBossDmgPct) || 0) + ((this.heroStats && this.heroStats.starForgeBossDmgPct) || 0) + ((this.heroStats && this.heroStats.hofBossDmgPct) || 0) + ((this.heroStats && this.heroStats.fishingBossDmgPct) || 0) + ((this.heroStats && this.heroStats.festivalBossDmgPct) || 0) + ((this.heroStats && this.heroStats.classBossDmgPct) || 0) + ((this.heroStats && this.heroStats.spellBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bossSoulBossDmgPct) || 0) + ((this.heroStats && this.heroStats.armorSmithyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.crucibleBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bondParlorBossDmgPct) || 0) + ((this.heroStats && this.heroStats.greenhouseBossDmgPct) || 0) + ((this.heroStats && this.heroStats.shrineBossDmgPct) || 0) + ((this.heroStats && this.heroStats.manaCardsBossDmgPct) || 0) + ((this.heroStats && this.heroStats.ulkanMinesBossDmgPct) || 0) + ((this.heroStats && this.heroStats.geoAcademyBossDmgPct) || 0) + ((this.heroStats && this.heroStats.bazaarBossDmgPct) || 0);
       if (e.isBoss && guildBossPct > 0) {
         totalDmg = Math.round(totalDmg * (1 + guildBossPct / 100));
       }
@@ -5782,7 +5889,7 @@
         const legStagMult = (legW && legW.passiveId === 'thunder_break')
           ? ((legW.stars || 1) >= 3 ? 1.65 : (legW.stars || 1) === 2 ? 1.50 : 1.35)
           : 1.0;
-        const shrineStagMult = 1 + ((((this.shrineProfile && this.shrineProfile.staggerBonusPct) || 0) + ((this.ulkanMinesProfile && this.ulkanMinesProfile.staggerBonusPct) || 0) + ((this.geoAcademyProfile && this.geoAcademyProfile.staggerBonusPct) || 0)) / 100);
+        const shrineStagMult = 1 + ((((this.shrineProfile && this.shrineProfile.staggerBonusPct) || 0) + ((this.ulkanMinesProfile && this.ulkanMinesProfile.staggerBonusPct) || 0) + ((this.geoAcademyProfile && this.geoAcademyProfile.staggerBonusPct) || 0) + ((this.bazaarProfile && this.bazaarProfile.staggerBonusPct) || 0)) / 100);
         const stagGain = Math.round(((isSpecial ? 28 : isHeavy ? TUNING.heavyAttack.guardBreakStagger : 7) + (isWeakness ? 18 : 0) + (isCrit ? 8 : 0)) * hammerMult * chargeStag * (this.worldEventStaggerMult || 1.0) * jumiStagMult * labStagMult * awStagMult * sanctStagMult * legStagMult * shrineStagMult);
         e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + stagGain);
         if (e.stagger >= e.maxStagger) {
@@ -5822,6 +5929,9 @@
       if (this.comboCount >= 6) this._triggerJumiProcs('combo6', e);
       if (!opts.isGeoSigilProc && (!opts.killSource || opts.killSource === 'player')) {
         this._chargeGeoSigilDischarge(e);
+      }
+      if (!opts.isBazaarSignetProc && (!opts.killSource || opts.killSource === 'player') && (isCrit || isHeavy || e.hp <= 0)) {
+        this.triggerBazaarSignetProc(e.hp <= 0 ? 'kill' : isCrit ? 'crit' : 'heavy', e);
       }
       this.comboTimer = 2.8;
       if (this.comboCount === 10 || this.comboCount === 15 || this.comboCount === 25) {

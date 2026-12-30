@@ -88,6 +88,7 @@
       ManaCards,
       UlkanMines,
       GeoAcademy,
+      NiccoloBazaar,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -807,6 +808,27 @@
           sigilRanks: {},
           equippedSigilId: null,
           selectedTierId: 'tier_apprentice',
+          history: [],
+        };
+      }
+
+      // Niccolo's Grand Bazaar & Fa'Diel Trade Caravan backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (NiccoloBazaar && typeof NiccoloBazaar.ensureBazaarState === 'function') {
+        NiccoloBazaar.ensureBazaarState(parsed);
+      } else if (!parsed.niccoloBazaar || typeof parsed.niccoloBazaar !== 'object') {
+        parsed.niccoloBazaar = {
+          currentPostId: 'post_domina',
+          cycle: 1,
+          reputation: 0,
+          marks: 0,
+          totalProfitGold: 0,
+          totalTrades: 0,
+          dealsSealed: 0,
+          sRankBargains: 0,
+          totalProcs: 0,
+          cargo: {},
+          signetRanks: {},
+          equippedSignetId: null,
           history: [],
         };
       }

@@ -88,6 +88,7 @@
     { id: 'btn-bond-parlor', wing: 'estate', label: 'Bond Parlor' },
     { id: 'btn-mana-greenhouse', wing: 'estate', label: 'Mana Greenhouse' },
     { id: 'btn-mana-cards', wing: 'estate', label: 'Cards of Mana' },
+    { id: 'btn-niccolo-bazaar', wing: 'estate', label: "Niccolo's Bazaar" },
     { id: 'btn-concert-hall', wing: 'estate', label: 'Concert Hall' },
     { id: 'btn-daily-board', wing: 'estate', label: 'Daily Board' },
     { id: 'btn-rename-hero', wing: 'estate', label: 'Name Hero' },
@@ -416,6 +417,22 @@
             'btn-geo-academy',
             1,
             'Solve your first Mana Spirit Thesis at Geo Academy to unlock an Arcane Sigil!'
+          );
+        }
+      } catch (_) {
+        // Optional dep fallback
+      }
+    }
+
+    const NiccoloBazaar = (deps && deps.NiccoloBazaar) || lom.NiccoloBazaar || null;
+    if (NiccoloBazaar && typeof NiccoloBazaar.summarizeBazaar === 'function') {
+      try {
+        const nbSum = NiccoloBazaar.summarizeBazaar(state);
+        if (nbSum && nbSum.affordableSignets > 0) {
+          addBadge(
+            'btn-niccolo-bazaar',
+            nbSum.affordableSignets,
+            `${nbSum.affordableSignets} Golden Merchant Signet${nbSum.affordableSignets > 1 ? 's' : ''} ready at Niccolo's Grand Bazaar!`
           );
         }
       } catch (_) {
