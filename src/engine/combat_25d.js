@@ -518,6 +518,7 @@
         isDashStrike: false,
         hitIds: new Set(),
         afterimages: [],
+        bladeTrail: [],
         slashVisual: null,
         animPhase: 0,
         prevFacing: 1,
@@ -826,6 +827,7 @@
       this.player.prevZ = this.player.z;
       this.player.prevFacing = facing;
       this.player.turnSquash = 0;
+      this.player.bladeTrail = [];
       this.player.scarfNodes = Array.from({ length: 5 }, (_, si) => ({
         x: this.player.x - facing * (10 + si * 9),
         y: this.player.z - 52 + si * 4,
@@ -6014,6 +6016,27 @@
       if ((p.stepDustCd || 0) > 0) p.stepDustCd = Math.max(0, p.stepDustCd - dt);
       if ((p.turnSquash || 0) > 0) p.turnSquash = Math.max(0, p.turnSquash - dt);
       if ((p.jumpRingTimer || 0) > 0) p.jumpRingTimer = Math.max(0, p.jumpRingTimer - dt);
+      // Record real world-space multi-point weapon blade-tip trail during attacks, spins & dash-strikes!
+      if (!Array.isArray(p.bladeTrail)) p.bladeTrail = [];
+      for (const bt of p.bladeTrail) bt.life -= dt;
+      p.bladeTrail = p.bladeTrail.filter((bt) => bt.life > 0);
+      if ((p.state === 'attack' || p.state === 'heavy' || p.state === 'special' || p.state === 'spin') && p.slashVisual) {
+        const sv = p.slashVisual;
+        const prog = sv.maxTimer > 0 ? Math.max(0, Math.min(1, 1 - sv.timer / sv.maxTimer)) : 0.5;
+        const f = p.facing || 1;
+        const ang = p.comboStep === 2
+          ? (0.95 - prog * 2.15)
+          : (p.comboStep === 3 || p.state === 'spin')
+            ? (-Math.PI + prog * Math.PI * 2.2)
+            : (-1.35 + prog * 2.35);
+        const reach = p.state === 'heavy' ? 66 : p.comboStep === 3 ? 68 : 54;
+        const tipX = p.x + f * (12 + Math.cos(ang) * reach);
+        const tipY = p.z - (p.y || 0) - 46 + Math.sin(ang) * (reach * 0.72);
+        const baseX = p.x + f * (10 + Math.cos(ang) * 18);
+        const baseY = p.z - (p.y || 0) - 46 + Math.sin(ang) * 14;
+        p.bladeTrail.push({ tipX, tipY, baseX, baseY, color: sv.color || '#ffe066', life: 0.16, maxLife: 0.16 });
+        if (p.bladeTrail.length > 10) p.bladeTrail.shift();
+      }
       // Track ally turn-squash for Pet, Golem, Story Guest & P2 Lumi
       for (const ally of [this.companion, this.golem, this.storyGuest, this.player2]) {
         if (!ally) continue;

@@ -474,6 +474,35 @@
       ctx.restore();
     }
 
+    // Real World-Space Multi-Point Weapon Blade-Trail Ribbon (Vanillaware swept gouache energy arc!)
+    if (Array.isArray(p.bladeTrail) && p.bladeTrail.length >= 2) {
+      const bt = p.bladeTrail;
+      ctx.save();
+      for (let bi = 1; bi < bt.length; bi++) {
+        const a = bt[bi - 1];
+        const b = bt[bi];
+        const alpha = Math.max(0, Math.min(1, b.life / Math.max(0.01, b.maxLife)));
+        ctx.globalAlpha = alpha * 0.48;
+        ctx.fillStyle = b.color || '#ffe066';
+        ctx.beginPath();
+        ctx.moveTo(a.baseX, a.baseY);
+        ctx.lineTo(a.tipX, a.tipY);
+        ctx.lineTo(b.tipX, b.tipY);
+        ctx.lineTo(b.baseX, b.baseY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = alpha * 0.90;
+        ctx.strokeStyle = '#fffef2';
+        ctx.lineWidth = 2.6 * alpha + 1.0;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(a.tipX, a.tipY);
+        ctx.lineTo(b.tipX, b.tipY);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     const moving = p.state === 'move';
     const dashing = p.state === 'dash';
     const rolling = p.state === 'roll';

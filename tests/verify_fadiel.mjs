@@ -8396,19 +8396,34 @@ check(
   const nonDummyIds = allIds.filter((id) => id !== 'straw_dummy');
   const unmappedSheets = nonDummyIds.filter((id) => !Sheets.ENEMY_SHEET_MAP[id]);
   const fIdle = Sheets.selectHeroFrame({ state: 'idle', y: 0 }, 0);
-  const fRun = Sheets.selectHeroFrame({ state: 'move', y: 0, animPhase: 1.5 }, 1);
+  const fRun1 = Sheets.selectHeroFrame({ state: 'move', y: 0, animPhase: 0.2 }, 0);
+  const fRun2 = Sheets.selectHeroFrame({ state: 'move', y: 0, animPhase: 1.5 }, 1);
+  const fRun3 = Sheets.selectHeroFrame({ state: 'move', y: 0, animPhase: 2.7 }, 2);
+  const fRun4 = Sheets.selectHeroFrame({ state: 'move', y: 0, animPhase: 3.9 }, 3);
+  const fJumpUp = Sheets.selectHeroFrame({ state: 'move', y: 24, vy: 120 }, 1);
+  const fJumpDn = Sheets.selectHeroFrame({ state: 'move', y: 24, vy: -120 }, 1);
+  const fDash = Sheets.selectHeroFrame({ state: 'dash', y: 0 }, 1);
   const fWind = Sheets.selectHeroFrame({ state: 'heavy', attackPhase: 'startup', y: 0 }, 1);
-  const fSlash = Sheets.selectHeroFrame({ state: 'attack', attackPhase: 'active', y: 0, slashVisual: { timer: 0.05, maxTimer: 0.22 } }, 1);
-  const fJump = Sheets.selectHeroFrame({ state: 'move', y: 24 }, 1);
+  const fSlash1 = Sheets.selectHeroFrame({ state: 'attack', comboStep: 1, attackPhase: 'active', y: 0, slashVisual: { timer: 0.05, maxTimer: 0.22 } }, 1);
+  const fSlash2 = Sheets.selectHeroFrame({ state: 'attack', comboStep: 2, attackPhase: 'active', y: 0, slashVisual: { timer: 0.05, maxTimer: 0.22 } }, 1);
+  const fSlash3 = Sheets.selectHeroFrame({ state: 'attack', comboStep: 3, attackPhase: 'active', y: 0, slashVisual: { timer: 0.05, maxTimer: 0.22 } }, 1);
+  const fHeavy = Sheets.selectHeroFrame({ state: 'heavy', attackPhase: 'active', y: 0, slashVisual: { timer: 0.05, maxTimer: 0.22 } }, 1);
   const fGuard = Sheets.selectHeroFrame({ state: 'guard', y: 0 }, 1);
-  const distinctHeroFrames = new Set([fIdle, fRun, fWind, fSlash, fJump, fGuard].map((f) => f.join(','))).size >= 6;
+  const fHurt = Sheets.selectHeroFrame({ state: 'hurt', y: 0 }, 1);
+  const fWin = Sheets.selectHeroFrame({ state: 'victory', y: 0 }, 1);
+  const distinctHeroFrames = new Set([fIdle, fRun1, fRun2, fRun3, fRun4, fJumpUp, fJumpDn, fDash, fWind, fSlash1, fSlash2, fSlash3, fHeavy, fGuard, fHurt, fWin].map((f) => f.join(','))).size === 16;
 
-  // Verify 24-Slice Ultra-Fluid Spine Mesh, 7 Archetypes, 32 Variant Model Attachments, All 8 Painted Story Guests, Verlet Scarf, Turn-Squash, Jump Wind-Ring, Impact-Squash & Enemy Pose-Morphing!
+  // Verify 17 RGBA Sprite Sheets, 20/20 Unique Zero-Clone Bosses, 8/8 Unique Story Guests, Wing-Flap & Scissor-Stride Meshes, and Blade-Trail Ribbon!
   const allArchValid = Object.values(Sheets.ENEMY_SHEET_MAP).every((spec) => Boolean(spec.arch && Sheets.ARCHETYPE_ANIM && Sheets.ARCHETYPE_ANIM[spec.arch]));
   const attachCount = Object.keys(Sheets.MODEL_ATTACHMENTS || {}).length;
-  const all8GuestsMapped = Object.keys(sandbox.LOM.StoryGuests.STORY_GUESTS || {}).every(
-    (gid) => Boolean(Sheets.STORY_GUEST_SHEET_MAP && Sheets.STORY_GUEST_SHEET_MAP[gid] && Sheets.SHEETS[Sheets.STORY_GUEST_SHEET_MAP[gid].sheet])
-  );
+  const uniqueBossSprites = new Set(allBosses.map((b) => {
+    const sp = Sheets.ENEMY_SHEET_MAP[b.id];
+    return sp ? `${sp.sheet}:${sp.idle.join(',')}` : '';
+  })).size === 20;
+  const guestEntries = Object.keys(sandbox.LOM.StoryGuests.STORY_GUESTS || {}).map((gid) => Sheets.STORY_GUEST_SHEET_MAP[gid]);
+  const all8GuestsUnique = guestEntries.length === 8 &&
+    guestEntries.every((sp) => Boolean(sp && Sheets.SHEETS[sp.sheet])) &&
+    new Set(guestEntries.map((sp) => `${sp.sheet}:${sp.idle.join(',')}`)).size === 8;
   const scarfBeforeX = animCombat.player.scarfNodes && animCombat.player.scarfNodes[4] ? animCombat.player.scarfNodes[4].x : 0;
   animCombat.update(0.05, { moveX: -1, moveZ: 0 });
   const heroTurnSquashed = (animCombat.player.turnSquash || 0) > 0 && animCombat.player.facing === -1;
@@ -8417,6 +8432,15 @@ check(
   animCombat.player.y = 0;
   animCombat.triggerDoubleJump();
   const jumpRingTriggered = (animCombat.player.jumpRingTimer || 0) > 0;
+  animCombat.player.state = 'attack';
+  animCombat.player.stateTimer = 0.25;
+  animCombat.player.attackPhase = 'active';
+  animCombat.player.slashVisual = { timer: 0.14, maxTimer: 0.22, color: '#ffe066', range: 60 };
+  animCombat._updatePlayer(0.03, {});
+  animCombat.player.state = 'attack';
+  animCombat.player.slashVisual = { timer: 0.08, maxTimer: 0.22, color: '#ffe066', range: 60 };
+  animCombat._updatePlayer(0.03, {});
+  const bladeTrailRecorded = Array.isArray(animCombat.player.bladeTrail) && animCombat.player.bladeTrail.length >= 2;
   const testMob = animCombat.enemies[0];
   let enemyPoseMorphed = false;
   let enemyTurnSquashed = false;
@@ -8434,16 +8458,19 @@ check(
 
   check(
     Boolean(Bestiary && typeof Bestiary.drawBestiaryEntity === 'function') &&
-      Boolean(Sheets && typeof Sheets.drawHeroSprite === 'function' && typeof Sheets.drawSmoothSpineMesh === 'function' && typeof Sheets.drawCrossfadedSpineMesh === 'function' && typeof Sheets.drawStunStars === 'function' && typeof Sheets.drawArmorSpecularSheen === 'function' && typeof Sheets.drawActorGroundAura === 'function') &&
+      Boolean(Sheets && typeof Sheets.drawHeroSprite === 'function' && typeof Sheets.drawSmoothSpineMesh === 'function' && typeof Sheets.drawWingFlapMesh === 'function' && typeof Sheets.drawScissorStrideMesh === 'function' && typeof Sheets.drawCrossfadedSpineMesh === 'function' && typeof Sheets.drawStunStars === 'function' && typeof Sheets.drawArmorSpecularSheen === 'function' && typeof Sheets.drawActorGroundAura === 'function') &&
+      Object.keys(Sheets.SHEETS).length >= 17 &&
       sheetFilesExist &&
       unmappedSheets.length === 0 &&
       distinctHeroFrames &&
+      uniqueBossSprites &&
       allArchValid &&
       attachCount >= 30 &&
-      all8GuestsMapped &&
+      all8GuestsUnique &&
       heroTurnSquashed &&
       scarfMoved &&
       jumpRingTriggered &&
+      bladeTrailRecorded &&
       enemyPoseMorphed &&
       enemyTurnSquashed &&
       enemyImpactSquashed &&
@@ -8453,7 +8480,7 @@ check(
       uncoveredBosses.length === 0 &&
       landedSquash &&
       spawnedFootDust,
-    'bestiary_65_enemies_20_bosses_unique_rigs_24slice_spine_mesh_8_guests_attachments_cloth_and_pose_morphing'
+    'bestiary_65_enemies_20_unique_bosses_16frame_hero_8_unique_guests_wingflap_scissorstride_cloth_and_bladetrail'
   );
 }
 
