@@ -8403,18 +8403,28 @@ check(
   const fGuard = Sheets.selectHeroFrame({ state: 'guard', y: 0 }, 1);
   const distinctHeroFrames = new Set([fIdle, fRun, fWind, fSlash, fJump, fGuard].map((f) => f.join(','))).size >= 6;
 
-  // Verify 16-Slice Smooth Spine Mesh, 7 Archetypes, 32 Variant Model Attachments, Verlet Scarf, Turn-Squash & Enemy Pose-Morphing!
+  // Verify 24-Slice Ultra-Fluid Spine Mesh, 7 Archetypes, 32 Variant Model Attachments, All 8 Painted Story Guests, Verlet Scarf, Turn-Squash, Jump Wind-Ring, Impact-Squash & Enemy Pose-Morphing!
   const allArchValid = Object.values(Sheets.ENEMY_SHEET_MAP).every((spec) => Boolean(spec.arch && Sheets.ARCHETYPE_ANIM && Sheets.ARCHETYPE_ANIM[spec.arch]));
   const attachCount = Object.keys(Sheets.MODEL_ATTACHMENTS || {}).length;
+  const all8GuestsMapped = Object.keys(sandbox.LOM.StoryGuests.STORY_GUESTS || {}).every(
+    (gid) => Boolean(Sheets.STORY_GUEST_SHEET_MAP && Sheets.STORY_GUEST_SHEET_MAP[gid] && Sheets.SHEETS[Sheets.STORY_GUEST_SHEET_MAP[gid].sheet])
+  );
   const scarfBeforeX = animCombat.player.scarfNodes && animCombat.player.scarfNodes[4] ? animCombat.player.scarfNodes[4].x : 0;
   animCombat.update(0.05, { moveX: -1, moveZ: 0 });
   const heroTurnSquashed = (animCombat.player.turnSquash || 0) > 0 && animCombat.player.facing === -1;
   for (let fi = 0; fi < 5; fi++) animCombat.update(0.05, { moveX: -1, moveZ: 0 });
   const scarfMoved = animCombat.player.scarfNodes && Math.abs(animCombat.player.scarfNodes[4].x - scarfBeforeX) > 6 && (animCombat.player.moveBlend || 0) > 0.4;
+  animCombat.player.y = 0;
+  animCombat.triggerDoubleJump();
+  const jumpRingTriggered = (animCombat.player.jumpRingTimer || 0) > 0;
   const testMob = animCombat.enemies[0];
   let enemyPoseMorphed = false;
   let enemyTurnSquashed = false;
+  let enemyImpactSquashed = false;
   if (testMob) {
+    testMob.hp = Math.max(testMob.hp, 200);
+    animCombat._damageEnemy(testMob, 10, 1, true, false);
+    enemyImpactSquashed = (testMob.impactSquash || 0) > 0;
     testMob.state = 'lunge';
     testMob.facing = testMob.prevFacing === -1 ? 1 : -1;
     animCombat._updateEnemies(0.05);
@@ -8424,23 +8434,26 @@ check(
 
   check(
     Boolean(Bestiary && typeof Bestiary.drawBestiaryEntity === 'function') &&
-      Boolean(Sheets && typeof Sheets.drawHeroSprite === 'function' && typeof Sheets.drawSmoothSpineMesh === 'function' && typeof Sheets.drawCrossfadedSpineMesh === 'function') &&
+      Boolean(Sheets && typeof Sheets.drawHeroSprite === 'function' && typeof Sheets.drawSmoothSpineMesh === 'function' && typeof Sheets.drawCrossfadedSpineMesh === 'function' && typeof Sheets.drawStunStars === 'function' && typeof Sheets.drawArmorSpecularSheen === 'function' && typeof Sheets.drawActorGroundAura === 'function') &&
       sheetFilesExist &&
       unmappedSheets.length === 0 &&
       distinctHeroFrames &&
       allArchValid &&
       attachCount >= 30 &&
+      all8GuestsMapped &&
       heroTurnSquashed &&
       scarfMoved &&
+      jumpRingTriggered &&
       enemyPoseMorphed &&
       enemyTurnSquashed &&
+      enemyImpactSquashed &&
       allIds.length === 65 &&
       uncovered.length === 0 &&
       allBosses.length === 20 &&
       uncoveredBosses.length === 0 &&
       landedSquash &&
       spawnedFootDust,
-    'bestiary_65_enemies_20_bosses_unique_rigs_16slice_spine_mesh_attachments_cloth_and_pose_morphing'
+    'bestiary_65_enemies_20_bosses_unique_rigs_24slice_spine_mesh_8_guests_attachments_cloth_and_pose_morphing'
   );
 }
 

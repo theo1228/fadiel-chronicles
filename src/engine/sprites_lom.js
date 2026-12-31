@@ -91,16 +91,28 @@
 
   function drawGroundedShadow(ctx, x, z, rx, ry, y) {
     const elev = Math.max(0, y || 0);
-    const scale = Math.max(0.38, 1 - elev / 150);
-    const alphaScale = Math.max(0.35, 1 - elev / 200);
+    const scale = Math.max(0.36, 1 - elev / 155);
+    const alphaScale = Math.max(0.32, 1 - elev / 205);
+    const srx = Math.max(2, rx * scale);
+    const sry = Math.max(1.5, ry * scale);
     ctx.save();
-    const g = ctx.createRadialGradient(x, z + 5, 1, x, z + 5, Math.max(2, rx * scale));
-    g.addColorStop(0, `rgba(42, 26, 15, ${(0.44 * alphaScale).toFixed(3)})`);
-    g.addColorStop(0.68, `rgba(48, 30, 17, ${(0.24 * alphaScale).toFixed(3)})`);
-    g.addColorStop(1, 'rgba(48, 30, 17, 0)');
-    ctx.fillStyle = g;
+    // 1. Soft angled directional penumbra cast slightly down-right by warm storybook sunlight
+    const pen = ctx.createRadialGradient(x + 4, z + 6.5, 1, x + 4, z + 6.5, srx * 1.32);
+    pen.addColorStop(0, `rgba(46, 28, 18, ${(0.28 * alphaScale).toFixed(3)})`);
+    pen.addColorStop(0.72, `rgba(54, 34, 22, ${(0.14 * alphaScale).toFixed(3)})`);
+    pen.addColorStop(1, 'rgba(54, 34, 22, 0)');
+    ctx.fillStyle = pen;
     ctx.beginPath();
-    ctx.ellipse(x, z + 5, rx * scale * 1.15, ry * scale * 1.15, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 4, z + 6.5, srx * 1.32, sry * 1.28, 0.06, 0, Math.PI * 2);
+    ctx.fill();
+    // 2. Crisp core contact umbra directly beneath boots/feet for strong grounded weight!
+    const core = ctx.createRadialGradient(x, z + 5, 1, x, z + 5, srx * 0.88);
+    core.addColorStop(0, `rgba(34, 20, 12, ${(0.48 * alphaScale).toFixed(3)})`);
+    core.addColorStop(0.70, `rgba(42, 24, 14, ${(0.24 * alphaScale).toFixed(3)})`);
+    core.addColorStop(1, 'rgba(42, 24, 14, 0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.ellipse(x, z + 5, srx * 0.92, sry * 0.88, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }

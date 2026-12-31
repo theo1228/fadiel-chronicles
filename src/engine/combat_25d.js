@@ -523,6 +523,7 @@
         prevFacing: 1,
         turnSquash: 0,
         moveBlend: 0,
+        jumpRingTimer: 0,
         velX: 0,
         velZ: 0,
         prevX: 210,
@@ -3801,6 +3802,8 @@
         poseBlend: 0,
         prevFacing: -1,
         turnSquash: 0,
+        impactSquash: 0,
+        impactHeavy: false,
         prevX: x,
         moveSpeedNorm: 0,
         stepDustCd: 0.35 + (i % 3) * 0.14,
@@ -4181,6 +4184,7 @@
       if ((p.y || 0) <= 4) {
         p.vy = ab.jumpVy;
         p.airJumpsUsed = 0;
+        p.jumpRingTimer = 0.28;
         p.invuln = Math.max(p.invuln, 0.14);
         if (this.audio && this.audio.playJump) this.audio.playJump();
         this._spawnBurst(p.x, p.z, 2, '#f5e6c4', 7);
@@ -4190,6 +4194,7 @@
       if ((p.airJumpsUsed || 0) < 1) {
         p.vy = ab.airJumpVy;
         p.airJumpsUsed = 1;
+        p.jumpRingTimer = 0.34;
         p.invuln = Math.max(p.invuln, 0.22);
         if (this.audio && this.audio.playJump) this.audio.playJump();
         this._spawnBurst(p.x, p.z, p.y, '#72efdd', 14);
@@ -6008,6 +6013,16 @@
       if ((p.landSquash || 0) > 0) p.landSquash = Math.max(0, p.landSquash - dt);
       if ((p.stepDustCd || 0) > 0) p.stepDustCd = Math.max(0, p.stepDustCd - dt);
       if ((p.turnSquash || 0) > 0) p.turnSquash = Math.max(0, p.turnSquash - dt);
+      if ((p.jumpRingTimer || 0) > 0) p.jumpRingTimer = Math.max(0, p.jumpRingTimer - dt);
+      // Track ally turn-squash for Pet, Golem, Story Guest & P2 Lumi
+      for (const ally of [this.companion, this.golem, this.storyGuest, this.player2]) {
+        if (!ally) continue;
+        if ((ally.turnSquash || 0) > 0) ally.turnSquash = Math.max(0, ally.turnSquash - dt);
+        if (ally.prevFacing !== undefined && ally.facing !== ally.prevFacing) {
+          ally.turnSquash = 0.10;
+        }
+        ally.prevFacing = ally.facing;
+      }
       // Track live velocity, facing turn-squash & 5-node Verlet cloth physics for Hero's flowing scarf!
       const safeDt = Math.max(0.001, dt);
       p.velX = (p.x - (p.prevX !== undefined ? p.prevX : p.x)) / safeDt;
@@ -6548,6 +6563,8 @@
         e.hp = e.maxHp; // Training dummy & Dojo Striker never break!
       }
       e.hitFlash = 0.14;
+      e.impactSquash = isHeavy || isSpecial || isCrit ? 0.22 : 0.14;
+      e.impactHeavy = Boolean(isHeavy || isSpecial || isCrit);
       this.comboCount += 1;
       if (this.comboCount > this.maxCombo) this.maxCombo = this.comboCount;
       this._recordTrialEvent('peakCombo', this.comboCount);
@@ -7554,6 +7571,7 @@
         e.animPhase += dt * animRate;
         e.hitFlash = Math.max(0, e.hitFlash - dt);
         e.chillTimer = Math.max(0, e.chillTimer - dt);
+        if ((e.impactSquash || 0) > 0) e.impactSquash = Math.max(0, e.impactSquash - dt);
         if ((e.turnSquash || 0) > 0) e.turnSquash = Math.max(0, e.turnSquash - dt);
         if (e.prevFacing !== undefined && e.facing !== e.prevFacing) {
           e.turnSquash = 0.11;
