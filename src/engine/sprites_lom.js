@@ -474,7 +474,7 @@
       ctx.restore();
     }
 
-    // Real World-Space Multi-Point Weapon Blade-Trail Ribbon (Vanillaware swept gouache energy arc!)
+    // Real World-Space Multi-Point Weapon Blade-Trail Ribbon (distinct geometry per weapon class!)
     if (Array.isArray(p.bladeTrail) && p.bladeTrail.length >= 2) {
       const bt = p.bladeTrail;
       ctx.save();
@@ -482,23 +482,73 @@
         const a = bt[bi - 1];
         const b = bt[bi];
         const alpha = Math.max(0, Math.min(1, b.life / Math.max(0.01, b.maxLife)));
-        ctx.globalAlpha = alpha * 0.48;
-        ctx.fillStyle = b.color || '#ffe066';
-        ctx.beginPath();
-        ctx.moveTo(a.baseX, a.baseY);
-        ctx.lineTo(a.tipX, a.tipY);
-        ctx.lineTo(b.tipX, b.tipY);
-        ctx.lineTo(b.baseX, b.baseY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.globalAlpha = alpha * 0.90;
-        ctx.strokeStyle = '#fffef2';
-        ctx.lineWidth = 2.6 * alpha + 1.0;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(a.tipX, a.tipY);
-        ctx.lineTo(b.tipX, b.tipY);
-        ctx.stroke();
+        const col = b.color || '#ffe066';
+        const wc = b.wcId || wcId || 'sword';
+        if (wc === 'spear' || wc === 'bow') {
+          // Piercing Star-Lance Needle Beam / Luminous Light-Arrow Streak
+          ctx.globalAlpha = alpha * 0.58;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = wc === 'spear' ? 7.5 * alpha + 2.5 : 4.2 * alpha + 1.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(a.baseX, a.baseY);
+          ctx.lineTo(b.tipX, b.tipY);
+          ctx.stroke();
+          ctx.globalAlpha = alpha * 0.94;
+          ctx.strokeStyle = '#fffef2';
+          ctx.lineWidth = 2.2 * alpha + 0.8;
+          ctx.beginPath();
+          ctx.moveTo(a.tipX, a.tipY);
+          ctx.lineTo(b.tipX, b.tipY);
+          ctx.stroke();
+        } else if (wc === 'gloves') {
+          // Rapid Twin Shockwave Impact Rings along the strike arc
+          ctx.globalAlpha = alpha * 0.68;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2.6 * alpha + 1.0;
+          ctx.beginPath();
+          ctx.arc(b.tipX, b.tipY, 7 + (1 - alpha) * 14, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = alpha * 0.88;
+          ctx.fillStyle = '#fffef2';
+          ctx.beginPath();
+          ctx.arc(b.tipX, b.tipY, 2.8 * alpha + 1.0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (wc === 'staff') {
+          // Swirling Starlight Orbs + Ethereal Arcane Stardust Trail
+          ctx.globalAlpha = alpha * 0.42;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 5.5 * alpha + 1.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(a.tipX, a.tipY);
+          ctx.lineTo(b.tipX, b.tipY);
+          ctx.stroke();
+          ctx.globalAlpha = alpha * 0.92;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(b.tipX, b.tipY, 4.2 * alpha + 1.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Sword & Hammer Sweeping Gouache Crescent Ribbon (+ extra molten shock-core for Hammer)
+          ctx.globalAlpha = alpha * (wc === 'hammer' ? 0.58 : 0.48);
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(a.baseX, a.baseY);
+          ctx.lineTo(a.tipX, a.tipY);
+          ctx.lineTo(b.tipX, b.tipY);
+          ctx.lineTo(b.baseX, b.baseY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.globalAlpha = alpha * 0.90;
+          ctx.strokeStyle = '#fffef2';
+          ctx.lineWidth = (wc === 'hammer' ? 3.8 : 2.6) * alpha + 1.0;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(a.tipX, a.tipY);
+          ctx.lineTo(b.tipX, b.tipY);
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }

@@ -6022,6 +6022,7 @@
       p.bladeTrail = p.bladeTrail.filter((bt) => bt.life > 0);
       if ((p.state === 'attack' || p.state === 'heavy' || p.state === 'special' || p.state === 'spin') && p.slashVisual) {
         const sv = p.slashVisual;
+        const wcId = (this.heroState && this.heroState.weapon && this.heroState.weapon.classId) || 'sword';
         const prog = sv.maxTimer > 0 ? Math.max(0, Math.min(1, 1 - sv.timer / sv.maxTimer)) : 0.5;
         const f = p.facing || 1;
         const ang = p.comboStep === 2
@@ -6029,15 +6030,23 @@
           : (p.comboStep === 3 || p.state === 'spin')
             ? (-Math.PI + prog * Math.PI * 2.2)
             : (-1.35 + prog * 2.35);
-        const reach = p.state === 'heavy' ? 66 : p.comboStep === 3 ? 68 : 54;
-        const tipX = p.x + f * (12 + Math.cos(ang) * reach);
-        const tipY = p.z - (p.y || 0) - 46 + Math.sin(ang) * (reach * 0.72);
-        const baseX = p.x + f * (10 + Math.cos(ang) * 18);
-        const baseY = p.z - (p.y || 0) - 46 + Math.sin(ang) * 14;
-        p.bladeTrail.push({ tipX, tipY, baseX, baseY, color: sv.color || '#ffe066', life: 0.16, maxLife: 0.16 });
+        const reach = wcId === 'spear' ? 78 : wcId === 'hammer' ? 68 : p.state === 'heavy' ? 66 : p.comboStep === 3 ? 68 : 54;
+        const tipX = wcId === 'spear' || wcId === 'bow'
+          ? p.x + f * (24 + prog * reach)
+          : p.x + f * (12 + Math.cos(ang) * reach);
+        const tipY = wcId === 'spear' || wcId === 'bow'
+          ? p.z - (p.y || 0) - 46
+          : p.z - (p.y || 0) - 46 + Math.sin(ang) * (reach * 0.72);
+        const baseX = wcId === 'spear' || wcId === 'bow'
+          ? p.x + f * (10 + prog * 18)
+          : p.x + f * (10 + Math.cos(ang) * 18);
+        const baseY = wcId === 'spear' || wcId === 'bow'
+          ? p.z - (p.y || 0) - 46
+          : p.z - (p.y || 0) - 46 + Math.sin(ang) * 14;
+        p.bladeTrail.push({ tipX, tipY, baseX, baseY, wcId, color: sv.color || '#ffe066', life: 0.16, maxLife: 0.16 });
         if (p.bladeTrail.length > 10) p.bladeTrail.shift();
       }
-      // Track ally turn-squash for Pet, Golem, Story Guest & P2 Lumi
+      // Track ally turn-squash & smooth attack poseBlend crossfading for Pet, Golem, Story Guest & P2 Lumi
       for (const ally of [this.companion, this.golem, this.storyGuest, this.player2]) {
         if (!ally) continue;
         if ((ally.turnSquash || 0) > 0) ally.turnSquash = Math.max(0, ally.turnSquash - dt);
@@ -6045,6 +6054,16 @@
           ally.turnSquash = 0.10;
         }
         ally.prevFacing = ally.facing;
+        const allyAttacking = Boolean(
+          (ally.lungeTimer || 0) > 0 ||
+          (ally.punchAnim || 0) > 0 ||
+          ally.slashVisual ||
+          ally.state === 'attack' ||
+          ally.state === 'heavy'
+        );
+        const allyTarget = allyAttacking ? 1.0 : 0.0;
+        const allyRate = allyAttacking ? 22 : 10;
+        ally.poseBlend = (ally.poseBlend || 0) + (allyTarget - (ally.poseBlend || 0)) * Math.min(1, dt * allyRate);
       }
       // Track live velocity, facing turn-squash & 5-node Verlet cloth physics for Hero's flowing scarf!
       const safeDt = Math.max(0.001, dt);
@@ -7608,21 +7627,27 @@
         const poseTarget = (e.state === 'lunge' || e.state === 'channel_heal') ? 1.0 : e.state === 'windup' ? 0.58 : 0.0;
         const poseRate = (e.state === 'lunge') ? 22 : 9.5;
         e.poseBlend = (e.poseBlend || 0) + (poseTarget - (e.poseBlend || 0)) * Math.min(1, dt * poseRate);
-        // Heavy Boss & Grounded Beast footstep dust puffs!
-        if ((e.y || 0) <= 2 && e.moveSpeedNorm > 0.35 && (e.isBoss || e.radius >= 26)) {
+        // Element-matched enemy footstep & lunge trail particles (fire embers, aqua droplets, shadow wisps, starlight motes!)
+        const elTrailColor = e.element === 'fire' ? '#ff7b47'
+          : e.element === 'water' ? '#72efdd'
+          : e.element === 'dark' ? '#c77dff'
+          : e.element === 'light' ? '#ffe066'
+          : e.element === 'wind' ? '#b8f2e6'
+          : '#e5d4b7';
+        if (e.state === 'lunge' || ((e.y || 0) <= 2 && e.moveSpeedNorm > 0.35 && (e.isBoss || e.radius >= 24 || e.element !== 'earth'))) {
           e.stepDustCd = (e.stepDustCd || 0) - dt;
           if (e.stepDustCd <= 0) {
-            e.stepDustCd = e.isBoss ? 0.34 : 0.42;
+            e.stepDustCd = e.state === 'lunge' ? 0.10 : (e.isBoss ? 0.32 : 0.40);
             this.particles.push({
               x: e.x - (e.facing || -1) * (e.isBoss ? 14 : 8),
               z: e.z + 4,
-              y: 2,
-              vx: -(e.facing || -1) * (12 + Math.random() * 14),
-              vy: 14 + Math.random() * 10,
-              life: 0.30,
-              maxLife: 0.30,
-              color: '#e5d4b7',
-              size: e.isBoss ? 4.2 : 2.6,
+              y: e.state === 'lunge' ? 16 : 2,
+              vx: -(e.facing || -1) * ((e.state === 'lunge' ? 28 : 12) + Math.random() * 16),
+              vy: (e.state === 'lunge' ? 22 : 14) + Math.random() * 12,
+              life: e.state === 'lunge' ? 0.24 : 0.30,
+              maxLife: e.state === 'lunge' ? 0.24 : 0.30,
+              color: elTrailColor,
+              size: e.isBoss ? 4.4 : (e.state === 'lunge' ? 3.2 : 2.6),
             });
           }
         }

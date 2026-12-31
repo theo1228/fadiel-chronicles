@@ -8413,13 +8413,33 @@ check(
   const fWin = Sheets.selectHeroFrame({ state: 'victory', y: 0 }, 1);
   const distinctHeroFrames = new Set([fIdle, fRun1, fRun2, fRun3, fRun4, fJumpUp, fJumpDn, fDash, fWind, fSlash1, fSlash2, fSlash3, fHeavy, fGuard, fHurt, fWin].map((f) => f.join(','))).size === 16;
 
-  // Verify 17 RGBA Sprite Sheets, 20/20 Unique Zero-Clone Bosses, 8/8 Unique Story Guests, Wing-Flap & Scissor-Stride Meshes, and Blade-Trail Ribbon!
+  // Verify 23 RGBA Sprite Sheets, 12-Frame HD P2 Lumi, 40+/44 Unique Non-Boss Monsters, 20/20 Unique Bosses, 8/8 Unique Story Guests, Wing-Flap & Scissor-Stride Meshes, Ally PoseBlend & Weapon Blade-Trail!
+  const p2Frames = [
+    Sheets.selectPlayer2Frame({ state: 'idle', y: 0 }, 0),
+    Sheets.selectPlayer2Frame({ state: 'move', y: 0, animPhase: 0.2 }, 0),
+    Sheets.selectPlayer2Frame({ state: 'move', y: 0, animPhase: 1.5 }, 1),
+    Sheets.selectPlayer2Frame({ state: 'move', y: 0, animPhase: 2.7 }, 2),
+    Sheets.selectPlayer2Frame({ state: 'move', y: 20 }, 1),
+    Sheets.selectPlayer2Frame({ state: 'dash', y: 0 }, 1),
+    Sheets.selectPlayer2Frame({ state: 'attack', attackPhase: 'startup', y: 0 }, 1),
+    Sheets.selectPlayer2Frame({ state: 'attack', comboStep: 1, y: 0, slashVisual: { timer: 0.06, maxTimer: 0.22 } }, 1),
+    Sheets.selectPlayer2Frame({ state: 'heavy', y: 0, slashVisual: { timer: 0.06, maxTimer: 0.22 } }, 1),
+    Sheets.selectPlayer2Frame({ state: 'special', y: 0 }, 1),
+    Sheets.selectPlayer2Frame({ state: 'guard', y: 0 }, 1),
+    Sheets.selectPlayer2Frame({ state: 'victory', y: 0 }, 1),
+  ];
+  const distinctP2Frames = new Set(p2Frames.map((f) => f.join(','))).size === 12;
   const allArchValid = Object.values(Sheets.ENEMY_SHEET_MAP).every((spec) => Boolean(spec.arch && Sheets.ARCHETYPE_ANIM && Sheets.ARCHETYPE_ANIM[spec.arch]));
   const attachCount = Object.keys(Sheets.MODEL_ATTACHMENTS || {}).length;
   const uniqueBossSprites = new Set(allBosses.map((b) => {
     const sp = Sheets.ENEMY_SHEET_MAP[b.id];
     return sp ? `${sp.sheet}:${sp.idle.join(',')}` : '';
   })).size === 20;
+  const nonBossIds = nonDummyIds.filter((id) => !Schemas.ENEMIES[id].isBoss);
+  const uniqueNonBossSprites = new Set(nonBossIds.map((id) => {
+    const sp = Sheets.ENEMY_SHEET_MAP[id];
+    return sp ? `${sp.sheet}:${sp.idle.join(',')}` : '';
+  })).size;
   const guestEntries = Object.keys(sandbox.LOM.StoryGuests.STORY_GUESTS || {}).map((gid) => Sheets.STORY_GUEST_SHEET_MAP[gid]);
   const all8GuestsUnique = guestEntries.length === 8 &&
     guestEntries.every((sp) => Boolean(sp && Sheets.SHEETS[sp.sheet])) &&
@@ -8440,7 +8460,13 @@ check(
   animCombat.player.state = 'attack';
   animCombat.player.slashVisual = { timer: 0.08, maxTimer: 0.22, color: '#ffe066', range: 60 };
   animCombat._updatePlayer(0.03, {});
-  const bladeTrailRecorded = Array.isArray(animCombat.player.bladeTrail) && animCombat.player.bladeTrail.length >= 2;
+  const bladeTrailRecorded = Array.isArray(animCombat.player.bladeTrail) && animCombat.player.bladeTrail.length >= 2 && Boolean(animCombat.player.bladeTrail[0].wcId);
+  let allyPoseMorphed = false;
+  if (animCombat.companion) {
+    animCombat.companion.lungeTimer = 0.28;
+    animCombat._updatePlayer(0.06, {});
+    allyPoseMorphed = (animCombat.companion.poseBlend || 0) > 0.35;
+  }
   const testMob = animCombat.enemies[0];
   let enemyPoseMorphed = false;
   let enemyTurnSquashed = false;
@@ -8459,11 +8485,13 @@ check(
   check(
     Boolean(Bestiary && typeof Bestiary.drawBestiaryEntity === 'function') &&
       Boolean(Sheets && typeof Sheets.drawHeroSprite === 'function' && typeof Sheets.drawSmoothSpineMesh === 'function' && typeof Sheets.drawWingFlapMesh === 'function' && typeof Sheets.drawScissorStrideMesh === 'function' && typeof Sheets.drawCrossfadedSpineMesh === 'function' && typeof Sheets.drawStunStars === 'function' && typeof Sheets.drawArmorSpecularSheen === 'function' && typeof Sheets.drawActorGroundAura === 'function') &&
-      Object.keys(Sheets.SHEETS).length >= 17 &&
+      Object.keys(Sheets.SHEETS).length >= 23 &&
       sheetFilesExist &&
       unmappedSheets.length === 0 &&
       distinctHeroFrames &&
+      distinctP2Frames &&
       uniqueBossSprites &&
+      uniqueNonBossSprites >= 40 &&
       allArchValid &&
       attachCount >= 30 &&
       all8GuestsUnique &&
@@ -8471,6 +8499,7 @@ check(
       scarfMoved &&
       jumpRingTriggered &&
       bladeTrailRecorded &&
+      allyPoseMorphed &&
       enemyPoseMorphed &&
       enemyTurnSquashed &&
       enemyImpactSquashed &&
@@ -8480,7 +8509,7 @@ check(
       uncoveredBosses.length === 0 &&
       landedSquash &&
       spawnedFootDust,
-    'bestiary_65_enemies_20_unique_bosses_16frame_hero_8_unique_guests_wingflap_scissorstride_cloth_and_bladetrail'
+    'bestiary_65_enemies_23_sheets_40_unique_mobs_20_bosses_16f_hero_12f_p2_ally_poseblend_and_weapon_bladetrail'
   );
 }
 
