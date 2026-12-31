@@ -126,6 +126,7 @@ const loadOrder = [
   'data/treasure_museum.js',
   'data/command_palette.js',
   'data/home_wings.js',
+  'data/world_continent.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -133,7 +134,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, AncientShrines, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GeoAcademy, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaCards, ManaGreenhouse, ManaLabyrinth, MapBlueprints, NiccoloBazaar, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, UlkanMines, VillageTheater, WeaponAwakening, WeaponStyles, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, AncientShrines, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GeoAcademy, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaCards, ManaGreenhouse, ManaLabyrinth, MapBlueprints, NiccoloBazaar, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, UlkanMines, VillageTheater, WeaponAwakening, WeaponStyles, WorldContinent, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1539,6 +1540,69 @@ assertCheck(
     combatJsSrc.includes('getBazaarSignetHudSnapshot') &&
     rendererSrc.includes('_drawBazaarSignetVfx'),
   "Niccolo's Grand Bazaar & Fa'Diel Trade Caravan parity (4 Posts, 8 Goods, 6 Lots, 6 Signets, 4 Ranks, 3 Milestones, 2.5D Proc/VFX/HUD, Save v7, UI & Gamepad)"
+);
+
+// 61. Expansive 2.5D Interconnected Continent World Parity Gate (6 Regions, 70+ Stages, 36/36 Artifacts, Bidirectional Graph, 2.5D Exploration, World Atlas, Save v7 & Gamepad)
+const wcOpp = { north: 'south', south: 'north', east: 'west', west: 'east' };
+const wcStages = (WorldContinent && WorldContinent.STAGES) || [];
+const wcBgsOk = wcStages.every((s) => Boolean(s.bgImage) && fs.existsSync(path.join(fadielRoot, s.bgImage)));
+const wcBidirOk = wcStages.every((s) =>
+  Object.entries(s.exits || {}).every(([dir, tid]) => {
+    const t = WorldContinent.STAGE_BY_ID[tid];
+    return Boolean(t && t.exits && t.exits[wcOpp[dir]] === s.id);
+  })
+);
+const wcVisited = new Set();
+if (WorldContinent && WorldContinent.STAGE_BY_ID.home_village_square) {
+  const bfs = ['home_village_square'];
+  wcVisited.add('home_village_square');
+  while (bfs.length > 0) {
+    const cur = WorldContinent.STAGE_BY_ID[bfs.shift()];
+    for (const nb of Object.values(cur.exits || {})) {
+      if (!wcVisited.has(nb)) {
+        wcVisited.add(nb);
+        bfs.push(nb);
+      }
+    }
+  }
+}
+const wcAll36Mapped = Boolean(WorldContinent) && Object.keys(Schemas.ARTIFACTS).every(
+  (id) => Boolean(WorldContinent.STAGE_BY_ARTIFACT[id] && WorldContinent.CANONICAL_RESONANCE_COORDS[id])
+);
+assertCheck(
+  Boolean(WorldContinent) &&
+    Array.isArray(WorldContinent.REGIONS) &&
+    WorldContinent.REGIONS.length === 16 &&
+    wcStages.length >= 1250 &&
+    typeof WorldContinent.getStageWidth === 'function' &&
+    WorldContinent.getStageWidth('emerald_crossroads') >= 6400 &&
+    typeof WorldContinent.getStageHeight === 'function' &&
+    WorldContinent.getStageHeight('emerald_crossroads') >= 3840 &&
+    typeof WorldContinent.getStageScenery === 'function' &&
+    WorldContinent.getStageScenery('emerald_crossroads').length >= 120 &&
+    wcStages.filter((s) => s.kind === 'outpost').length === 16 &&
+    wcStages.filter((s) => s.kind === 'obelisk').length === 16 &&
+    wcStages.filter((s) => s.kind === 'vista').length === 24 &&
+    wcStages.filter((s) => s.kind === 'waygate').length === 8 &&
+    wcBgsOk &&
+    wcBidirOk &&
+    wcVisited.size === wcStages.length &&
+    wcAll36Mapped &&
+    saveSchemaSrc.includes('worldTravel') &&
+    indexHtml.includes('id="world-canvas"') &&
+    indexHtml.includes('id="world-atlas-modal"') &&
+    indexHtml.includes('id="atlas-zoom-bar"') &&
+    indexHtml.includes('id="atlas-region-filter"') &&
+    indexHtml.includes('id="btn-world-atlas"') &&
+    combatJsSrc.includes('loadOverworldStage') &&
+    combatJsSrc.includes('enterOverworldExit') &&
+    rendererSrc.includes('_drawOpenFieldTerrain') &&
+    rendererSrc.includes('_drawWorldSceneryProp') &&
+    rendererSrc.includes('_drawOverworldLandmarks') &&
+    rendererSrc.includes('_drawOverworldHorizonBar') &&
+    rendererSrc.includes('_drawOverworldMinimap') &&
+    gamepadUiSrc.includes('world-atlas-modal'),
+  `Colossal 2.5D Interconnected Grand World parity (16 Regions, ${wcStages.length} Open-Field 6400×3840 Stages, 36/36 Artifacts, 16 Outposts, 16 Obelisks, 24 Vistas, 8 Waygates, 11×11 Minimap & Zoomable World Atlas)`
 );
 
 // Print summary

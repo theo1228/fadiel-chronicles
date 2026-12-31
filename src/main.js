@@ -10,6 +10,7 @@
   'use strict';
 
   const Schemas = window.LOM.Schemas;
+  const BossClimax = window.LOM.BossClimax || null;
   const LandMake = window.LOM.LandMake;
   const DailyChallenges = window.LOM.DailyChallenges || null;
   const WorldEvents = window.LOM.WorldEvents || null;
@@ -56,6 +57,7 @@
   const NiccoloBazaar = window.LOM.NiccoloBazaar || null;
   const CommandPalette = window.LOM.CommandPalette || null;
   const HomeWings = window.LOM.HomeWings || null;
+  const WorldContinent = window.LOM.WorldContinent || null;
   const Combat25D = window.LOM.Combat25D;
   const WatercolorRenderer = window.LOM.WatercolorRenderer;
   const StorybookAudio = window.LOM.StorybookAudio;
@@ -72,6 +74,13 @@
   let inspectedCoord = { col: 2, row: 2 };
   let activeManaLens = null; // null (All) or one of the 8 Mana Spirits ('wisp'|'shade'|'dryad'|'aura'|'sala'|'gnome'|'jinn'|'undine') or legacy element
   let activeCombat = null;
+  let activeWorldSim = null;
+  let worldRenderer = null;
+  let worldRafId = null;
+  let worldLastTs = 0;
+  let activeAtlasTab = 'map';
+  let activeAtlasRegionFilter = 'all';
+  let activeAtlasZoom = 100;
   let activeEncounterArtifactId = null;
   let trialSavedWeaponClassId = null;
   let activeComboTrialsTab = 'all';
@@ -87,9 +96,9 @@
   let lastTs = 0;
   let banterIdx = 0;
 
-  // Live Keyboard, Gamepad & Touch Input State for 2.5D Combat (P1 + Optional P2 Co-Op!)
+  // Live Keyboard, Gamepad & Touch Input State for 2.5D Combat & Walkable Overworld (P1 + Optional P2 Co-Op!)
   const keysDown = new Set();
-  const edgeActions = { light: false, heavy: false, heavyRelease: false, dash: false, backflip: false, jump: false, ability0: false, ability1: false, ability2: false, ability3: false, spell0: false, spell1: false, special: false, instrument: false, unite: false, overdrive: false, cheer: false, spiritCall: false };
+  const edgeActions = { light: false, heavy: false, heavyRelease: false, dash: false, backflip: false, jump: false, ability0: false, ability1: false, ability2: false, ability3: false, spell0: false, spell1: false, special: false, instrument: false, unite: false, overdrive: false, cheer: false, spiritCall: false, interact: false };
   const p2EdgeActions = { light: false, heavy: false, dash: false };
   const touchState = { left: false, right: false, up: false, down: false, guard: false };
   let prevPadButtons = [];
@@ -101,6 +110,31 @@
     overworldView: document.getElementById('overworld-view'),
     homeView: document.getElementById('home-view'),
     combatView: document.getElementById('combat-view'),
+    worldCanvas: document.getElementById('world-canvas'),
+    worldStageTitle: document.getElementById('world-stage-title'),
+    worldStageSub: document.getElementById('world-stage-sub'),
+    btnWorldInteract: document.getElementById('btn-world-interact'),
+    btnWorldAtlas: document.getElementById('btn-world-atlas'),
+    btnWorldFastHome: document.getElementById('btn-world-fast-home'),
+    worldDirButtons: document.getElementById('world-dir-buttons'),
+    worldTouchPad: document.getElementById('world-touch-pad'),
+    worldAtlasModal: document.getElementById('world-atlas-modal'),
+    bossClimaxModal: document.getElementById('boss-climax-modal'),
+    bossClimaxFinalGrid: document.getElementById('boss-climax-final-grid'),
+    bossClimaxSemiGrid: document.getElementById('boss-climax-semi-grid'),
+    btnBossClimaxClose: document.getElementById('btn-boss-climax-close'),
+    btnWorldBossClimax: document.getElementById('btn-world-boss-climax'),
+    btnBossClimax: document.getElementById('btn-boss-climax'),
+    btnAtlasClose: document.getElementById('btn-atlas-close'),
+    btnAtlasBlueprints: document.getElementById('btn-atlas-blueprints'),
+    atlasSummary: document.getElementById('atlas-summary'),
+    atlasTabs: document.getElementById('atlas-tabs'),
+    atlasTabMap: document.getElementById('atlas-tab-map'),
+    atlasTabRegions: document.getElementById('atlas-tab-regions'),
+    atlasTabQuests: document.getElementById('atlas-tab-quests'),
+    atlasZoomBar: document.getElementById('atlas-zoom-bar'),
+    atlasRegionFilter: document.getElementById('atlas-region-filter'),
+    atlasSvgWrap: document.getElementById('atlas-svg-wrap'),
     gridContainer: document.getElementById('land-grid'),
     leylineOverlay: document.getElementById('leyline-overlay'),
     manaDayBanner: document.getElementById('mana-day-banner'),
@@ -666,6 +700,8 @@
 
   function closeAllOverlayModalsForCombat(exceptModal = null) {
     const modals = [
+      el.bossClimaxModal,
+      el.worldAtlasModal,
       el.niccoloBazaarModal, el.geoAcademyModal, el.ulkanMinesModal, el.manaCardsModal, el.ancientShrinesModal, el.manaGreenhouseModal, el.bondParlorModal, el.bossCrucibleModal, el.armorSmithyModal, el.bossSoulsModal, el.spellGrimoireModal, el.heroClassesModal, el.treasureMuseumModal, el.loreCompendiumModal, el.photoStudioModal,
       el.companionTacticsModal, el.comboTrialsModal, el.mapBlueprintsModal,
       el.audioStudioModal, el.commandPaletteModal, el.seasonalFestivalsModal,
@@ -774,16 +810,18 @@
     if (gamepadUI) gamepadUI.suppressBriefly(220);
     if (next === 'overworld') {
       stopCombatLoop();
-      audio.startBgm('overworld');
-      if (audio.startAmbience) audio.startAmbience('sanctuary_chime');
+      syncContinentAndNotify(false);
       renderOverworld();
+      startOverworldStageAndLoop();
     } else if (next === 'home') {
       stopCombatLoop();
+      stopOverworldLoop();
       audio.startBgm('town');
       if (audio.startAmbience) audio.startAmbience('town_hearth');
       autoSave();
       renderHomeHub();
     } else if (next === 'combat') {
+      stopOverworldLoop();
       closeAllOverlayModalsForCombat();
       if (el.modal && !el.modal.classList.contains('hidden')) {
         el.modal.classList.add('hidden');
@@ -869,9 +907,493 @@
       `<span>🗺 ${Object.keys(state.placedArtifacts).length}/${totalLands}</span>`;
   }
 
-  // ==================== OVERWORLD (6x6 LAND MAKE) ====================
+  // ==================== EXPANSIVE 2.5D WALKABLE CONTINENT OVERWORLD ====================
   let oracleHighlightCoord = null;
   let oracleActiveTab = 'auto';
+
+  function syncContinentAndNotify(showBanner = false) {
+    if (!LandMake || typeof LandMake.syncContinentArtifacts !== 'function') return null;
+    const res = LandMake.syncContinentArtifacts(state);
+    if (!res) return null;
+    if (showBanner && res.newlyUnlockedRegions && res.newlyUnlockedRegions.length > 0) {
+      const reg = res.newlyUnlockedRegions[0];
+      showToast(`🗺 New Region Unsealed: ${reg.icon} ${reg.name}!`);
+      if (audio && audio.playResonance) audio.playResonance();
+    } else if (showBanner && res.newlyManifested && res.newlyManifested.length > 0) {
+      const art = Schemas.ARTIFACTS[res.newlyManifested[0]];
+      if (art) showToast(`✨ Dungeon Gate Unsealed: ${art.icon} ${art.landName}!`);
+    }
+    return res;
+  }
+
+  function applyOverworldStageAudio(stageId) {
+    if (!WorldContinent || !audio) return;
+    const info = WorldContinent.getStageDisplayInfo(state, stageId, { Schemas });
+    const reg = info.region;
+    const track = (reg && reg.bgmTrack) || 'overworld';
+    const amb = (reg && reg.ambience) || 'forest_birds';
+    audio.startBgm(track);
+    if (audio.startAmbience) audio.startAmbience(amb);
+  }
+
+  function bankOverworldLoot(loot) {
+    if (!loot) return;
+    if (loot.gold) state.gold = (state.gold || 0) + Math.round(loot.gold);
+    if (loot.spiritCoins) state.spiritCoins = (state.spiritCoins || 0) + loot.spiritCoins;
+    if (loot.xp) LandMake.addHeroXp(state, loot.xp);
+    for (const [k, v] of Object.entries(loot.materials || {})) {
+      state.materials[k] = (state.materials[k] || 0) + v;
+    }
+    for (const [k, v] of Object.entries(loot.essences || {})) {
+      state.essences[k] = (state.essences[k] || 0) + v;
+    }
+    if (!state.forgeMaterials) state.forgeMaterials = {};
+    for (const [k, v] of Object.entries(loot.forgeMaterials || {})) {
+      state.forgeMaterials[k] = (state.forgeMaterials[k] || 0) + v;
+    }
+    if (!state.spiritEssences) state.spiritEssences = {};
+    for (const [k, v] of Object.entries(loot.spiritEssences || {})) {
+      state.spiritEssences[k] = (state.spiritEssences[k] || 0) + v;
+    }
+    renderTopStatus();
+    autoSave();
+  }
+
+  function updateOverworldStageChrome() {
+    if (!WorldContinent) return;
+    const wt = WorldContinent.ensureWorldTravelState(state);
+    const info = WorldContinent.getStageDisplayInfo(state, wt.currentStageId, { Schemas });
+    const st = info.stage;
+    const reg = info.region;
+    const prog = WorldContinent.summarizeContinentProgress(state, { Schemas });
+
+    if (el.worldStageTitle) {
+      el.worldStageTitle.textContent = `${reg.icon} ${st.name} — ${reg.name}`;
+    }
+    if (el.worldStageSub) {
+      const kindDesc = st.kind === 'hub'
+        ? 'Safe Village Hub · Walk to any edge road to explore Fa\'Diel or press [E] to enter Home Treehouse!'
+        : st.kind === 'outpost'
+          ? `⛺ Peaceful Frontier Outpost · Press [E] to restore full HP/ST & claim daily traveler supplies! · Visited ${prog.visitedCount}/${prog.totalStages} stages`
+          : st.kind === 'vista'
+            ? `🔭 Scenic Cartographer's Vista · Press [E] to survey the 7×7 horizon & reveal up to 49 stages on your Atlas! · Visited ${prog.visitedCount}/${prog.totalStages} stages`
+            : st.kind === 'waygate'
+              ? `🌀 Ancient Cardinal Waygate · Press [E] to attune & warp instantly around the Grand World Ring! · Visited ${prog.visitedCount}/${prog.totalStages} stages`
+              : st.kind === 'land'
+              ? `Dungeon Approach · Walk through N/S/E/W trails or press [E] at the Gate to enter! · Visited ${prog.visitedCount}/${prog.totalStages} stages`
+              : `Scenic Frontier Trail (Tier ${reg.dangerTier}) · Fight roaming wildlife or walk right past to exits · Visited ${prog.visitedCount}/${prog.totalStages}`;
+      el.worldStageSub.textContent = kindDesc;
+    }
+
+    const portal = WorldContinent.getStageInteractPortal(state, wt.currentStageId, { Schemas, LandMake });
+    if (el.btnWorldInteract) {
+      if (portal) {
+        el.btnWorldInteract.classList.remove('hidden');
+        el.btnWorldInteract.disabled = !portal.unlocked;
+        el.btnWorldInteract.textContent = portal.unlocked
+          ? (portal.kind === 'home'
+            ? '🏡 Enter Home [E / RB]'
+            : portal.kind === 'campfire'
+              ? '🔥 Rest at Campfire [E / RB]'
+              : portal.kind === 'outpost'
+                ? '⛺ Rest & Claim Outpost [E / RB]'
+                : portal.kind === 'vista'
+                  ? '🔭 Survey Vista Beacon [E / RB]'
+                  : portal.kind === 'waygate'
+                    ? '🌀 Warp via Waygate [E / RB]'
+                    : portal.kind === 'obelisk'
+                    ? '✨ Touch Mana Obelisk [E / RB]'
+                    : portal.kind === 'boss_altar'
+                      ? '🔥 Challenge Semi-Final Boss [E / RB]'
+                      : portal.kind === 'final_monument'
+                        ? '👑 Launch Grand Final Climax [E / RB]'
+                        : `⚔ Enter ${portal.title} [E / RB]`)
+          : `🔒 ${portal.title} Sealed`;
+        el.btnWorldInteract.onclick = () => {
+          if (activeWorldSim) activeWorldSim.triggerOverworldInteract(true);
+        };
+      } else {
+        el.btnWorldInteract.classList.add('hidden');
+      }
+    }
+
+    if (el.worldDirButtons) {
+      const exits = WorldContinent.getStageExits(state, wt.currentStageId, { Schemas, LandMake });
+      const dirOrder = [
+        { dir: 'west',  prefix: '◀ W' },
+        { dir: 'north', prefix: '▲ N' },
+        { dir: 'south', prefix: '▼ S' },
+        { dir: 'east',  prefix: '▶ E' },
+      ];
+      el.worldDirButtons.innerHTML = dirOrder
+        .filter((d) => Boolean(exits[d.dir]))
+        .map((d) => {
+          const ex = exits[d.dir];
+          return `<button class="btn${ex.unlocked ? '' : ''}" data-ow-dir="${d.dir}" style="padding:3px 8px;font-size:0.74rem;${ex.unlocked ? '' : 'opacity:0.6;'}" title="${ex.unlocked ? `Travel ${d.dir} to ${ex.targetName}` : ex.lockReason}">${d.prefix}: ${ex.unlocked ? ex.targetName.slice(0, 16) : `🔒 ${ex.regionName}`}</button>`;
+        })
+        .join('') +
+        `<button id="btn-world-touch-toggle" class="btn" style="padding:3px 8px;font-size:0.74rem;">📱 Pad</button>`;
+      el.worldDirButtons.querySelectorAll('[data-ow-dir]').forEach((btn) => {
+        btn.onclick = () => {
+          if (activeWorldSim) activeWorldSim.enterOverworldExit(btn.dataset.owDir);
+        };
+      });
+      const tpToggle = document.getElementById('btn-world-touch-toggle');
+      if (tpToggle && el.worldTouchPad) {
+        tpToggle.onclick = () => el.worldTouchPad.classList.toggle('hidden');
+      }
+    }
+  }
+
+  function startOverworldStageAndLoop() {
+    if (!WorldContinent || !el.worldCanvas) return;
+    const wt = WorldContinent.ensureWorldTravelState(state);
+    if (!worldRenderer) worldRenderer = new WatercolorRenderer(el.worldCanvas);
+    activeWorldSim = new Combat25D({
+      overworldMode: true,
+      worldState: state,
+      worldLandMake: LandMake,
+      worldStageId: wt.currentStageId,
+      spawnX: wt.spawnX,
+      spawnZ: wt.spawnZ,
+      encounterId: 'whispering_woods_glade',
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
+      orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
+      spiritCoins: state.spiritCoins || 0,
+      coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
+      onOverworldStageChange: (nextStageId) => {
+        updateOverworldStageChrome();
+        applyOverworldStageAudio(nextStageId);
+        renderTopStatus();
+        autoSave();
+      },
+      onOverworldInteract: (portal) => {
+        if (!portal) return;
+        if (portal.kind === 'home') {
+          switchScreen('home');
+        } else if (portal.kind === 'boss_altar' && portal.semiFinalBossId && BossClimax) {
+          launchBossClimaxBattle(BossClimax.buildSemiFinalEncounter(portal.semiFinalBossId, Schemas));
+        } else if (portal.kind === 'final_monument' && portal.climaxId && BossClimax) {
+          launchBossClimaxBattle(BossClimax.buildFinalClimaxEncounter(portal.climaxId, Schemas));
+        } else if (portal.kind === 'dungeon' && portal.artifactId) {
+          const pos = state.placedArtifacts && state.placedArtifacts[portal.artifactId];
+          if (pos && state.grid[pos.row] && state.grid[pos.row][pos.col]) {
+            inspectedCoord = { col: pos.col, row: pos.row };
+            promptEnterDungeon(state.grid[pos.row][pos.col]);
+          } else {
+            showToast(`🔒 Earn ${Schemas.ARTIFACTS[portal.artifactId]?.name || 'this Artifact'} first!`);
+          }
+        }
+      },
+      onOverworldLootBank: (loot) => bankOverworldLoot(loot),
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      audio,
+    });
+    updateOverworldStageChrome();
+    applyOverworldStageAudio(wt.currentStageId);
+    keysDown.clear();
+    snapshotCombatGamepadState();
+    startOverworldLoop();
+  }
+
+  function isAnyOverworldOverlayOpen() {
+    if (el.titleOverlay && !el.titleOverlay.classList.contains('hidden')) return true;
+    if (el.modal && !el.modal.classList.contains('hidden')) return true;
+    if (el.bossClimaxModal && !el.bossClimaxModal.classList.contains('hidden')) return true;
+    if (el.worldAtlasModal && !el.worldAtlasModal.classList.contains('hidden')) return true;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) return true;
+    if (el.ringDeckModal && !el.ringDeckModal.classList.contains('hidden')) return true;
+    const extraModals = [
+      el.worldEventsModal, el.questFlowchartModal, el.grandAlmanacModal, el.commandPaletteModal,
+      el.ancientShrinesModal, el.mapBlueprintsModal, el.audioStudioModal, el.dailyBoardModal,
+    ];
+    for (const m of extraModals) {
+      if (m && !m.classList.contains('hidden')) return true;
+    }
+    return false;
+  }
+
+  function startOverworldLoop() {
+    stopOverworldLoop();
+    worldLastTs = performance.now();
+    const tick = (ts) => {
+      if (screen !== 'overworld' || !activeWorldSim || !worldRenderer) return;
+      try {
+        const dt = Math.max(0, Math.min(0.05, (ts - worldLastTs) / 1000));
+        worldLastTs = ts;
+
+        if (isAnyOverworldOverlayOpen()) {
+          edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.spell0 = edgeActions.spell1 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = edgeActions.interact = false;
+          snapshotCombatGamepadState();
+          worldRenderer.render(activeWorldSim);
+          worldRafId = requestAnimationFrame(tick);
+          return;
+        }
+
+        const gp = pollGamepad();
+        const coop = state.coopEnabled;
+        const kbMoveX =
+          (keysDown.has('KeyD') || (!coop && keysDown.has('ArrowRight')) || touchState.right ? 1 : 0) -
+          (keysDown.has('KeyA') || (!coop && keysDown.has('ArrowLeft')) || touchState.left ? 1 : 0);
+        const kbMoveZ =
+          (keysDown.has('KeyS') || (!coop && keysDown.has('ArrowDown')) || touchState.down ? 1 : 0) -
+          (keysDown.has('KeyW') || (!coop && keysDown.has('ArrowUp')) || touchState.up ? 1 : 0);
+        const moveX = kbMoveX || gp.moveX;
+        const moveZ = kbMoveZ || gp.moveZ;
+        const guard = keysDown.has('KeyL') || keysDown.has('Digit3') || touchState.guard || gp.guard;
+
+        activeWorldSim.update(dt, {
+          moveX,
+          moveZ,
+          guard,
+          interact: edgeActions.interact,
+          light: edgeActions.light,
+          heavy: edgeActions.heavy,
+          heavyHold: keysDown.has('KeyK') || keysDown.has('KeyX') || Boolean(gp.heavyHold),
+          heavyRelease: edgeActions.heavyRelease,
+          dash: edgeActions.dash,
+          backflip: edgeActions.backflip,
+          jump: edgeActions.jump,
+          ability0: edgeActions.ability0,
+          ability1: edgeActions.ability1,
+          ability2: edgeActions.ability2,
+          ability3: edgeActions.ability3,
+          spell0: edgeActions.spell0,
+          spell1: edgeActions.spell1,
+          special: edgeActions.special,
+          instrument: edgeActions.instrument,
+          unite: edgeActions.unite,
+          overdrive: edgeActions.overdrive,
+          cheer: edgeActions.cheer,
+          spiritCall: edgeActions.spiritCall,
+        });
+        edgeActions.light = edgeActions.heavy = edgeActions.heavyRelease = edgeActions.dash = edgeActions.backflip = edgeActions.jump = edgeActions.ability0 = edgeActions.ability1 = edgeActions.ability2 = edgeActions.ability3 = edgeActions.spell0 = edgeActions.spell1 = edgeActions.special = edgeActions.instrument = edgeActions.unite = edgeActions.overdrive = edgeActions.cheer = edgeActions.spiritCall = edgeActions.interact = false;
+
+        worldRenderer.render(activeWorldSim);
+        worldRafId = requestAnimationFrame(tick);
+      } catch (err) {
+        console.error('Overworld loop recovery:', err);
+        stopOverworldLoop();
+      }
+    };
+    worldRafId = requestAnimationFrame(tick);
+  }
+
+  function stopOverworldLoop() {
+    if (worldRafId) cancelAnimationFrame(worldRafId);
+    worldRafId = null;
+  }
+
+  function openWorldAtlasModal(tab = 'map') {
+    if (!el.worldAtlasModal) return;
+    activeAtlasTab = tab || 'map';
+    el.worldAtlasModal.classList.remove('hidden');
+    renderWorldAtlasModal();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeWorldAtlasModal() {
+    if (!el.worldAtlasModal) return;
+    el.worldAtlasModal.classList.add('hidden');
+    snapshotCombatGamepadState();
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function fastTravelToContinentStage(stageId) {
+    if (!WorldContinent) return;
+    const res = WorldContinent.fastTravelToStage(state, stageId);
+    if (!res.ok) {
+      showToast(res.reason || 'Explore this region first!');
+      return;
+    }
+    closeWorldAtlasModal();
+    if (screen !== 'overworld') {
+      switchScreen('overworld');
+    } else if (activeWorldSim) {
+      activeWorldSim.roomTransitionTimer = 0.45;
+      activeWorldSim.loadOverworldStage(stageId, null, res.spawnX, res.spawnZ);
+      updateOverworldStageChrome();
+      applyOverworldStageAudio(stageId);
+    }
+    if (audio && audio.playSwap) audio.playSwap();
+    showToast(`🧭 Fast-Traveled to ${res.stage.name}!`);
+    autoSave();
+  }
+
+  function renderWorldAtlasModal() {
+    if (!el.worldAtlasModal || !WorldContinent) return;
+    const prog = WorldContinent.summarizeContinentProgress(state, { Schemas });
+    if (el.atlasSummary) {
+      const cr = prog.cartographer || { icon: '🧭', title: 'Novice Wanderer', pct: 0 };
+      el.atlasSummary.textContent =
+        `${cr.icon} ${cr.title} (${cr.pct}%) · Regions: ${prog.unlockedRegions}/${prog.totalRegions} · Dungeons: ${prog.unlockedLands}/${prog.totalLands} (${prog.clearedLands}★) · Vistas: ${prog.surveyedVistaCount}/${prog.vistaCount} · Waygates: ${prog.attunedWaygateCount}/${prog.waygateCount} · Stages: ${prog.visitedCount}/${prog.totalStages} · At: ${prog.currentRegion.icon} ${prog.currentStage.name}`;
+    }
+    if (el.atlasTabs) {
+      el.atlasTabs.querySelectorAll('[data-atlas-tab]').forEach((btn) => {
+        btn.classList.toggle('btn-primary', btn.dataset.atlasTab === activeAtlasTab);
+        btn.onclick = () => {
+          activeAtlasTab = btn.dataset.atlasTab;
+          renderWorldAtlasModal();
+        };
+      });
+    }
+    if (el.atlasTabMap) el.atlasTabMap.classList.toggle('hidden', activeAtlasTab !== 'map');
+    if (el.atlasTabRegions) el.atlasTabRegions.classList.toggle('hidden', activeAtlasTab !== 'regions');
+    if (el.atlasTabQuests) el.atlasTabQuests.classList.toggle('hidden', activeAtlasTab !== 'quests');
+
+    if (activeAtlasTab === 'map' && el.atlasSvgWrap) {
+      const centerAtlasOnPlayer = () => {
+        const curNode = el.atlasSvgWrap && el.atlasSvgWrap.querySelector('[data-atlas-cur="1"]');
+        if (curNode && typeof curNode.scrollIntoView === 'function') {
+          curNode.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+        }
+      };
+      if (el.atlasZoomBar) {
+        el.atlasZoomBar.innerHTML =
+          [100, 160, 240, 320].map((z) =>
+            `<button class="btn${activeAtlasZoom === z ? ' btn-primary' : ''}" data-atlas-zoom="${z}" style="font-size:0.69rem;padding:2px 7px;">🔍 ${z}%</button>`
+          ).join('') +
+          `<button class="btn" id="btn-atlas-cur-reg" style="font-size:0.69rem;padding:2px 7px;">📍 My Region</button>` +
+          `<button class="btn" id="btn-atlas-center" style="font-size:0.69rem;padding:2px 7px;">🎯 Center</button>`;
+        el.atlasZoomBar.querySelectorAll('[data-atlas-zoom]').forEach((b) => {
+          b.onclick = () => {
+            activeAtlasZoom = Number(b.dataset.atlasZoom) || 100;
+            renderWorldAtlasModal();
+          };
+        });
+        const btnCurReg = document.getElementById('btn-atlas-cur-reg');
+        if (btnCurReg) {
+          btnCurReg.onclick = () => {
+            activeAtlasRegionFilter = prog.currentRegion.id;
+            activeAtlasZoom = 100;
+            renderWorldAtlasModal();
+          };
+        }
+        const btnCenter = document.getElementById('btn-atlas-center');
+        if (btnCenter) btnCenter.onclick = centerAtlasOnPlayer;
+      }
+      if (el.atlasRegionFilter) {
+        const filterBtns = [
+          `<button class="btn${activeAtlasRegionFilter === 'all' ? ' btn-primary' : ''}" data-atlas-filter="all" style="font-size:0.69rem;padding:3px 7px;">🗺 Full World (${prog.totalStages})</button>`,
+          ...prog.regions.map((r) =>
+            `<button class="btn${activeAtlasRegionFilter === r.id ? ' btn-primary' : ''}" data-atlas-filter="${r.id}" style="font-size:0.69rem;padding:3px 7px;border-color:${r.color};">${r.icon} ${r.shortName} (${r.stageCount})</button>`
+          ),
+        ];
+        el.atlasRegionFilter.innerHTML = filterBtns.join('');
+        el.atlasRegionFilter.querySelectorAll('[data-atlas-filter]').forEach((b) => {
+          b.onclick = () => {
+            activeAtlasRegionFilter = b.dataset.atlasFilter || 'all';
+            renderWorldAtlasModal();
+          };
+        });
+      }
+      el.atlasSvgWrap.innerHTML = WorldContinent.buildWorldAtlasSvg(state, { Schemas, LandMake, regionFilter: activeAtlasRegionFilter });
+      const svgEl = el.atlasSvgWrap.querySelector('#world-atlas-svg');
+      if (svgEl) {
+        svgEl.style.width = `${activeAtlasZoom}%`;
+        svgEl.style.maxWidth = 'none';
+      }
+      el.atlasSvgWrap.querySelectorAll('[data-atlas-stage]').forEach((g) => {
+        g.onclick = () => {
+          const sid = g.getAttribute('data-atlas-stage');
+          if (WorldContinent.canFastTravelTo(state, sid)) {
+            fastTravelToContinentStage(sid);
+          } else {
+            const st = WorldContinent.STAGE_BY_ID[sid];
+            const reg = st && WorldContinent.REGION_BY_ID[st.regionId];
+            showToast(`🔒 ${st ? st.name : 'Stage'} — ${reg ? WorldContinent.getRegionUnlockHint(reg.id, Schemas) : 'Explore on foot to unlock!'}`);
+          }
+        };
+      });
+    }
+
+    if (activeAtlasTab === 'regions' && el.atlasTabRegions) {
+      const kindIcon = { hub: '🏡', outpost: '⛺', vista: '🔭', waygate: '🌀', obelisk: '✨', boss_altar: '🔥', final_monument: '👑' };
+      el.atlasTabRegions.innerHTML = prog.regions.map((r) => {
+        const keyStages = WorldContinent.STAGES.filter((s) =>
+          s.regionId === r.id && (s.kind === 'hub' || s.kind === 'land' || s.kind === 'outpost' || s.kind === 'vista' || s.kind === 'waygate' || s.kind === 'obelisk' || s.kind === 'boss_altar' || s.kind === 'final_monument')
+        );
+        const landBtns = keyStages.map((s) => {
+          const art = s.artifactId && Schemas.ARTIFACTS[s.artifactId];
+          const open = s.kind === 'land'
+            ? WorldContinent.isDungeonGateUnlocked(state, s.id)
+            : WorldContinent.canFastTravelTo(state, s.id);
+          const pos = s.artifactId && state.placedArtifacts && state.placedArtifacts[s.artifactId];
+          const cleared = Boolean(pos && state.grid[pos.row] && state.grid[pos.row][pos.col] && state.grid[pos.row][pos.col].cleared);
+          const hasQ = Boolean(s.artifactId && LandMake.getActiveQuestForLand(state, s.artifactId));
+          const icon = open ? (art ? art.icon : (kindIcon[s.kind] || '🧭')) : '🔒';
+          return `<button class="btn" data-reg-jump="${s.id}" ${open ? '' : 'disabled'} style="font-size:0.73rem;padding:4px 8px;${open ? '' : 'opacity:0.52;'}">${icon} ${art ? art.landName : s.name}${cleared ? ' ★' : ''}${hasQ ? ' (!)' : ''}</button>`;
+        }).join('');
+        const landMeta = r.landCount > 0 ? `${r.unlockedLandCount}/${r.landCount} Dungeons · ` : `${r.landmarkCount} Landmarks · `;
+        return `
+          <div style="border:2px solid ${r.unlocked ? r.color : '#c4b69c'};border-radius:10px;padding:9px 11px;margin-bottom:8px;background:${r.unlocked ? '#fffdf5' : '#f2ead8'};">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+              <b>${r.icon} ${r.name}</b>
+              <span class="muted" style="font-size:0.74rem;">${r.unlocked ? `Open · ${landMeta}${r.visitedCount}/${r.stageCount} Stages` : `🔒 ${r.lockHint}`}</span>
+            </div>
+            <div class="muted" style="font-size:0.75rem;margin-bottom:6px;">${r.desc}</div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">${landBtns}</div>
+          </div>
+        `;
+      }).join('');
+      el.atlasTabRegions.querySelectorAll('[data-reg-jump]').forEach((btn) => {
+        btn.onclick = () => fastTravelToContinentStage(btn.dataset.regJump);
+      });
+    }
+
+    if (activeAtlasTab === 'quests') {
+      renderOverworldQuests();
+      renderOverworldOracle();
+      renderWorldResonances();
+    }
+  }
+
+  if (el.btnWorldAtlas) el.btnWorldAtlas.onclick = () => openWorldAtlasModal('map');
+  if (el.btnWorldFastHome) el.btnWorldFastHome.onclick = () => switchScreen('home');
+  if (el.btnAtlasClose) el.btnAtlasClose.onclick = () => closeWorldAtlasModal();
+  if (el.btnAtlasBlueprints) {
+    el.btnAtlasBlueprints.onclick = () => {
+      closeWorldAtlasModal();
+      openMapBlueprintsModal('curated');
+    };
+  }
+  // Bind overworld touch pad buttons
+  (function bindWorldTouchPad() {
+    const bindHold = (id, key) => {
+      const b = document.getElementById(id);
+      if (!b) return;
+      const on = (ev) => { ev.preventDefault(); touchState[key] = true; };
+      const off = (ev) => { ev.preventDefault(); touchState[key] = false; };
+      b.addEventListener('pointerdown', on);
+      b.addEventListener('pointerup', off);
+      b.addEventListener('pointerleave', off);
+      b.addEventListener('pointercancel', off);
+    };
+    bindHold('wtp-up', 'up');
+    bindHold('wtp-down', 'down');
+    bindHold('wtp-left', 'left');
+    bindHold('wtp-right', 'right');
+    const bindTap = (id, fn) => {
+      const b = document.getElementById(id);
+      if (b) b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); fn(); });
+    };
+    bindTap('wtp-interact', () => { if (activeWorldSim) activeWorldSim.triggerOverworldInteract(true); });
+    bindTap('wtp-light', () => { edgeActions.light = true; });
+    bindTap('wtp-dash', () => { edgeActions.dash = true; });
+    bindTap('wtp-inst', () => { edgeActions.instrument = true; });
+    bindTap('wtp-atlas', () => openWorldAtlasModal('map'));
+  })();
 
   function renderOverworld() {
     if (LandMake.syncWorldEvents) LandMake.syncWorldEvents(state);
@@ -884,7 +1406,7 @@
       el.manaDayBanner.innerHTML =
         `<span><b>${dw.icon} ${day.name}</b> <span class="muted">(${dw.phase} · Day ${(state.daysPassed || 0) + 1})</span> — <b>${day.bonus}</b></span>` +
         `<span style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">` +
-        `<button id="btn-ow-world-events" class="btn btn-primary" style="padding:2px 8px;font-size:0.72rem;" title="Open Living 6x6 World Events Almanac & Caravan">🌀 Events</button>` +
+        `<button id="btn-ow-world-events" class="btn btn-primary" style="padding:2px 8px;font-size:0.72rem;" title="Open Living World Events Almanac & Caravan">🌀 Events</button>` +
         `<button id="btn-ow-next-day" class="btn" style="padding:2px 7px;font-size:0.72rem;" title="Advance the 7-Day Mana Calendar">⏭ Next Day</button>` +
         `<button id="btn-ow-flowchart" class="btn btn-primary" style="padding:2px 8px;font-size:0.72rem;">🗺 Flowchart</button>` +
         `</span>`;
@@ -897,298 +1419,20 @@
           audio.playSwap();
           autoSave();
           renderOverworld();
+          if (activeWorldSim) activeWorldSim.refreshOverworldStageMeta();
           renderTopStatus();
         };
       }
       const btnOwFlow = document.getElementById('btn-ow-flowchart');
       if (btnOwFlow) btnOwFlow.onclick = () => openQuestFlowchartModal();
-      if (el.mapWeatherTint) {
-        el.mapWeatherTint.style.background = dw.tint;
-        const motes = [];
-        for (let i = 0; i < 10; i++) {
-          const left = ((i * 29 + 11) % 92) + 4;
-          const top = ((i * 37 + 17) % 86) + 7;
-          const delay = ((i * 0.7) % 5).toFixed(1);
-          motes.push(`<span class="map-mote" style="left:${left}%;top:${top}%;color:${dw.moteColor};animation-delay:${delay}s;">${dw.moteChar}</span>`);
-        }
-        el.mapWeatherTint.innerHTML = motes.join('');
-      }
-      if (el.gridContainer) {
-        el.gridContainer.style.borderColor = em.color;
-        el.gridContainer.style.boxShadow = `inset 0 0 18px ${em.color}33`;
-      }
-    }
-    if (el.manaLensBar) {
-      const spiritIds = Schemas.MANA_SPIRITS || ['wisp', 'shade', 'dryad', 'aura', 'sala', 'gnome', 'jinn', 'undine'];
-      const lensBtns = [{ id: '', label: '✦ All' }].concat(
-        spiritIds.map((sId) => {
-          const sm = Schemas.MANA_SPIRIT_META[sId];
-          return { id: sId, label: `${sm.icon} ${sm.name}` };
-        })
-      );
-      el.manaLensBar.innerHTML =
-        '<span class="muted" style="font-size:0.74rem;font-weight:bold;margin-right:2px;">8-Spirit Lens:</span>' +
-        lensBtns
-          .map(
-            (b) =>
-              `<button class="btn ${(activeManaLens || '') === b.id ? 'btn-primary' : ''}" data-lens="${b.id}" style="padding:2px 7px;font-size:0.72rem;">${b.label}</button>`
-          )
-          .join('');
-      el.manaLensBar.querySelectorAll('button').forEach((btn) => {
-        btn.onclick = () => {
-          activeManaLens = btn.dataset.lens || null;
-          renderOverworld();
-        };
-      });
-    }
-    // Auto-select first remaining Artifact in satchel if current selection was placed
-    if (!state.inventoryArtifacts.includes(selectedArtifactId)) {
-      selectedArtifactId = state.inventoryArtifacts[0] || null;
-    }
-
-    // 1. Artifact Satchel (+ Step 22 1-Click Starter Realm Quick-Place when fresh!)
-    el.satchelList.innerHTML = '';
-    if (
-      state.inventoryArtifacts.includes('mailbox') &&
-      state.inventoryArtifacts.includes('mossy_stone') &&
-      Object.keys(state.placedArtifacts).length === 0
-    ) {
-      const quickBtn = document.createElement('button');
-      quickBtn.className = 'btn btn-primary';
-      quickBtn.style.cssText = 'width:100%;margin-bottom:8px;font-size:0.82rem;';
-      quickBtn.textContent = '✨ Quick-Place Starter Realm (Resonant!)';
-      quickBtn.onclick = () => {
-        LandMake.placeArtifact(state, 'mailbox', 2, 2);
-        const r2 = LandMake.placeArtifact(state, 'mossy_stone', 3, 2);
-        audio.playResonance();
-        showToast('🌿 Starter Realm manifested with Hearth & Meadow Golden Ley-Line!');
-        checkAchievements();
-        renderOverworld();
-        renderTopStatus();
-        if (r2.unlockedQuests && r2.unlockedQuests[0]) {
-          const q = r2.unlockedQuests[0];
-          showStoryModal({
-            icon: q.npcIcon,
-            portraitSrc: q.npcPortrait,
-            title: `Quest Awakened: ${q.title}`,
-            speaker: `${q.npcName} — ${q.npcRole}`,
-            body: `"${q.introLine}"`,
-            rewardsHtml: '<b>Click Whispering Woods on the map</b> to begin your first 2.5D battle!',
-            btnLabel: 'To the Map!',
-          });
-        }
-      };
-      el.satchelList.appendChild(quickBtn);
-    }
-    if (state.inventoryArtifacts.length === 0) {
-      el.satchelList.innerHTML =
-        '<p class="muted">No unplaced Artifacts. Enter a Dungeon Land to win new Artifacts!</p>';
-    } else {
-      for (const artId of state.inventoryArtifacts) {
-        const art = Schemas.ARTIFACTS[artId];
-        const btn = document.createElement('button');
-        btn.className = 'artifact-pill' + (selectedArtifactId === artId ? ' selected' : '');
-        const iconHtml = art.iconImg
-          ? `<img class="art-thumb" src="${art.iconImg}" alt="${art.name}" />`
-          : `<span class="art-ico" style="font-size:1.5rem;">${art.icon}</span>`;
-        btn.innerHTML = `
-          <div class="art-row">
-            ${iconHtml}
-            <div>
-              <div class="art-head"><b>${art.name}</b></div>
-              <div class="art-sub">Manifests: ${art.landName} (${art.landType})</div>
-              <div class="art-flavor">${art.flavor}</div>
-            </div>
-          </div>
-        `;
-        btn.onclick = () => {
-          selectedArtifactId = artId;
-          renderOverworld();
-        };
-        el.satchelList.appendChild(btn);
-      }
-    }
-
-    // 2. 6x6 World Map Grid (+ Glowing Golden Borders on Resonant Lands!)
-    const resonantArtIds = new Set();
-    for (const rid of state.activeResonances || []) {
-      const r = Schemas.WORLD_RESONANCES.find((x) => x.id === rid);
-      if (r) {
-        resonantArtIds.add(r.anchor);
-        for (const pId of r.partners) {
-          if (state.placedArtifacts[pId]) resonantArtIds.add(pId);
-        }
-      }
-    }
-    el.gridContainer.innerHTML = '';
-    for (let r = 0; r < LandMake.GRID_SIZE; r++) {
-      for (let c = 0; c < LandMake.GRID_SIZE; c++) {
-        const tile = state.grid[r][c];
-        const cell = document.createElement('button');
-        cell.className = 'grid-cell';
-        cell.dataset.col = String(c);
-        cell.dataset.row = String(r);
-        if (inspectedCoord.col === c && inspectedCoord.row === r) {
-          cell.classList.add('inspected');
-          if (gamepadUI && gamepadUI.activeGamepadMode) cell.classList.add('gp-focus');
-        }
-
-        if (tile.artifactId) {
-          const art = Schemas.ARTIFACTS[tile.artifactId];
-          const activeQ = LandMake.getActiveQuestForLand(state, tile.artifactId);
-          const tileEvents = LandMake.getWorldEventsForArtifact ? LandMake.getWorldEventsForArtifact(state, tile.artifactId) : [];
-          cell.classList.add('placed', `land-${art.landType}`);
-          if (resonantArtIds.has(tile.artifactId)) cell.classList.add('resonant');
-          for (const tev of tileEvents) {
-            if (tev.kind === 'rift') cell.classList.add('has-rift');
-            if (tev.kind === 'surge') cell.classList.add('has-surge');
-            if (tev.kind === 'caravan') cell.classList.add('has-caravan');
-          }
-          const eventPipsHtml = tileEvents.length > 0
-            ? `<span class="event-pip-stack">${tileEvents
-                .map((tev) => `<span class="event-pip" style="border-color:${tev.badgeColor};" title="${tev.label}">${tev.icon}</span>`)
-                .join('')}</span>`
-            : '';
-          if (art.mapIcon) {
-            cell.classList.add('has-diorama');
-            cell.style.backgroundImage = `url("${art.mapIcon}")`;
-            cell.innerHTML = `
-              <span class="cell-name">${art.landName}</span>
-              ${activeQ ? '<span class="quest-pip" title="Active Quest!">!</span>' : ''}
-              ${eventPipsHtml}
-              ${tile.cleared ? '<span class="clear-pip" title="Cleared">★</span>' : ''}
-            `;
-          } else {
-            cell.style.background = `radial-gradient(circle at 30% 25%, ${art.palette.washB}66, ${art.palette.washA}aa)`;
-            const tileIcon = art.iconImg
-              ? `<img class="cell-thumb" src="${art.iconImg}" alt="${art.name}" />`
-              : `<span class="cell-icon">${art.icon}</span>`;
-            cell.innerHTML = `
-              ${tileIcon}
-              <span class="cell-name">${art.landName}</span>
-              ${activeQ ? '<span class="quest-pip" title="Active Quest!">!</span>' : ''}
-              ${eventPipsHtml}
-              ${tile.cleared ? '<span class="clear-pip" title="Cleared">★</span>' : ''}
-            `;
-          }
-          if (WatercolorRenderer && WatercolorRenderer.applyOverworldManaVisual) {
-            WatercolorRenderer.applyOverworldManaVisual(cell, tile);
-          }
-          cell.onclick = () => {
-            inspectedCoord = { col: c, row: r };
-            if (art.landType === 'hub') {
-              switchScreen('home');
-            } else {
-              promptEnterDungeon(tile);
-            }
-          };
-        } else {
-          const preview = selectedArtifactId
-            ? LandMake.previewArtifactPlacement(state, selectedArtifactId, c, r)
-            : { ok: false, resonances: [] };
-          if (preview.ok) {
-            cell.classList.add('placeable');
-            if (preview.resonances && preview.resonances.length > 0) {
-              cell.classList.add('placeable-resonant');
-            }
-          }
-          const lensMeta = activeManaLens
-            ? (Schemas.MANA_SPIRIT_META && Schemas.MANA_SPIRIT_META[activeManaLens]) || Schemas.ELEMENT_META[activeManaLens]
-            : null;
-          const isSpiritLens = Boolean(activeManaLens && Schemas.MANA_SPIRIT_META && Schemas.MANA_SPIRIT_META[activeManaLens]);
-          const lensVal = activeManaLens
-            ? (isSpiritLens ? ((tile.spirits && tile.spirits[activeManaLens]) || 0) : ((tile.mana && tile.mana[activeManaLens]) || 0))
-            : 0;
-          if (lensMeta) {
-            if (lensVal > 0) {
-              const alphaHex = lensVal >= 4 ? 'aa' : lensVal >= 2 ? '66' : '38';
-              cell.style.boxShadow = `inset 0 0 22px ${lensMeta.color}${alphaHex}`;
-            }
-          } else if (tile.modifiers.totalMana > 0) {
-            const domColor = Schemas.ELEMENT_META[tile.modifiers.dominantElement].color;
-            cell.style.boxShadow = `inset 0 0 14px ${domColor}55`;
-          }
-          const resHint =
-            preview.ok && preview.resonances && preview.resonances.length > 0
-              ? '<span class="res-hint-pip">★ RES</span>'
-              : '';
-          const tierHint =
-            preview.ok && preview.distanceScaling && selectedArtifactId !== 'mailbox'
-              ? `<span class="cell-coord" title="${preview.distanceScaling.tierLabel} · Rare +${preview.distanceScaling.rareDropBonusPct}%">Lv${preview.distanceScaling.enemyLevel}·${preview.distanceScaling.shortBadge}</span>`
-              : '';
-          cell.innerHTML =
-            (lensMeta
-              ? lensVal > 0
-                ? `<span class="cell-mana-dot" style="color:${lensMeta.color}">${lensMeta.icon} ${lensVal}</span>`
-                : tierHint || `<span class="cell-coord">0</span>`
-              : tile.modifiers.totalMana > 0
-                ? `<span class="cell-mana-dot">${Schemas.ELEMENT_META[tile.modifiers.dominantElement].icon} ${tile.modifiers.totalMana}</span>`
-                : tierHint || `<span class="cell-coord">${c + 1},${r + 1}</span>`) + resHint;
-          cell.onclick = () => {
-            inspectedCoord = { col: c, row: r };
-            if (selectedArtifactId) {
-              const res = LandMake.placeArtifact(state, selectedArtifactId, c, r);
-              if (res.ok) {
-                if (res.unlockedResonances && res.unlockedResonances.length > 0) {
-                  audio.playResonance();
-                  if (gamepadUI) gamepadUI.rumble(110, 0.45, 0.55);
-                  const rNames = res.unlockedResonances.map((r) => `${r.icon} ${r.name}`).join(', ');
-                  showToast(`🌳 World Resonance Awakened: ${rNames}!`);
-                } else {
-                  audio.playArtifactPlace();
-                  if (gamepadUI) gamepadUI.rumble(65, 0.20, 0.38);
-                  const art = Schemas.ARTIFACTS[tile.artifactId];
-                  showToast(`✨ ${art.landName} manifested! Elemental Mana radiated to nearby tiles.`);
-                }
-                if (res.unlockedQuests.length > 0) {
-                  const q = res.unlockedQuests[0];
-                  showStoryModal({
-                    icon: q.npcIcon,
-                    portraitSrc: q.npcPortrait,
-                    title: `Quest Awakened: ${q.title}`,
-                    speaker: `${q.npcName} — ${q.npcRole}`,
-                    body: `"${q.introLine}"`,
-                    rewardsHtml: `<b>Click ${Schemas.ARTIFACTS[q.targetArtifactId].landName} on the map</b> to begin this episode!`,
-                    btnLabel: 'To the Map!',
-                  });
-                }
-                checkAchievements();
-                renderOverworld();
-                renderTopStatus();
-              } else {
-                showToast(res.reason);
-                renderTileInspector();
-              }
-            } else {
-              renderTileInspector();
-            }
-          };
-        }
-
-        cell.onmouseenter = () => {
-          inspectedCoord = { col: c, row: r };
-          renderTileInspector();
-          renderLeyLines();
-          updatePlacementAuraPreview();
-        };
-
-        if (oracleHighlightCoord && oracleHighlightCoord.col === c && oracleHighlightCoord.row === r) {
-          cell.classList.add('oracle-beacon');
-        }
-
-        el.gridContainer.appendChild(cell);
-      }
     }
 
     renderWorldEventsTicker();
-    renderLeyLines();
-    updatePlacementAuraPreview();
-    renderTileInspector();
+    updateOverworldStageChrome();
     renderOverworldOracle();
     renderOverworldQuests();
     renderWorldResonances();
-    renderQuickTravel();
-    requestAnimationFrame(fitOverworldGridToViewport);
+    if (activeWorldSim) activeWorldSim.refreshOverworldStageMeta();
   }
 
   function highlightOracleMove(artifactId, col, row) {
@@ -1497,6 +1741,7 @@
   }
 
   function renderQuickTravel() {
+    if (!el.quickTravelBar) return;
     const placedIds = Object.keys(state.placedArtifacts || {});
     const bpBtnHtml = MapBlueprints
       ? '<button id="btn-map-blueprints" class="btn btn-primary" style="padding:4px 9px;font-size:0.78rem;margin-left:auto;">🗺 Blueprints</button>'
@@ -1560,6 +1805,7 @@
   }
 
   function renderTileInspector() {
+    if (!el.inspectorBox) return;
     const tile = state.grid[inspectedCoord.row][inspectedCoord.col];
     const art = tile.artifactId ? Schemas.ARTIFACTS[tile.artifactId] : null;
     const manaBars = Schemas.ELEMENTS.map((elId) => {
@@ -1670,16 +1916,17 @@
   }
 
   function renderOverworldQuests() {
+    if (!el.questSidebar) return;
     if (state.activeQuests.length === 0 && state.completedQuests.length === 0) {
       el.questSidebar.innerHTML =
-        '<p class="muted">Place <b>Mailbox (Home)</b> and <b>Mossy Stone (Whispering Woods)</b> side-by-side to awaken your first fairytale!</p>';
+        '<p class="muted">Explore <b>Whispering Woods</b> to the East of Home Village Square to awaken your first fairytale!</p>';
       return;
     }
     const items = [];
     for (const qId of state.activeQuests) {
       const q = Schemas.QUESTS.find((x) => x.id === qId);
       items.push(
-        `<div class="quest-chip active" data-q-art="${q.targetArtifactId}" style="cursor:pointer;" title="Click to travel directly to ${Schemas.ARTIFACTS[q.targetArtifactId].landName}!"><b>${q.npcIcon} ${q.title}</b><br><small>▶ Click to Visit ${Schemas.ARTIFACTS[q.targetArtifactId].landName}</small></div>`
+        `<div class="quest-chip active" data-q-art="${q.targetArtifactId}" style="cursor:pointer;" title="Click to Fast-Travel to ${Schemas.ARTIFACTS[q.targetArtifactId].landName}!"><b>${q.npcIcon} ${q.title}</b><br><small>▶ Click to Travel to ${Schemas.ARTIFACTS[q.targetArtifactId].landName}</small></div>`
       );
     }
     for (const qId of state.completedQuests) {
@@ -1690,6 +1937,11 @@
     el.questSidebar.querySelectorAll('[data-q-art]').forEach((card) => {
       card.onclick = () => {
         const artId = card.dataset.qArt;
+        const st = WorldContinent && WorldContinent.STAGE_BY_ARTIFACT && WorldContinent.STAGE_BY_ARTIFACT[artId];
+        if (st) {
+          fastTravelToContinentStage(st.id);
+          return;
+        }
         const pos = state.placedArtifacts && state.placedArtifacts[artId];
         if (!pos) return;
         inspectedCoord = { col: pos.col, row: pos.row };
@@ -3928,6 +4180,92 @@
     showToast(on ? '👥 2P Co-Op Enabled! P1 uses WASD, P2 Lumi uses Arrows + O/P/Slash!' : 'Solo Adventure mode restored.');
     renderHomeHub();
   };
+
+  function closeBossClimaxModal() {
+    if (!el.bossClimaxModal) return;
+    el.bossClimaxModal.classList.add('hidden');
+  }
+
+  function launchBossClimaxBattle(customEnc) {
+    if (!customEnc) return;
+    closeBossClimaxModal();
+    closeAllOverlayModalsForCombat();
+    audio.playColiseumStart();
+    activeEncounterArtifactId = customEnc.id;
+    activeCombat = new Combat25D({
+      customEncounter: customEnc,
+      tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 50, dominantElement: customEnc.primaryElement || 'light' },
+      heroStats: LandMake.getEffectiveHeroStats(state),
+      hero: state.hero,
+      corral: state.corral,
+      golem: state.golem,
+      storyGuest: LandMake.getStoryGuestProfile(state),
+      orchard: state.orchard,
+      alchemySatchel: state.alchemySatchel,
+      spellGrimoire: state.spellGrimoire,
+      bossSouls: state.bossSouls,
+      bondParlor: state.bondParlor,
+      geoAcademy: state.geoAcademy,
+      niccoloBazaar: state.niccoloBazaar,
+      spiritCoins: state.spiritCoins || 0,
+      coopEnabled: state.coopEnabled,
+      feelSettings: state.feelSettings,
+      onRumble: (d, s, w) => gamepadUI && gamepadUI.rumble(d, s, w),
+      audio,
+    });
+    if (!renderer) renderer = new WatercolorRenderer(el.canvas);
+    keysDown.clear();
+    switchScreen('combat');
+  }
+
+  function openBossClimaxModal() {
+    if (!el.bossClimaxModal || !BossClimax) return;
+    closeAllOverlayModalsForCombat(el.bossClimaxModal);
+    if (el.bossClimaxFinalGrid) {
+      el.bossClimaxFinalGrid.innerHTML = BossClimax.FINAL_BOSSES.map((fb) => {
+        const def = Schemas.ENEMIES[fb.id] || {};
+        const sfDef = Schemas.ENEMIES[fb.semiFinalBossId] || {};
+        return `<div style="padding:10px;border-radius:10px;border:2px solid ${fb.color || '#ffe066'};background:linear-gradient(160deg,#fff9e6,#f4e4c2);display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <img src="${def.portrait || ''}" alt="${def.name || ''}" style="width:52px;height:52px;border-radius:8px;border:2px solid ${fb.color || '#d9a441'};object-fit:cover;" />
+            <div>
+              <div style="font-size:0.7rem;font-weight:700;color:#8c4a08;">👑 ${fb.actLabel}</div>
+              <div style="font-size:0.88rem;font-weight:700;color:#2c1d12;">${def.name || fb.id}</div>
+              <div style="font-size:0.72rem;color:#5c4530;">3 Phases · Preceded by 🔥 ${sfDef.name || fb.semiFinalBossId}</div>
+            </div>
+          </div>
+          <button class="btn btn-primary" data-launch-final="${fb.climaxId}" style="width:100%;font-size:0.78rem;padding:5px 8px;">👑 Launch 2-Stage Climax</button>
+        </div>`;
+      }).join('');
+      el.bossClimaxFinalGrid.querySelectorAll('[data-launch-final]').forEach((btn) => {
+        btn.onclick = () => launchBossClimaxBattle(BossClimax.buildFinalClimaxEncounter(btn.dataset.launchFinal, Schemas));
+      });
+    }
+    if (el.bossClimaxSemiGrid) {
+      el.bossClimaxSemiGrid.innerHTML = BossClimax.SEMI_FINAL_BOSSES.map((sf) => {
+        const def = Schemas.ENEMIES[sf.id] || {};
+        return `<div style="padding:10px;border-radius:10px;border:2px solid ${sf.color || '#ff6b35'};background:linear-gradient(160deg,#fff6ec,#f0dec4);display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <img src="${def.portrait || ''}" alt="${def.name || ''}" style="width:48px;height:48px;border-radius:8px;border:2px solid ${sf.color || '#c84b4b'};object-fit:cover;" />
+            <div>
+              <div style="font-size:0.7rem;font-weight:700;color:#9c2c14;">🔥 ${sf.regionName} Semi-Final</div>
+              <div style="font-size:0.86rem;font-weight:700;color:#2c1d12;">${def.name || sf.id}</div>
+              <div style="font-size:0.72rem;color:#5c4530;">2 Phases · +${sf.rewardGold}g / +${sf.rewardXp} XP</div>
+            </div>
+          </div>
+          <button class="btn btn-primary" data-launch-semi="${sf.id}" style="width:100%;font-size:0.78rem;padding:5px 8px;">🔥 Fight Semi-Final Boss</button>
+        </div>`;
+      }).join('');
+      el.bossClimaxSemiGrid.querySelectorAll('[data-launch-semi]').forEach((btn) => {
+        btn.onclick = () => launchBossClimaxBattle(BossClimax.buildSemiFinalEncounter(btn.dataset.launchSemi, Schemas));
+      });
+    }
+    el.bossClimaxModal.classList.remove('hidden');
+  }
+
+  if (el.btnBossClimax) el.btnBossClimax.onclick = () => openBossClimaxModal();
+  if (el.btnWorldBossClimax) el.btnWorldBossClimax.onclick = () => openBossClimaxModal();
+  if (el.btnBossClimaxClose) el.btnBossClimaxClose.onclick = () => closeBossClimaxModal();
 
   el.btnBossRush.onclick = () => {
     audio.playColiseumStart();
@@ -9392,6 +9730,30 @@
     prevRingDir = 0;
 
     const guardHeld = pressed(binds.guard);
+    if (screen === 'overworld' && activeWorldSim) {
+      if (edge(binds.fruit)) {
+        openWorldAtlasModal('map');
+        prevPadButtons = GamepadUI.snapshotButtons(gp);
+        return empty;
+      }
+      if (edge(binds.ring)) {
+        openPauseSettingsModal();
+        prevPadButtons = GamepadUI.snapshotButtons(gp);
+        return empty;
+      }
+      if (guardHeld && edge(binds.instrument)) {
+        switchScreen('home');
+        prevPadButtons = GamepadUI.snapshotButtons(gp);
+        return empty;
+      }
+      // Dedicated Gamepad Enter Dungeon / Home Gate button: RB/R1 from anywhere on the stage, OR Confirm (A/Cross) when near the archway!
+      if (activeWorldSim.interactPortal && (edge(binds.special) || (activeWorldSim.interactPortal.near && (edge(okIdx) || edge(binds.light))))) {
+        prevPadButtons = GamepadUI.snapshotButtons(gp);
+        if (gamepadUI) gamepadUI.suppressBriefly(260);
+        activeWorldSim.triggerOverworldInteract(true);
+        return empty;
+      }
+    }
     if (guardHeld && edge(binds.dash)) {
       edgeActions.backflip = true;
     } else if (guardHeld && edge(binds.light)) {
@@ -9958,6 +10320,11 @@
     }
     LandMake.recordBestiaryKills(state, activeCombat.defeatedCounts);
     const outcome = LandMake.completeEncounter(state, activeEncounterArtifactId, loot);
+    const contSync = syncContinentAndNotify(false);
+    if (WorldContinent && activeEncounterArtifactId && WorldContinent.STAGE_BY_ARTIFACT[activeEncounterArtifactId]) {
+      const landStage = WorldContinent.STAGE_BY_ARTIFACT[activeEncounterArtifactId];
+      WorldContinent.travelToStage(state, landStage.id, null);
+    }
     checkAchievements();
     const quest = outcome.questCompleted;
     const newArt = outcome.awardedArtifact;
@@ -10018,14 +10385,21 @@
       const artThumb = newArt.iconImg
         ? `<img src="${newArt.iconImg}" alt="${newArt.name}" style="width:36px;height:36px;border-radius:7px;border:2px solid #d9a441;vertical-align:middle;margin-right:8px;" />`
         : `${newArt.icon} `;
-      rewardHtml += `<div class="artifact-reward">${artThumb}✨ NEW ARTIFACT OBTAINED: <b>${newArt.name}</b> (${newArt.landName})!</div>`;
+      const newStage = WorldContinent && WorldContinent.STAGE_BY_ARTIFACT[newArt.id];
+      const newReg = newStage && WorldContinent.REGION_BY_ID[newStage.regionId];
+      rewardHtml += `<div class="artifact-reward">${artThumb}✨ ARTIFACT EARNED &amp; GATE UNSEALED: <b>${newArt.name}</b> → <b>${newArt.landName}</b>${newReg ? ` (${newReg.icon} ${newReg.shortName})` : ''}!</div>`;
+    }
+    if (contSync && contSync.newlyUnlockedRegions && contSync.newlyUnlockedRegions.length > 0) {
+      for (const reg of contSync.newlyUnlockedRegions) {
+        rewardHtml += `<div class="artifact-reward">🗺 <b>NEW REGION UNSEALED: ${reg.icon} ${reg.name}!</b> Follow the frontier trails to explore!</div>`;
+      }
     }
 
     const victoryPos = state.placedArtifacts && state.placedArtifacts[activeEncounterArtifactId];
     const victoryChoices = [
       {
-        label: newArt ? `🗺 Return to World Map & Place ${newArt.name}!` : '🗺 Return to 6×6 World Map',
-        sub: 'Expand your realm, view Golden Ley-Lines & enter new Lands',
+        label: newArt ? `🗺 Return to Continent — ${newArt.landName} Unsealed!` : '🗺 Step Outside onto Fa\'Diel Continent',
+        sub: 'Walk the 2.5D trails to the next dungeon or press [M] for the World Atlas',
         onSelect: () => {
           if (newArt) selectedArtifactId = newArt.id;
           switchScreen('overworld');
@@ -10316,6 +10690,7 @@
 
   el.btnTitleNew.onclick = () => {
     state = LandMake.createInitialGameState();
+    LandMake.syncContinentArtifacts(state);
     selectedArtifactId = 'mailbox';
     syncBodyFeelClass();
     el.titleOverlay.classList.add('hidden');
@@ -10325,12 +10700,14 @@
       audio.startBgm('overworld');
     } catch {}
     switchScreen('overworld');
+    showToast('🌿 Walk East from Home Village Square to reach Whispering Woods, or press [M] for the World Atlas!');
   };
   el.btnTitleContinue.onclick = () => {
     const raw = findAnySavedStorybook();
     const res = raw ? LandMake.deserializeGameState(raw) : null;
     if (res && res.ok && res.state) {
       state = res.state;
+      LandMake.syncContinentArtifacts(state);
       if (res.migrated) autoSave();
     }
     syncBodyFeelClass();
@@ -10468,6 +10845,11 @@
       const off = audio.toggleNoEncounters();
       if (activeCombat && typeof activeCombat.setNoEncounters === 'function') {
         activeCombat.setNoEncounters(off);
+      }
+      if (activeWorldSim) {
+        activeWorldSim.noEncounters = off;
+        if (off) activeWorldSim.enemies = [];
+        else activeWorldSim.loadOverworldStage(activeWorldSim.worldStageId, null, activeWorldSim.player.x, activeWorldSim.player.z);
       }
       syncAudioButtonsAndSliders();
       showToast(off ? '🕊 No Encounters ON — Standard waves skipped (Bosses & Dojo stay active!)' : '⚔ Enemy Encounters restored to ON.');
@@ -16407,6 +16789,14 @@
       return;
     }
     if (e.code === 'Escape') {
+      if (el.bossClimaxModal && !el.bossClimaxModal.classList.contains('hidden')) {
+        closeBossClimaxModal();
+        return;
+      }
+      if (el.worldAtlasModal && !el.worldAtlasModal.classList.contains('hidden')) {
+        closeWorldAtlasModal();
+        return;
+      }
       if (el.niccoloBazaarModal && !el.niccoloBazaarModal.classList.contains('hidden')) {
         closeNiccoloBazaarModal();
         return;
@@ -16592,19 +16982,35 @@
         return;
       }
     }
-    if (screen === 'overworld' && el.modal.classList.contains('hidden') && el.titleOverlay.classList.contains('hidden')) {
-      if (e.code === 'KeyH' && state.placedArtifacts && state.placedArtifacts.mailbox) {
-        switchScreen('home');
+    if (screen === 'overworld' && el.titleOverlay.classList.contains('hidden')) {
+      if (e.code === 'KeyM' && !isTyping && el.modal.classList.contains('hidden')) {
+        e.preventDefault();
+        if (el.bossClimaxModal && !el.bossClimaxModal.classList.contains('hidden')) closeBossClimaxModal();
+        else if (el.worldAtlasModal && !el.worldAtlasModal.classList.contains('hidden')) closeWorldAtlasModal();
+        else openWorldAtlasModal('map');
         return;
       }
+      if (!isAnyOverworldOverlayOpen() && !isTyping) {
+        if (e.code === 'KeyH') {
+          switchScreen('home');
+          return;
+        }
+        if (e.code === 'KeyE' || e.code === 'Enter') {
+          e.preventDefault();
+          if (activeWorldSim) activeWorldSim.triggerOverworldInteract(true);
+          return;
+        }
+      }
     } else if (screen === 'home' && el.modal.classList.contains('hidden')) {
-      if (e.code === 'KeyM') {
+      if (e.code === 'KeyM' && !isTyping) {
         switchScreen('overworld');
         return;
       }
     }
-    if (screen !== 'combat') return;
+    const sim25d = screen === 'combat' ? activeCombat : (screen === 'overworld' ? activeWorldSim : null);
+    if (!sim25d) return;
     if (
+      (screen === 'overworld' && isAnyOverworldOverlayOpen()) ||
       (el.modal && !el.modal.classList.contains('hidden')) ||
       (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) ||
       (el.ringDeckModal && !el.ringDeckModal.classList.contains('hidden')) ||
@@ -16625,10 +17031,10 @@
       e.preventDefault();
     }
     if (!keysDown.has(e.code)) {
-      if (e.code === 'Tab' && activeCombat) {
+      if (e.code === 'Tab' && screen === 'combat' && activeCombat) {
         activeCombat.toggleRingMenu();
       }
-      if (activeCombat && activeCombat.ringMenuOpen) {
+      if (screen === 'combat' && activeCombat && activeCombat.ringMenuOpen) {
         if (e.code === 'ArrowRight' || e.code === 'KeyD' || e.code === 'ArrowDown' || e.code === 'KeyS') {
           activeCombat.spinRingMenu(1);
           keysDown.add(e.code);
@@ -16645,10 +17051,10 @@
           return;
         }
       }
-      if (e.code === 'KeyT' && activeCombat) {
-        activeCombat.cycleAllyStance();
+      if (e.code === 'KeyT' && sim25d) {
+        sim25d.cycleAllyStance();
       }
-      if (e.code === 'KeyH' && activeCombat) {
+      if (e.code === 'KeyH' && screen === 'combat' && activeCombat) {
         const res = activeCombat.useOrchardFruit();
         if (!res.ok) showToast(res.reason);
       }
@@ -16659,15 +17065,15 @@
       if (e.code === 'Digit2') edgeActions.ability1 = true;
       if (e.code === 'Digit3') edgeActions.ability2 = true;
       if (e.code === 'Digit4') edgeActions.ability3 = true;
-      if (e.code === 'Digit5' && activeCombat) {
-        const res = activeCombat.useEquippedElixir();
+      if (e.code === 'Digit5' && sim25d) {
+        const res = sim25d.useEquippedElixir();
         if (!res.ok) showToast(res.reason);
       }
       if (e.code === 'Digit6') edgeActions.spell0 = true;
       if (e.code === 'Digit7') edgeActions.spell1 = true;
       if (e.code === 'KeyN') edgeActions.backflip = true;
-      if (e.code === 'KeyM') edgeActions.jump = true;
-      if (e.code === 'KeyC' && activeCombat) activeCombat.cycleActiveST();
+      if (e.code === 'KeyM' && screen === 'combat') edgeActions.jump = true;
+      if (e.code === 'KeyC' && sim25d) sim25d.cycleActiveST();
       if (e.code === 'KeyU' || e.code === 'KeyV') edgeActions.special = true;
       if (e.code === 'KeyI') edgeActions.instrument = true;
       if (e.code === 'KeyR') edgeActions.unite = true;
@@ -16677,13 +17083,13 @@
       if (e.code === 'KeyO' || e.code === 'Period') p2EdgeActions.light = true;
       if (e.code === 'KeyP' || e.code === 'Comma') p2EdgeActions.heavy = true;
       if (e.code === 'Slash') p2EdgeActions.dash = true;
-      if (e.code === 'KeyQ' && activeCombat) {
+      if (e.code === 'KeyQ' && sim25d) {
         const wc = LandMake.cycleWeaponClass(state);
-        activeCombat.updateHeroStats(LandMake.getEffectiveHeroStats(state), `${wc.icon} ${wc.name}!`);
+        sim25d.updateHeroStats(LandMake.getEffectiveHeroStats(state), `${wc.icon} ${wc.name}!`);
         audio.playSwap();
         renderTopStatus();
       }
-      if (e.code === 'KeyE' && activeCombat) {
+      if (e.code === 'KeyE' && screen === 'combat' && activeCombat) {
         const inst = LandMake.cycleInstrument(state);
         activeCombat.updateHeroStats(null, `${inst.icon} ${inst.name}!`);
         audio.playSwap();
@@ -16694,7 +17100,7 @@
   });
 
   window.addEventListener('keyup', (e) => {
-    if (screen === 'combat' && (e.code === 'KeyK' || e.code === 'KeyX')) {
+    if ((screen === 'combat' || screen === 'overworld') && (e.code === 'KeyK' || e.code === 'KeyX')) {
       edgeActions.heavyRelease = true;
     }
     keysDown.delete(e.code);
@@ -16846,6 +17252,8 @@
     gamepadUI = new GamepadUI.GamepadMenuController({
       getActiveLayer: () => {
         if (screen === 'combat' && activeCombat && activeCombat.pendingSpireDraft && el.modal && !el.modal.classList.contains('hidden')) return 'modal';
+        if (el.bossClimaxModal && !el.bossClimaxModal.classList.contains('hidden')) return 'pause';
+        if (el.worldAtlasModal && !el.worldAtlasModal.classList.contains('hidden')) return 'pause';
         if (el.niccoloBazaarModal && !el.niccoloBazaarModal.classList.contains('hidden')) return 'pause';
         if (el.geoAcademyModal && !el.geoAcademyModal.classList.contains('hidden')) return 'pause';
         if (el.ulkanMinesModal && !el.ulkanMinesModal.classList.contains('hidden')) return 'pause';
@@ -16895,12 +17303,14 @@
         if (!el.titleOverlay.classList.contains('hidden')) return 'title';
         if (screen === 'combat') return 'combat';
         if (screen === 'home') return 'home';
-        return 'overworld';
+        return 'combat';
       },
       onInputDeviceChanged: (device, family) => renderPauseControlsRef(device, family),
       onOpenPause: () => openPauseSettingsModal(),
       onPauseClose: () => {
-        if (el.niccoloBazaarModal && !el.niccoloBazaarModal.classList.contains('hidden')) closeNiccoloBazaarModal();
+        if (el.bossClimaxModal && !el.bossClimaxModal.classList.contains('hidden')) closeBossClimaxModal();
+        else if (el.worldAtlasModal && !el.worldAtlasModal.classList.contains('hidden')) closeWorldAtlasModal();
+        else if (el.niccoloBazaarModal && !el.niccoloBazaarModal.classList.contains('hidden')) closeNiccoloBazaarModal();
         else if (el.geoAcademyModal && !el.geoAcademyModal.classList.contains('hidden')) closeGeoAcademyModal();
         else if (el.ulkanMinesModal && !el.ulkanMinesModal.classList.contains('hidden')) closeUlkanMinesModal();
         else if (el.manaCardsModal && !el.manaCardsModal.classList.contains('hidden')) closeManaCardsModal();
@@ -16949,6 +17359,7 @@
       onToast: (msg) => showToast(msg),
       onNavSound: () => audio.playSwap(),
       isRingMenuOpen: () => Boolean(activeCombat && activeCombat.ringMenuOpen),
+      isContinentOverworld: () => screen === 'overworld',
       onOverworldSyncCursor: () => syncOverworldCursorDOM(),
       onModalBack: () => closeActiveModalSafely(),
       onOverworldMove: (dx, dy) => {

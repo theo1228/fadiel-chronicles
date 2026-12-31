@@ -538,6 +538,10 @@
 
     _getLayerContainer(layer) {
       if (layer === 'pause') {
+        const bcxModal = document.getElementById('boss-climax-modal');
+        if (bcxModal && !bcxModal.classList.contains('hidden')) return bcxModal;
+        const waModal = document.getElementById('world-atlas-modal');
+        if (waModal && !waModal.classList.contains('hidden')) return waModal;
         const nbModal = document.getElementById('niccolo-bazaar-modal');
         if (nbModal && !nbModal.classList.contains('hidden')) return nbModal;
         const gaModal = document.getElementById('geo-academy-modal');
@@ -741,6 +745,11 @@
       const ringOpen = Boolean(this.opts.isRingMenuOpen && this.opts.isRingMenuOpen());
       if (layer === 'combat' && ringOpen) {
         bar.innerHTML = `🎮 <b>Ring Menu:</b> D-Pad/Stick Spin Wheel · ${okP} Activate Slot · ${backP} / ${pill(b.ring, 'gp-bump')} Resume Battle`;
+        return;
+      }
+      const isContinent = Boolean(this.opts.isContinentOverworld && this.opts.isContinentOverworld());
+      if (layer === 'combat' && isContinent) {
+        bar.innerHTML = `🎮 <b>Fa'Diel Continent:</b> Stick/D-Pad Walk · ${pill(b.special, 'gp-bump')} / ${okP} (at Gate) Enter Dungeon/Home · ${pill(b.fruit, 'gp-bump')} World Atlas · ${lbP}+${yP} Home · ${pill(b.dash, 'gp-b')} Dash · ${pill(b.instrument, 'gp-y')} Music · ${menuP} Pause`;
         return;
       }
       if ((layer === 'overworld' || layer === 'home') && this.headerFocusActive) {
@@ -1247,6 +1256,8 @@
         title: `🎮 Gamepad Controls (${famTitle})`,
         rows: [
           { action: 'Move / Navigate',     prompt: 'Left Stick / D-Pad' },
+          { action: 'Enter Dungeon / Home Gate', prompt: `${g(b.special)} (or ${g(settings && settings.swapAB ? 1 : 0)} at Gate)` },
+          { action: 'Continent World Atlas', prompt: g(b.fruit) },
           { action: 'Quick 3-Hit Combo',   prompt: g(b.light) },
           { action: 'Heavy / Guard-Break', prompt: `${g(b.heavy)} (Hold to Charge)` },
           { action: 'Special Technique',   prompt: g(b.special) },
@@ -1264,6 +1275,8 @@
       title: '⌨ Keyboard Controls',
       rows: [
         { action: 'Move (2.5D Lanes)',   prompt: 'W A S D' },
+        { action: 'Enter Dungeon / Home Gate', prompt: 'E / Enter' },
+        { action: 'Continent World Atlas', prompt: 'M' },
         { action: 'Quick 3-Hit Combo',   prompt: 'J (or Z)' },
         { action: 'Heavy / Guard-Break', prompt: 'K (or X · Hold to Charge)' },
         { action: 'Special Technique',   prompt: 'U (Cycle Deck: C)' },

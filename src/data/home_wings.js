@@ -51,7 +51,8 @@
   ];
 
   const WING_BUTTONS = [
-    // Arenas & Bosses (10)
+    // Arenas & Bosses (11)
+    { id: 'btn-boss-climax', wing: 'arenas', label: 'Semi-Final & Final Bosses' },
     { id: 'btn-boss-rush', wing: 'arenas', label: 'Boss Rush Coliseum' },
     { id: 'btn-mythic-rush', wing: 'arenas', label: '8-Boss Mythic Gauntlet' },
     { id: 'btn-pantheon-rush', wing: 'arenas', label: '12-Boss Astral Pantheon' },

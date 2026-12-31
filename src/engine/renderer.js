@@ -10,8 +10,17 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
-      this.w = canvas.width;
-      this.h = canvas.height;
+      this.w = 960;
+      this.h = 480;
+      this.dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? Math.min(2, Math.max(1, window.devicePixelRatio)) : 1;
+      if (this.dpr > 1 && canvas && typeof canvas.width === 'number') {
+        const targetW = Math.round(this.w * this.dpr);
+        const targetH = Math.round(this.h * this.dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+      }
       this.bgCache = {};
     }
 
@@ -31,6 +40,13 @@
 
     render(combat) {
       const ctx = this.ctx;
+      if (ctx.setTransform) {
+        ctx.setTransform(this.dpr || 1, 0, 0, this.dpr || 1, 0, 0);
+      }
+      ctx.imageSmoothingEnabled = true;
+      if (typeof ctx.imageSmoothingQuality !== 'undefined') {
+        ctx.imageSmoothingQuality = 'high';
+      }
       const pal = combat.artifact.palette || {
         sky: '#dff2dd',
         washA: '#6ab187',
@@ -54,24 +70,58 @@
         ctx.translate(dirBiasX + oscX, dirBiasY + oscY);
       }
 
+      const camX = combat.cameraX || 0;
+      const camY = combat.cameraY || 0;
+      const stageW = combat.stageWidth || this.w;
+      const stageH = combat.stageHeight || this.h;
+      const isOpenField = Boolean(combat.overworldMode && stageH > this.h);
+
       const bgImg = this._getBgImage(combat.artifact && combat.artifact.bgImage);
-      if (bgImg) {
-        ctx.drawImage(bgImg, 0, 0, this.w, this.h);
-        if (combat.artifact.bgTint) {
-          ctx.fillStyle = combat.artifact.bgTint;
-          ctx.fillRect(0, 0, this.w, this.h);
+      if (!isOpenField) {
+        if (bgImg) {
+          if (stageW > this.w) {
+            // Seamless mirrored horizontal parallax across wide panoramic stages
+            const bgScroll = camX * 0.55;
+            const firstTile = Math.floor(bgScroll / this.w);
+            for (let ti = firstTile; ti <= firstTile + 1; ti++) {
+              const tx = ti * this.w - bgScroll;
+              ctx.save();
+              if (Math.abs(ti) % 2 === 1) {
+                ctx.translate(tx + this.w, 0);
+                ctx.scale(-1, 1);
+                ctx.drawImage(bgImg, 0, 0, this.w, this.h);
+              } else {
+                ctx.drawImage(bgImg, tx, 0, this.w, this.h);
+              }
+              ctx.restore();
+            }
+          } else {
+            ctx.drawImage(bgImg, 0, 0, this.w, this.h);
+          }
+          if (combat.artifact.bgTint) {
+            ctx.fillStyle = combat.artifact.bgTint;
+            ctx.fillRect(0, 0, this.w, this.h);
+          }
+          // Milestone 2: Subtle 8-Spirit Dominant Mana Ambient Room Tint!
+          if (combat.dominantSpiritMeta && combat.dominantSpiritMeta.ambientTint) {
+            ctx.fillStyle = combat.dominantSpiritMeta.ambientTint;
+            ctx.fillRect(0, 0, this.w, this.h);
+          }
+        } else {
+          this._drawWatercolorBackdrop(ctx, pal, combat.time);
+          this._drawWalkableLane(ctx, pal);
         }
-        // Milestone 2: Subtle 8-Spirit Dominant Mana Ambient Room Tint!
-        if (combat.dominantSpiritMeta && combat.dominantSpiritMeta.ambientTint) {
-          ctx.fillStyle = combat.dominantSpiritMeta.ambientTint;
-          ctx.fillRect(0, 0, this.w, this.h);
-        }
-      } else {
-        this._drawWatercolorBackdrop(ctx, pal, combat.time);
-        this._drawWalkableLane(ctx, pal);
       }
-      // Milestone 4: Zone-aware storybook ambient particles (golden mana motes, falling petals, or boss embers)
-      this._drawAmbientMotes(ctx, combat.time, combat.artifact && combat.artifact.primaryElement, combat);
+
+      // ---- WORLD-SPACE 2D CAMERA LAYER (scrolls smoothly in BOTH X & Y across huge open fields!) ----
+      ctx.save();
+      if (camX > 0.01 || camY > 0.01) ctx.translate(-camX, -camY);
+
+      if (isOpenField) {
+        this._drawOpenFieldTerrain(ctx, combat, stageW, stageH, camX, camY, bgImg);
+      } else if (combat.overworldMode && stageW > this.w) {
+        this._drawOverworldRoadMarkers(ctx, combat, stageW);
+      }
       if (combat.synchroActive) {
         this._drawSynchroLink(ctx, combat);
       }
@@ -83,19 +133,19 @@
         ctx.save();
         if (weVisual.auraTint) {
           ctx.fillStyle = weVisual.auraTint;
-          ctx.fillRect(0, 0, this.w, this.h);
+          ctx.fillRect(camX, camY, this.w, this.h);
         }
         const pulse = 0.55 + 0.45 * Math.sin((combat.time || 0) * 3.6);
         ctx.strokeStyle = weVisual.color || '#ffe066';
         ctx.globalAlpha = 0.22 + 0.18 * pulse;
         ctx.lineWidth = weVisual.kind === 'rift' ? 2.6 : 2.0;
         ctx.beginPath();
-        ctx.ellipse(this.w * 0.5, 362, 165 + pulse * 14, 38 + pulse * 4, 0, 0, Math.PI * 2);
+        ctx.ellipse(stageW * 0.5, isOpenField ? stageH * 0.5 : 362, 165 + pulse * 14, 38 + pulse * 4, 0, 0, Math.PI * 2);
         ctx.stroke();
         if (weVisual.kind === 'surge' || weVisual.kind === 'rift') {
           ctx.setLineDash([8, 6]);
           ctx.beginPath();
-          ctx.ellipse(this.w * 0.5, 362, 220 - pulse * 10, 50 - pulse * 3, 0, 0, Math.PI * 2);
+          ctx.ellipse(stageW * 0.5, isOpenField ? stageH * 0.5 : 362, 220 - pulse * 10, 50 - pulse * 3, 0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
         }
@@ -104,16 +154,22 @@
       if (combat.roomCleared && (combat.exitPortal || (combat.roomExits && (combat.roomExits.east || combat.roomExits.north || combat.roomExits.west || combat.roomExits.south)))) {
         this._drawRoomExitPortal(ctx, combat);
       }
-      if (combat.spiritSummonVisual) {
-        this._drawSpiritSummon(ctx, combat);
+      if (combat.overworldMode) {
+        this._drawOverworldLandmarks(ctx, combat);
       }
       this._drawArenaHazards(ctx, combat);
       this._drawMeteorTelegraphs(ctx, combat);
       this._drawEnemyTelegraphs(ctx, combat);
       this._drawTargetReticle(ctx, combat);
 
-      // Depth-sort all 2.5D actors, destructible props, chests & crystals by their Z plane
+      // Depth-sort all 2.5D world scenery, actors, destructible props, chests & crystals by their Z plane!
       const drawables = [];
+      if (isOpenField && Array.isArray(combat.worldScenery)) {
+        for (const sc of combat.worldScenery) {
+          if (sc.x < camX - 130 || sc.x > camX + this.w + 130 || sc.z < camY - 120 || sc.z > camY + this.h + 150) continue;
+          drawables.push({ z: sc.z, fn: () => this._drawWorldSceneryProp(ctx, sc, combat) });
+        }
+      }
       for (const ch of combat.treasureChests || []) {
         drawables.push({ z: ch.z, fn: () => this._drawTreasureChest(ctx, ch, combat.time) });
       }
@@ -156,9 +212,7 @@
       drawables.sort((a, b) => a.z - b.z);
       for (const item of drawables) item.fn();
 
-      // Particles, Elemental Mana Weather & parabolic floating damage numbers
-      this._drawBiomeAtmosphere(ctx, combat);
-      this._drawWeather(ctx, combat);
+      // World-space Combat VFX, Particles & Floating Numbers
       this._drawSlashRibbons(ctx, combat);
       this._drawSpellVfx(ctx, combat);
       this._drawBossSoulVfx(ctx, combat);
@@ -168,6 +222,16 @@
       this._drawBazaarSignetVfx(ctx, combat);
       this._drawParticles(ctx, combat.particles);
       this._drawFloatingTexts(ctx, combat.floatingTexts);
+      ctx.restore();
+      // ---- END WORLD-SPACE CAMERA LAYER ----
+
+      // Screen-space Ambient Motes, Weather, Biome Atmosphere, Spirit Summon & HUD
+      this._drawAmbientMotes(ctx, combat.time, combat.artifact && combat.artifact.primaryElement, combat);
+      if (combat.spiritSummonVisual) {
+        this._drawSpiritSummon(ctx, combat);
+      }
+      this._drawBiomeAtmosphere(ctx, combat);
+      this._drawWeather(ctx, combat);
 
       // Storybook vignette frame, hitstop impact flash, iris-wipe / parchment room transition (respecting reducedFlash!), combat HUD & Ring Menu
       const reducedFlash = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
@@ -1653,6 +1717,10 @@
     }
 
     _drawEnemyDissolve(ctx, ds) {
+      const Sheets = root.LOM && root.LOM.SpritesSheets;
+      if (Sheets && Sheets.drawDissolveSprite) {
+        Sheets.drawDissolveSprite(ctx, ds);
+      }
       const pct = Math.max(0, Math.min(1, ds.life / Math.max(0.01, ds.maxLife)));
       const prog = 1 - pct;
       const baseRad = Math.max(4, Number(ds.radius) || 22);
@@ -2859,6 +2927,14 @@
         }
       }
 
+      // Expansive 2.5D Continent Corner Minimap & Wide Stage Horizon Progress Bar
+      if (combat.overworldMode && combat.overworldMinimap) {
+        this._drawOverworldMinimap(ctx, combat);
+      }
+      if (combat.overworldMode && (combat.stageWidth || 960) > this.w) {
+        this._drawOverworldHorizonBar(ctx, combat);
+      }
+
       // Milestone 3: Compact Branching Dungeon Mini-Map HUD (Bottom-Right when in multiRoom!)
       if (combat.dungeonBranch && !combat.getActiveBoss()) {
         const db = combat.dungeonBranch;
@@ -3108,23 +3184,49 @@
 
         ctx.fillStyle = boss.breakTimer > 0 ? '#72efdd' : '#ffe5ec';
         ctx.font = 'bold 12px Georgia, serif';
+        const tierPrefix = boss.isTrueFinal
+          ? '👑 TRUE FINAL BOSS · '
+          : (boss.isFinalBoss || boss.isFinale)
+            ? '👑 FINAL BOSS · '
+            : boss.isSemiFinal
+              ? '🔥 SEMI-FINAL BOSS · '
+              : boss.isSuperboss
+                ? '🌟 SUPERBOSS · '
+                : '👑 ';
         const phaseTxt = boss.breakTimer > 0
           ? ` — 💥 GUARD BROKEN! (+50% DMG · ${boss.breakTimer.toFixed(1)}s)`
-          : boss.phase === 3 ? ' — PHASE III AWAKENED' : boss.phase === 2 ? ' — PHASE II ENRAGED' : '';
-        const bIcon = boss.isSuperboss ? '🌟' : boss.isFinale ? '🌳' : '👑';
+          : boss.phase === 3 ? ' — PHASE III' : boss.phase === 2 ? ' — PHASE II' : '';
         const schemas = root.LOM && root.LOM.Schemas;
         const bEl = schemas && schemas.ELEMENT_META && schemas.ELEMENT_META[boss.element];
         const hEl = combat.heroState && combat.heroState.weapon && combat.heroState.weapon.infusedElement;
         const bWeak = Boolean(hEl && schemas && schemas.ELEMENT_COUNTERS && schemas.ELEMENT_COUNTERS[boss.element] === hEl);
         const elTag = bEl ? ` [${bEl.icon}${bWeak ? ' ✦WEAK!' : ''}]` : '';
-        ctx.fillText(`${bIcon} ${boss.name}${elTag}${phaseTxt}`, 196 + bx, this.h - 40);
+        ctx.fillText(`${tierPrefix}${boss.name}${elTag}${phaseTxt}`, 196 + bx, this.h - 40);
+
+        // Live Boss Phase Diamond Pips on top-right of Boss HP Plaque!
+        const totalPhases = boss.maxPhases || ((boss.isFinalBoss || boss.isFinale || boss.isSuperboss) ? 3 : 2);
+        const remPhases = Math.max(1, totalPhases - (boss.phase || 1) + 1);
+        ctx.save();
+        ctx.textAlign = 'right';
+        ctx.font = 'bold 11px sans-serif';
+        let pipStr = '';
+        for (let pi = 0; pi < totalPhases; pi++) pipStr += pi < remPhases ? '◆ ' : '◇ ';
+        ctx.fillStyle = (boss.isFinalBoss || boss.isFinale) ? '#ffe066' : boss.isSemiFinal ? '#ff8757' : '#e8c474';
+        ctx.fillText(pipStr.trim(), 770, this.h - 40);
+        ctx.restore();
         ctx.fillStyle = '#2a1826';
         ctx.fillRect(196 + bx, this.h - 32, 568 - bx, 9);
         // Step 30: Silky Trailing White-Gold Boss HP Drain Bar!
         const bossDispRatio = Math.max(0, (boss.displayHp !== undefined ? boss.displayHp : boss.hp) / boss.maxHp);
         ctx.fillStyle = '#fff1b8';
         ctx.fillRect(196 + bx, this.h - 32, (568 - bx) * bossDispRatio, 9);
-        ctx.fillStyle = boss.isSuperboss ? '#8d7bff' : boss.isFinale ? (boss.phase === 3 ? '#ffe066' : '#55b884') : boss.phase === 2 ? '#ff4d6d' : '#c84b6b';
+        ctx.fillStyle = boss.isSuperboss
+          ? '#8d7bff'
+          : (boss.isFinalBoss || boss.isFinale)
+            ? (boss.phase === 3 ? '#ffe066' : boss.phase === 2 ? '#72efdd' : '#ff9f1c')
+            : boss.isSemiFinal
+              ? (boss.phase >= 2 ? '#ff4d6d' : '#ff6b35')
+              : boss.phase === 2 ? '#ff4d6d' : '#c84b6b';
         ctx.fillRect(196 + bx, this.h - 32, (568 - bx) * Math.max(0, boss.hp / boss.maxHp), 9);
 
         // Step 18: Golden Boss Stagger Gauge right beneath HP Bar!
@@ -3231,15 +3333,38 @@
       ctx.font = '10.5px sans-serif';
       const golemTag = combat.golem ? ` · ⚙T${combat.golem.tier}` : '';
       const stanceBadge = combat.getAllyStanceLabel ? combat.getAllyStanceLabel() : '⚔ Aggressive';
-      const roomPrefix = combat.multiRoom ? 'Room' : 'W';
-      const lvTag = (combat.enemyLevel || 1) > 1 ? ` · Lv.${combat.enemyLevel}` : '';
-      const spiritMeta = combat.dominantSpiritMeta;
-      const spiritBadge = spiritMeta ? ` · ${spiritMeta.icon}${spiritMeta.name}` : '';
-      ctx.fillText(
-        `${roomPrefix}${combat.waveIdx + 1}/${combat.encounter.waves.length}${lvTag}${spiritBadge} · ${stanceBadge}${golemTag}`,
-        this.w - 294,
-        46
-      );
+      if (combat.overworldMode && combat.overworldRegion) {
+        const reg = combat.overworldRegion;
+        const stKind = combat.overworldStage && combat.overworldStage.kind;
+        const kindTag = stKind === 'hub'
+          ? 'Safe Village'
+          : stKind === 'outpost'
+            ? '⛺ Frontier Outpost'
+            : stKind === 'vista'
+              ? '🔭 Scenic Vista'
+              : stKind === 'waygate'
+                ? '🌀 Ancient Waygate'
+                : stKind === 'obelisk'
+                ? '✨ Mana Obelisk'
+                : stKind === 'boss_altar'
+                  ? '🔥 Semi-Final Altar'
+                  : stKind === 'final_monument'
+                    ? '👑 Final Monument'
+                    : stKind === 'land'
+                      ? `Dungeon Gate · Lv.${combat.enemyLevel || 1}`
+                      : `Scenic Trail · Tier ${reg.dangerTier}`;
+        ctx.fillText(`${reg.shortName} · ${kindTag}`, this.w - 294, 46);
+      } else {
+        const roomPrefix = combat.multiRoom ? 'Room' : 'W';
+        const lvTag = (combat.enemyLevel || 1) > 1 ? ` · Lv.${combat.enemyLevel}` : '';
+        const spiritMeta = combat.dominantSpiritMeta;
+        const spiritBadge = spiritMeta ? ` · ${spiritMeta.icon}${spiritMeta.name}` : '';
+        ctx.fillText(
+          `${roomPrefix}${combat.waveIdx + 1}/${combat.encounter.waves.length}${lvTag}${spiritBadge} · ${stanceBadge}${golemTag}`,
+          this.w - 294,
+          46
+        );
+      }
       // Companion HP mini-bar inside Top-Right Plaque!
       if (combat.companion && combat.companion.maxHp) {
         const cRatio = Math.max(0, (combat.companion.hp || 0) / combat.companion.maxHp);
@@ -3266,40 +3391,107 @@
         66
       );
 
-      // HD Remaster QoL: Subtle "No Encounters" badge (stacked cleanly below Weather & Story Guest plaques — zero overlap!)
+      // Top-Right Upper Plaques (Weather in combat + Story Guest) — keep right combat lane clear for approaching enemies!
+      const weatherShown = Boolean(combat.weather && !combat.overworldMode);
+      const guestShown = Boolean(combat.storyGuest);
+      if (weatherShown) {
+        ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';
+        ctx.strokeStyle = combat.weather.color;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(this.w - 306, 76, 292, 22, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff5dc';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText(`${combat.weather.icon} ${combat.weather.name} · ${combat.weather.boon}`, this.w - 294, 91);
+      }
+
+      if (guestShown) {
+        const sg = combat.storyGuest;
+        const gy = weatherShown ? 104 : 78;
+        const gx = this.w - 236;
+        const gw = 222;
+        const gh = 42;
+        const guestSynched = combat.synchroActive && combat.synchroTarget === 'guest';
+        const guestUniteReady = guestSynched && combat.player.st >= 60 && !sg.downed;
+        ctx.save();
+        ctx.fillStyle = 'rgba(42, 31, 24, 0.84)';
+        ctx.strokeStyle = sg.downed ? '#ff6b6b' : guestUniteReady ? '#ffe066' : (sg.accent || '#d9a441');
+        ctx.lineWidth = guestUniteReady ? 2.2 : 1.5;
+        ctx.beginPath();
+        ctx.roundRect(gx, gy, gw, gh, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        const sgImg = sg.portrait ? this._getBgImage(sg.portrait) : null;
+        if (sgImg) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(gx + 6, gy + 5, 32, 32, 6);
+          ctx.clip();
+          ctx.drawImage(sgImg, gx + 6, gy + 5, 32, 32);
+          ctx.restore();
+        }
+        const tx = sgImg ? gx + 45 : gx + 10;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fff5dc';
+        ctx.font = 'bold 10.5px Georgia, serif';
+        const encHud = combat.getGuestEncoreHudSnapshot ? combat.getGuestEncoreHudSnapshot() : null;
+        const exBadge = encHud && encHud.isExAwakened ? ' ★EX' : '';
+        ctx.fillText(`${sg.icon} ${sg.name} Lv.${sg.level || 1}${exBadge}`, tx, gy + 15);
+
+        const gHpRatio = Math.max(0, Math.min(1, (sg.hp || 0) / Math.max(1, sg.maxHp || 1)));
+        ctx.fillStyle = '#241a15';
+        ctx.fillRect(tx, gy + 20, gw - (tx - gx) - 10, 5);
+        ctx.fillStyle = sg.downed ? '#ff6b6b' : '#7ef2a6';
+        ctx.fillRect(tx, gy + 20, (gw - (tx - gx) - 10) * gHpRatio, 5);
+
+        ctx.font = 'bold 9.2px sans-serif';
+        ctx.fillStyle = sg.downed ? '#ff9aa2' : (encHud && encHud.encoreActive) ? '#ffe066' : guestUniteReady ? '#ffe066' : guestSynched ? '#98f5e1' : '#d5c7ad';
+        const statusTxt = sg.downed
+          ? `💫 DOWN — Stand near (${Math.round(((sg.reviveProgress || 0) / 1.2) * 100)}%)`
+          : (encHud && encHud.encoreActive)
+            ? `🌟 ENCORE +15% ATK (${encHud.encoreTimer}s)`
+            : guestUniteReady
+              ? `★ [R] ${(encHud && encHud.exName) || (sg.uniteArt ? sg.uniteArt.name : 'Guest Unite')}!`
+              : guestSynched
+                ? '♥ SYNCHRO LINKED (Need 60 ST)'
+                : sg.roleLabel || 'Story Guest';
+        ctx.fillText(statusTxt, tx, gy + 36);
+        ctx.restore();
+      }
+
+      // Active-mode top-right pills (derived strictly from active upper plaques; passive build buffs move to the Top-Center Sky Icon Strip!)
+      let nextRightY = 78 + (weatherShown ? 26 : 0) + (guestShown ? 48 : 0);
+
       if (combat.noEncounters) {
         ctx.save();
-        const badgeY = 78 + (combat.weather ? 26 : 0) + (combat.storyGuest ? 48 : 0);
         ctx.fillStyle = 'rgba(32, 60, 48, 0.90)';
         ctx.strokeStyle = '#95d5b2';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.roundRect(this.w - 154, badgeY, 140, 20, 10);
+        ctx.roundRect(this.w - 154, nextRightY, 140, 20, 10);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#d8f3dc';
         ctx.font = 'bold 10px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('🕊 NO ENCOUNTERS', this.w - 84, badgeY + 14);
+        ctx.fillText('🕊 NO ENCOUNTERS', this.w - 84, nextRightY + 14);
         ctx.restore();
+        nextRightY += 24;
       }
 
-      // F3 Adaptive Difficulty (TTK DDA) Live Telemetry Badge (stacked cleanly below Weather, Story Guest & No Encounters!)
       const ddaSnap = combat.getDdaSnapshot ? combat.getDdaSnapshot() : null;
       if (ddaSnap && ddaSnap.debugVisible) {
         ctx.save();
-        const ddaY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0);
         const pillW = 226;
         const pillX = this.w - pillW - 14;
         ctx.fillStyle = 'rgba(34, 24, 46, 0.92)';
         ctx.strokeStyle = ddaSnap.bypassed ? '#c9a66b' : ddaSnap.enabled ? '#72efdd' : '#9aa5b1';
         ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.roundRect(pillX, ddaY, pillW, 20, 10);
+        ctx.roundRect(pillX, nextRightY, pillW, 20, 10);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = ddaSnap.bypassed ? '#ffe8a3' : ddaSnap.enabled ? '#d8fff8' : '#d3dce6';
@@ -3310,21 +3502,15 @@
           : !ddaSnap.enabled
             ? '⚖ DDA OFF (1.00×) [F3]'
             : `⚖ DDA ${ddaSnap.activeMultiplier.toFixed(2)}× (P:${ddaSnap.pendingMultiplier.toFixed(2)}) · TTK ${ddaSnap.rollingRatio.toFixed(2)} · ${ddaSnap.sampleCount}/${ddaSnap.windowSize}`;
-        ctx.fillText(ddaLabel, pillX + pillW / 2, ddaY + 13.5);
+        ctx.fillText(ddaLabel, pillX + pillW / 2, nextRightY + 13.5);
         ctx.restore();
+        nextRightY += 24;
       }
 
-      // Live 2.5D Dojo Combo Trial Step-Checklist HUD Card (stacked cleanly below Weather, Story Guest, No Encounters & DDA!)
       const trialHud = combat.getComboTrialSnapshot ? combat.getComboTrialSnapshot() : null;
       if (trialHud) {
         ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const cardY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0);
+        const cardY = nextRightY;
         const cardW = 256;
         const cardX = this.w - cardW - 14;
         const stepH = 19;
@@ -3337,17 +3523,14 @@
         ctx.fill();
         ctx.stroke();
 
-        // Header line
         ctx.fillStyle = trialHud.completed ? '#b2f2bb' : '#ffe066';
         ctx.font = 'bold 10.5px monospace';
         ctx.textAlign = 'left';
-        const headText = `${trialHud.icon} ${trialHud.title}`.slice(0, 26);
-        ctx.fillText(headText, cardX + 10, cardY + 16);
+        ctx.fillText(`${trialHud.icon} ${trialHud.title}`.slice(0, 26), cardX + 10, cardY + 16);
         ctx.textAlign = 'right';
         ctx.fillStyle = trialHud.completed ? '#69db7c' : '#e8d8be';
         ctx.fillText(trialHud.completed ? `★ ${trialHud.elapsed.toFixed(1)}s` : `${trialHud.elapsed.toFixed(1)}s`, cardX + cardW - 10, cardY + 16);
 
-        // Step rows
         for (let si = 0; si < trialHud.steps.length; si++) {
           const stp = trialHud.steps[si];
           const sy = cardY + 34 + si * stepH;
@@ -3362,7 +3545,6 @@
           ctx.fillText(`${stp.current}/${stp.target}`, cardX + cardW - 10, sy);
         }
 
-        // Progress bar
         const barY = cardY + cardH - 14;
         const barW = cardW - 20;
         const ratio = trialHud.totalSteps > 0 ? trialHud.doneSteps / trialHud.totalSteps : 0;
@@ -3371,22 +3553,15 @@
         ctx.fillStyle = trialHud.completed ? '#69db7c' : '#ffd166';
         ctx.fillRect(cardX + 10, barY, Math.round(barW * ratio), 5);
         ctx.restore();
+        nextRightY += cardH + 6;
       }
 
-      // Live Boss Rematch OR Boss Rush Split-Timer Pace Pill (stacked cleanly below Weather, Story Guest, No Encounters & F3 DDA!)
       const rmPace =
         (combat.getRematchPaceSnapshot ? combat.getRematchPaceSnapshot() : null) ||
         (combat.getBossRushPaceSnapshot ? combat.getBossRushPaceSnapshot() : null);
       const isRushPace = Boolean(!combat.encounter?.isBossRematch && combat.encounter?.isBossRush);
       if (rmPace) {
         ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const paceY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0);
         const pulse = rmPace.warnGold ? 0.55 + 0.45 * Math.sin((combat.time || 0) * 14) : 1.0;
         const medalIcon = rmPace.currentMedal === 'gold' ? '🥇' : rmPace.currentMedal === 'silver' ? '🥈' : '🥉';
         const strokeCol = rmPace.warnGold
@@ -3413,28 +3588,20 @@
         ctx.strokeStyle = strokeCol;
         ctx.lineWidth = rmPace.warnGold ? 2.0 : 1.4;
         ctx.beginPath();
-        ctx.roundRect(pillX, paceY, pillW, 20, 10);
+        ctx.roundRect(pillX, nextRightY, pillW, 20, 10);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = textCol;
         ctx.font = 'bold 10px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(paceLabel, pillX + pillW / 2, paceY + 13.5);
+        ctx.fillText(paceLabel, pillX + pillW / 2, nextRightY + 13.5);
         ctx.restore();
+        nextRightY += 24;
       }
 
-      // Endless Mana Spire Floor & Active Boons HUD Pill (stacked cleanly below upper plaques!)
       const spireHud = combat.getSpireHudSnapshot ? combat.getSpireHudSnapshot() : null;
       if (spireHud) {
         ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const spireY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0);
         const boonCount = spireHud.activeBlessings.length;
         const mut = spireHud.dailyMutator;
         const spireLabel = mut
@@ -3446,31 +3613,22 @@
         ctx.strokeStyle = spireHud.floor % 3 === 0 ? '#ffd166' : (mut ? (mut.color || '#72efdd') : '#c77dff');
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.roundRect(pillX, spireY, pillW, 20, 10);
+        ctx.roundRect(pillX, nextRightY, pillW, 20, 10);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = spireHud.floor % 3 === 0 ? '#fff2b2' : (mut ? '#e0fbfc' : '#f0dcff');
         ctx.font = 'bold 10px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(spireLabel, pillX + pillW / 2, spireY + 13.5);
+        ctx.fillText(spireLabel, pillX + pillW / 2, nextRightY + 13.5);
         ctx.restore();
+        nextRightY += 24;
       }
 
-      // Living 6x6 World Event HUD Pill (Rift Anomaly / Caravan Defense / Ley-Line Surge — stacked cleanly below all upper plaques!)
       const weHud = combat.getWorldEventHudSnapshot ? combat.getWorldEventHudSnapshot() : null;
       if (weHud) {
         ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const weY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0);
         const weLabel = weHud.label;
-        const pillW = Math.max(178, Math.min(312, weLabel.length * 6.3 + 22));
+        const pillW = Math.max(178, Math.min(290, weLabel.length * 6.3 + 22));
         const pillX = this.w - pillW - 14;
         ctx.fillStyle = weHud.kind === 'rift'
           ? 'rgba(34, 18, 52, 0.94)'
@@ -3480,928 +3638,227 @@
         ctx.strokeStyle = weHud.color || '#ffe066';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.roundRect(pillX, weY, pillW, 20, 10);
+        ctx.roundRect(pillX, nextRightY, pillW, 20, 10);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#fff8dc';
         ctx.font = 'bold 9.8px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(weLabel, pillX + pillW / 2, weY + 13.5);
+        ctx.fillText(weLabel, pillX + pillW / 2, nextRightY + 13.5);
         ctx.restore();
+        nextRightY += 24;
       }
 
-      // Jumi Gem-Core Resonance HUD Pill (stacked cleanly below all upper plaques!)
-      const jumiHud = combat.getJumiHudSnapshot ? combat.getJumiHudSnapshot() : null;
-      if (jumiHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const jumiY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0);
-        const jLabel = jumiHud.label;
-        const pillW = Math.max(168, Math.min(312, jLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        const glowing = jumiHud.flashTimer > 0;
-        ctx.fillStyle = glowing ? 'rgba(54, 34, 72, 0.96)' : 'rgba(26, 30, 48, 0.92)';
-        ctx.strokeStyle = glowing ? jumiHud.flashColor : (jumiHud.isSovereignCrown ? '#ffe066' : '#72efdd');
-        ctx.lineWidth = glowing ? 2.1 : 1.4;
-        ctx.beginPath();
-        ctx.roundRect(pillX, jumiY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = jumiHud.isSovereignCrown ? '#fff3b0' : '#e0fbfc';
-        ctx.font = 'bold 9.8px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(jLabel, pillX + pillW / 2, jumiY + 13.5);
-        ctx.restore();
-      }
-
-      // Storybook Hearth Kitchen Active Party Feast HUD Pill (stacked cleanly below all upper plaques!)
-      const feastHud = combat.getFeastHudSnapshot ? combat.getFeastHudSnapshot() : null;
-      if (feastHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const feastY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0);
-        const fLabel = feastHud.label;
-        const pillW = Math.max(168, Math.min(312, fLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = feastHud.masterpiece ? 'rgba(62, 38, 16, 0.94)' : 'rgba(46, 30, 18, 0.92)';
-        ctx.strokeStyle = feastHud.masterpiece ? '#ffe066' : (feastHud.color || '#f4a261');
-        ctx.lineWidth = feastHud.masterpiece ? 1.9 : 1.4;
-        ctx.beginPath();
-        ctx.roundRect(pillX, feastY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff5dc';
-        ctx.font = 'bold 9.8px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(fLabel, pillX + pillW / 2, feastY + 13.5);
-        ctx.restore();
-      }
-
-      // Branching Mana Tree Labyrinth Tier, Boons & Curses HUD Pill (stacked cleanly below all upper plaques!)
       const labHud = combat.getLabyrinthHudSnapshot ? combat.getLabyrinthHudSnapshot() : null;
       if (labHud) {
         ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const labY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0);
         const lLabel = labHud.label;
-        const pillW = Math.max(176, Math.min(312, lLabel.length * 6.3 + 22));
+        const pillW = Math.max(176, Math.min(290, lLabel.length * 6.3 + 22));
         const pillX = this.w - pillW - 14;
         ctx.fillStyle = labHud.curseCount > 0 ? 'rgba(44, 18, 42, 0.94)' : 'rgba(20, 44, 32, 0.93)';
         ctx.strokeStyle = labHud.tier >= 7 ? '#ffe066' : (labHud.curseCount > 0 ? '#c77dff' : '#69db7c');
         ctx.lineWidth = labHud.tier >= 7 ? 1.9 : 1.4;
         ctx.beginPath();
-        ctx.roundRect(pillX, labY, pillW, 20, 10);
+        ctx.roundRect(pillX, nextRightY, pillW, 20, 10);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#e9fff1';
         ctx.font = 'bold 9.8px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(lLabel, pillX + pillW / 2, labY + 13.5);
+        ctx.fillText(lLabel, pillX + pillW / 2, nextRightY + 13.5);
         ctx.restore();
+        nextRightY += 24;
       }
 
-      // Weapon Awakening Path HUD Pill (stacked cleanly below all upper plaques & updates live on [Q]/[E] swap!)
-      const awHud = combat.getAwakeningHudSnapshot ? combat.getAwakeningHudSnapshot() : null;
-      if (awHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const awY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0);
-        const aLabel = awHud.label;
-        const pillW = Math.max(176, Math.min(312, aLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = awHud.hasFinisher ? 'rgba(42, 26, 48, 0.94)' : 'rgba(28, 28, 42, 0.92)';
-        ctx.strokeStyle = awHud.color || '#ffe066';
-        ctx.lineWidth = awHud.hasFinisher ? 1.9 : 1.4;
-        ctx.beginPath();
-        ctx.roundRect(pillX, awY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff9e6';
-        ctx.font = 'bold 9.8px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(aLabel, pillX + pillW / 2, awY + 13.5);
-        ctx.restore();
-      }
-
-      // 8-Spirit Resonance Sanctuary Active Patron HUD Pill (stacked cleanly below all upper plaques!)
-      const patHud = combat.getPatronHudSnapshot ? combat.getPatronHudSnapshot() : null;
-      if (patHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const patY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0);
-        const pLabel = patHud.label;
-        const pillW = Math.max(170, Math.min(312, pLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = 'rgba(24, 28, 46, 0.90)';
-        ctx.strokeStyle = patHud.color || '#ffe066';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(pillX, patY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff9e6';
-        ctx.font = 'bold 9.8px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(pLabel, pillX + pillW / 2, patY + 13.5);
-        ctx.restore();
-      }
-
-      // Guild Hall Elemental Boss Contract HUD Pill (stacked cleanly below all upper plaques!)
       const guildHud = combat.getGuildHuntHudSnapshot ? combat.getGuildHuntHudSnapshot() : null;
       if (guildHud) {
         ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const guildY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0);
         const gLabel = guildHud.label;
-        const pillW = Math.max(180, Math.min(312, gLabel.length * 6.3 + 22));
+        const pillW = Math.max(180, Math.min(290, gLabel.length * 6.3 + 22));
         const pillX = this.w - pillW - 14;
         ctx.fillStyle = 'rgba(34, 20, 26, 0.92)';
         ctx.strokeStyle = guildHud.color || '#ffd43b';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.roundRect(pillX, guildY, pillW, 20, 10);
+        ctx.roundRect(pillX, nextRightY, pillW, 20, 10);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#fff3d6';
         ctx.font = 'bold 9.8px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(gLabel, pillX + pillW / 2, guildY + 13.5);
+        ctx.fillText(gLabel, pillX + pillW / 2, nextRightY + 13.5);
         ctx.restore();
+        nextRightY += 24;
       }
 
-      // Monster Corral Evolution & Pet Colosseum HUD Pill (stacked cleanly below all upper plaques!)
+      // Collect all passive/build buff snapshots into a single compact Top-Center Sky Icon Strip
+      // so the right side of the screen stays unobstructed for approaching enemies!
+      const jumiHud = combat.getJumiHudSnapshot ? combat.getJumiHudSnapshot() : null;
+      const feastHud = combat.getFeastHudSnapshot ? combat.getFeastHudSnapshot() : null;
+      const awHud = combat.getAwakeningHudSnapshot ? combat.getAwakeningHudSnapshot() : null;
+      const patHud = combat.getPatronHudSnapshot ? combat.getPatronHudSnapshot() : null;
       const petColHud = combat.getPetColosseumHudSnapshot ? combat.getPetColosseumHudSnapshot() : null;
-      if (petColHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const petColY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0);
-        const pcLabel = petColHud.label;
-        const pillW = Math.max(180, Math.min(312, pcLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = 'rgba(26, 30, 42, 0.92)';
-        ctx.strokeStyle = petColHud.color || '#ffd43b';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(pillX, petColY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff8dc';
-        ctx.font = 'bold 9.6px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(pcLabel, pillX + pillW / 2, petColY + 13.5);
-        ctx.restore();
-      }
-
-      // Home Estate Room Set Synergy HUD Pill (stacked cleanly below all upper plaques!)
       const estateHud = combat.getEstateHudSnapshot ? combat.getEstateHudSnapshot() : null;
-      if (estateHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const estateY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0);
-        const eLabel = estateHud.label;
-        const pillW = Math.max(180, Math.min(312, eLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = 'rgba(42, 30, 22, 0.92)';
-        ctx.strokeStyle = estateHud.color || '#ffd43b';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(pillX, estateY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff5dc';
-        ctx.font = 'bold 9.6px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(eLabel, pillX + pillW / 2, estateY + 13.5);
-        ctx.restore();
-      }
-
-      // Mystic Arcana Tarot Blessing Deck HUD Pill (stacked cleanly below all upper plaques!)
       const arcanaHud = combat.getArcanaHudSnapshot ? combat.getArcanaHudSnapshot() : null;
-      if (arcanaHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const arcanaY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0) +
-          (estateHud ? 24 : 0);
-        const arLabel = arcanaHud.label;
-        const pillW = Math.max(180, Math.min(312, arLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = 'rgba(32, 20, 48, 0.92)';
-        ctx.strokeStyle = arcanaHud.color || '#b197fc';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(pillX, arcanaY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#f8ebff';
-        ctx.font = 'bold 9.6px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(arLabel, pillX + pillW / 2, arcanaY + 13.5);
-        ctx.restore();
-      }
-
-      // SS Buccaneer Skyship Fleet Support HUD Pill (stacked cleanly below all upper plaques!)
       const skyshipHud = combat.getSkyshipHudSnapshot ? combat.getSkyshipHudSnapshot() : null;
-      if (skyshipHud) {
+      const alchemyHud = combat.getAlchemyHudSnapshot ? combat.getAlchemyHudSnapshot() : null;
+      const villageHud = combat.getVillageHudSnapshot ? combat.getVillageHudSnapshot() : null;
+      const concertHud = combat.getConcertHudSnapshot ? combat.getConcertHudSnapshot() : null;
+      const starForgeHud = combat.getStarForgeHudSnapshot ? combat.getStarForgeHudSnapshot() : null;
+      const hofHud = combat.getHallOfFameHudSnapshot ? combat.getHallOfFameHudSnapshot() : null;
+      const fishingHud = combat.getFishingHudSnapshot ? combat.getFishingHudSnapshot() : null;
+      const buildHud = combat.getBuildLoadoutHudSnapshot ? combat.getBuildLoadoutHudSnapshot() : null;
+      const festHud = combat.getFestivalHudSnapshot ? combat.getFestivalHudSnapshot() : null;
+      const tacticsHud = combat.getCompanionTacticsHudSnapshot ? combat.getCompanionTacticsHudSnapshot() : null;
+      const classHud = combat.getHeroClassHudSnapshot ? combat.getHeroClassHudSnapshot() : null;
+      const geoHud = combat.getGeoSigilHudSnapshot ? combat.getGeoSigilHudSnapshot() : null;
+      const bazHud = combat.getBazaarSignetHudSnapshot ? combat.getBazaarSignetHudSnapshot() : null;
+      const armHud = combat.getArmorSmithyHudSnapshot ? combat.getArmorSmithyHudSnapshot() : null;
+      const dewHud = combat.getGreenhouseDewHudSnapshot ? combat.getGreenhouseDewHudSnapshot() : null;
+      const shHud = combat.getShrineSealHudSnapshot ? combat.getShrineSealHudSnapshot() : null;
+
+      // Live timed / mode-only alerts still show cleanly in top-right sky when active
+      if (hofHud && hofHud.isSandbox) {
         ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const skyY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0) +
-          (estateHud ? 24 : 0) +
-          (arcanaHud ? 24 : 0);
-        const skLabel = skyshipHud.label;
-        const pillW = Math.max(180, Math.min(312, skLabel.length * 6.3 + 22));
+        const pillW = Math.max(150, Math.min(240, hofHud.label.length * 6.5 + 20));
         const pillX = this.w - pillW - 14;
-        ctx.fillStyle = 'rgba(20, 32, 52, 0.92)';
-        ctx.strokeStyle = skyshipHud.color || '#74c0fc';
+        ctx.fillStyle = 'rgba(34, 24, 52, 0.92)';
+        ctx.strokeStyle = hofHud.color || '#b197fc';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.roundRect(pillX, skyY, pillW, 20, 10);
+        ctx.roundRect(pillX, nextRightY, pillW, 20, 10);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#e7f5ff';
+        ctx.fillStyle = '#fff3bf';
         ctx.font = 'bold 9.6px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(skLabel, pillX + pillW / 2, skyY + 13.5);
+        ctx.fillText(hofHud.label, pillX + pillW / 2, nextRightY + 13.5);
         ctx.restore();
+        nextRightY += 24;
       }
 
-      // Alchemical Combat Potion Belt HUD Pill (stacked cleanly below all upper plaques!)
-      const alchemyHud = combat.getAlchemyHudSnapshot ? combat.getAlchemyHudSnapshot() : null;
-      if (alchemyHud) {
+      if (alchemyHud && alchemyHud.active) {
         ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const alchY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0) +
-          (estateHud ? 24 : 0) +
-          (arcanaHud ? 24 : 0) +
-          (skyshipHud ? 24 : 0);
-        const alLabel = alchemyHud.label;
-        const pillW = Math.max(180, Math.min(312, alLabel.length * 6.3 + 22));
+        const pillW = Math.max(166, Math.min(250, alchemyHud.label.length * 6.5 + 20));
         const pillX = this.w - pillW - 14;
-        ctx.fillStyle = alchemyHud.active ? 'rgba(18, 44, 38, 0.94)' : 'rgba(26, 30, 44, 0.90)';
+        ctx.fillStyle = 'rgba(20, 48, 42, 0.94)';
         ctx.strokeStyle = alchemyHud.color || '#63e6be';
-        ctx.lineWidth = alchemyHud.active ? 1.8 : 1.3;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.roundRect(pillX, alchY, pillW, 20, 10);
+        ctx.roundRect(pillX, nextRightY, pillW, 20, 10);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#e6fcf5';
         ctx.font = 'bold 9.6px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(alLabel, pillX + pillW / 2, alchY + 13.5);
+        ctx.fillText(alchemyHud.label, pillX + pillW / 2, nextRightY + 13.5);
         ctx.restore();
+        nextRightY += 24;
       }
 
-      // Living Home Village Active Townfolk Blessing HUD Pill (stacked cleanly below all upper plaques!)
-      const villageHud = combat.getVillageHudSnapshot ? combat.getVillageHudSnapshot() : null;
-      if (villageHud) {
+      if (!combat.overworldMode && (combat.crystalRushTimer || 0) > 0) {
         ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const vilY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0) +
-          (estateHud ? 24 : 0) +
-          (arcanaHud ? 24 : 0) +
-          (skyshipHud ? 24 : 0) +
-          (alchemyHud ? 24 : 0);
-        const vLabel = villageHud.label;
-        const pillW = Math.max(180, Math.min(312, vLabel.length * 6.3 + 22));
+        const pillW = 192;
         const pillX = this.w - pillW - 14;
-        ctx.fillStyle = 'rgba(42, 28, 36, 0.92)';
-        ctx.strokeStyle = villageHud.color || '#ffd43b';
+        ctx.fillStyle = 'rgba(42, 31, 24, 0.84)';
+        ctx.strokeStyle = '#ffe066';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.roundRect(pillX, vilY, pillW, 20, 10);
+        ctx.roundRect(pillX, nextRightY, pillW, 20, 6);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#fff5e4';
-        ctx.font = 'bold 9.6px monospace';
+        ctx.fillStyle = '#ffe066';
+        ctx.font = 'bold 10px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(vLabel, pillX + pillW / 2, vilY + 13.5);
+        ctx.fillText(`⚡ CRYSTAL RUSH ×${combat.crystalChainCount || 3} (+22% SPD)`, pillX + pillW / 2, nextRightY + 14);
         ctx.restore();
+        nextRightY += 24;
       }
 
-      // Fa'Diel Grand Concert Hall Active Encore HUD Pill (stacked cleanly below all upper plaques!)
-      const concertHud = combat.getConcertHudSnapshot ? combat.getConcertHudSnapshot() : null;
-      if (concertHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const conY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0) +
-          (estateHud ? 24 : 0) +
-          (arcanaHud ? 24 : 0) +
-          (skyshipHud ? 24 : 0) +
-          (alchemyHud ? 24 : 0) +
-          (villageHud ? 24 : 0);
-        const cLabel = concertHud.label;
-        const pillW = Math.max(180, Math.min(312, cLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = 'rgba(34, 24, 52, 0.92)';
-        ctx.strokeStyle = concertHud.color || '#b197fc';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(pillX, conY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#f3e8ff';
-        ctx.font = 'bold 9.6px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(cLabel, pillX + pillW / 2, conY + 13.5);
-        ctx.restore();
-      }
+      // Compact Top-Center Sky Passive Buff Icon Strip (dungeon/combat only; hidden in overworld so Open Field Radar & right screen stay clear!)
+      if (!combat.overworldMode) {
+        const buffChips = [];
+        if (armHud) {
+          const shieldPct = armHud.prismShieldMax > 0 ? Math.max(0, Math.min(1, armHud.prismShield / armHud.prismShieldMax)) : null;
+          buffChips.push({ icon: armHud.icon || '🛡', color: armHud.prismShield > 0 ? '#e599f7' : (armHud.color || '#d9a441'), highlight: armHud.prismShield > 0, progress: shieldPct, progColor: '#e599f7' });
+        }
+        if (classHud) buffChips.push({ icon: '⚜', color: classHud.color || '#d9a441', highlight: classHud.tier >= 3 });
+        if (awHud) buffChips.push({ icon: awHud.pathIcon || '⚡', color: awHud.color || '#ffe066', highlight: Boolean(awHud.hasFinisher) });
+        if (jumiHud) buffChips.push({ icon: '💎', color: jumiHud.flashTimer > 0 ? jumiHud.flashColor : (jumiHud.isSovereignCrown ? '#ffe066' : '#72efdd'), highlight: jumiHud.flashTimer > 0 });
+        if (geoHud) buffChips.push({ icon: geoHud.icon || '🔮', color: geoHud.color || '#66d9e8', highlight: Boolean(geoHud.ready) });
+        if (bazHud) buffChips.push({ icon: bazHud.icon || '🪙', color: bazHud.color || '#ffd43b', highlight: Boolean(bazHud.ready) });
+        if (patHud) buffChips.push({ icon: patHud.icon || '✨', color: patHud.color || '#ffe066' });
+        if (feastHud) buffChips.push({ icon: feastHud.icon || '🍲', color: feastHud.masterpiece ? '#ffe066' : (feastHud.color || '#f4a261'), highlight: Boolean(feastHud.masterpiece) });
+        if (dewHud) buffChips.push({ icon: dewHud.icon || '🌿', color: dewHud.color || '#69db7c' });
+        if (shHud) buffChips.push({ icon: shHud.icon || '🏛', color: shHud.color || '#ffe066' });
+        if (combat.storyBoon && combat.storyBoon.label) buffChips.push({ icon: '✦', color: '#e8c474' });
+        if (starForgeHud) buffChips.push({ icon: starForgeHud.icon || '⭐', color: starForgeHud.color || '#ffe066' });
+        if (arcanaHud) buffChips.push({ icon: '🃏', color: arcanaHud.color || '#b197fc' });
+        if (skyshipHud) buffChips.push({ icon: skyshipHud.icon || '⛵', color: skyshipHud.color || '#74c0fc' });
+        if (alchemyHud && !alchemyHud.active) buffChips.push({ icon: '🧪', color: alchemyHud.color || '#63e6be' });
+        if (estateHud) buffChips.push({ icon: '🏡', color: estateHud.color || '#ffd43b' });
+        if (petColHud) buffChips.push({ icon: '🐾', color: petColHud.color || '#ffd43b' });
+        if (villageHud) buffChips.push({ icon: villageHud.icon || '🎭', color: villageHud.color || '#ffd43b' });
+        if (concertHud) buffChips.push({ icon: concertHud.icon || '🎵', color: concertHud.color || '#b197fc' });
+        if (festHud) buffChips.push({ icon: '🏮', color: festHud.color || '#ff87b2' });
+        if (fishingHud) buffChips.push({ icon: '🎣', color: fishingHud.color || '#4dabf7' });
+        if (tacticsHud) buffChips.push({ icon: '🧭', color: tacticsHud.color || '#74c0fc' });
+        if (buildHud) buffChips.push({ icon: '📋', color: buildHud.color || '#ffd43b' });
+        if (hofHud && !hofHud.isSandbox) buffChips.push({ icon: '🏆', color: hofHud.color || '#ffe066' });
 
-      // Celestial Star-Forge Active Legendary Weapon HUD Pill (stacked cleanly below all upper plaques!)
-      const starForgeHud = combat.getStarForgeHudSnapshot ? combat.getStarForgeHudSnapshot() : null;
-      if (starForgeHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const sfY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0) +
-          (estateHud ? 24 : 0) +
-          (arcanaHud ? 24 : 0) +
-          (skyshipHud ? 24 : 0) +
-          (alchemyHud ? 24 : 0) +
-          (villageHud ? 24 : 0) +
-          (concertHud ? 24 : 0);
-        const sfLabel = starForgeHud.label;
-        const pillW = Math.max(185, Math.min(312, sfLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = 'rgba(42, 32, 16, 0.94)';
-        ctx.strokeStyle = starForgeHud.color || '#ffe066';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.roundRect(pillX, sfY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff9db';
-        ctx.font = 'bold 9.6px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(sfLabel, pillX + pillW / 2, sfY + 13.5);
-        ctx.restore();
-      }
+        if (buffChips.length > 0) {
+          ctx.save();
+          const hasTopHeader = Boolean(
+            (crucHud && crucHud.bosses && crucHud.bosses.length >= 2) ||
+            (combat.encounter && (combat.encounter.isBossRush || combat.encounter.isEndless || combat.encounter.isDojo || (combat.encounter.waves && combat.encounter.waves.length > 1)))
+          );
+          const chipY = hasTopHeader ? 48 : 14;
+          const maxVisible = 11;
+          const overflow = buffChips.length > maxVisible ? buffChips.length - (maxVisible - 1) : 0;
+          const shown = overflow > 0 ? buffChips.slice(0, maxVisible - 1) : buffChips;
+          const totalSlots = shown.length + (overflow > 0 ? 1 : 0);
+          const chipW = 24;
+          const chipH = 20;
+          const gap = 4;
+          const stripW = totalSlots * chipW + (totalSlots - 1) * gap;
+          const startX = Math.round(451 - stripW / 2);
 
-      // Combat Hall of Fame Title / Custom Arena Sandbox HUD Pill (stacked cleanly below all upper plaques!)
-      const hofHud = combat.getHallOfFameHudSnapshot ? combat.getHallOfFameHudSnapshot() : null;
-      if (hofHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const hofY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0) +
-          (estateHud ? 24 : 0) +
-          (arcanaHud ? 24 : 0) +
-          (skyshipHud ? 24 : 0) +
-          (alchemyHud ? 24 : 0) +
-          (villageHud ? 24 : 0) +
-          (concertHud ? 24 : 0) +
-          (starForgeHud ? 24 : 0);
-        const hLabel = hofHud.label;
-        const pillW = Math.max(175, Math.min(312, hLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = 'rgba(30, 22, 46, 0.92)';
-        ctx.strokeStyle = hofHud.color || '#ffd43b';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(pillX, hofY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff9db';
-        ctx.font = 'bold 9.6px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(hLabel, pillX + pillW / 2, hofY + 13.5);
-        ctx.restore();
-      }
+          for (let ci = 0; ci < shown.length; ci++) {
+            const ch = shown[ci];
+            const cx = startX + ci * (chipW + gap);
+            ctx.fillStyle = 'rgba(30, 22, 18, 0.80)';
+            ctx.strokeStyle = ch.color || '#e8c474';
+            ctx.lineWidth = ch.highlight ? 1.8 : 1.1;
+            ctx.beginPath();
+            ctx.roundRect(cx, chipY, chipW, chipH, 6);
+            ctx.fill();
+            ctx.stroke();
+            if (typeof ch.progress === 'number' && ch.progress > 0) {
+              ctx.fillStyle = ch.progColor || '#e599f7';
+              ctx.fillRect(cx + 2, chipY + chipH - 3.5, (chipW - 4) * ch.progress, 2.5);
+            }
+            ctx.font = '11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#fff9db';
+            ctx.fillText(ch.icon, cx + chipW / 2, chipY + 14);
+          }
 
-      // Fa'Diel Fishing Pier Featured Trophy / Angler HUD Pill (stacked cleanly below all upper plaques!)
-      const fishingHud = combat.getFishingHudSnapshot ? combat.getFishingHudSnapshot() : null;
-      if (fishingHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const fishY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0) +
-          (estateHud ? 24 : 0) +
-          (arcanaHud ? 24 : 0) +
-          (skyshipHud ? 24 : 0) +
-          (alchemyHud ? 24 : 0) +
-          (villageHud ? 24 : 0) +
-          (concertHud ? 24 : 0) +
-          (starForgeHud ? 24 : 0) +
-          (hofHud ? 24 : 0);
-        const fLabel = fishingHud.label;
-        const pillW = Math.max(175, Math.min(312, fLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = 'rgba(18, 42, 58, 0.92)';
-        ctx.strokeStyle = fishingHud.color || '#4dabf7';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(pillX, fishY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#e7f5ff';
-        ctx.font = 'bold 9.6px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(fLabel, pillX + pillW / 2, fishY + 13.5);
-        ctx.restore();
-      }
-
-      // Master Build Loadout Active Profile HUD Pill (stacked cleanly below all upper plaques!)
-      const buildHud = combat.getBuildLoadoutHudSnapshot ? combat.getBuildLoadoutHudSnapshot() : null;
-      if (buildHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const buildY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0) +
-          (estateHud ? 24 : 0) +
-          (arcanaHud ? 24 : 0) +
-          (skyshipHud ? 24 : 0) +
-          (alchemyHud ? 24 : 0) +
-          (villageHud ? 24 : 0) +
-          (concertHud ? 24 : 0) +
-          (starForgeHud ? 24 : 0) +
-          (hofHud ? 24 : 0) +
-          (fishingHud ? 24 : 0);
-        const bLabel = buildHud.label;
-        const pillW = Math.max(175, Math.min(312, bLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = 'rgba(42, 30, 18, 0.92)';
-        ctx.strokeStyle = buildHud.color || '#ffd43b';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(pillX, buildY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff9db';
-        ctx.font = 'bold 9.6px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(bLabel, pillX + pillW / 2, buildY + 13.5);
-        ctx.restore();
-      }
-
-      // Fa'Diel Seasonal Festival Active Blessing HUD Pill (stacked cleanly below all upper plaques!)
-      const festHud = combat.getFestivalHudSnapshot ? combat.getFestivalHudSnapshot() : null;
-      if (festHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const festY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0) +
-          (estateHud ? 24 : 0) +
-          (arcanaHud ? 24 : 0) +
-          (skyshipHud ? 24 : 0) +
-          (alchemyHud ? 24 : 0) +
-          (villageHud ? 24 : 0) +
-          (concertHud ? 24 : 0) +
-          (starForgeHud ? 24 : 0) +
-          (hofHud ? 24 : 0) +
-          (fishingHud ? 24 : 0) +
-          (buildHud ? 24 : 0);
-        const flabel = festHud.label;
-        const pillW = Math.max(175, Math.min(312, flabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = 'rgba(48, 22, 34, 0.92)';
-        ctx.strokeStyle = festHud.color || '#ff87b2';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(pillX, festY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff5f8';
-        ctx.font = 'bold 9.6px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(flabel, pillX + pillW / 2, festY + 13.5);
-        ctx.restore();
-      }
-
-      // Secret of Mana Action-Grid & Companion AI Tactics HUD Pill (stacked cleanly below all upper plaques!)
-      const tacticsHud = combat.getCompanionTacticsHudSnapshot ? combat.getCompanionTacticsHudSnapshot() : null;
-      if (tacticsHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const tacY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0) +
-          (estateHud ? 24 : 0) +
-          (arcanaHud ? 24 : 0) +
-          (skyshipHud ? 24 : 0) +
-          (alchemyHud ? 24 : 0) +
-          (villageHud ? 24 : 0) +
-          (concertHud ? 24 : 0) +
-          (starForgeHud ? 24 : 0) +
-          (hofHud ? 24 : 0) +
-          (fishingHud ? 24 : 0) +
-          (buildHud ? 24 : 0) +
-          (festHud ? 24 : 0);
-        const tLabel = tacticsHud.label;
-        const pillW = Math.max(178, Math.min(316, tLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = 'rgba(20, 30, 44, 0.92)';
-        ctx.strokeStyle = tacticsHud.color || '#74c0fc';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(pillX, tacY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#e8f5ff';
-        ctx.font = 'bold 9.6px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(tLabel, pillX + pillW / 2, tacY + 13.5);
-        ctx.restore();
-      }
-
-      // Hero Class & Light/Dark Alignment HUD Pill (stacked cleanly below all upper plaques!)
-      const classHud = combat.getHeroClassHudSnapshot ? combat.getHeroClassHudSnapshot() : null;
-      if (classHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const clsY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0) +
-          (estateHud ? 24 : 0) +
-          (arcanaHud ? 24 : 0) +
-          (skyshipHud ? 24 : 0) +
-          (alchemyHud ? 24 : 0) +
-          (villageHud ? 24 : 0) +
-          (concertHud ? 24 : 0) +
-          (starForgeHud ? 24 : 0) +
-          (hofHud ? 24 : 0) +
-          (fishingHud ? 24 : 0) +
-          (buildHud ? 24 : 0) +
-          (festHud ? 24 : 0) +
-          (tacticsHud ? 24 : 0);
-        const cLabel = classHud.label;
-        const pillW = Math.max(178, Math.min(320, cLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = classHud.alignment === 'dark' ? 'rgba(34, 20, 48, 0.92)' : classHud.alignment === 'light' ? 'rgba(46, 36, 16, 0.92)' : 'rgba(42, 31, 24, 0.90)';
-        ctx.strokeStyle = classHud.color || '#d9a441';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(pillX, clsY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = classHud.alignment === 'dark' ? '#f3d9fa' : '#fff9db';
-        ctx.font = 'bold 9.6px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(cLabel, pillX + pillW / 2, clsY + 13.5);
-        ctx.restore();
-      }
-
-      // Geo Academy Active Arcane Sigil HUD Pill (stacked cleanly below all upper plaques!)
-      const geoHud = combat.getGeoSigilHudSnapshot ? combat.getGeoSigilHudSnapshot() : null;
-      if (geoHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const geoY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0) +
-          (estateHud ? 24 : 0) +
-          (arcanaHud ? 24 : 0) +
-          (skyshipHud ? 24 : 0) +
-          (alchemyHud ? 24 : 0) +
-          (villageHud ? 24 : 0) +
-          (concertHud ? 24 : 0) +
-          (starForgeHud ? 24 : 0) +
-          (hofHud ? 24 : 0) +
-          (fishingHud ? 24 : 0) +
-          (buildHud ? 24 : 0) +
-          (festHud ? 24 : 0) +
-          (tacticsHud ? 24 : 0) +
-          (classHud ? 24 : 0);
-        const gLabel = geoHud.label;
-        const pillW = Math.max(178, Math.min(320, gLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = geoHud.ready ? 'rgba(26, 28, 48, 0.92)' : 'rgba(34, 28, 36, 0.88)';
-        ctx.strokeStyle = geoHud.color || '#ffe066';
-        ctx.lineWidth = geoHud.ready ? 1.7 : 1.3;
-        ctx.beginPath();
-        ctx.roundRect(pillX, geoY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff9db';
-        ctx.font = 'bold 9.6px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(gLabel, pillX + pillW / 2, geoY + 13.5);
-        ctx.restore();
-      }
-
-      // Niccolo's Grand Bazaar Active Merchant Signet HUD Pill (stacked cleanly below all upper plaques!)
-      const bazHud = combat.getBazaarSignetHudSnapshot ? combat.getBazaarSignetHudSnapshot() : null;
-      if (bazHud) {
-        ctx.save();
-        const ddaShown = Boolean(ddaSnap && ddaSnap.debugVisible);
-        const bazY =
-          78 +
-          (combat.weather ? 26 : 0) +
-          (combat.storyGuest ? 48 : 0) +
-          (combat.noEncounters ? 24 : 0) +
-          (ddaShown ? 24 : 0) +
-          (rmPace ? 24 : 0) +
-          (spireHud ? 24 : 0) +
-          (weHud ? 24 : 0) +
-          (jumiHud ? 24 : 0) +
-          (feastHud ? 24 : 0) +
-          (labHud ? 24 : 0) +
-          (awHud ? 24 : 0) +
-          (patHud ? 24 : 0) +
-          (guildHud ? 24 : 0) +
-          (petColHud ? 24 : 0) +
-          (estateHud ? 24 : 0) +
-          (arcanaHud ? 24 : 0) +
-          (skyshipHud ? 24 : 0) +
-          (alchemyHud ? 24 : 0) +
-          (villageHud ? 24 : 0) +
-          (concertHud ? 24 : 0) +
-          (starForgeHud ? 24 : 0) +
-          (hofHud ? 24 : 0) +
-          (fishingHud ? 24 : 0) +
-          (buildHud ? 24 : 0) +
-          (festHud ? 24 : 0) +
-          (tacticsHud ? 24 : 0) +
-          (classHud ? 24 : 0) +
-          (geoHud ? 24 : 0);
-        const bLabel = bazHud.label;
-        const pillW = Math.max(178, Math.min(320, bLabel.length * 6.3 + 22));
-        const pillX = this.w - pillW - 14;
-        ctx.fillStyle = bazHud.ready ? 'rgba(46, 34, 14, 0.92)' : 'rgba(34, 28, 22, 0.88)';
-        ctx.strokeStyle = bazHud.color || '#ffd43b';
-        ctx.lineWidth = bazHud.ready ? 1.7 : 1.3;
-        ctx.beginPath();
-        ctx.roundRect(pillX, bazY, pillW, 20, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff9db';
-        ctx.font = 'bold 9.6px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(bLabel, pillX + pillW / 2, bazY + 13.5);
-        ctx.restore();
+          if (overflow > 0) {
+            const ox = startX + shown.length * (chipW + gap);
+            ctx.fillStyle = 'rgba(44, 32, 20, 0.86)';
+            ctx.strokeStyle = '#ffe066';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(ox, chipY, chipW, chipH, 6);
+            ctx.fill();
+            ctx.stroke();
+            ctx.font = 'bold 9.5px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#ffe066';
+            ctx.fillText(`+${overflow}`, ox + chipW / 2, chipY + 13.5);
+          }
+          ctx.restore();
+        }
       }
 
       // Bottom-Left 8-Spirit Spellweaving Active Slots Strip ([6] / LB+X & [7] / LB+Y)
@@ -4472,179 +3929,6 @@
         ctx.restore();
       }
 
-      // Compact Bottom-Right Armor & Mantle Set / Prism Shield Pill (zero overlap with top-right or bottom-left!)
-      const armHud = combat.getArmorSmithyHudSnapshot ? combat.getArmorSmithyHudSnapshot() : null;
-      if (armHud) {
-        ctx.save();
-        const aw = 196;
-        const ah = 32;
-        const ax = this.w - aw - 14;
-        const ay = this.h - 46;
-        ctx.fillStyle = 'rgba(30, 24, 34, 0.88)';
-        ctx.strokeStyle = armHud.prismShield > 0 ? '#e599f7' : (armHud.color || '#d9a441');
-        ctx.lineWidth = armHud.prismShield > 0 ? 2.0 : 1.5;
-        ctx.beginPath();
-        ctx.roundRect(ax, ay, aw, ah, 9);
-        ctx.fill();
-        ctx.stroke();
-        if (armHud.prismShieldMax > 0) {
-          const pct = Math.max(0, Math.min(1, armHud.prismShield / armHud.prismShieldMax));
-          ctx.fillStyle = 'rgba(229, 153, 247, 0.35)';
-          ctx.fillRect(ax + 2, ay + ah - 5, (aw - 4) * pct, 3);
-        }
-        ctx.fillStyle = '#fff9db';
-        ctx.font = 'bold 9.3px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(`${armHud.icon} ${armHud.setName.slice(0, 17)}`, ax + 7, ay + 13.5);
-        ctx.fillStyle = armHud.prismShield > 0 ? '#e599f7' : '#a9e34b';
-        ctx.font = 'bold 8.5px monospace';
-        const sub = armHud.prismShieldMax > 0
-          ? `💎 SHIELD ${armHud.prismShield}/${armHud.prismShieldMax} · +${armHud.defBonus}D`
-          : `${armHud.isThreePiece ? `★ ${armHud.traitName}` : '2PC SET'} · +${armHud.defBonus}D`;
-        ctx.fillText(sub.slice(0, 26), ax + 7, ay + 25.5);
-        ctx.restore();
-      }
-
-      // Compact Bottom-Right Botanical Dew Pill (stacks cleanly above Armor Set pill, zero overlap!)
-      const dewHud = combat.getGreenhouseDewHudSnapshot ? combat.getGreenhouseDewHudSnapshot() : null;
-      if (dewHud) {
-        ctx.save();
-        const dw = 196;
-        const dh = 22;
-        const dx = this.w - dw - 14;
-        const dy = armHud ? this.h - 74 : this.h - 40;
-        ctx.fillStyle = 'rgba(22, 34, 26, 0.86)';
-        ctx.strokeStyle = dewHud.color || '#69db7c';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(dx, dy, dw, dh, 7);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#e9fac8';
-        ctx.font = 'bold 8.8px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(`${dewHud.icon} ${dewHud.dewName.slice(0, 18)} (${dewHud.battlesLeft}b)`, dx + 7, dy + 14.5);
-        ctx.restore();
-      }
-
-      // Compact Bottom-Right Ancient Shrine Seal Crest Pill (stacks cleanly above Armor/Dew pills!)
-      const shHud = combat.getShrineSealHudSnapshot ? combat.getShrineSealHudSnapshot() : null;
-      if (shHud) {
-        ctx.save();
-        const sw = 196;
-        const sh = 22;
-        const sx = this.w - sw - 14;
-        const sy = this.h - 40 - (armHud ? 34 : 0) - (dewHud ? 28 : 0);
-        ctx.fillStyle = 'rgba(36, 28, 20, 0.86)';
-        ctx.strokeStyle = shHud.color || '#ffe066';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(sx, sy, sw, sh, 7);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff3bf';
-        ctx.font = 'bold 8.8px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(`🏛 ${shHud.icon} ${shHud.sealName.slice(0, 20)}`, sx + 7, sy + 14.5);
-        ctx.restore();
-      }
-
-      // Step 10: Active Elemental Mana Weather Pill under Top-Right Plaque
-      if (combat.weather) {
-        ctx.fillStyle = 'rgba(42, 31, 24, 0.78)';
-        ctx.strokeStyle = combat.weather.color;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(this.w - 306, 76, 292, 22, 6);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff5dc';
-        ctx.font = 'bold 10px sans-serif';
-        ctx.fillText(`${combat.weather.icon} ${combat.weather.name} · ${combat.weather.boon}`, this.w - 294, 91);
-      }
-
-      // Compact Story Guest Party HUD Plaque (top-right, directly below Weather/Main plaque)
-      if (combat.storyGuest) {
-        const sg = combat.storyGuest;
-        const gy = combat.weather ? 104 : 78;
-        const gx = this.w - 236;
-        const gw = 222;
-        const gh = 42;
-        const guestSynched = combat.synchroActive && combat.synchroTarget === 'guest';
-        const guestUniteReady = guestSynched && combat.player.st >= 60 && !sg.downed;
-        ctx.save();
-        ctx.fillStyle = 'rgba(42, 31, 24, 0.84)';
-        ctx.strokeStyle = sg.downed ? '#ff6b6b' : guestUniteReady ? '#ffe066' : (sg.accent || '#d9a441');
-        ctx.lineWidth = guestUniteReady ? 2.2 : 1.5;
-        ctx.beginPath();
-        ctx.roundRect(gx, gy, gw, gh, 8);
-        ctx.fill();
-        ctx.stroke();
-
-        const sgImg = sg.portrait ? this._getBgImage(sg.portrait) : null;
-        if (sgImg) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(gx + 6, gy + 5, 32, 32, 6);
-          ctx.clip();
-          ctx.drawImage(sgImg, gx + 6, gy + 5, 32, 32);
-          ctx.restore();
-        }
-        const tx = sgImg ? gx + 45 : gx + 10;
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#fff5dc';
-        ctx.font = 'bold 10.5px Georgia, serif';
-        const encHud = combat.getGuestEncoreHudSnapshot ? combat.getGuestEncoreHudSnapshot() : null;
-        const exBadge = encHud && encHud.isExAwakened ? ' ★EX' : '';
-        ctx.fillText(`${sg.icon} ${sg.name} Lv.${sg.level || 1}${exBadge}`, tx, gy + 15);
-
-        const gHpRatio = Math.max(0, Math.min(1, (sg.hp || 0) / Math.max(1, sg.maxHp || 1)));
-        ctx.fillStyle = '#241a15';
-        ctx.fillRect(tx, gy + 20, gw - (tx - gx) - 10, 5);
-        ctx.fillStyle = sg.downed ? '#ff6b6b' : '#7ef2a6';
-        ctx.fillRect(tx, gy + 20, (gw - (tx - gx) - 10) * gHpRatio, 5);
-
-        ctx.font = 'bold 9.2px sans-serif';
-        ctx.fillStyle = sg.downed ? '#ff9aa2' : (encHud && encHud.encoreActive) ? '#ffe066' : guestUniteReady ? '#ffe066' : guestSynched ? '#98f5e1' : '#d5c7ad';
-        const statusTxt = sg.downed
-          ? `💫 DOWN — Stand near (${Math.round(((sg.reviveProgress || 0) / 1.2) * 100)}%)`
-          : (encHud && encHud.encoreActive)
-            ? `🌟 ENCORE +15% ATK (${encHud.encoreTimer}s)`
-            : guestUniteReady
-              ? `★ [R] ${(encHud && encHud.exName) || (sg.uniteArt ? sg.uniteArt.name : 'Guest Unite')}!`
-              : guestSynched
-                ? '♥ SYNCHRO LINKED (Need 60 ST)'
-                : sg.roleLabel || 'Story Guest';
-        ctx.fillText(statusTxt, tx, gy + 36);
-        ctx.restore();
-      }
-
-      // Step 15: Active Fairytale Crossroads Boon Pill
-      if (combat.storyBoon && combat.storyBoon.label) {
-        ctx.fillStyle = 'rgba(42, 31, 24, 0.80)';
-        ctx.strokeStyle = '#e8c474';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(this.w - 306, 102, 292, 21, 6);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#ffe8a3';
-        ctx.font = 'bold 10px sans-serif';
-        ctx.fillText(`✦ Boon: ${combat.storyBoon.label}`, this.w - 294, 116);
-      }
-      if ((combat.crystalRushTimer || 0) > 0) {
-        const ry = combat.storyBoon && combat.storyBoon.label ? 127 : 102;
-        ctx.fillStyle = 'rgba(42, 31, 24, 0.82)';
-        ctx.strokeStyle = '#ffe066';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(this.w - 206, ry, 192, 20, 6);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#ffe066';
-        ctx.font = 'bold 10px sans-serif';
-        ctx.fillText(`⚡ CRYSTAL RUSH ×${combat.crystalChainCount || 3} (+22% SPD)`, this.w - 196, ry + 14);
-      }
       if (!combat.secondWindUsed && combat.player.hp > 0 && combat.player.hp <= combat.player.maxHp * 0.42 && combat.player.st >= 50) {
         ctx.fillStyle = 'rgba(42, 31, 24, 0.86)';
         ctx.strokeStyle = '#ffe066';
@@ -4734,9 +4018,10 @@
           ctx.stroke();
           tx = 118;
         }
-        ctx.fillStyle = '#ffd166';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.fillText(`★ ${bi.subtitle} ★`, tx, bannerY + 24);
+        ctx.fillStyle = bi.bossTier === 'final' ? '#ffe066' : bi.bossTier === 'semi_final' ? '#ff8757' : '#ffd166';
+        ctx.font = 'bold 11.5px sans-serif';
+        const introIcon = bi.bossTier === 'final' ? '👑' : bi.bossTier === 'semi_final' ? '🔥' : '★';
+        ctx.fillText(`${introIcon} ${bi.subtitle} ${introIcon}`, tx, bannerY + 24);
         ctx.fillStyle = '#fff8eb';
         ctx.font = 'bold 24px Georgia, serif';
         ctx.fillText(bi.name, tx, bannerY + 52);
@@ -4861,11 +4146,13 @@
         ctx.font = 'bold 15px Georgia, serif';
         ctx.textAlign = 'center';
         ctx.fillText(
-          combat.encounter.isEndless
-            ? `— 🗼 SPIRE FLOOR ${combat.endlessFloor} —`
-            : combat.multiRoom
-              ? `— Room ${combat.waveIdx + 1} of ${combat.encounter.waves.length} —`
-              : `— Wave ${combat.waveIdx + 1} of ${combat.encounter.waves.length} —`,
+          combat.overworldMode && combat.overworldStage && combat.overworldRegion
+            ? `${combat.overworldRegion.icon} ${combat.overworldStage.name} — ${combat.overworldRegion.shortName}`
+            : combat.encounter.isEndless
+              ? `— 🗼 SPIRE FLOOR ${combat.endlessFloor} —`
+              : combat.multiRoom
+                ? `— Room ${combat.waveIdx + 1} of ${combat.encounter.waves.length} —`
+                : `— Wave ${combat.waveIdx + 1} of ${combat.encounter.waves.length} —`,
           this.w / 2,
           118
         );
@@ -5053,26 +4340,1022 @@
         ctx.restore();
       };
 
+      const stageW = combat.stageWidth || this.w;
+      const stageH = combat.stageHeight || this.h;
+      const isOpenField = Boolean(combat.overworldMode && stageH > this.h);
+      const midX = Math.round(stageW / 2);
+      const midZ = Math.round(stageH / 2);
+
       if (eastEx) {
-        const g = ctx.createRadialGradient(eastEx.x, eastEx.z, 6, eastEx.x, eastEx.z, 54);
-        g.addColorStop(0, 'rgba(255, 240, 150, 0.78)');
-        g.addColorStop(0.6, 'rgba(114, 239, 221, 0.36)');
+        const eastUnlocked = eastEx.unlocked !== false;
+        const exX = eastEx.x || (stageW - 42);
+        const exZ = eastEx.z || (isOpenField ? midZ : 360);
+        const g = ctx.createRadialGradient(exX, exZ, 6, exX, exZ, 58);
+        g.addColorStop(0, eastUnlocked ? 'rgba(255, 240, 150, 0.78)' : 'rgba(180, 170, 160, 0.35)');
+        g.addColorStop(0.6, eastUnlocked ? 'rgba(114, 239, 221, 0.36)' : 'rgba(120, 110, 105, 0.16)');
         g.addColorStop(1, 'rgba(114, 239, 221, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.ellipse(eastEx.x, eastEx.z, 46, 26, 0, 0, Math.PI * 2);
+        ctx.ellipse(exX, exZ, 48, 28, 0, 0, Math.PI * 2);
         ctx.fill();
-        drawBadge(this.w - 84 + pulse * 6, 246, 'GO  ▶▶', eastEx.label, '#ffe066', true);
+        drawBadge(
+          stageW - 90 + (eastUnlocked ? pulse * 6 : 0),
+          isOpenField ? exZ - 64 : 246,
+          eastUnlocked ? (combat.overworldMode ? 'EAST ▶▶' : 'GO  ▶▶') : '🔒 EAST',
+          eastEx.label,
+          eastEx.regionColor || '#ffe066',
+          eastUnlocked
+        );
       }
       if (exits.north) {
-        drawBadge(480, 224 + pulse * 4, exits.north.unlocked ? '▲ NORTH' : '🔒 NORTH', exits.north.label, '#ffe066', exits.north.unlocked);
+        const nx = exits.north.x || midX;
+        const nz = exits.north.z || 156;
+        if (isOpenField && exits.north.unlocked) {
+          const g = ctx.createRadialGradient(nx, nz, 6, nx, nz, 54);
+          g.addColorStop(0, 'rgba(255, 240, 150, 0.72)');
+          g.addColorStop(1, 'rgba(255, 240, 150, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.ellipse(nx, nz, 52, 24, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        drawBadge(nx, isOpenField ? nz - 34 + (exits.north.unlocked ? pulse * 4 : 0) : 224 + (exits.north.unlocked ? pulse * 4 : 0), exits.north.unlocked ? '▲ NORTH' : '🔒 NORTH', exits.north.label, exits.north.regionColor || '#ffe066', exits.north.unlocked);
       }
       if (exits.west) {
-        drawBadge(86 - pulse * 6, 246, exits.west.unlocked ? '◀◀ WEST' : '🔒 WEST', exits.west.label, '#72efdd', exits.west.unlocked);
+        const westUnlocked = exits.west.unlocked !== false;
+        const wx = exits.west.x || 76;
+        const wz = exits.west.z || (isOpenField ? midZ : 360);
+        if (combat.overworldMode && westUnlocked) {
+          const g = ctx.createRadialGradient(wx, wz, 6, wx, wz, 54);
+          g.addColorStop(0, 'rgba(114, 239, 221, 0.68)');
+          g.addColorStop(1, 'rgba(114, 239, 221, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.ellipse(wx, wz, 46, 26, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        drawBadge(92 - (westUnlocked ? pulse * 6 : 0), isOpenField ? wz - 64 : 246, westUnlocked ? '◀◀ WEST' : '🔒 WEST', exits.west.label, exits.west.regionColor || '#72efdd', westUnlocked);
       }
       if (exits.south) {
-        drawBadge(480, this.h - 76 - pulse * 4, '▼ SOUTH', exits.south.label, '#ffe066', true);
+        const southUnlocked = exits.south.unlocked !== false;
+        const sx = exits.south.x || midX;
+        const sz = exits.south.z || (stageH - 84);
+        if (isOpenField && southUnlocked) {
+          const g = ctx.createRadialGradient(sx, sz, 6, sx, sz, 54);
+          g.addColorStop(0, 'rgba(255, 240, 150, 0.72)');
+          g.addColorStop(1, 'rgba(255, 240, 150, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.ellipse(sx, sz, 52, 24, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        drawBadge(sx, isOpenField ? sz - 42 - (southUnlocked ? pulse * 4 : 0) : this.h - 76 - (southUnlocked ? pulse * 4 : 0), southUnlocked ? '▼ SOUTH' : '🔒 SOUTH', exits.south.label, exits.south.regionColor || '#ffe066', southUnlocked);
       }
+    }
+
+    /** Expansive 2.5D Open Field: Hand-Painted Watercolor Biome Terrain, Northern Vista & Crossroads */
+    _drawOpenFieldTerrain(ctx, combat, stageW, stageH, camX, camY, bgImg) {
+      const regId = (combat.overworldRegion && combat.overworldRegion.id) || 'emerald_vale';
+      const themes = {
+        emerald_vale:        { baseA: '#8ec07c', baseB: '#6da362', wash: '#b5d99c', road: '#d9be8b', roadEdge: '#a98956', plaza: '#e6d3a7', pool: '#6ec4c7', poolRim: '#a9e3d8' },
+        ember_wastes:        { baseA: '#d99a6c', baseB: '#b86b45', wash: '#ecc28b', road: '#c89b6e', roadEdge: '#8f5936', plaza: '#deb788', pool: '#f76707', poolRim: '#ffd43b' },
+        sunken_coast:        { baseA: '#78b7b0', baseB: '#4e8e94', wash: '#a8d8cc', road: '#e2d0a2', roadEdge: '#ad9462', plaza: '#eadcb6', pool: '#38a3b8', poolRim: '#b2f2ef' },
+        frostbound_peaks:    { baseA: '#cfe3f5', baseB: '#9ebdd9', wash: '#eaf4fc', road: '#c4cdd6', roadEdge: '#8496a8', plaza: '#dde6ef', pool: '#74c0fc', poolRim: '#e7f5ff' },
+        shadowed_depths:     { baseA: '#6c5a82', baseB: '#483a5e', wash: '#8a74a8', road: '#8c7e96', roadEdge: '#554761', plaza: '#a697b3', pool: '#5f3dc4', poolRim: '#b197fc' },
+        starlight_sanctuary: { baseA: '#e6d49c', baseB: '#bfa66b', wash: '#f8ecc0', road: '#f7edd2', roadEdge: '#c8a65a', plaza: '#fff6db', pool: '#ffe066', poolRim: '#fff9db' },
+        amber_savanna:       { baseA: '#dfb35c', baseB: '#bc8635', wash: '#f2d488', road: '#c9975a', roadEdge: '#8f602e', plaza: '#e8c487', pool: '#4dabf7', poolRim: '#d0ebff' },
+        jade_archipelago:    { baseA: '#54b89c', baseB: '#2e887a', wash: '#8fdcc6', road: '#dfc994', roadEdge: '#9e8452', plaza: '#ead9ae', pool: '#15aabf', poolRim: '#99e9f2' },
+        skyborne_archipelago:{ baseA: '#a8d5f2', baseB: '#73b0dc', wash: '#e4f4ff', road: '#f4efe2', roadEdge: '#b8b09c', plaza: '#fffaf0', pool: '#a5d8ff', poolRim: '#ffffff' },
+        astral_expanse:      { baseA: '#58447e', baseB: '#332452', wash: '#7e63ad', road: '#9a84b8', roadEdge: '#563e78', plaza: '#b7a0d6', pool: '#ae3ec9', poolRim: '#eebefa' },
+        obsidian_caldera:    { baseA: '#634141', baseB: '#3d2224', wash: '#8c534c', road: '#755c58', roadEdge: '#402c2a', plaza: '#947670', pool: '#ff5722', poolRim: '#ffca28' },
+        crimson_autumnwood:  { baseA: '#d4824c', baseB: '#a8532a', wash: '#eba86e', road: '#e0c08d', roadEdge: '#9e723d', plaza: '#edd2a4', pool: '#4ea8de', poolRim: '#bde0fe' },
+        boreal_tundra:       { baseA: '#b8e1f0', baseB: '#7cb5d1', wash: '#dff5fc', road: '#d8e6ed', roadEdge: '#84a6b8', plaza: '#ecf6fa', pool: '#3bc9db', poolRim: '#e3fafc' },
+        mirage_wastes:       { baseA: '#e8c474', baseB: '#c99342', wash: '#f7dfa1', road: '#d9b066', roadEdge: '#9c7130', plaza: '#f0d295', pool: '#22b8cf', poolRim: '#c5f6fa' },
+        leviathan_abyss:     { baseA: '#3b739c', baseB: '#1c446b', wash: '#609cc4', road: '#8cb3c9', roadEdge: '#4a6e85', plaza: '#a8cadb', pool: '#12b886', poolRim: '#96f2d7' },
+        lunaria_isles:       { baseA: '#5f558c', baseB: '#3b3363', wash: '#867cb8', road: '#c8c4dc', roadEdge: '#7b7499', plaza: '#dedbf0', pool: '#748ffc', poolRim: '#dbe4ff' },
+      };
+      const th = themes[regId] || themes.emerald_vale;
+      const midX = Math.round(stageW / 2);
+      const midZ = Math.round(stageH / 2);
+
+      ctx.save();
+      // 1. Base sprawling watercolor field gradient
+      const fieldGrad = ctx.createLinearGradient(0, 120, 0, stageH);
+      fieldGrad.addColorStop(0, th.wash);
+      fieldGrad.addColorStop(0.45, th.baseA);
+      fieldGrad.addColorStop(1, th.baseB);
+      ctx.fillStyle = fieldGrad;
+      ctx.fillRect(0, 0, stageW, stageH);
+
+      // 2. Soft organic watercolor terrain pigment blooms across the visible viewport
+      const step = 320;
+      const x0 = Math.max(0, Math.floor(camX / step) * step - step);
+      const x1 = Math.min(stageW, camX + this.w + step);
+      const y0 = Math.max(160, Math.floor(camY / step) * step - step);
+      const y1 = Math.min(stageH, camY + this.h + step);
+      for (let gx = x0; gx <= x1; gx += step) {
+        for (let gy = y0; gy <= y1; gy += step) {
+          const h = ((gx * 73 + gy * 137) % 100) / 100;
+          ctx.fillStyle = h > 0.5 ? `${th.wash}44` : `${th.baseB}38`;
+          ctx.beginPath();
+          ctx.ellipse(gx + h * 90, gy + (1 - h) * 70, 130 + h * 50, 75 + h * 35, (h - 0.5) * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 2b. Natural off-road Biome Lagoons / Lava Fissures / Star-Glass Pools on huge 6400x3840 open fields!
+      if (stageW >= 4800 && th.pool) {
+        const pools = [
+          { px: Math.round(stageW * 0.23), pz: Math.round(stageH * 0.26), rx: 220, ry: 96 },
+          { px: Math.round(stageW * 0.77), pz: Math.round(stageH * 0.74), rx: 240, ry: 105 },
+        ];
+        const rip = Math.sin((combat.time || 0) * 2.4) * 6;
+        for (const pl of pools) {
+          if (pl.px + pl.rx < camX - 40 || pl.px - pl.rx > camX + this.w + 40 || pl.pz + pl.ry < camY - 40 || pl.pz - pl.ry > camY + this.h + 40) continue;
+          ctx.fillStyle = `${th.poolRim}88`;
+          ctx.beginPath(); ctx.ellipse(pl.px, pl.pz, pl.rx + 18, pl.ry + 12, 0.08, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = `${th.pool}aa`;
+          ctx.beginPath(); ctx.ellipse(pl.px, pl.pz, pl.rx, pl.ry, 0.08, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = `${th.poolRim}aa`;
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(pl.px, pl.pz, pl.rx * 0.55 + rip, pl.ry * 0.45 + rip * 0.4, 0.08, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+
+      // 3. Northern Scenic Painted Horizon Vista (seamless mirrored art feathered into the meadow!)
+      if (bgImg && camY < 340) {
+        const vistaH = 260;
+        const bgScroll = camX * 0.45;
+        const firstTile = Math.floor(bgScroll / this.w);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, stageW, vistaH);
+        ctx.clip();
+        for (let ti = firstTile; ti <= firstTile + 2; ti++) {
+          const tx = camX + ti * this.w - bgScroll;
+          ctx.save();
+          if (Math.abs(ti) % 2 === 1) {
+            ctx.translate(tx + this.w, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(bgImg, 0, 0, this.w, vistaH);
+          } else {
+            ctx.drawImage(bgImg, tx, 0, this.w, vistaH);
+          }
+          ctx.restore();
+        }
+        const fade = ctx.createLinearGradient(0, vistaH - 110, 0, vistaH);
+        fade.addColorStop(0, 'rgba(0,0,0,0)');
+        fade.addColorStop(1, th.wash);
+        ctx.fillStyle = fade;
+        ctx.fillRect(0, vistaH - 110, stageW, 110);
+        ctx.restore();
+      }
+
+      // 4. Winding Storybook Crossroads leading cleanly to every active N/S/E/W exit
+      const exits = combat.roomExits || {};
+      const drawRoad = (xA, yA, xB, yB) => {
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = th.roadEdge;
+        ctx.lineWidth = 104;
+        ctx.beginPath();
+        ctx.moveTo(xA, yA);
+        ctx.lineTo(xB, yB);
+        ctx.stroke();
+        ctx.strokeStyle = th.road;
+        ctx.lineWidth = 86;
+        ctx.beginPath();
+        ctx.moveTo(xA, yA);
+        ctx.lineTo(xB, yB);
+        ctx.stroke();
+      };
+      if (exits.west)  drawRoad(40, midZ, midX, midZ);
+      if (exits.east)  drawRoad(midX, midZ, stageW - 40, midZ);
+      if (exits.north) drawRoad(midX, 130, midX, midZ);
+      if (exits.south) drawRoad(midX, midZ, midX, stageH - 50);
+
+      // Stepping stones along the active roads
+      ctx.fillStyle = 'rgba(255, 248, 224, 0.38)';
+      if (exits.west || exits.east) {
+        const rxStart = exits.west ? 140 : midX;
+        const rxEnd = exits.east ? stageW - 140 : midX;
+        for (let sx = rxStart; sx <= rxEnd; sx += 110) {
+          ctx.beginPath();
+          ctx.ellipse(sx, midZ + ((sx % 220 === 0) ? -10 : 10), 16, 7, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      if (exits.north || exits.south) {
+        const rzStart = exits.north ? 210 : midZ;
+        const rzEnd = exits.south ? stageH - 130 : midZ;
+        for (let sz = rzStart; sz <= rzEnd; sz += 95) {
+          ctx.beginPath();
+          ctx.ellipse(midX + ((sz % 190 === 0) ? -12 : 12), sz, 15, 7, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 5. Central Stone Courtyard / Crossroads Plaza
+      ctx.fillStyle = th.roadEdge;
+      ctx.beginPath();
+      ctx.ellipse(midX, midZ, 156, 94, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = th.plaza;
+      ctx.beginPath();
+      ctx.ellipse(midX, midZ, 142, 84, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 248, 220, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.ellipse(midX, midZ, 122, 70, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Subtle 8-Spirit Ambient Tint over the field
+      if (combat.dominantSpiritMeta && combat.dominantSpiritMeta.ambientTint) {
+        ctx.fillStyle = combat.dominantSpiritMeta.ambientTint;
+        ctx.fillRect(camX, camY, this.w, this.h);
+      }
+      ctx.restore();
+    }
+
+    /** Depth-Sorted 2.5D Open-Field Watercolor Scenery (Trees, Pines, Palms, Crystals, Ruins, Lanterns) */
+    _drawWorldSceneryProp(ctx, sc, combat) {
+      const s = sc.scale || 1;
+      const sway = Math.sin((combat.time || 0) * 1.8 + sc.x * 0.02) * 2.5;
+      ctx.save();
+      ctx.translate(sc.x, sc.z);
+      ctx.scale(s * (sc.flip || 1), s);
+
+      // Soft ground shadow
+      ctx.fillStyle = 'rgba(30, 20, 12, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(0, 4, sc.kind === 'flower' ? 12 : 24, sc.kind === 'flower' ? 5 : 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (sc.kind === 'tree') {
+        ctx.fillStyle = '#6e4728';
+        ctx.fillRect(-7, -42, 14, 44);
+        ctx.fillStyle = '#3f784c';
+        ctx.beginPath(); ctx.arc(sway * 0.5, -62, 34, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#5da167';
+        ctx.beginPath(); ctx.arc(-14 + sway, -54, 24, 0, Math.PI * 2); ctx.arc(16 + sway, -52, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#92cf82';
+        ctx.beginPath(); ctx.arc(-4 + sway, -70, 18, 0, Math.PI * 2); ctx.fill();
+      } else if (sc.kind === 'pine') {
+        ctx.fillStyle = '#5c3f28';
+        ctx.fillRect(-5, -24, 10, 26);
+        const tiers = [[-22, 30, '#3e6d6c'], [-44, 24, '#4e8583'], [-64, 18, '#d9eefc']];
+        for (const [ty, rad, col] of tiers) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(sway * 0.4, ty - 24);
+          ctx.lineTo(-rad, ty + 6);
+          ctx.lineTo(rad, ty + 6);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (sc.kind === 'palm') {
+        ctx.strokeStyle = '#8b5e34';
+        ctx.lineWidth = 9;
+        ctx.beginPath(); ctx.moveTo(0, 2); ctx.quadraticCurveTo(10, -34, 4 + sway, -68); ctx.stroke();
+        ctx.fillStyle = '#4f9a5b';
+        for (const ang of [-2.4, -1.6, -0.8, -0.1, 0.5]) {
+          ctx.save();
+          ctx.translate(4 + sway, -68);
+          ctx.rotate(ang);
+          ctx.beginPath(); ctx.ellipse(22, 0, 24, 7, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      } else if (sc.kind === 'dead_tree') {
+        ctx.strokeStyle = '#3c2e47';
+        ctx.lineWidth = 8;
+        ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(-2, -52); ctx.stroke();
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-2, -32); ctx.lineTo(-24, -56);
+        ctx.moveTo(-2, -40); ctx.lineTo(22, -64);
+        ctx.moveTo(-2, -50); ctx.lineTo(-10, -74);
+        ctx.stroke();
+      } else if (sc.kind === 'crystal') {
+        ctx.fillStyle = '#72efdd';
+        ctx.strokeStyle = '#2d6a7a';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, -54); ctx.lineTo(14, -14); ctx.lineTo(8, 2); ctx.lineTo(-10, 2); ctx.lineTo(-15, -18); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath(); ctx.moveTo(0, -50); ctx.lineTo(5, -16); ctx.lineTo(-3, -10); ctx.closePath(); ctx.fill();
+      } else if (sc.kind === 'pillar') {
+        ctx.fillStyle = '#cbbba0';
+        ctx.strokeStyle = '#6c5d49';
+        ctx.lineWidth = 2;
+        ctx.fillRect(-13, -54, 26, 56);
+        ctx.strokeRect(-13, -54, 26, 56);
+        ctx.fillStyle = '#dfd2ba';
+        ctx.fillRect(-17, -60, 34, 9);
+        ctx.strokeRect(-17, -60, 34, 9);
+      } else if (sc.kind === 'cactus') {
+        ctx.fillStyle = '#538d4e';
+        ctx.strokeStyle = '#2f522b';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(-8, -54, 16, 56, 7); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(-22, -38, 14, 10, 4); ctx.roundRect(-22, -48, 9, 18, 4); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(8, -32, 14, 10, 4); ctx.roundRect(13, -44, 9, 20, 4); ctx.fill();
+      } else if (sc.kind === 'lantern' || sc.kind === 'brazier') {
+        ctx.fillStyle = '#543c28';
+        ctx.fillRect(-3, -42, 6, 44);
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath(); ctx.arc(0, -45, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255, 224, 102, 0.25)';
+        ctx.beginPath(); ctx.arc(0, -45, 18, 0, Math.PI * 2); ctx.fill();
+      } else if (sc.kind === 'bush' || sc.kind === 'coral') {
+        ctx.fillStyle = sc.kind === 'coral' ? '#e76f51' : '#538d58';
+        ctx.beginPath(); ctx.arc(-10, -10, 14, 0, Math.PI * 2); ctx.arc(10, -10, 13, 0, Math.PI * 2); ctx.arc(0, -18, 15, 0, Math.PI * 2); ctx.fill();
+      } else if (sc.kind === 'acacia') {
+        // Flat-topped Sunspire Savanna acacia tree
+        ctx.strokeStyle = '#6f4a24';
+        ctx.lineWidth = 8;
+        ctx.beginPath(); ctx.moveTo(0, 2); ctx.quadraticCurveTo(-6, -24, 2, -48); ctx.stroke();
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, -34); ctx.lineTo(-22, -52);
+        ctx.moveTo(2, -38); ctx.lineTo(24, -52);
+        ctx.stroke();
+        ctx.fillStyle = '#5c7e32';
+        ctx.beginPath(); ctx.ellipse(sway * 0.4, -56, 40, 11, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#8aa844';
+        ctx.beginPath(); ctx.ellipse(-10 + sway * 0.5, -60, 24, 8, 0, 0, Math.PI * 2); ctx.ellipse(14 + sway * 0.5, -59, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
+      } else if (sc.kind === 'bamboo') {
+        // Jade Archipelago swaying emerald bamboo cluster
+        for (const [bx, bh] of [[-9, 64], [0, 76], [9, 58]]) {
+          ctx.strokeStyle = '#2d8a68';
+          ctx.lineWidth = 4.5;
+          ctx.beginPath(); ctx.moveTo(bx, 2); ctx.quadraticCurveTo(bx + sway * 0.4, -bh * 0.5, bx + sway, -bh); ctx.stroke();
+          ctx.fillStyle = '#70d6a3';
+          ctx.beginPath(); ctx.ellipse(bx + sway + 8, -bh + 6, 10, 3.5, 0.3, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(bx + sway - 8, -bh + 14, 9, 3.2, -0.35, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (sc.kind === 'windmill') {
+        // Skyborne Highlands marble & brass wind-vane tower
+        ctx.fillStyle = '#ece6d8';
+        ctx.strokeStyle = '#787062';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(-11, 2); ctx.lineTo(-7, -56); ctx.lineTo(7, -56); ctx.lineTo(11, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#4ea8de';
+        ctx.beginPath(); ctx.arc(0, -56, 9, Math.PI, 0); ctx.fill();
+        const spin = (combat.time || 0) * 1.4 + sc.x * 0.01;
+        ctx.save();
+        ctx.translate(0, -52);
+        ctx.rotate(spin);
+        ctx.strokeStyle = '#c8963e';
+        ctx.lineWidth = 2.5;
+        for (let b = 0; b < 4; b++) {
+          ctx.rotate(Math.PI / 2);
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -24); ctx.stroke();
+          ctx.fillStyle = 'rgba(255, 250, 232, 0.85)';
+          ctx.fillRect(2, -22, 6, 16);
+        }
+        ctx.restore();
+      } else if (sc.kind === 'monolith') {
+        // Astral Rift floating star-obsidian monolith shard
+        const hover = Math.sin((combat.time || 0) * 2.4 + sc.x * 0.03) * 4;
+        ctx.fillStyle = '#2a1b45';
+        ctx.strokeStyle = '#c77dff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -68 + hover);
+        ctx.lineTo(13, -36 + hover);
+        ctx.lineTo(8, -8 + hover);
+        ctx.lineTo(-8, -8 + hover);
+        ctx.lineTo(-13, -36 + hover);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#e0aaff';
+        ctx.beginPath(); ctx.arc(0, -38 + hover, 4, 0, Math.PI * 2); ctx.fill();
+      } else if (sc.kind === 'lava_spire') {
+        // Obsidian Caldera jagged basalt spire with molten fissures
+        ctx.fillStyle = '#2b1e24';
+        ctx.strokeStyle = '#140c10';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-18, 2); ctx.lineTo(-9, -46); ctx.lineTo(0, -76); ctx.lineTo(12, -42); ctx.lineTo(19, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#ff6b35';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(-2, -62); ctx.lineTo(3, -34); ctx.lineTo(-4, -10); ctx.stroke();
+      } else if (sc.kind === 'maple_tree') {
+        // Crimson Autumnwood fiery scarlet & gold maple tree
+        ctx.fillStyle = '#5e3a22';
+        ctx.fillRect(-6, -42, 12, 44);
+        ctx.fillStyle = '#c92a2a';
+        ctx.beginPath(); ctx.arc(sway * 0.5, -62, 33, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e8590c';
+        ctx.beginPath(); ctx.arc(-15 + sway, -54, 22, 0, Math.PI * 2); ctx.arc(16 + sway, -52, 21, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fcc419';
+        ctx.beginPath(); ctx.arc(-2 + sway, -70, 15, 0, Math.PI * 2); ctx.fill();
+      } else if (sc.kind === 'ice_arch') {
+        // Boreal Tundra glacial crystal arch
+        ctx.strokeStyle = '#74c0fc';
+        ctx.lineWidth = 10;
+        ctx.beginPath(); ctx.arc(0, -4, 30, Math.PI, 0); ctx.stroke();
+        ctx.strokeStyle = '#e7f5ff';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(0, -5, 30, Math.PI * 1.1, -0.1); ctx.stroke();
+      } else if (sc.kind === 'pyramid') {
+        // Mirage Wastes stepped golden sandstone pyramid ruin
+        ctx.fillStyle = '#d9a05b';
+        ctx.strokeStyle = '#7a5020';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(-30, 2); ctx.lineTo(0, -52); ctx.lineTo(30, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f2c97d';
+        ctx.beginPath(); ctx.moveTo(-28, 1); ctx.lineTo(0, -50); ctx.lineTo(3, 1); ctx.closePath(); ctx.fill();
+      } else if (sc.kind === 'kelp_pillar') {
+        // Leviathan Abyss swaying bioluminescent deep-sea kelp fronds
+        for (const [kx, kh] of [[-10, 62], [0, 74], [10, 56]]) {
+          ctx.strokeStyle = '#0ca678';
+          ctx.lineWidth = 6;
+          ctx.beginPath(); ctx.moveTo(kx, 2); ctx.quadraticCurveTo(kx + sway * 1.2, -kh * 0.5, kx - sway, -kh); ctx.stroke();
+          ctx.fillStyle = '#63e6be';
+          ctx.beginPath(); ctx.arc(kx - sway, -kh, 4.5, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (sc.kind === 'moon_arch') {
+        // Lunaria Isles silver crescent moonstone arch with glowing lunar orb
+        ctx.strokeStyle = '#c5c9e8';
+        ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.arc(0, -14, 28, Math.PI * 0.95, 0.05); ctx.stroke();
+        ctx.fillStyle = '#dbe4ff';
+        ctx.beginPath(); ctx.arc(0, -34 + Math.sin((combat.time || 0) * 3) * 3, 7, 0, Math.PI * 2); ctx.fill();
+      } else if (sc.kind === 'flower') {
+        const cols = ['#ffd166', '#ff8fa3', '#fff5dc'];
+        for (let i = 0; i < 3; i++) {
+          ctx.fillStyle = cols[i];
+          ctx.beginPath(); ctx.arc(-8 + i * 8, -7 - (i % 2) * 5, 4.5, 0, Math.PI * 2); ctx.fill();
+        }
+      } else {
+        // Watercolor boulder / rock
+        ctx.fillStyle = '#8b8378';
+        ctx.strokeStyle = '#4e473f';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(0, -9, 22, 14, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    /** Expansive 2.5D Continent: Subtle Watercolor Trail Stones & Mile-Markers across Wide Scrolling Stages */
+    _drawOverworldRoadMarkers(ctx, combat, stageW) {
+      ctx.save();
+      // Soft hand-painted trail wash along the walkable Z lane
+      const roadGrad = ctx.createLinearGradient(0, 290, 0, 444);
+      roadGrad.addColorStop(0, 'rgba(247, 232, 194, 0.04)');
+      roadGrad.addColorStop(0.5, 'rgba(242, 220, 170, 0.14)');
+      roadGrad.addColorStop(1, 'rgba(72, 48, 24, 0.08)');
+      ctx.fillStyle = roadGrad;
+      ctx.fillRect(0, 290, stageW, 154);
+
+      // Stepping stones & wooden lantern posts every 360px so scrolling speed is vivid
+      for (let mx = 180; mx < stageW - 120; mx += 360) {
+        ctx.fillStyle = 'rgba(255, 245, 215, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(mx, 368, 26, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(92, 62, 34, 0.35)';
+        ctx.fillRect(mx - 2, 262, 4, 24);
+        ctx.fillStyle = 'rgba(255, 228, 130, 0.65)';
+        ctx.beginPath();
+        ctx.arc(mx, 260, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    /** Expansive 2.5D Continent: Wooden Signposts, Traveler's Campfire & Glowing Dungeon Gate / Home Doorway */
+    _drawOverworldLandmarks(ctx, combat) {
+      const pulse = 0.5 + 0.5 * Math.sin((combat.time || 0) * 4.5);
+      const stageW = combat.stageWidth || this.w;
+
+      // 1. Wooden Trail Signposts along the road
+      const signs = (combat.worldSignposts && combat.worldSignposts.length > 0)
+        ? combat.worldSignposts
+        : (combat.worldSignpost ? [combat.worldSignpost] : []);
+      for (const sign of signs) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(32, 20, 12, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(sign.x, sign.z + 4, 18, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#6b4423';
+        ctx.fillRect(sign.x - 4, sign.z - 42, 8, 44);
+        ctx.fillStyle = '#a8703b';
+        ctx.strokeStyle = '#3b2412';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(sign.x - 24, sign.z - 46, 48, 22, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff5dc';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🪧', sign.x, sign.z - 31);
+
+        if (sign.near) {
+          ctx.font = 'bold 10.5px Georgia, serif';
+          const tw = Math.min(460, Math.max(200, ctx.measureText(sign.text).width + 26));
+          const bx = Math.max(16, Math.min(stageW - tw - 16, sign.x - tw / 2));
+          const by = sign.z - 84;
+          ctx.fillStyle = 'rgba(255, 250, 234, 0.96)';
+          ctx.strokeStyle = '#c8963e';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, tw, 28, 8);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#33251a';
+          ctx.textAlign = 'center';
+          ctx.fillText(sign.text, bx + tw / 2, by + 18, tw - 16);
+        }
+        ctx.restore();
+      }
+
+      // 2. Traveler's Campfire OR Grand Glowing Dungeon Gate / Home Treehouse Archway
+      const pt = combat.interactPortal;
+      if (pt) {
+        ctx.save();
+        if (pt.kind === 'obelisk') {
+          const lev = Math.sin((combat.time || 0) * 3.5) * 6;
+          const col = pt.color || '#72efdd';
+          const og = ctx.createRadialGradient(pt.x, pt.z - 22, 6, pt.x, pt.z - 22, 74 + pulse * 14);
+          og.addColorStop(0, 'rgba(255, 252, 224, 0.72)');
+          og.addColorStop(0.55, `${col}44`);
+          og.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = og;
+          ctx.beginPath();
+          ctx.ellipse(pt.x, pt.z, 62 + pulse * 8, 22 + pulse * 3, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Stone pedestal & levitating crystal Mana Obelisk
+          ctx.fillStyle = '#5c4b3b';
+          ctx.strokeStyle = '#24180e';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(pt.x, pt.z, 28, 10, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(pt.x, pt.z - 72 + lev);
+          ctx.lineTo(pt.x + 15, pt.z - 38 + lev);
+          ctx.lineTo(pt.x, pt.z - 12 + lev);
+          ctx.lineTo(pt.x - 15, pt.z - 38 + lev);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          const labelW = 248;
+          const ly = pt.z - 108 - (pt.near ? pulse * 3 : 0);
+          ctx.fillStyle = pt.near ? 'rgba(20, 44, 48, 0.94)' : 'rgba(26, 30, 42, 0.84)';
+          ctx.strokeStyle = pt.near ? '#ffe066' : col;
+          ctx.lineWidth = pt.near ? 2.2 : 1.5;
+          ctx.beginPath();
+          ctx.roundRect(pt.x - labelW / 2, ly, labelW, 38, 10);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffe8a3';
+          ctx.font = 'bold 11px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`✨ ${pt.title}`, pt.x, ly + 15);
+          ctx.fillStyle = pt.near ? '#72efdd' : '#e6dcc5';
+          ctx.font = 'bold 9px sans-serif';
+          ctx.fillText(pt.near ? '[E] / [A] / [RB] → Claim Full Heal +60g!' : pt.subtitle, pt.x, ly + 30);
+          ctx.restore();
+          return;
+        }
+        if (pt.kind === 'outpost') {
+          const col = pt.color || '#f4a261';
+          const og = ctx.createRadialGradient(pt.x, pt.z - 12, 8, pt.x, pt.z - 12, 78 + pulse * 10);
+          og.addColorStop(0, 'rgba(255, 240, 180, 0.7)');
+          og.addColorStop(0.55, `${col}3d`);
+          og.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = og;
+          ctx.beginPath();
+          ctx.ellipse(pt.x, pt.z, 72 + pulse * 6, 26, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Storybook Frontier Pavilion Tent
+          ctx.fillStyle = '#fff5dc';
+          ctx.strokeStyle = '#4a2e16';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(pt.x - 42, pt.z + 2);
+          ctx.lineTo(pt.x - 36, pt.z - 36);
+          ctx.lineTo(pt.x, pt.z - 64);
+          ctx.lineTo(pt.x + 36, pt.z - 36);
+          ctx.lineTo(pt.x + 42, pt.z + 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Colored striped awning triangles
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(pt.x, pt.z - 64);
+          ctx.lineTo(pt.x - 18, pt.z - 34);
+          ctx.lineTo(pt.x + 18, pt.z - 34);
+          ctx.closePath();
+          ctx.fill();
+          // Warm doorway
+          ctx.fillStyle = '#3b2412';
+          ctx.beginPath();
+          ctx.roundRect(pt.x - 12, pt.z - 26, 24, 28, [10, 10, 0, 0]);
+          ctx.fill();
+          // Pennant flag on roof
+          ctx.strokeStyle = '#5c3b1e';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.moveTo(pt.x, pt.z - 64); ctx.lineTo(pt.x, pt.z - 82); ctx.stroke();
+          ctx.fillStyle = '#ffe066';
+          ctx.beginPath(); ctx.moveTo(pt.x, pt.z - 82); ctx.lineTo(pt.x + 18, pt.z - 76); ctx.lineTo(pt.x, pt.z - 70); ctx.closePath(); ctx.fill();
+
+          const labelW = 258;
+          const ly = pt.z - 122 - (pt.near ? pulse * 3 : 0);
+          ctx.fillStyle = pt.near ? 'rgba(46, 30, 14, 0.95)' : 'rgba(34, 24, 16, 0.84)';
+          ctx.strokeStyle = pt.near ? '#ffe066' : col;
+          ctx.lineWidth = pt.near ? 2.2 : 1.5;
+          ctx.beginPath();
+          ctx.roundRect(pt.x - labelW / 2, ly, labelW, 38, 10);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffe8a3';
+          ctx.font = 'bold 11px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`⛺ ${pt.title}`, pt.x, ly + 15, labelW - 14);
+          ctx.fillStyle = pt.near ? '#72efdd' : '#e6dcc5';
+          ctx.font = 'bold 9px sans-serif';
+          ctx.fillText(pt.near ? '[E] / [A] / [RB] → Rest & Claim Supplies!' : pt.subtitle, pt.x, ly + 30, labelW - 14);
+          ctx.restore();
+          return;
+        }
+        if (pt.kind === 'vista') {
+          const col = '#4cc9f0';
+          const vg = ctx.createRadialGradient(pt.x, pt.z - 16, 6, pt.x, pt.z - 16, 76 + pulse * 14);
+          vg.addColorStop(0, 'rgba(165, 243, 252, 0.72)');
+          vg.addColorStop(0.55, 'rgba(76, 201, 240, 0.28)');
+          vg.addColorStop(1, 'rgba(76, 201, 240, 0)');
+          ctx.fillStyle = vg;
+          ctx.beginPath();
+          ctx.ellipse(pt.x, pt.z, 64 + pulse * 8, 22 + pulse * 3, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Stone Cartographer's Overlook Pedestal & Brass Spyglass
+          ctx.fillStyle = '#d5c7ad';
+          ctx.strokeStyle = '#4a3d2d';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(pt.x - 18, pt.z - 28, 36, 30, 5);
+          ctx.fill();
+          ctx.stroke();
+          // Brass spyglass pointing toward the horizon
+          ctx.strokeStyle = '#d9a441';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(pt.x - 14, pt.z - 36);
+          ctx.lineTo(pt.x + 20, pt.z - 54);
+          ctx.stroke();
+          ctx.fillStyle = '#a5f3fc';
+          ctx.beginPath(); ctx.arc(pt.x + 21, pt.z - 54, 5, 0, Math.PI * 2); ctx.fill();
+
+          const labelW = 262;
+          const ly = pt.z - 102 - (pt.near ? pulse * 3 : 0);
+          ctx.fillStyle = pt.near ? 'rgba(14, 38, 56, 0.95)' : 'rgba(22, 30, 46, 0.84)';
+          ctx.strokeStyle = pt.near ? '#ffe066' : col;
+          ctx.lineWidth = pt.near ? 2.2 : 1.5;
+          ctx.beginPath();
+          ctx.roundRect(pt.x - labelW / 2, ly, labelW, 38, 10);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#a5f3fc';
+          ctx.font = 'bold 11px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`🔭 ${pt.title}`, pt.x, ly + 15, labelW - 14);
+          ctx.fillStyle = pt.near ? '#ffe066' : '#e6dcc5';
+          ctx.font = 'bold 9px sans-serif';
+          ctx.fillText(pt.near ? '[E] / [A] / [RB] → Survey Horizon & Reveal Atlas!' : pt.subtitle, pt.x, ly + 30, labelW - 14);
+          ctx.restore();
+          return;
+        }
+        if (pt.kind === 'waygate') {
+          const rot = (combat.time || 0) * 1.8;
+          const wg = ctx.createRadialGradient(pt.x, pt.z - 26, 6, pt.x, pt.z - 26, 84 + pulse * 14);
+          wg.addColorStop(0, 'rgba(229, 219, 255, 0.85)');
+          wg.addColorStop(0.5, 'rgba(151, 117, 250, 0.42)');
+          wg.addColorStop(1, 'rgba(112, 72, 232, 0)');
+          ctx.fillStyle = wg;
+          ctx.beginPath(); ctx.ellipse(pt.x, pt.z, 72 + pulse * 8, 25 + pulse * 3, 0, 0, Math.PI * 2); ctx.fill();
+
+          // Ancient Stone & Swirling Arcane Warp Ring
+          ctx.strokeStyle = '#7950f2';
+          ctx.lineWidth = 6;
+          ctx.beginPath(); ctx.arc(pt.x, pt.z - 34, 34, 0, Math.PI * 2); ctx.stroke();
+          ctx.save();
+          ctx.translate(pt.x, pt.z - 34);
+          ctx.rotate(rot);
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+          ctx.fillStyle = 'rgba(177, 151, 252, 0.52)';
+          ctx.beginPath(); ctx.arc(pt.x, pt.z - 34, 21, 0, Math.PI * 2); ctx.fill();
+          ctx.font = '20px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('🌀', pt.x, pt.z - 27);
+
+          const labelW = 274;
+          const ly = pt.z - 114 - (pt.near ? pulse * 3 : 0);
+          ctx.fillStyle = pt.near ? 'rgba(34, 18, 66, 0.95)' : 'rgba(26, 18, 48, 0.85)';
+          ctx.strokeStyle = pt.near ? '#ffe066' : '#b197fc';
+          ctx.lineWidth = pt.near ? 2.4 : 1.6;
+          ctx.beginPath(); ctx.roundRect(pt.x - labelW / 2, ly, labelW, 38, 10); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#e5dbff';
+          ctx.font = 'bold 11px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`🌀 ${pt.title}`, pt.x, ly + 15, labelW - 14);
+          ctx.fillStyle = pt.near ? '#ffe066' : '#d0bfff';
+          ctx.font = 'bold 9px sans-serif';
+          ctx.fillText(pt.near ? '[E] / [A] / [RB] → Warp Across Fa\'Diel!' : pt.subtitle, pt.x, ly + 30, labelW - 14);
+          ctx.restore();
+          return;
+        }
+        if (pt.kind === 'campfire') {
+          const glow = ctx.createRadialGradient(pt.x, pt.z - 6, 6, pt.x, pt.z - 6, 74 + pulse * 14);
+          glow.addColorStop(0, 'rgba(255, 224, 102, 0.65)');
+          glow.addColorStop(0.5, 'rgba(255, 146, 43, 0.28)');
+          glow.addColorStop(1, 'rgba(255, 146, 43, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.ellipse(pt.x, pt.z, 68 + pulse * 10, 24 + pulse * 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Stone ring & crossed logs
+          ctx.fillStyle = '#5c4b3b';
+          for (let i = 0; i < 6; i++) {
+            const ang = (i / 6) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.ellipse(pt.x + Math.cos(ang) * 20, pt.z + Math.sin(ang) * 7, 6, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.strokeStyle = '#6b3e1e';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(pt.x - 14, pt.z + 2);
+          ctx.lineTo(pt.x + 14, pt.z - 6);
+          ctx.moveTo(pt.x + 14, pt.z + 2);
+          ctx.lineTo(pt.x - 14, pt.z - 6);
+          ctx.stroke();
+
+          // Flickering watercolor flame
+          const flick = Math.sin((combat.time || 0) * 14) * 3;
+          ctx.fillStyle = '#ff6b35';
+          ctx.beginPath();
+          ctx.moveTo(pt.x - 12, pt.z - 2);
+          ctx.quadraticCurveTo(pt.x + flick, pt.z - 34 - pulse * 6, pt.x + 12, pt.z - 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffe066';
+          ctx.beginPath();
+          ctx.moveTo(pt.x - 6, pt.z - 3);
+          ctx.quadraticCurveTo(pt.x - flick * 0.6, pt.z - 22 - pulse * 4, pt.x + 6, pt.z - 3);
+          ctx.fill();
+
+          const labelW = 236;
+          const ly = pt.z - 76 - (pt.near ? pulse * 3 : 0);
+          ctx.fillStyle = pt.near ? 'rgba(46, 30, 14, 0.94)' : 'rgba(34, 24, 16, 0.80)';
+          ctx.strokeStyle = pt.near ? '#ffe066' : '#ff922b';
+          ctx.lineWidth = pt.near ? 2.2 : 1.4;
+          ctx.beginPath();
+          ctx.roundRect(pt.x - labelW / 2, ly, labelW, 38, 10);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffe8a3';
+          ctx.font = 'bold 11px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('🔥 Traveler\'s Campfire', pt.x, ly + 15);
+          ctx.fillStyle = pt.near ? '#72efdd' : '#e6dcc5';
+          ctx.font = 'bold 9px sans-serif';
+          ctx.fillText(pt.near ? '[E] / [A] / [RB] → Rest & Heal (+40% HP)' : 'Warm Hearth · Stand near to Heal', pt.x, ly + 30);
+          ctx.restore();
+          return;
+        }
+
+        const col = pt.unlocked ? (pt.color || '#ffe066') : '#9aa0a6';
+        const rg = ctx.createRadialGradient(pt.x, pt.z, 8, pt.x, pt.z, 62 + pulse * 10);
+        rg.addColorStop(0, pt.unlocked ? 'rgba(255, 244, 178, 0.72)' : 'rgba(140, 140, 150, 0.35)');
+        rg.addColorStop(0.55, pt.unlocked ? `${col}55` : 'rgba(90, 90, 100, 0.16)');
+        rg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.ellipse(pt.x, pt.z, 60 + pulse * 8, 22 + pulse * 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = pt.unlocked ? col : '#7d8087';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.z - 22, 34, Math.PI, 0, false);
+        ctx.lineTo(pt.x + 34, pt.z + 2);
+        ctx.moveTo(pt.x - 34, pt.z - 22);
+        ctx.lineTo(pt.x - 34, pt.z + 2);
+        ctx.stroke();
+
+        ctx.fillStyle = pt.unlocked ? `${col}44` : 'rgba(40, 38, 46, 0.55)';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.z - 22, 29, Math.PI, 0, false);
+        ctx.lineTo(pt.x + 29, pt.z);
+        ctx.lineTo(pt.x - 29, pt.z);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.font = '22px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(pt.unlocked ? pt.icon : '🔒', pt.x, pt.z - 16);
+
+        const labelW = 246;
+        const ly = pt.z - 94 - (pt.near ? pulse * 4 : 0);
+        ctx.fillStyle = pt.near ? 'rgba(46, 30, 14, 0.94)' : 'rgba(34, 24, 16, 0.84)';
+        ctx.strokeStyle = pt.near ? '#ffe066' : col;
+        ctx.lineWidth = pt.near ? 2.4 : 1.6;
+        ctx.beginPath();
+        ctx.roundRect(pt.x - labelW / 2, ly, labelW, 40, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = pt.unlocked ? '#ffe8a3' : '#cfd4da';
+        ctx.font = 'bold 11.5px Georgia, serif';
+        const badgePrefix = pt.hasQuest ? '❗ ' : pt.cleared ? '★ ' : '';
+        ctx.fillText(`${badgePrefix}${pt.title}`, pt.x, ly + 16, labelW - 14);
+        ctx.fillStyle = pt.near && pt.unlocked ? '#72efdd' : '#e6dcc5';
+        ctx.font = 'bold 9.5px sans-serif';
+        ctx.fillText(
+          pt.near && pt.unlocked
+            ? (pt.kind === 'home'
+              ? '[E] / [A] / [RB] → Open Home Treehouse'
+              : pt.kind === 'boss_altar'
+                ? '[E] / [A] / [RB] → Fight Semi-Final Boss!'
+                : pt.kind === 'final_monument'
+                  ? '[E] / [A] / [RB] → Launch Grand Final Climax!'
+                  : '[E] / [A] / [RB] → Enter Dungeon!')
+            : pt.unlocked
+              ? `${pt.subtitle} · [E / RB]`
+              : pt.subtitle,
+          pt.x,
+          ly + 31,
+          labelW - 14
+        );
+        ctx.restore();
+      }
+    }
+
+    /** Expansive 2.5D Open Field: Live 2D Field Radar showing Hero (X,Z), Roads, Landmarks, Chests, Spirits & Wildlife */
+    _drawOverworldHorizonBar(ctx, combat) {
+      const stageW = combat.stageWidth || 2400;
+      const stageH = combat.stageHeight || 1440;
+      const boxW = 148;
+      const boxH = 82;
+      const bx = Math.round((this.w - boxW) / 2);
+      const by = 12;
+      const pad = 10;
+      const innerW = boxW - pad * 2;
+      const innerH = boxH - pad * 2 - 10;
+      const mapX = (wx) => bx + pad + Math.max(0, Math.min(1, wx / stageW)) * innerW;
+      const mapY = (wz) => by + 16 + Math.max(0, Math.min(1, wz / stageH)) * innerH;
+      const exits = combat.roomExits || {};
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(34, 24, 16, 0.84)';
+      ctx.strokeStyle = '#d9a441';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, boxW, boxH, 9);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffe8a3';
+      ctx.font = 'bold 8px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🧭 OPEN FIELD RADAR', bx + boxW / 2, by + 11);
+
+      // Roads to active N/S/E/W exits
+      const mx = mapX(stageW / 2);
+      const my = mapY(stageH / 2);
+      ctx.strokeStyle = 'rgba(232, 196, 116, 0.55)';
+      ctx.lineWidth = 2.5;
+      if (exits.west)  { ctx.beginPath(); ctx.moveTo(bx + pad, my); ctx.lineTo(mx, my); ctx.stroke(); }
+      if (exits.east)  { ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(bx + boxW - pad, my); ctx.stroke(); }
+      if (exits.north) { ctx.beginPath(); ctx.moveTo(mx, by + 16); ctx.lineTo(mx, my); ctx.stroke(); }
+      if (exits.south) { ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(mx, by + boxH - 6); ctx.stroke(); }
+
+      // Treasure chest & Mana Spirit pips
+      for (const ch of combat.treasureChests || []) {
+        ctx.fillStyle = '#ffd43b';
+        ctx.fillRect(mapX(ch.x) - 2.5, mapY(ch.z) - 2.5, 5, 5);
+      }
+      if (combat.manaSpirit && !combat.manaSpirit.charmed) {
+        ctx.fillStyle = '#a5f3fc';
+        ctx.beginPath(); ctx.arc(mapX(combat.manaSpirit.x), mapY(combat.manaSpirit.z), 2.8, 0, Math.PI * 2); ctx.fill();
+      }
+      // Roaming wildlife pips
+      ctx.fillStyle = '#ff6b6b';
+      for (const e of combat.enemies || []) {
+        if (e.hp <= 0) continue;
+        ctx.beginPath(); ctx.arc(mapX(e.x), mapY(e.z), 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+      // Center landmark (Dungeon Gate / Home / Campfire)
+      const pt = combat.interactPortal;
+      if (pt) {
+        ctx.fillStyle = pt.unlocked ? (pt.color || '#ffe066') : '#9aa0a6';
+        ctx.beginPath(); ctx.arc(mapX(pt.x), mapY(pt.z), 4.2, 0, Math.PI * 2); ctx.fill();
+      }
+      // Hero pulsing dot
+      const hx = mapX(combat.player.x || 0);
+      const hy = mapY(combat.player.z || 0);
+      ctx.fillStyle = '#72efdd';
+      ctx.strokeStyle = '#1f140c';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(hx, hy, 4.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    /** Colossal 2.5D Continent: Local 11x11 Neighborhood Minimap (Bottom-Right) */
+    _drawOverworldMinimap(ctx, combat) {
+      const mm = combat.overworldMinimap;
+      if (!mm || !Array.isArray(mm.nodes)) return;
+      const boxW = 180;
+      const boxH = 142;
+      const mx = this.w - boxW - 14;
+      const my = this.h - boxH - 12;
+      const cx = mx + boxW / 2;
+      const cy = my + boxH / 2 + 7;
+      const stepX = 14.2;
+      const stepY = 10.6;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(34, 24, 16, 0.86)';
+      ctx.strokeStyle = '#e8c474';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(mx, my, boxW, boxH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffe8a3';
+      ctx.font = 'bold 8.5px sans-serif';
+      ctx.fillText('🗺 WORLD 11×11 [M]', mx + 8, my + 13);
+
+      // Roads
+      for (const ed of mm.edges || []) {
+        ctx.strokeStyle = ed.unlocked ? 'rgba(232, 196, 116, 0.72)' : 'rgba(150, 140, 128, 0.35)';
+        ctx.lineWidth = ed.unlocked ? 1.5 : 1.0;
+        ctx.beginPath();
+        ctx.moveTo(cx + ed.x1 * stepX, cy + ed.y1 * stepY);
+        ctx.lineTo(cx + ed.x2 * stepX, cy + ed.y2 * stepY);
+        ctx.stroke();
+      }
+
+      // Nodes
+      for (const n of mm.nodes) {
+        const nx = cx + n.dx * stepX;
+        const ny = cy + n.dy * stepY;
+        const r = n.isCurrent ? 5.2 : n.kind === 'hub' || n.kind === 'final_monument' || n.kind === 'waygate' ? 4.8 : n.kind === 'land' || n.kind === 'boss_altar' || n.kind === 'outpost' ? 4.0 : n.kind === 'obelisk' || n.kind === 'vista' ? 3.5 : 2.3;
+        ctx.fillStyle = n.isCurrent
+          ? '#ffe066'
+          : n.kind === 'hub'
+            ? '#f8d97c'
+            : n.kind === 'final_monument'
+              ? '#ffd43b'
+              : n.kind === 'boss_altar'
+                ? '#ff6b35'
+                : n.kind === 'waygate'
+                  ? '#b197fc'
+                  : n.kind === 'outpost'
+                    ? '#f4a261'
+                    : n.kind === 'vista'
+                      ? '#4cc9f0'
+                      : n.kind === 'obelisk'
+                        ? '#72efdd'
+                        : n.kind === 'land'
+                          ? (n.gateOpen ? (n.cleared ? '#6ad191' : n.color) : '#7c756c')
+                          : (n.visited ? '#fff5dc' : n.walkable ? '#b5a58a' : '#5e564e');
+        ctx.strokeStyle = n.isCurrent ? '#ff595e' : '#24180e';
+        ctx.lineWidth = n.isCurrent ? 2 : 1;
+        ctx.beginPath();
+        ctx.arc(nx, ny, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (n.hasQuest) {
+          ctx.fillStyle = '#ff4d4d';
+          ctx.beginPath();
+          ctx.arc(nx + 5, ny - 5, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
     }
 
     /** Milestone 2: Surface Dominant 8-Spirit Mana & Distance Level visually on Overworld Grid Tiles */

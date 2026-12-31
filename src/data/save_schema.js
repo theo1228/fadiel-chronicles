@@ -89,6 +89,7 @@
       UlkanMines,
       GeoAcademy,
       NiccoloBazaar,
+      WorldContinent,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -830,6 +831,24 @@
           signetRanks: {},
           equippedSignetId: null,
           history: [],
+        };
+      }
+
+      // Expansive 2.5D Interconnected Continent World Travel backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (WorldContinent && typeof WorldContinent.ensureWorldTravelState === 'function') {
+        WorldContinent.ensureWorldTravelState(parsed);
+      } else if (!parsed.worldTravel || typeof parsed.worldTravel !== 'object') {
+        parsed.worldTravel = {
+          currentStageId: 'home_village_square',
+          visitedStages: ['home_village_square'],
+          lootedChests: [],
+          surveyedVistas: [],
+          claimedOutposts: [],
+          attunedWaygates: [],
+          lastChestRefreshDay: parsed.daysPassed || 0,
+          spawnX: 1900,
+          spawnZ: 1258,
+          totalTransitions: 0,
         };
       }
 

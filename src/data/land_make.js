@@ -260,6 +260,11 @@
       ? require('./niccolo_bazaar.js')
       : (root.LOM && root.LOM.NiccoloBazaar) || null;
 
+  const WorldContinent =
+    typeof module !== 'undefined' && module.exports
+      ? require('./world_continent.js')
+      : (root.LOM && root.LOM.WorldContinent) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -647,6 +652,18 @@
         signetRanks: {},
         equippedSignetId: null,
         history: [],
+      },
+      worldTravel: WorldContinent ? WorldContinent.createDefaultWorldTravelState() : {
+        currentStageId: 'home_village_square',
+        visitedStages: ['home_village_square'],
+        lootedChests: [],
+        surveyedVistas: [],
+        claimedOutposts: [],
+        attunedWaygates: [],
+        lastChestRefreshDay: 0,
+        spawnX: 1900,
+        spawnZ: 1258,
+        totalTransitions: 0,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -3758,9 +3775,45 @@
         UlkanMines,
         GeoAcademy,
         NiccoloBazaar,
+        WorldContinent,
       },
       options
     );
+  }
+
+  function syncContinentArtifacts(state) {
+    if (!WorldContinent || typeof WorldContinent.syncContinentArtifacts !== 'function') {
+      return { newlyManifested: [], newlyUnlockedRegions: [], unlockedQuests: [], unlockedResonances: [] };
+    }
+    return WorldContinent.syncContinentArtifacts(state, {
+      Schemas,
+      GRID_SIZE,
+      recalculateMana,
+      evaluateResonances,
+      evaluateQuests,
+      evaluateSecretEncounters,
+      WorldEvents,
+    });
+  }
+
+  function travelToWorldStage(state, stageId, fromDir) {
+    if (!WorldContinent) return { ok: false, reason: 'WorldContinent unavailable.' };
+    return WorldContinent.travelToStage(state, stageId, fromDir);
+  }
+
+  function fastTravelToWorldStage(state, stageId) {
+    if (!WorldContinent) return { ok: false, reason: 'WorldContinent unavailable.' };
+    return WorldContinent.fastTravelToStage(state, stageId);
+  }
+
+  function markTrailChestLooted(state, stageId) {
+    if (!WorldContinent) return;
+    WorldContinent.markTrailChestLooted(state, stageId);
+  }
+
+  function getContinentProgress(state) {
+    if (!WorldContinent) return null;
+    return WorldContinent.summarizeContinentProgress(state, { Schemas });
   }
 
   function completeComboTrial(state, trialId, clearTimeSec) {
@@ -5003,6 +5056,11 @@
     recalculateMana,
     evaluateQuests,
     placeArtifact,
+    syncContinentArtifacts,
+    travelToWorldStage,
+    fastTravelToWorldStage,
+    markTrailChestLooted,
+    getContinentProgress,
     getActiveQuestForLand,
     completeEncounter,
     restAtHome,

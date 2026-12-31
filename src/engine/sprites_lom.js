@@ -392,8 +392,10 @@
     const elId = heroState && heroState.weapon && heroState.weapon.infusedElement;
     const elColor = getElementColor(elId);
 
-    // Expressive silhouette watercolor afterimages (replaces flat ellipses!)
+    // Expressive silhouette watercolor afterimages (uses real painted Hero sprite when available!)
+    const Sheets = root.LOM && root.LOM.SpritesSheets;
     for (const a of p.afterimages || []) {
+      if (Sheets && Sheets.drawHeroAfterimage && Sheets.drawHeroAfterimage(ctx, a, p)) continue;
       ctx.save();
       ctx.translate(a.x, a.z - 2);
       ctx.scale(a.facing || 1, 1);
@@ -417,7 +419,48 @@
       ctx.restore();
     }
 
-    drawGroundedShadow(ctx, p.x, p.z, 22, 8, p.y);
+    drawGroundedShadow(ctx, p.x, p.z, 24, 8.5, p.y);
+
+    // Real-time 5-Node Verlet Cloth Physics Scarf Ribbon trailing behind Hero in world space!
+    if (Array.isArray(p.scarfNodes) && p.scarfNodes.length >= 4) {
+      const sn = p.scarfNodes;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      // Warm hand-inked dark sepia contour behind ribbon
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = p.state === 'dash' ? 11.5 : 9.2;
+      ctx.beginPath();
+      ctx.moveTo(sn[0].x, sn[0].y);
+      for (let si = 1; si < sn.length - 1; si++) {
+        const mx = (sn[si].x + sn[si + 1].x) * 0.5;
+        const my = (sn[si].y + sn[si + 1].y) * 0.5;
+        ctx.quadraticCurveTo(sn[si].x, sn[si].y, mx, my);
+      }
+      ctx.lineTo(sn[sn.length - 1].x, sn[sn.length - 1].y);
+      ctx.stroke();
+
+      // Gouache gradient scarf ribbon fill
+      const sg = ctx.createLinearGradient(sn[0].x, sn[0].y, sn[sn.length - 1].x, sn[sn.length - 1].y);
+      sg.addColorStop(0, pal.scarfHi || '#e3645b');
+      sg.addColorStop(1, pal.scarfLo || '#a1312f');
+      ctx.strokeStyle = sg;
+      ctx.lineWidth = p.state === 'dash' ? 8.2 : 6.4;
+      ctx.stroke();
+
+      // Sunlit upper silk edge highlight
+      ctx.strokeStyle = 'rgba(255, 246, 214, 0.45)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(sn[0].x, sn[0].y - 1.8);
+      for (let si = 1; si < sn.length - 1; si++) {
+        const mx = (sn[si].x + sn[si + 1].x) * 0.5;
+        const my = (sn[si].y + sn[si + 1].y) * 0.5 - 1.5;
+        ctx.quadraticCurveTo(sn[si].x, sn[si].y - 1.5, mx, my);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
 
     const moving = p.state === 'move';
     const dashing = p.state === 'dash';
@@ -436,8 +479,52 @@
 
     const walkCycle = moving ? p.animPhase : 0;
     const stride = moving ? Math.sin(walkCycle) : 0;
-    const bob = moving ? Math.abs(Math.sin(walkCycle)) * 4.8 : Math.sin(t * 3.4) * 1.6;
+    const strideCos = moving ? Math.cos(walkCycle) : 0;
+    const airVy = p.vy || 0;
+    const inAir = (p.y || 0) > 4;
+    const landPct = Math.max(0, Math.min(1, (p.landSquash || 0) / 0.18));
+    const bob = inAir ? 0 : moving ? Math.abs(Math.sin(walkCycle)) * 5.2 : Math.sin(t * 3.2) * 1.8;
     const py = p.z - (p.y || 0) - bob;
+
+    // Fluid anime squash-and-stretch physics (landing impact, jump stretch, breathing, windup coil, attack pop, hurt recoil!)
+    let bodySx = 1.0;
+    let bodySy = 1.0;
+    if (landPct > 0) {
+      const sq = Math.sin(landPct * Math.PI);
+      bodySx = 1 + sq * 0.19;
+      bodySy = 1 - sq * 0.17;
+    } else if (inAir) {
+      const airStretch = Math.max(-0.1, Math.min(0.14, airVy / 700));
+      bodySx = 1 - airStretch * 0.7;
+      bodySy = 1 + airStretch;
+    } else if (isHeavyWindup || chargePct > 0.15) {
+      bodySx = 1.08 + chargePct * 0.05;
+      bodySy = 0.92 - chargePct * 0.04;
+    } else if (attacking) {
+      const sv = p.slashVisual;
+      const prog = sv && sv.maxTimer > 0 ? 1 - sv.timer / sv.maxTimer : 0.5;
+      const pop = Math.sin(prog * Math.PI);
+      bodySx = 1 + pop * 0.10;
+      bodySy = 1 - pop * 0.06;
+    } else if (dashing) {
+      bodySx = 1.15;
+      bodySy = 0.88;
+    } else if (hurt) {
+      bodySx = 0.90;
+      bodySy = 1.08;
+    } else if (moving) {
+      const bounce = Math.abs(stride);
+      bodySx = 1 + (1 - bounce) * 0.05 - bounce * 0.03;
+      bodySy = 1 - (1 - bounce) * 0.04 + bounce * 0.05;
+    } else {
+      const breath = Math.sin(t * 3.2);
+      bodySx = 1 + breath * 0.022;
+      bodySy = 1 - breath * 0.022;
+    }
+
+    const clsHud = combat && combat.getHeroClassHudSnapshot ? combat.getHeroClassHudSnapshot() : null;
+    const armHud = combat && combat.getArmorSmithyHudSnapshot ? combat.getArmorSmithyHudSnapshot() : null;
+    const cloakLift = inAir ? Math.max(-10, Math.min(12, -airVy * 0.035)) : 0;
 
     ctx.save();
     ctx.translate(p.x, py);
@@ -515,9 +602,9 @@
       ctx.restore();
     }
 
-    // Dynamic body lean & scale (flip along X by facing so all parts mirror cleanly!)
+    // Dynamic body lean, squash-and-stretch & scale (flip along X by facing so all parts mirror cleanly!)
     ctx.save();
-    ctx.scale(p.facing || 1, 1);
+    ctx.scale((p.facing || 1) * bodySx, bodySy);
     const flipRot = backflipping
       ? -(1 - Math.max(0, (p.stateTimer || 0) / 0.30)) * Math.PI * 2
       : rolling
@@ -526,21 +613,21 @@
     const lean = backflipping || rolling
       ? 0
       : dashing
-        ? 0.24
+        ? 0.27
         : hurt
-          ? -0.22
+          ? -0.26
           : isHeavyWindup
-            ? -0.24
+            ? -0.26
             : guarding || counterStance
-              ? -0.08
+              ? -0.10
               : attacking
-                ? 0.16
+                ? (p.comboStep === 2 ? -0.06 : 0.19)
                 : jumping
-                  ? 0.10
+                  ? (airVy > 0 ? 0.12 : -0.06)
                   : moving
-                    ? 0.08
-                    : 0;
-    const crouchY = guarding || counterStance ? 4 : dashing || rolling ? 5 : isHeavyWindup ? 3 : 0;
+                    ? 0.10 + Math.abs(stride) * 0.03
+                    : Math.sin(t * 3.2) * 0.015;
+    const crouchY = guarding || counterStance ? 4.5 : dashing || rolling ? 5.5 : isHeavyWindup ? 4 : landPct > 0 ? landPct * 4 : 0;
     ctx.translate(0, crouchY);
     if (backflipping || rolling) {
       ctx.translate(0, -26);
@@ -550,97 +637,122 @@
       ctx.rotate(lean);
     }
 
-    // 1. MULTI-SEGMENT FLOWING STORYBOOK SCARF (Behind Back)
-    const scarfWave = Math.sin(t * (moving || dashing ? 13 : 4.2)) * (dashing ? 7 : 4);
-    const scarfExt = dashing ? 12 : moving ? 6 : 0;
-    ctx.fillStyle = vGrad(ctx, -6, -38, -32 - scarfExt, -16, pal.scarfHi, pal.scarfLo);
+    // Prefer our hand-painted 8-frame Legend of Mana Hero sprite sheet with 16-slice spine mesh!
+    const drewPaintedHero = Boolean(Sheets && Sheets.drawHeroSprite && Sheets.drawHeroSprite(ctx, p, heroState, combat, { size: 116 }));
+    if (!drewPaintedHero) {
+
+    // 1. MULTI-SEGMENT PHYSICS-WAVE STORYBOOK SCARF (Behind Back — reacts to dash, run & falling velocity!)
+    const scarfWave = Math.sin(t * (moving || dashing ? 14 : 4.2)) * (dashing ? 8.5 : moving ? 5.5 : 3.5);
+    const scarfWave2 = Math.sin(t * (moving || dashing ? 14 : 4.2) - 1.1) * (dashing ? 9.5 : 5);
+    const scarfExt = dashing ? 16 : moving ? 8 : inAir ? 6 : 0;
+    ctx.fillStyle = vGrad(ctx, -6, -38, -36 - scarfExt, -16 - cloakLift, pal.scarfHi, pal.scarfLo);
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.8;
     // Upper scarf tail
     ctx.beginPath();
     ctx.moveTo(-5, -36);
-    ctx.quadraticCurveTo(-20 - scarfExt * 0.5, -38 + scarfWave * 0.6, -34 - scarfExt, -24 + scarfWave);
-    ctx.quadraticCurveTo(-24 - scarfExt * 0.4, -22 + scarfWave * 0.5, -10, -27);
+    ctx.quadraticCurveTo(-20 - scarfExt * 0.55, -38 + scarfWave * 0.6 - cloakLift * 0.6, -36 - scarfExt, -24 + scarfWave2 - cloakLift);
+    ctx.quadraticCurveTo(-24 - scarfExt * 0.4, -21 + scarfWave * 0.5 - cloakLift * 0.4, -10, -27);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     // Lower flutter ribbon
     ctx.beginPath();
     ctx.moveTo(-6, -32);
-    ctx.quadraticCurveTo(-18 - scarfExt * 0.4, -24 - scarfWave * 0.4, -28 - scarfExt * 0.7, -11 - scarfWave * 0.6);
+    ctx.quadraticCurveTo(-18 - scarfExt * 0.45, -24 - scarfWave * 0.4 - cloakLift * 0.5, -30 - scarfExt * 0.75, -10 - scarfWave2 * 0.6 - cloakLift * 0.8);
     ctx.lineTo(-14, -18);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // 2. TRAVELER'S BACK CAPELET / CLOAK HEM
-    ctx.fillStyle = pal.cloak;
+    // 2. TRAVELER'S BACK CAPELET / CLASS MANTLE HEM
+    ctx.fillStyle = (clsHud && clsHud.tier >= 3 && clsHud.color) ? vGrad(ctx, -7, -36, -18, -8, clsHud.color, pal.cloak) : pal.cloak;
     ctx.beginPath();
-    ctx.moveTo(-7, -34);
-    ctx.quadraticCurveTo(-18, -22, -16 - scarfExt * 0.3, -9 + scarfWave * 0.2);
-    ctx.lineTo(4, -10);
+    ctx.moveTo(-7, -35);
+    ctx.quadraticCurveTo(-20 - scarfExt * 0.25, -22 - cloakLift * 0.4, -18 - scarfExt * 0.45, -8 + scarfWave * 0.3 - cloakLift * 0.6);
+    ctx.quadraticCurveTo(-7, -6, 5, -10);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // 3. BACK LEG & OVERSIZED CUFFED TRAVELER BOOT
-    const backLegX = -5 - stride * 7 + (dashing ? -8 : 0);
-    const backLegY = -2 - Math.max(0, -stride) * 4;
-    ctx.fillStyle = pal.bootLo;
+    // 3. ARTICULATED 2-JOINT BACK LEG (Hip -> Knee Bend -> Cuffed Boot!)
+    const backHipAngle = inAir ? 0.55 : dashing ? 0.75 : guarding ? 0.35 : -stride * 0.58;
+    const backKneeAngle = inAir ? -0.85 : dashing ? -0.45 : moving ? -Math.max(0, strideCos) * 0.68 : 0.05;
+    ctx.save();
+    ctx.translate(-5, -15);
+    ctx.rotate(backHipAngle);
+    ctx.fillStyle = pal.tunicLo;
     ctx.beginPath();
-    ctx.roundRect(backLegX - 5, backLegY - 13, 10, 14, 4);
+    ctx.roundRect(-4.2, -1, 8.4, 9.5, 3.5);
     ctx.fill();
     ctx.stroke();
-    // Boot toe & folded cuff
+    ctx.translate(0, 7.5);
+    ctx.rotate(backKneeAngle);
+    ctx.fillStyle = pal.bootLo;
+    ctx.beginPath();
+    ctx.roundRect(-4.5, -1, 9.2, 10.5, 3.5);
+    ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = pal.bootHi;
     ctx.beginPath();
-    ctx.ellipse(backLegX + 2, backLegY - 1, 6.5, 4.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(2.2, 9.2, 6.4, 3.8, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = pal.vest;
-    ctx.fillRect(backLegX - 5.5, backLegY - 13.5, 11, 3.8);
-    ctx.strokeRect(backLegX - 5.5, backLegY - 13.5, 11, 3.8);
+    ctx.fillRect(-5, -1.5, 10.2, 3.4);
+    ctx.strokeRect(-5, -1.5, 10.2, 3.4);
+    ctx.restore();
 
-    // 4. BACK ARM (For Bow/Gloves/Balance)
+    // 4. ARTICULATED BACK ARM (Upper Arm + Forearm + Hand)
     ctx.save();
     ctx.translate(-9, -31);
-    ctx.rotate(moving ? stride * 0.45 : guarding ? -0.4 : 0.2);
+    ctx.rotate(inAir ? -0.65 : moving ? stride * 0.52 : guarding ? -0.45 : attacking ? -0.65 : 0.22);
     ctx.fillStyle = pal.tunicLo;
     ctx.beginPath();
-    ctx.roundRect(-3.5, -2, 7.5, 14, 3.5);
+    ctx.roundRect(-3.6, -2, 7.6, 13.5, 3.5);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#fbe0c4';
     ctx.beginPath();
-    ctx.arc(0, 12, 3.8, 0, Math.PI * 2);
+    ctx.arc(0, 11.5, 3.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     if (wcId === 'gloves') {
       ctx.fillStyle = '#e8b931';
       ctx.beginPath();
-      ctx.arc(1, 12.5, 5.2, 0, Math.PI * 2);
+      ctx.arc(1, 12.2, 5.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
     ctx.restore();
 
-    // 5. FRONT LEG & OVERSIZED CUFFED TRAVELER BOOT
-    const frontLegX = 5 + stride * 7 + (dashing ? 6 : 0);
-    const frontLegY = -2 - Math.max(0, stride) * 4;
-    ctx.fillStyle = vGrad(ctx, frontLegX - 5, frontLegY - 13, frontLegX + 5, frontLegY, pal.bootHi, pal.bootLo);
+    // 5. ARTICULATED 2-JOINT FRONT LEG (Hip -> Knee Bend -> Cuffed Boot with Heel Lift!)
+    const frontHipAngle = inAir ? -0.62 : dashing ? -0.65 : guarding ? -0.32 : stride * 0.62;
+    const frontKneeAngle = inAir ? 0.85 : dashing ? 0.45 : moving ? -Math.max(0, -strideCos) * 0.72 : -0.04;
+    ctx.save();
+    ctx.translate(4.5, -15);
+    ctx.rotate(frontHipAngle);
+    ctx.fillStyle = pal.tunicMid;
     ctx.beginPath();
-    ctx.roundRect(frontLegX - 5, frontLegY - 13, 10.5, 14, 4);
+    ctx.roundRect(-4.4, -1, 8.8, 9.5, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.translate(0, 7.5);
+    ctx.rotate(frontKneeAngle);
+    ctx.fillStyle = vGrad(ctx, -4.5, -1, 5, 10, pal.bootHi, pal.bootLo);
+    ctx.beginPath();
+    ctx.roundRect(-4.8, -1, 9.6, 10.5, 3.5);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = pal.bootHi;
     ctx.beginPath();
-    ctx.ellipse(frontLegX + 2.5, frontLegY - 1, 7, 4.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(2.6, 9.4, 6.8, 4.1, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Folded cream boot cuff
     ctx.fillStyle = pal.vest;
-    ctx.fillRect(frontLegX - 5.5, frontLegY - 13.5, 11.5, 4);
-    ctx.strokeRect(frontLegX - 5.5, frontLegY - 13.5, 11.5, 4);
+    ctx.fillRect(-5.2, -1.5, 10.6, 3.6);
+    ctx.strokeRect(-5.2, -1.5, 10.6, 3.6);
+    ctx.restore();
 
     // 6. LAYERED LEGEND-OF-MANA TRAVELER TUNIC & PLEATED HEM
     ctx.fillStyle = vGrad(ctx, -13, -36, 13, -10, pal.tunicHi, pal.tunicMid, pal.tunicLo);
@@ -736,15 +848,16 @@
     }
     ctx.stroke();
 
-    // Swept spiky Legend of Mana bangs & hair crown
+    // Swept spiky Legend of Mana bangs & hair crown (dynamic air-velocity bounce!)
+    const hairLift = inAir ? Math.max(-5, Math.min(6, -airVy * 0.018)) : (moving ? Math.abs(stride) * 1.6 : 0);
     ctx.fillStyle = vGrad(ctx, -12, headY - 16, 12, headY, pal.hairHi, pal.hairMid, pal.hairLo);
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(-13, headY + 2);
-    ctx.quadraticCurveTo(-17, headY - 12, -6, headY - 15);
-    ctx.lineTo(-9, headY - 19); // iconic cowlick tuft
-    ctx.lineTo(-1, headY - 15.5);
+    ctx.quadraticCurveTo(-17, headY - 12 - hairLift * 0.4, -6, headY - 15 - hairLift * 0.3);
+    ctx.lineTo(-9 - scarfExt * 0.15, headY - 20 - hairLift); // iconic dynamic cowlick tuft!
+    ctx.lineTo(-1, headY - 15.5 - hairLift * 0.2);
     ctx.quadraticCurveTo(10, headY - 16.5, 14, headY - 4);
     // Spiky bangs framing forehead
     ctx.lineTo(10, headY - 5);
@@ -807,35 +920,44 @@
       armY = -32;
     } else if (attacking) {
       const sv = p.slashVisual;
-      const prog = sv && sv.maxTimer > 0 ? 1 - sv.timer / sv.maxTimer : 0.6;
+      const rawP = sv && sv.maxTimer > 0 ? Math.max(0, Math.min(1, 1 - sv.timer / sv.maxTimer)) : 0.6;
+      // Snappy easeOutBack curve for crisp Legend of Mana weapon impact & follow-through!
+      const prog = rawP < 0.72 ? 1 - Math.pow(1 - rawP / 0.72, 3) : 1 + Math.sin(((rawP - 0.72) / 0.28) * Math.PI) * 0.08;
       if (wcId === 'spear') {
         armAngle = -0.04;
-        armX = 10 + Math.sin(prog * Math.PI) * 18;
+        armX = 10 + Math.sin(Math.min(1, rawP) * Math.PI) * 20;
       } else if (p.state === 'heavy') {
-        armAngle = -2.1 + prog * 3.0; // overhead crashing slam
-        armX = 12;
+        armAngle = -2.2 + prog * 3.15; // overhead crashing slam
+        armX = 13;
       } else if (p.comboStep === 2) {
-        armAngle = 0.95 - prog * 2.4; // rising upslash
-        armX = 11;
+        armAngle = 1.05 - prog * 2.55; // rising upslash
+        armX = 12;
       } else if (p.comboStep === 3) {
-        armAngle = -1.7 + prog * 2.8; // spinning finisher
-        armX = 14;
+        armAngle = -1.8 + prog * 2.95; // spinning finisher
+        armX = 15;
       } else {
-        armAngle = -1.45 + prog * 2.3; // crisp diagonal cleave
-        armX = 11;
+        armAngle = -1.55 + prog * 2.45; // crisp diagonal cleave
+        armX = 12;
       }
     }
 
     ctx.save();
     ctx.translate(armX, armY);
-    // Shoulder pauldron
-    ctx.fillStyle = pal.trim;
+    // Shoulder pauldron (upgrades visibly when Armor Smithy set or Hero Class Tier 2+ is equipped!)
+    const pauldronCol = (armHud && armHud.color) || (clsHud && clsHud.tier >= 2 && clsHud.color) || pal.trim;
+    ctx.fillStyle = pauldronCol;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(-2, -3, 5.2, 0, Math.PI * 2);
+    ctx.ellipse(-2, -3, armHud ? 6.6 : 5.4, armHud ? 5.6 : 5.0, -0.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    if (armHud && armHud.isThreePiece) {
+      ctx.fillStyle = '#fff9db';
+      ctx.beginPath();
+      ctx.arc(-2, -3.5, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.rotate(armAngle);
     // Forearm sleeve
@@ -866,6 +988,7 @@
     });
     ctx.restore();
     ctx.restore(); // end front arm
+    } // end procedural fallback body
 
     ctx.restore(); // end flipped body
 
@@ -1034,7 +1157,8 @@
     drawGroundedShadow(ctx, p2.x, p2.z, 19, 7, p2.y);
     const moving = p2.state === 'move';
     const stride = moving ? Math.sin(p2.animPhase) : 0;
-    const bob = moving ? Math.abs(Math.sin(p2.animPhase)) * 4.5 : Math.sin(t * 3.6) * 1.5;
+    const breath2 = Math.sin(t * 3.6);
+    const bob = moving ? Math.abs(Math.sin(p2.animPhase)) * 4.8 : breath2 * 1.6;
     const py = p2.z - (p2.y || 0) - bob;
 
     ctx.save();
@@ -1042,9 +1166,16 @@
     if (p2.reviveTimer > 0) ctx.globalAlpha = 0.45;
 
     ctx.save();
-    ctx.scale(p2.facing || 1, 1);
-    const wave = Math.sin(t * (moving ? 12 : 4)) * 4;
+    const p2Sx = moving ? 1 + (1 - Math.abs(stride)) * 0.04 : 1 + breath2 * 0.02;
+    const p2Sy = moving ? 1 - (1 - Math.abs(stride)) * 0.03 : 1 - breath2 * 0.02;
+    ctx.scale((p2.facing || 1) * p2Sx, p2Sy);
+    if (moving) ctx.rotate(0.08);
+    else if (p2.slashVisual) ctx.rotate(0.16);
+    const wave = Math.sin(t * (moving ? 12 : 4)) * 4.5;
 
+    const Sheets2 = root.LOM && root.LOM.SpritesSheets;
+    const drewPaintedP2 = Boolean(Sheets2 && Sheets2.drawPlayer2Sprite && Sheets2.drawPlayer2Sprite(ctx, p2, combat));
+    if (!drewPaintedP2) {
     // Flowing cerulean spellblade cape
     ctx.fillStyle = vGrad(ctx, -6, -34, -26, -8, '#5cc8ff', '#2b6cb0');
     ctx.strokeStyle = INK;
@@ -1104,8 +1235,10 @@
     ctx.ellipse(1, hy + 1, 11.2, 11, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    drawManaEye(ctx, 5.8, hy + 1.5, 2.8, 3.5, '#3080d0', 'normal', 1);
-    drawManaEye(ctx, -1.5, hy + 1.8, 2.2, 3.0, '#3080d0', 'normal', 1);
+    const isBlink2 = !p2.slashVisual && ((t + 1.4) % 3.8 > 3.66);
+    const eyeMode2 = isBlink2 ? 'blink' : p2.slashVisual ? 'fierce' : 'normal';
+    drawManaEye(ctx, 5.8, hy + 1.5, 2.8, 3.5, '#3080d0', eyeMode2, 1);
+    drawManaEye(ctx, -1.5, hy + 1.8, 2.2, 3.0, '#3080d0', eyeMode2, 1);
     ctx.fillStyle = vGrad(ctx, -12, hy - 14, 12, hy, '#ffffff', '#d8e6f7', '#9bb5d6');
     ctx.beginPath();
     ctx.arc(0, hy - 4, 12.2, Math.PI * 0.92, Math.PI * 2.08);
@@ -1140,6 +1273,7 @@
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+    } // end procedural P2 fallback
 
     ctx.restore(); // end flip
 
@@ -1231,6 +1365,18 @@
     ctx.save();
     ctx.scale(fx * stretch, 2 - stretch);
 
+    const SheetsPet = root.LOM && root.LOM.SpritesSheets;
+    const drewPaintedPet = Boolean(SheetsPet && SheetsPet.drawPetSprite && (() => {
+      ctx.save();
+      ctx.translate(0, 14);
+      if (c.lungeTimer > 0) ctx.rotate(0.18);
+      else ctx.rotate(sway * 0.06);
+      const ok = SheetsPet.drawPetSprite(ctx, c, t);
+      ctx.restore();
+      return ok;
+    })());
+
+    if (!drewPaintedPet) {
     if (c.species === 'polter_box') {
       // Classic Legend of Mana Polter Box Mimic!
       const chomp = c.lungeTimer > 0 ? 10 : Math.abs(sway) * 3.5;
@@ -1444,6 +1590,7 @@
       ctx.closePath();
       ctx.fill();
     }
+    } // end procedural pet fallback
 
     // Jeweled Royal Crown atop Ascended Pet!
     if (c.evolved) {
@@ -1501,6 +1648,33 @@
 
     ctx.save();
     ctx.scale(g.facing || 1, 1);
+    const SheetsGol = root.LOM && root.LOM.SpritesSheets;
+    const drewPaintedGolem = Boolean(SheetsGol && SheetsGol.drawGolemSprite && (() => {
+      ctx.save();
+      if (punchReach > 0) {
+        ctx.translate(10, 0);
+        ctx.rotate(0.14);
+      } else {
+        ctx.rotate(Math.sin(g.marchPhase || 0) * 0.05);
+      }
+      const ok = SheetsGol.drawGolemSprite(ctx, g, t);
+      ctx.restore();
+      return ok;
+    })());
+    if (drewPaintedGolem) {
+      // Subtle steam puff above painted Clockwork Golem shoulder!
+      const steamY = -82 - ((t * 18) % 14);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - ((t * 18) % 14) / 14) * 0.55;
+      ctx.fillStyle = '#fff9eb';
+      ctx.beginPath();
+      ctx.arc(-14, steamY, 4 + ((t * 18) % 14) * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2;
 
@@ -1681,18 +1855,31 @@
 
   /** Helper: height offset for HP bar, crown & windup exclamation per unique enemy species */
   function getEnemyVisualHeight(e) {
+    const Sheets = root.LOM && root.LOM.SpritesSheets;
+    if (Sheets && Sheets.getSpriteVisualHeight && Sheets.getEnemySpec) {
+      const sp = Sheets.getEnemySpec(e);
+      if (sp && Sheets.getSheetImage(sp.sheet)) {
+        const sh = Sheets.getSpriteVisualHeight(e);
+        if (sh) return sh;
+      }
+    }
+    const Bestiary = root.LOM && root.LOM.SpritesBestiary;
+    if (Bestiary && Bestiary.getBestiaryVisualHeight) {
+      const bh = Bestiary.getBestiaryVisualHeight(e);
+      if (bh !== null && bh !== undefined) return bh;
+    }
     if (e.isFinale) return 112;
     if (e.isSuperboss) return 96;
     if (e.isBoss) return 98;
     if (e.isDummy) return 76;
-    if (e.type === 'phantom_corsair' || e.type === 'prism_golem' || e.type === 'clockwork_doll') return 68;
+    if (e.type === 'phantom_corsair' || e.type === 'prism_golem' || e.type === 'clockwork_doll' || e.type === 'aegis_knight' || e.type === 'astral_mage' || e.type === 'dryad_cleric') return 70;
     if (e.type === 'marsh_wisp' || e.type === 'cinder_imp' || e.type === 'zephyr_sprite') return 62;
     if (e.type === 'sand_scorpion') return 54;
     return 52; // bramble_slime
   }
 
   /**
-   * 6. ALL 12 BESPOKE LEGEND-OF-MANA ENEMIES & BOSSES (ZERO GENERIC BLOBS!)
+   * 6. ALL 65 BESPOKE LEGEND-OF-MANA ENEMIES & 20 UNIQUE BOSSES (100% COVERAGE — ZERO CLONES!)
    */
   function drawEnemy(ctx, e, combat) {
     const t = combat ? combat.time : e.animPhase * 0.2;
@@ -1702,22 +1889,60 @@
     const isWindup = e.state === 'windup';
     const isStun = e.state === 'stun';
     const isLunge = e.state === 'lunge';
+    const inAir = !e.isBoss && (e.y || 0) > 10;
 
-    const shadowR = e.isFinale ? 38 : e.isBoss ? 30 : e.type === 'sand_scorpion' ? 28 : e.radius * 1.05;
+    const shadowR = e.isFinale ? 38 : e.isBoss ? 32 : e.type === 'sand_scorpion' || e.type === 'bramble_stag' ? 28 : e.radius * 1.05;
     drawGroundedShadow(ctx, e.x, e.z, shadowR, shadowR * 0.3, e.y);
 
-    const squash = 1 + Math.sin(e.animPhase) * (e.isBoss ? 0.035 : 0.075) + (isWindup ? 0.09 : 0) - (isLunge ? 0.08 : 0);
+    // Rich directional squash-stretch, hit-recoil spring & windup anticipation coil!
+    const hitSpring = isHit ? Math.sin(Math.min(1, e.hitFlash / 0.14) * Math.PI) : 0;
+    const recoilX = isHit ? -(e.facing || -1) * hitSpring * (e.isBoss ? 4 : 7) : 0;
+    const breathWave = Math.sin(e.animPhase) * (e.isBoss ? 0.032 : 0.068);
+    const sx = 1 + breathWave + (isWindup ? 0.11 : 0) + (isLunge ? 0.14 : 0) - hitSpring * 0.12;
+    const sy = 1 - breathWave - (isWindup ? 0.10 : 0) - (isLunge ? 0.08 : 0) + hitSpring * 0.14;
     const ey = e.z - (e.y || 0);
     const visH = getEnemyVisualHeight(e);
 
     ctx.save();
-    ctx.translate(e.x, ey);
+    ctx.translate(e.x + recoilX, ey);
+
+    // Pulsing Windup Anticipation Ground Ring (crisp readable telegraph right under enemy feet!)
+    if (isWindup) {
+      ctx.save();
+      const wp = 0.65 + Math.sin(t * 24) * 0.35;
+      ctx.strokeStyle = e.isBoss ? '#ff4d6d' : '#ff8787';
+      ctx.globalAlpha = 0.55 * wp;
+      ctx.lineWidth = e.isBoss ? 3.0 : 2.0;
+      ctx.beginPath();
+      ctx.ellipse(0, 4, shadowR * (0.95 + wp * 0.25), shadowR * 0.34 * (0.95 + wp * 0.25), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Lunge Speed-Streak Lines behind lunging enemies & bosses!
+    if (isLunge) {
+      ctx.save();
+      const dir = -(e.facing || -1);
+      ctx.strokeStyle = e.accent || '#ffe066';
+      ctx.globalAlpha = 0.52;
+      ctx.lineWidth = e.isBoss ? 3.2 : 2.2;
+      ctx.lineCap = 'round';
+      for (let li = 0; li < 3; li++) {
+        const ly = -visH * (0.25 + li * 0.22);
+        const lx = dir * (e.radius * 0.7 + li * 6);
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(lx + dir * (e.isBoss ? 34 : 22), ly);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // Optional drop-in PNG sprite override (assets/sprites/enemy_<id>.png or boss_<id>.png)
     const customEnemySprite = assets.getSprite(`enemy_${e.type}`) || assets.getSprite(`boss_${e.type}`);
     if (customEnemySprite) {
       ctx.save();
-      ctx.scale((e.facing || -1) * (1 / squash), squash);
+      ctx.scale((e.facing || -1) * sx, sy);
       const sw = e.isBoss ? 116 : 64;
       const sh = e.isBoss ? 116 : 64;
       ctx.drawImage(customEnemySprite, -sw / 2, -sh, sw, sh);
@@ -1777,19 +2002,32 @@
       ctx.restore();
     }
 
-    // Flip horizontally to match facing (1 = facing right, -1 = facing left)
+    // Flip horizontally to match facing (1 = facing right, -1 = facing left) + dynamic combat pose tilt!
     ctx.save();
-    ctx.scale((e.facing || -1) * squash, 2 - squash);
-    if (isStun && !e.isDummy) {
-      ctx.rotate(Math.sin(t * 18) * 0.10);
-    } else if (isWindup && !e.isBoss) {
-      ctx.rotate(-0.14); // anticipation pull-back!
+    ctx.scale((e.facing || -1) * sx, sy);
+    if (inAir && !e.isDummy) {
+      // Mid-air juggle tumble tilt!
+      ctx.translate(0, -visH * 0.4);
+      ctx.rotate(-0.28 - Math.sin(t * 14) * 0.14);
+      ctx.translate(0, visH * 0.4);
+    } else if (isHit && !e.isDummy) {
+      ctx.rotate(-0.14 * hitSpring);
+    } else if (isStun && !e.isDummy) {
+      ctx.rotate(Math.sin(t * 16) * 0.12);
+    } else if (isWindup) {
+      ctx.rotate(e.isBoss ? -0.09 : -0.17); // crisp anticipation pull-back!
     } else if (isLunge) {
-      ctx.rotate(0.18);
+      ctx.rotate(e.isBoss ? 0.12 : 0.20); // fierce forward strike drive!
     }
 
-    // ---- DISPATCH EACH BESPOKE LEGEND-OF-MANA ENEMY / BOSS ----
-    if (e.isSuperboss) {
+    // ---- DISPATCH EVERY SINGLE ONE OF THE 65 ENEMIES & 20 BOSSES TO ITS HAND-PAINTED SPRITE SHEET (WITH BESPOKE PROCEDURAL FALLBACK!) ----
+    const SheetsE = root.LOM && root.LOM.SpritesSheets;
+    const Bestiary = root.LOM && root.LOM.SpritesBestiary;
+    if (SheetsE && SheetsE.drawEnemySprite && SheetsE.drawEnemySprite(ctx, e, t, isHit, isChill, isWindup, isLunge)) {
+      // Rendered by hand-painted multi-frame Legend of Mana RGBA sprite sheet!
+    } else if (Bestiary && Bestiary.drawBestiaryEntity && Bestiary.drawBestiaryEntity(ctx, e, t, isHit, isChill, isWindup, isLunge)) {
+      // Rendered by bespoke expansion/epilogue/chronicle boss or mob rig!
+    } else if (e.isSuperboss) {
       _drawSuperbossJumi(ctx, e, t, isHit, isWindup, isLunge);
     } else if (e.isFinale) {
       _drawBossAurelion(ctx, e, t, isHit, isWindup, isLunge);
@@ -3301,8 +3539,11 @@
 
     const fillTone = (hex) => (isHit ? '#fffdf5' : hex);
     const id = g.id;
-
-    if (id === 'sir_kettleton') {
+    const SheetsGuest = root.LOM && root.LOM.SpritesSheets;
+    const drewPaintedGuest = Boolean(SheetsGuest && SheetsGuest.drawStoryGuestSprite && SheetsGuest.drawStoryGuestSprite(ctx, g, t));
+    if (drewPaintedGuest) {
+      // Skip procedural Sir Kettleton vector body; nameplate & revive ring render cleanly below!
+    } else if (id === 'sir_kettleton') {
       // Saucer base & brass feet
       ctx.fillStyle = fillTone('#f4ead2');
       ctx.beginPath();

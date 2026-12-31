@@ -76,14 +76,71 @@
     }
     .hidden { display: none !important; }
 
-    /* OVERWORLD 6x6 LAND MAKE LAYOUT */
+    /* EXPANSIVE 2.5D WALKABLE CONTINENT OVERWORLD LAYOUT */
     #overworld-view {
       width: 100%;
-      max-width: 1160px;
-      display: grid;
-      grid-template-columns: 250px 1fr 265px;
-      gap: 12px;
-      align-items: start;
+      max-width: 980px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    #world-stage-header {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      background: var(--card-bg);
+      border: 2px solid #cfae70;
+      border-radius: 12px;
+      padding: 8px 12px;
+      box-shadow: 0 4px 14px rgba(68, 46, 22, 0.10);
+    }
+    #world-stage-toprow {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    #world-stage-title {
+      font-weight: bold;
+      font-size: 1rem;
+      color: var(--ink);
+    }
+    #world-stage-sub {
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+    }
+    #world-canvas {
+      width: min(100%, calc((100vh - 235px) * 2), 960px);
+      max-width: 960px;
+      aspect-ratio: 2 / 1;
+      height: auto;
+      display: block;
+      border-radius: 14px;
+      border: 3px solid var(--gold);
+      box-shadow: 0 10px 30px rgba(48, 30, 14, 0.25);
+      background: #f5ebd1;
+    }
+    #world-exits-bar {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: var(--card-bg);
+      border: 2px solid #cfae70;
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 0.82rem;
+    }
+    .atlas-node.atlas-jumpable:hover circle {
+      filter: drop-shadow(0 0 6px rgba(217, 164, 65, 0.95));
+      stroke-width: 2.8;
     }
     .panel {
       background: var(--card-bg);
@@ -897,7 +954,7 @@
       88% { opacity: 0.65; }
       100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
     }
-    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal, #guild-hall-modal, #pet-colosseum-modal, #home-estate-modal, #arcana-grimoire-modal, #skyship-fleet-modal, #alchemy-satchel-modal, #village-theater-modal, #concert-hall-modal, #star-forge-modal, #hall-of-fame-modal, #fishing-pier-modal, #build-workbench-modal, #seasonal-festivals-modal, #command-palette-modal, #audio-studio-modal, #map-blueprints-modal, #combo-trials-modal, #companion-tactics-modal, #photo-studio-modal, #lore-compendium-modal, #treasure-museum-modal, #hero-classes-modal, #spell-grimoire-modal, #boss-souls-modal, #armor-smithy-modal, #boss-crucible-modal, #bond-parlor-modal, #mana-greenhouse-modal, #ancient-shrines-modal, #mana-cards-modal, #ulkan-mines-modal, #geo-academy-modal, #niccolo-bazaar-modal {
+    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal, #guild-hall-modal, #pet-colosseum-modal, #home-estate-modal, #arcana-grimoire-modal, #skyship-fleet-modal, #alchemy-satchel-modal, #village-theater-modal, #concert-hall-modal, #star-forge-modal, #hall-of-fame-modal, #fishing-pier-modal, #build-workbench-modal, #seasonal-festivals-modal, #command-palette-modal, #audio-studio-modal, #map-blueprints-modal, #combo-trials-modal, #companion-tactics-modal, #photo-studio-modal, #lore-compendium-modal, #treasure-museum-modal, #hero-classes-modal, #spell-grimoire-modal, #boss-souls-modal, #armor-smithy-modal, #boss-crucible-modal, #bond-parlor-modal, #mana-greenhouse-modal, #ancient-shrines-modal, #mana-cards-modal, #ulkan-mines-modal, #geo-academy-modal, #niccolo-bazaar-modal, #world-atlas-modal, #boss-climax-modal {
       position: fixed;
       inset: 0;
       background: rgba(34, 24, 16, 0.68);
@@ -1046,45 +1103,126 @@
     </div>
   </header>
 
-  <!-- 1. OVERWORLD 6x6 LAND-MAKE SCREEN -->
+  <!-- 1. EXPANSIVE 2.5D WALKABLE CONTINENT OVERWORLD -->
   <main id="overworld-view">
-    <section class="panel">
-      <h2>🎒 Artifact Satchel</h2>
-      <div id="satchel-list"></div>
-      <hr style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
-      <h2>📖 Active Folktales</h2>
-      <div id="overworld-quests"></div>
-    </section>
-
-    <section class="panel">
-      <h2>🗺 6×6 World Parchment — Land Make</h2>
-      <p class="muted map-intro-copy" style="margin-top:0;">
-        Select an Artifact on the left, then click a glowing tile to manifest a Land.
-        Click <b>Home</b> to craft &amp; rest, or click a <b>Dungeon</b> to battle!
-      </p>
-      <div id="mana-day-banner" style="padding:6px 10px;border-radius:9px;margin-bottom:6px;font-size:0.8rem;display:flex;justify-content:space-between;align-items:center;border:1px solid #d5bd8a;background:rgba(255,248,224,0.82);"></div>
-      <div id="mana-lens-bar" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;align-items:center;"></div>
-      <div id="world-events-ticker"></div>
-      <div id="land-grid-wrap">
-        <div id="land-grid"></div>
-        <div id="map-weather-tint" aria-hidden="true"></div>
-        <svg id="leyline-overlay" viewBox="0 0 600 600" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div id="world-stage-header">
+      <div id="world-stage-toprow">
+        <div>
+          <div id="world-stage-title">🌿 Home Village Square — Emerald Vale</div>
+          <div id="world-stage-sub">Walk through glowing N/S/E/W trail exits to traverse the continent between dungeons!</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <button id="btn-world-interact" class="btn btn-primary" title="Enter Dungeon Gate or Home Treehouse ([E] / Enter / Gamepad RB or A at Gate)">🏡 Enter Home [E / RB]</button>
+          <button id="btn-world-atlas" class="btn btn-primary" title="Open Expansive Continent World Atlas &amp; Fast Travel ([M])">🗺 World Atlas [M]</button>
+          <button id="btn-world-boss-climax" class="btn btn-primary" title="Challenge Semi-Final Bosses &amp; 3-Phase Grand Final Bosses">👑 Semi-Final &amp; Final Bosses</button>
+          <button id="btn-world-fast-home" class="btn" title="Fast-travel straight into Home Treehouse ([H])">🏡 Home [H]</button>
+        </div>
       </div>
-      <div id="quick-travel-bar" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;"></div>
-    </section>
+      <div id="mana-day-banner" style="padding:4px 9px;border-radius:8px;font-size:0.78rem;display:flex;justify-content:space-between;align-items:center;border:1px solid #d5bd8a;background:rgba(255,248,224,0.82);"></div>
+      <div id="world-events-ticker" style="margin-bottom:0;"></div>
+    </div>
 
-    <section class="panel">
-      <h2>✦ Elemental Mana Inspector</h2>
-      <div id="tile-inspector"></div>
-      <hr style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
-      <h2>🧭 Resonance Oracle &amp; Star-Chart</h2>
-      <div id="overworld-oracle"></div>
-      <hr style="border:none;border-top:1px dashed #d3b479;margin:12px 0;" />
-      <h2>🌳 World Resonances &amp; Mastery</h2>
-      <div id="world-completion" style="font-size:0.84rem;margin-bottom:8px;"></div>
-      <div id="overworld-resonances"></div>
-    </section>
+    <canvas id="world-canvas" width="960" height="480"></canvas>
+
+    <div id="world-exits-bar">
+      <div style="font-size:0.78rem;">
+        Move: <kbd>WASD</kbd>/<kbd>Arrows</kbd> · Enter Gate/Home: <kbd>E</kbd>/<kbd>Enter</kbd> (Gamepad: <kbd>RB</kbd> or <kbd>A</kbd> at Gate) · Atlas: <kbd>M</kbd> (<kbd>Select</kbd>) · Dash: <kbd>Space</kbd> · Attack: <kbd>J</kbd>/<kbd>K</kbd> · Music: <kbd>I</kbd>
+      </div>
+      <div id="world-dir-buttons" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;"></div>
+    </div>
+
+    <div id="world-touch-pad" class="hidden" style="width:100%;max-width:960px;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 12px;background:var(--card-bg);border:2px solid #cfae70;border-radius:12px;user-select:none;touch-action:none;">
+      <div class="tp-dpad">
+        <div></div><button id="wtp-up" class="tp-btn">▲</button><div></div>
+        <button id="wtp-left" class="tp-btn">◀</button><button id="wtp-down" class="tp-btn">▼</button><button id="wtp-right" class="tp-btn">▶</button>
+      </div>
+      <div class="tp-acts">
+        <button id="wtp-interact" class="tp-btn btn-primary">🚪 Enter</button>
+        <button id="wtp-light" class="tp-btn">⚔ Attack</button>
+        <button id="wtp-dash" class="tp-btn">💨 Dash</button>
+        <button id="wtp-inst" class="tp-btn">🎵 Music</button>
+        <button id="wtp-atlas" class="tp-btn">🗺 Atlas</button>
+      </div>
+    </div>
   </main>
+
+  <!-- COLOSSAL CONTINENT WORLD ATLAS & FAST-TRAVEL MODAL ([M] Key) -->
+  <div id="world-atlas-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Fa'Diel Continent World Atlas">
+    <div class="modal-card" style="max-width:1060px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.2rem;">🗺 Fa'Diel Grand World Atlas — 16 Regions · 1,312 Panoramic 6400×3840 Stages</h2>
+          <div id="atlas-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="btn-atlas-blueprints" class="btn" style="padding:5px 10px;font-size:0.78rem;">📜 Blueprints</button>
+          <button id="btn-atlas-close" class="btn btn-primary" style="padding:5px 12px;">✕ Close (Esc / M)</button>
+        </div>
+      </div>
+      <div id="atlas-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+        <button class="btn btn-primary" data-atlas-tab="map" style="font-size:0.78rem;padding:5px 10px;">🗺 World Map &amp; Fast Travel</button>
+        <button class="btn" data-atlas-tab="regions" style="font-size:0.78rem;padding:5px 10px;">🧭 Regions &amp; Landmarks (16)</button>
+        <button class="btn" data-atlas-tab="quests" style="font-size:0.78rem;padding:5px 10px;">📖 Quests, Resonances &amp; Oracle</button>
+      </div>
+      <div id="atlas-tab-map">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <div class="muted" style="font-size:0.75rem;">
+            Click any visited trail, Home 🏡, Outpost ⛺, Vista 🔭, Obelisk ✨, Waygate 🌀, or unlocked Dungeon to <b>Fast-Travel</b>!
+          </div>
+          <div id="atlas-zoom-bar" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;"></div>
+        </div>
+        <div id="atlas-region-filter" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:7px;"></div>
+        <div id="atlas-svg-wrap" style="margin-bottom:8px;max-height:54vh;overflow:auto;border-radius:12px;"></div>
+        <div id="atlas-legend" style="display:flex;gap:10px;flex-wrap:wrap;font-size:0.73rem;color:#523c28;">
+          <span>🟡 <b>You Are Here</b></span>
+          <span>🏡 <b>Home Village</b></span>
+          <span>🌀 <b>Ancient Waygate</b></span>
+          <span>⛺ <b>Frontier Outpost</b></span>
+          <span>🔭 <b>Scenic Vista (7×7)</b></span>
+          <span>✨ <b>Mana Obelisk</b></span>
+          <span>🟢 <b>Cleared Dungeon</b></span>
+          <span>🔥 <b>Semi-Final Altar</b></span>
+          <span>👑 <b>Final Boss Monument</b></span>
+          <span>🔒 <b>Sealed (Earn Artifact)</b></span>
+          <span>❗ <b>Active Quest</b></span>
+        </div>
+      </div>
+      <div id="atlas-tab-regions" class="hidden" style="max-height:58vh;overflow-y:auto;padding-right:4px;"></div>
+      <div id="atlas-tab-quests" class="hidden" style="max-height:58vh;overflow-y:auto;padding-right:4px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <h3 style="margin:0 0 6px;font-size:0.95rem;">📖 Active Folktales</h3>
+            <div id="overworld-quests"></div>
+            <hr style="border:none;border-top:1px dashed #d3b479;margin:10px 0;" />
+            <h3 style="margin:0 0 6px;font-size:0.95rem;">🧭 Expedition Radar &amp; Oracle</h3>
+            <div id="overworld-oracle"></div>
+          </div>
+          <div>
+            <h3 style="margin:0 0 6px;font-size:0.95rem;">🌳 World Resonances &amp; Mastery</h3>
+            <div id="world-completion" style="font-size:0.82rem;margin-bottom:8px;"></div>
+            <div id="overworld-resonances"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SEMI-FINAL & GRAND FINAL BOSS CLIMAX HALL MODAL -->
+  <div id="boss-climax-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Semi-Final &amp; Final Boss Climax Hall">
+    <div class="modal-card" style="max-width:960px;text-align:left;max-height:86vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">👑 Semi-Final Bosses &amp; Grand Final Boss Climaxes</h2>
+          <div class="muted" style="font-size:0.78rem;">Challenge any of the 6 Regional 2-Phase Semi-Final Bosses or launch a dramatic 2-Stage Semi-Final → 3-Phase Final Boss Climax!</div>
+        </div>
+        <button id="btn-boss-climax-close" class="btn btn-primary" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <h3 style="margin:6px 0;font-size:0.98rem;color:#7a2e0e;">👑 Grand Final Boss Climaxes (Wave 1: Semi-Final Boss → Wave 2: 3-Phase Final Boss)</h3>
+      <div id="boss-climax-final-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px;margin-bottom:14px;"></div>
+      <h3 style="margin:6px 0;font-size:0.98rem;color:#6e2412;">🔥 6 Regional Semi-Final Bosses (2-Phase Guardians)</h3>
+      <div id="boss-climax-semi-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px;"></div>
+    </div>
+  </div>
 
   <!-- 2. HOME TREEHOUSE HUB -->
   <section id="home-view" class="hidden">
@@ -1129,6 +1267,7 @@
       <div id="home-wing-bar" role="tablist" aria-label="Home Hearth Wings"></div>
       <div id="home-wing-subtitle" class="muted" style="font-size:0.75rem;margin:-2px 0 8px 2px;"></div>
       <div id="home-hearth-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+        <button id="btn-boss-climax" class="btn btn-primary">👑 Semi-Final &amp; Final Bosses</button>
         <button id="btn-boss-rush" class="btn btn-primary">🏆 Boss Rush Coliseum</button>
         <button id="btn-mythic-rush" class="btn btn-primary">👑 8-Boss Mythic Gauntlet</button>
         <button id="btn-pantheon-rush" class="btn btn-primary">🌌 12-Boss Astral Pantheon</button>
@@ -2165,7 +2304,8 @@
   <script src="src/data/home_workshops.js?v=52"></script>
   <script src="src/data/story_arcs.js?v=52"></script>
   <script src="src/data/story_guests.js?v=52"></script>
-  <script src="src/data/schemas.js?v=104"></script>
+  <script src="src/data/schemas.js?v=105"></script>
+  <script src="src/data/boss_climax.js?v=1"></script>
   <script src="src/data/world_scaling.js?v=52"></script>
   <script src="src/data/tempering_math.js?v=52"></script>
   <script src="src/data/ring_ring_land.js?v=52"></script>
@@ -2216,17 +2356,20 @@
   <script src="src/data/treasure_museum.js?v=99"></script>
   <script src="src/data/command_palette.js?v=114"></script>
   <script src="src/data/home_wings.js?v=114"></script>
-  <script src="src/data/save_schema.js?v=114"></script>
-  <script src="src/data/land_make.js?v=114"></script>
+  <script src="src/data/world_continent.js?v=120"></script>
+  <script src="src/data/save_schema.js?v=119"></script>
+  <script src="src/data/land_make.js?v=119"></script>
   <script src="src/engine/asset_loader.js?v=117"></script>
   <script src="src/data/biome_audio.js?v=52"></script>
   <script src="src/engine/audio.js?v=100"></script>
   <script src="src/engine/difficulty_manager.js?v=55"></script>
   <script src="src/engine/companion_sync.js?v=52"></script>
-  <script src="src/engine/combat_25d.js?v=113"></script>
-  <script src="src/engine/sprites_lom.js?v=52"></script>
-  <script src="src/engine/renderer.js?v=112"></script>
-  <script src="src/engine/gamepad_ui.js?v=113"></script>
-  <script src="src/main.js?v=113"></script>
+  <script src="src/engine/combat_25d.js?v=123"></script>
+  <script src="src/engine/sprites_sheets.js?v=4"></script>
+  <script src="src/engine/sprites_bestiary.js?v=1"></script>
+  <script src="src/engine/sprites_lom.js?v=57"></script>
+  <script src="src/engine/renderer.js?v=123"></script>
+  <script src="src/engine/gamepad_ui.js?v=120"></script>
+  <script src="src/main.js?v=121"></script>
 </body>
 </html>

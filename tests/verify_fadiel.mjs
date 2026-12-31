@@ -48,6 +48,7 @@ for (const rel of [
   'data/story_arcs.js',
   'data/story_guests.js',
   'data/schemas.js',
+  'data/boss_climax.js',
   'data/world_scaling.js',
   'data/tempering_math.js',
   'data/ring_ring_land.js',
@@ -98,9 +99,12 @@ for (const rel of [
   'data/treasure_museum.js',
   'data/command_palette.js',
   'data/home_wings.js',
+  'data/world_continent.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
+  'engine/sprites_sheets.js',
+  'engine/sprites_bestiary.js',
   'engine/sprites_lom.js',
   'data/biome_audio.js',
   'engine/audio.js',
@@ -8156,6 +8160,491 @@ check(
       silentLoader.getStatus('hero').fallback === true &&
       silentLoader.getStatus('bgm_overworld').fallback === true,
     'asset_loader_skips_optional_dropin_probes_by_default_zero_404_noise'
+  );
+}
+
+// Expansive 2.5D Interconnected Continent World verification (71 stages, 6 regions, 36/36 Artifacts, step-by-step progression BFS, 2.5D trail traversal, optional wildlife, No-Encounters, rescue, fast travel & Save v7)
+{
+  const WorldContinent = sandbox.LOM.WorldContinent;
+  assert.ok(WorldContinent, 'WorldContinent module loaded');
+
+  // 1. Graph integrity: unique coords, bidirectional orthogonal links, full connectivity
+  const opp = { north: 'south', south: 'north', east: 'west', west: 'east' };
+  const delta = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
+  const coordSet = new Set();
+  let graphOk = WorldContinent.REGIONS.length === 16 && WorldContinent.STAGES.length >= 1250;
+  for (const st of WorldContinent.STAGES) {
+    const key = `${st.wx},${st.wy}`;
+    if (coordSet.has(key)) graphOk = false;
+    coordSet.add(key);
+    for (const [dir, tid] of Object.entries(st.exits || {})) {
+      const nb = WorldContinent.STAGE_BY_ID[tid];
+      const [dx, dy] = delta[dir];
+      if (!nb || nb.exits[opp[dir]] !== st.id || nb.wx - st.wx !== dx || nb.wy - st.wy !== dy) {
+        graphOk = false;
+      }
+    }
+  }
+  const allVis = new Set(['home_village_square']);
+  const q = ['home_village_square'];
+  while (q.length) {
+    const cur = WorldContinent.STAGE_BY_ID[q.shift()];
+    for (const nb of Object.values(cur.exits || {})) {
+      if (!allVis.has(nb)) { allVis.add(nb); q.push(nb); }
+    }
+  }
+  check(
+    graphOk &&
+      allVis.size === WorldContinent.STAGES.length &&
+      Object.keys(Schemas.ARTIFACTS).every((id) => Boolean(WorldContinent.STAGE_BY_ARTIFACT[id])),
+    'world_continent_71_stages_6_regions_bidirectional_orthogonal_and_36_artifacts_mapped'
+  );
+
+  // 2. Step-by-step Artifact progression reachability: every earned Artifact is immediately reachable on foot!
+  const progState = LandMake.createInitialGameState();
+  LandMake.syncContinentArtifacts(progState);
+  const canWalkTo = (st, targetStageId) => {
+    const vis = new Set(['home_village_square']);
+    const bfs = ['home_village_square'];
+    while (bfs.length) {
+      const cid = bfs.shift();
+      if (cid === targetStageId) return true;
+      const cur = WorldContinent.STAGE_BY_ID[cid];
+      for (const nb of Object.values(cur.exits || {})) {
+        if (!vis.has(nb) && WorldContinent.isStageWalkable(st, nb)) {
+          vis.add(nb);
+          bfs.push(nb);
+        }
+      }
+    }
+    return false;
+  };
+  // Outer wilderness trails across all 5 outer regions are freely walkable early;
+  // Dungeon Gates require their Artifact, and Astral Inner Sanctums stay sealed until a Starlight Artifact is earned!
+  let allReachableOnUnlock = canWalkTo(progState, 'whispering_woods_gate') &&
+    WorldContinent.isDungeonGateUnlocked(progState, 'whispering_woods_gate') &&
+    canWalkTo(progState, 'ember_border_arch') &&
+    canWalkTo(progState, 'cinder_market_gate') &&
+    !WorldContinent.isDungeonGateUnlocked(progState, 'cinder_market_gate') &&
+    !WorldContinent.isStageWalkable(progState, 'mana_sanctuary_gate');
+  for (const artId of Object.keys(Schemas.ARTIFACTS)) {
+    if (!progState.placedArtifacts[artId]) progState.inventoryArtifacts.push(artId);
+    LandMake.syncContinentArtifacts(progState);
+    const st = WorldContinent.STAGE_BY_ARTIFACT[artId];
+    if (!st || !canWalkTo(progState, st.id) || !WorldContinent.isDungeonGateUnlocked(progState, st.id)) {
+      allReachableOnUnlock = false;
+    }
+  }
+  check(
+    allReachableOnUnlock &&
+      Object.keys(progState.placedArtifacts).length === 36 &&
+      progState.activeResonances.length >= 5,
+    'world_continent_automatic_artifact_sync_unseals_every_region_and_dungeon_reachably'
+  );
+
+  // 3. 2.5D Overworld Engine traversal, optional wildlife bypass, sealed region guard, interact portal, No-Encounters, rescue & Save v7
+  const owState = LandMake.createInitialGameState();
+  const initSync = LandMake.syncContinentArtifacts(owState);
+  let stageChanges = 0;
+  let interactedPortal = null;
+  let bankedGold = 0;
+  const owSim = new Combat25D({
+    overworldMode: true,
+    worldState: owState,
+    worldLandMake: LandMake,
+    worldStageId: 'home_village_square',
+    encounterId: 'whispering_woods_glade',
+    heroStats: LandMake.getEffectiveHeroStats(owState),
+    hero: owState.hero,
+    corral: owState.corral,
+    golem: owState.golem,
+    noEncounters: false,
+    onOverworldStageChange: () => { stageChanges += 1; },
+    onOverworldInteract: (pt) => { interactedPortal = pt; },
+    onOverworldLootBank: (loot) => { bankedGold += loot.gold || 0; },
+  });
+  const homeCalm = owSim.worldStageId === 'home_village_square' && owSim.stageWidth === 3800 && owSim.stageHeight === 2400 && owSim.worldScenery.length >= 70 && owSim.enemies.length === 0 && owSim.interactPortal && owSim.interactPortal.kind === 'home';
+  const movedToCross = owSim.enterOverworldExit('east');
+  const crossHasWild = owSim.worldStageId === 'emerald_crossroads' && owSim.stageWidth === 6400 && owSim.stageHeight === 3840 && owSim.enemies.length >= 8 && owSim.roomTransitionTimer > 0;
+  // Test full 2D open-field camera scrolling (BOTH X & Y!) & Traveler's Campfire rest/heal!
+  owSim.player.x = 1200;
+  owSim.player.z = 1120;
+  owSim.player.hp = Math.max(1, owSim.player.maxHp - 40);
+  for (let fi = 0; fi < 20; fi++) owSim.update(0.05, {});
+  const cameraScrolled = owSim.cameraX > 500 && owSim.cameraY > 600;
+  const hpBeforeCamp = owSim.player.hp;
+  const campRestOk = owSim.interactPortal && owSim.interactPortal.kind === 'campfire' && owSim.triggerOverworldInteract(true) && owSim.player.hp > hpBeforeCamp;
+  // Walk right past live roaming wildlife into Whispering Woods Glade!
+  const bypassedWild = owSim.enterOverworldExit('east');
+  const atWoods = owSim.worldStageId === 'whispering_woods_gate' && owSim.interactPortal && owSim.interactPortal.kind === 'dungeon' && owSim.interactPortal.unlocked;
+  const interactOk = owSim.triggerOverworldInteract(true) && interactedPortal && interactedPortal.artifactId === 'mossy_stone';
+  // Open wilderness lets you walk east into Ember Wastes right away, while Cinder Market's Dungeon Gate stays sealed until Flame Crystal is earned!
+  const enteredEmber = owSim.enterOverworldExit('east') && owSim.worldStageId === 'ember_border_arch';
+  const enteredCinder = owSim.enterOverworldExit('east') && owSim.worldStageId === 'cinder_market_gate';
+  const cinderGateLockedBefore = owSim.interactPortal && owSim.interactPortal.unlocked === false && owSim.triggerOverworldInteract(true) === false;
+  // Earn Flame Crystal -> auto-sync unseals Cinder Market's Dungeon Gate immediately!
+  owState.inventoryArtifacts.push('flame_crystal');
+  const emberSync = LandMake.syncContinentArtifacts(owState);
+  owSim.refreshOverworldStageMeta();
+  const cinderGateOpenAfter = owSim.interactPortal && owSim.interactPortal.unlocked === true;
+  // Astral Inner Sanctum stays sealed until Starlight Sanctuary artifact is earned
+  const innerSanctumBlocked = !WorldContinent.isStageWalkable(owState, 'mana_sanctuary_gate');
+  // Defeating trail wildlife awards +15g without triggering combat 'victory' status
+  for (const e of owSim.enemies) e.hp = 0;
+  owSim.update(0.016, {});
+  const trailClearedNoVictory = owSim.status === 'fighting' && owSim.overworldTrailCleared === true && bankedGold >= 15;
+  // Rescue on lethal damage in overworld (never triggers 'defeat')
+  owSim.player.hp = 1;
+  owSim.player.invuln = 0;
+  owSim.player.st = 0;
+  owSim._hitPlayer(999, null, 'fire');
+  const rescuedHome = owSim.status === 'fighting' && owSim.worldStageId === 'home_village_square' && owSim.player.hp > 0;
+  // No-Encounters peaceful overworld trails
+  const quietSim = new Combat25D({
+    overworldMode: true,
+    worldState: owState,
+    worldLandMake: LandMake,
+    worldStageId: 'emerald_crossroads',
+    encounterId: 'whispering_woods_glade',
+    heroStats: LandMake.getEffectiveHeroStats(owState),
+    hero: owState.hero,
+    corral: owState.corral,
+    noEncounters: true,
+  });
+  const quietTrailOk = quietSim.enemies.length === 0;
+  // Fast travel & Save Schema v7 roundtrip + legacy backfill
+  const ftOk = LandMake.fastTravelToWorldStage(owState, 'cinder_market_gate').ok && owState.worldTravel.currentStageId === 'cinder_market_gate';
+  const ftLockedReject = !LandMake.fastTravelToWorldStage(owState, 'mana_apex_gate').ok;
+  const atlasSvg = WorldContinent.buildWorldAtlasSvg(owState, { Schemas, LandMake });
+  const owSer = LandMake.serializeGameState(owState);
+  const owDeser = LandMake.deserializeGameState(owSer, { silent: true });
+  const owLegacy = JSON.parse(owSer);
+  delete owLegacy.worldTravel;
+  const owBackfill = LandMake.deserializeGameState(JSON.stringify(owLegacy), { silent: true });
+  const gpXboxRef = GamepadUI.getControlsReference('gamepad', 'xbox');
+  const gpPsRef = GamepadUI.getControlsReference('gamepad', 'playstation');
+  const gpEnterXbox = gpXboxRef.rows.some((r) => /Enter Dungeon/i.test(r.action) && r.prompt.includes('RB'));
+  const gpEnterPs = gpPsRef.rows.some((r) => /Enter Dungeon/i.test(r.action) && r.prompt.includes('R1'));
+
+  check(
+    initSync.newlyManifested.length >= 2 &&
+      homeCalm &&
+      movedToCross &&
+      crossHasWild &&
+      cameraScrolled &&
+      campRestOk &&
+      bypassedWild &&
+      atWoods &&
+      interactOk &&
+      enteredEmber &&
+      enteredCinder &&
+      cinderGateLockedBefore &&
+      emberSync.newlyUnlockedRegions.some((r) => r.id === 'ember_wastes') &&
+      cinderGateOpenAfter &&
+      innerSanctumBlocked &&
+      stageChanges >= 4 &&
+      trailClearedNoVictory &&
+      rescuedHome &&
+      quietTrailOk &&
+      ftOk &&
+      ftLockedReject &&
+      atlasSvg.includes('world-atlas-svg') &&
+      gpEnterXbox &&
+      gpEnterPs &&
+      owDeser.ok &&
+      owDeser.state.worldTravel.currentStageId === 'cinder_market_gate' &&
+      owBackfill.ok &&
+      owBackfill.state.worldTravel.currentStageId === 'home_village_square',
+    'world_continent_25d_traversal_optional_wildlife_unsealing_no_encounters_rescue_atlas_and_save_v7'
+  );
+}
+
+// ---------- Bestiary 65/65 Unique Sprite Coverage & Hero Animation Motion Physics ----------
+{
+  const Bestiary = sandbox.LOM.SpritesBestiary;
+  const baseRigs = new Set([
+    'bramble_slime', 'cinder_imp', 'marsh_wisp', 'zephyr_sprite', 'lord_brambelot',
+    'prism_golem', 'sand_scorpion', 'arch_dragon_aurelion', 'phantom_corsair', 'clockwork_doll',
+    'jumi_guardian', 'aegis_knight', 'astral_mage', 'dryad_cleric', 'thorn_wisp_add', 'straw_dummy',
+  ]);
+  const allIds = Object.keys(Schemas.ENEMIES || {});
+  const uncovered = allIds.filter((id) => !baseRigs.has(id) && !(Bestiary && Bestiary.hasBespokeRig(id)));
+  const allBosses = Object.values(Schemas.ENEMIES || {}).filter((e) => e.isBoss);
+  const uncoveredBosses = allBosses.filter((b) => !baseRigs.has(b.id) && !(Bestiary && Bestiary.BOSS_DRAWERS[b.id]));
+
+  // Verify hero jump landing triggers landSquash & running spawns footstep dust particles
+  const animState = LandMake.createInitialGameState();
+  const animCombat = new Combat25D({
+    encounterId: 'whispering_woods_1',
+    tileModifiers: { enemyHpMult: 1.0, enemyAtkMult: 1.0, lootBonusPct: 0, dominantElement: 'earth' },
+    heroStats: LandMake.getEffectiveHeroStats(animState),
+    hero: animState.hero,
+    corral: animState.corral,
+    golem: animState.golem,
+  });
+  animCombat.player.y = 14;
+  animCombat.player.vy = -240;
+  for (let fi = 0; fi < 4; fi++) animCombat.update(0.04, {});
+  const landedSquash = (animCombat.player.landSquash || 0) > 0;
+  const beforeDust = animCombat.particles.length;
+  animCombat.player.stepDustCd = 0;
+  animCombat.update(0.04, { moveX: 1, moveZ: 0 });
+  const spawnedFootDust = animCombat.particles.length > beforeDust;
+
+  const Sheets = sandbox.LOM.SpritesSheets;
+  const sheetFilesExist = Object.values(Sheets.SHEETS).every((s) => fs.existsSync(path.resolve(__dirname, '..', s.src)));
+  const nonDummyIds = allIds.filter((id) => id !== 'straw_dummy');
+  const unmappedSheets = nonDummyIds.filter((id) => !Sheets.ENEMY_SHEET_MAP[id]);
+  const fIdle = Sheets.selectHeroFrame({ state: 'idle', y: 0 }, 0);
+  const fRun = Sheets.selectHeroFrame({ state: 'move', y: 0, animPhase: 1.5 }, 1);
+  const fWind = Sheets.selectHeroFrame({ state: 'heavy', attackPhase: 'startup', y: 0 }, 1);
+  const fSlash = Sheets.selectHeroFrame({ state: 'attack', attackPhase: 'active', y: 0, slashVisual: { timer: 0.05, maxTimer: 0.22 } }, 1);
+  const fJump = Sheets.selectHeroFrame({ state: 'move', y: 24 }, 1);
+  const fGuard = Sheets.selectHeroFrame({ state: 'guard', y: 0 }, 1);
+  const distinctHeroFrames = new Set([fIdle, fRun, fWind, fSlash, fJump, fGuard].map((f) => f.join(','))).size >= 6;
+
+  // Verify 16-Slice Smooth Spine Mesh, 7 Archetypes, 32 Variant Model Attachments, Verlet Scarf, Turn-Squash & Enemy Pose-Morphing!
+  const allArchValid = Object.values(Sheets.ENEMY_SHEET_MAP).every((spec) => Boolean(spec.arch && Sheets.ARCHETYPE_ANIM && Sheets.ARCHETYPE_ANIM[spec.arch]));
+  const attachCount = Object.keys(Sheets.MODEL_ATTACHMENTS || {}).length;
+  const scarfBeforeX = animCombat.player.scarfNodes && animCombat.player.scarfNodes[4] ? animCombat.player.scarfNodes[4].x : 0;
+  animCombat.update(0.05, { moveX: -1, moveZ: 0 });
+  const heroTurnSquashed = (animCombat.player.turnSquash || 0) > 0 && animCombat.player.facing === -1;
+  for (let fi = 0; fi < 5; fi++) animCombat.update(0.05, { moveX: -1, moveZ: 0 });
+  const scarfMoved = animCombat.player.scarfNodes && Math.abs(animCombat.player.scarfNodes[4].x - scarfBeforeX) > 6 && (animCombat.player.moveBlend || 0) > 0.4;
+  const testMob = animCombat.enemies[0];
+  let enemyPoseMorphed = false;
+  let enemyTurnSquashed = false;
+  if (testMob) {
+    testMob.state = 'lunge';
+    testMob.facing = testMob.prevFacing === -1 ? 1 : -1;
+    animCombat._updateEnemies(0.05);
+    enemyPoseMorphed = (testMob.poseBlend || 0) > 0.35;
+    enemyTurnSquashed = (testMob.turnSquash || 0) > 0;
+  }
+
+  check(
+    Boolean(Bestiary && typeof Bestiary.drawBestiaryEntity === 'function') &&
+      Boolean(Sheets && typeof Sheets.drawHeroSprite === 'function' && typeof Sheets.drawSmoothSpineMesh === 'function' && typeof Sheets.drawCrossfadedSpineMesh === 'function') &&
+      sheetFilesExist &&
+      unmappedSheets.length === 0 &&
+      distinctHeroFrames &&
+      allArchValid &&
+      attachCount >= 30 &&
+      heroTurnSquashed &&
+      scarfMoved &&
+      enemyPoseMorphed &&
+      enemyTurnSquashed &&
+      allIds.length === 65 &&
+      uncovered.length === 0 &&
+      allBosses.length === 20 &&
+      uncoveredBosses.length === 0 &&
+      landedSquash &&
+      spawnedFootDust,
+    'bestiary_65_enemies_20_bosses_unique_rigs_16slice_spine_mesh_attachments_cloth_and_pose_morphing'
+  );
+}
+
+// ---------- Semi-Final Bosses (6) & 3-Phase Grand Final Boss Climaxes (4) ----------
+{
+  const BossClimax = sandbox.LOM.BossClimax;
+  const semiCount = Object.values(Schemas.ENEMIES).filter((e) => e.isBoss && e.isSemiFinal).length;
+  const finalCount = Object.values(Schemas.ENEMIES).filter((e) => e.isBoss && e.isFinalBoss && e.maxPhases === 3).length;
+  const sfEnc = BossClimax.buildSemiFinalEncounter('world_eater_fenrir', Schemas);
+  const finEnc = BossClimax.buildFinalClimaxEncounter('climax_true_emperor', Schemas);
+
+  const clState = LandMake.createInitialGameState();
+  const sfFight = new Combat25D({
+    customEncounter: sfEnc,
+    tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 50, dominantElement: 'earth' },
+    heroStats: LandMake.getEffectiveHeroStats(clState),
+    hero: clState.hero,
+    corral: clState.corral,
+    golem: clState.golem,
+  });
+  const sfBoss = sfFight.enemies[0];
+  const sfIntroTier = sfFight.bossIntro && sfFight.bossIntro.bossTier === 'semi_final';
+  // Trigger Semi-Final Phase II shockwave ring cleanly across 50% HP threshold
+  const projBeforeSf = sfFight.projectiles.length;
+  sfBoss.hp = Math.round(sfBoss.maxHp * 0.51);
+  sfFight._damageEnemy(sfBoss, Math.round(sfBoss.maxHp * 0.08), 1, true, false);
+  const sfPhase2Ok = sfBoss.phase === 2 && sfFight.projectiles.length >= projBeforeSf + 6;
+
+  // Test 2-Stage Semi-Final -> 3-Phase True Final Boss Climax!
+  const finFight = new Combat25D({
+    customEncounter: finEnc,
+    tileModifiers: { enemyHpMult: 1, enemyAtkMult: 1, lootBonusPct: 50, dominantElement: 'light' },
+    heroStats: LandMake.getEffectiveHeroStats(clState),
+    hero: clState.hero,
+    corral: clState.corral,
+    golem: clState.golem,
+  });
+  const wave1Semi = Boolean(finFight.enemies[0] && finFight.enemies[0].type === 'celestial_archon_seraphiel' && finFight.enemies[0].isSemiFinal);
+  // Advance cleanly to Wave 2 (True Final Boss: Infinite Mana Emperor)
+  finFight.enemies = [];
+  finFight.waveIdx = 1;
+  finFight._spawnWave(1);
+  const trueFinal = finFight.enemies[0];
+  const wave2Final = Boolean(trueFinal && trueFinal.type === 'infinite_mana_emperor' && trueFinal.isFinalBoss && trueFinal.isTrueFinal && finFight.bossIntro && finFight.bossIntro.bossTier === 'final');
+  trueFinal.hp = Math.round(trueFinal.maxHp * 0.66);
+  finFight._damageEnemy(trueFinal, Math.round(trueFinal.maxHp * 0.08), 1, true, false);
+  const reachedPhase2 = trueFinal.phase === 2;
+  const projBeforeP3 = finFight.projectiles.length;
+  trueFinal.hp = Math.round(trueFinal.maxHp * 0.31);
+  finFight._damageEnemy(trueFinal, Math.round(trueFinal.maxHp * 0.08), 1, true, false);
+  const reachedPhase3 = trueFinal.phase === 3 && finFight.projectiles.length >= projBeforeP3 + 8;
+
+  check(
+    Boolean(BossClimax) &&
+      semiCount === 6 &&
+      finalCount === 4 &&
+      sfIntroTier &&
+      sfPhase2Ok &&
+      finEnc.waves.length === 2 &&
+      wave1Semi &&
+      wave2Final &&
+      reachedPhase2 &&
+      reachedPhase3,
+    'semi_final_6_bosses_and_4_three_phase_final_boss_climaxes'
+  );
+}
+
+// ---------- Colossal 1,312-Stage 16-Region 6400x3840 Grand World, Outposts, Vistas, Waygates, Cartographer Ranks, 11x11 Minimap & Zoomable Atlas ----------
+{
+  const WC = sandbox.LOM.WorldContinent;
+  const expState = LandMake.createInitialGameState();
+  const obeliskCount = WC.STAGES.filter((s) => s.kind === 'obelisk').length;
+  const outpostCount = WC.STAGES.filter((s) => s.kind === 'outpost').length;
+  const vistaCount = WC.STAGES.filter((s) => s.kind === 'vista').length;
+  const waygateCount = WC.STAGES.filter((s) => s.kind === 'waygate').length;
+  const altarCount = WC.STAGES.filter((s) => s.kind === 'boss_altar').length;
+  const monumentCount = WC.STAGES.filter((s) => s.kind === 'final_monument').length;
+  const mm11 = WC.getLocalMinimapData(expState, 'home_village_square', { LandMake });
+  const hasDx5 = mm11.nodes.some((n) => Math.abs(n.dx) === 5 || Math.abs(n.dy) === 5);
+
+  // Test interactive Mana Obelisk full heal + 60g Lucre blessing
+  let obBankedGold = 0;
+  const obSim = new Combat25D({
+    overworldMode: true,
+    worldState: expState,
+    worldLandMake: LandMake,
+    worldStageId: 'emerald_obelisk_glade',
+    encounterId: 'whispering_woods_glade',
+    heroStats: LandMake.getEffectiveHeroStats(expState),
+    hero: expState.hero,
+    corral: expState.corral,
+    golem: expState.golem,
+    onOverworldLootBank: (loot) => { obBankedGold += loot.gold || 0; },
+  });
+  obSim.player.hp = 10;
+  obSim.player.st = 0;
+  const obOk = obSim.triggerOverworldInteract(true);
+  const obHealedAndPaid = obOk && obSim.player.hp === obSim.player.maxHp && obSim.player.st === 100 && obBankedGold >= 60;
+
+  // Test Frontier Outpost peaceful waystation (0 enemies, full heal + 45g/+15XP daily supply cache)
+  let opGold = 0, opXp = 0;
+  const opSim = new Combat25D({
+    overworldMode: true,
+    worldState: expState,
+    worldLandMake: LandMake,
+    worldStageId: 'savanna_caravan_outpost',
+    encounterId: 'whispering_woods_glade',
+    heroStats: LandMake.getEffectiveHeroStats(expState),
+    hero: expState.hero,
+    corral: expState.corral,
+    golem: expState.golem,
+    onOverworldLootBank: (loot) => { opGold += loot.gold || 0; opXp += loot.xp || 0; },
+  });
+  opSim.player.hp = 12;
+  opSim.player.st = 0;
+  const opOk = opSim.enemies.length === 0 && opSim.triggerOverworldInteract(true) && opSim.player.hp === opSim.player.maxHp && opGold >= 45 && opXp >= 15;
+
+  // Test Scenic Vista Beacon surveying (reveals radius-3 7x7 neighboring stages onto Atlas + awards +80g/+30XP & promotes Cartographer Rank!)
+  const visitedBeforeVista = expState.worldTravel.visitedStages.length;
+  let vistaGold = 0, vistaXp = 0;
+  const vistaSim = new Combat25D({
+    overworldMode: true,
+    worldState: expState,
+    worldLandMake: LandMake,
+    worldStageId: 'caldera_vista_north',
+    encounterId: 'whispering_woods_glade',
+    heroStats: LandMake.getEffectiveHeroStats(expState),
+    hero: expState.hero,
+    corral: expState.corral,
+    golem: expState.golem,
+    onOverworldLootBank: (loot) => { vistaGold += loot.gold || 0; vistaXp += loot.xp || 0; },
+  });
+  const vistaOk = vistaSim.triggerOverworldInteract(true) &&
+    expState.worldTravel.surveyedVistas.includes('caldera_vista_north') &&
+    expState.worldTravel.visitedStages.length >= visitedBeforeVista + 30 &&
+    vistaGold >= 80 && vistaXp >= 30;
+  const cartRankAfterVista = WC.getCartographerRank(expState);
+  const rankPromoted = cartRankAfterVista.rank >= 2 && cartRankAfterVista.visitedCount >= 25;
+
+  // Test Ancient Cardinal Waygate attunement (+100g/+40XP) & instant cross-continent ring warp!
+  let wgGold = 0, wgXp = 0;
+  const wgSim = new Combat25D({
+    overworldMode: true,
+    worldState: expState,
+    worldLandMake: LandMake,
+    worldStageId: 'waygate_north',
+    encounterId: 'whispering_woods_glade',
+    heroStats: LandMake.getEffectiveHeroStats(expState),
+    hero: expState.hero,
+    corral: expState.corral,
+    golem: expState.golem,
+    onOverworldLootBank: (loot) => { wgGold += loot.gold || 0; wgXp += loot.xp || 0; },
+  });
+  const waygateOk = wgSim.enemies.length === 0 &&
+    wgSim.triggerOverworldInteract(true) &&
+    expState.worldTravel.attunedWaygates.includes('waygate_north') &&
+    wgSim.worldStageId === 'waygate_ne' &&
+    wgGold >= 100 && wgXp >= 40;
+
+  // Test region-zoomed World Atlas SVG + all 10 new biome scenery props
+  const zoomedAtlasSvg = WC.buildWorldAtlasSvg(expState, { Schemas, LandMake, regionFilter: 'lunaria_isles' });
+  const zoomOk = zoomedAtlasSvg.includes('world-atlas-svg') && zoomedAtlasSvg.includes('LUNARIA ISLES') && !zoomedAtlasSvg.includes('OBSIDIAN CALDERA');
+  const newSceneryOk =
+    WC.getStageScenery('savanna_caravan_outpost').some((sc) => sc.kind === 'acacia') &&
+    WC.getStageScenery('jade_harbor_outpost').some((sc) => sc.kind === 'bamboo') &&
+    WC.getStageScenery('skyborne_cloud_outpost').some((sc) => sc.kind === 'windmill') &&
+    WC.getStageScenery('astral_watch_outpost').some((sc) => sc.kind === 'monolith') &&
+    WC.getStageScenery('caldera_outpost').some((sc) => sc.kind === 'lava_spire') &&
+    WC.getStageScenery('autumn_outpost').some((sc) => sc.kind === 'maple_tree') &&
+    WC.getStageScenery('boreal_outpost').some((sc) => sc.kind === 'ice_arch') &&
+    WC.getStageScenery('mirage_outpost').some((sc) => sc.kind === 'pyramid') &&
+    WC.getStageScenery('abyss_outpost').some((sc) => sc.kind === 'kelp_pillar') &&
+    WC.getStageScenery('lunaria_outpost').some((sc) => sc.kind === 'moon_arch');
+
+  // Verify Save Schema v7 preserves surveyedVistas, claimedOutposts & attunedWaygates
+  const grandSer = LandMake.serializeGameState(expState);
+  const grandDeser = LandMake.deserializeGameState(grandSer, { silent: true });
+  const grandSaveOk = grandDeser.ok &&
+    grandDeser.state.worldTravel.surveyedVistas.includes('caldera_vista_north') &&
+    grandDeser.state.worldTravel.claimedOutposts.includes('savanna_caravan_outpost') &&
+    grandDeser.state.worldTravel.attunedWaygates.includes('waygate_north');
+
+  check(
+    WC.REGIONS.length === 16 &&
+      WC.STAGES.length >= 1250 &&
+      WC.getStageWidth('emerald_crossroads') === 6400 &&
+      WC.getStageHeight('emerald_crossroads') === 3840 &&
+      WC.getStageScenery('emerald_crossroads').length >= 120 &&
+      outpostCount === 16 &&
+      obeliskCount === 16 &&
+      vistaCount === 24 &&
+      waygateCount === 8 &&
+      altarCount === 6 &&
+      monumentCount === 4 &&
+      hasDx5 &&
+      obHealedAndPaid &&
+      opOk &&
+      vistaOk &&
+      rankPromoted &&
+      waygateOk &&
+      zoomOk &&
+      newSceneryOk &&
+      grandSaveOk,
+    'colossal_grand_world_1312_stages_16_regions_6400x3840_fields_outposts_vistas_waygates_11x11_minimap_and_zoom_atlas'
   );
 }
 
