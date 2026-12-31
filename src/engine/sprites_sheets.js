@@ -104,8 +104,8 @@
   };
 
   /**
-   * Bespoke Animated Model Attachments for color-variant enemies & bosses so every creature
-   * has a distinct living silhouette & signature props!
+   * Bespoke Animated Model Attachments for ALL 20/20 Bosses & signature monsters so every
+   * major creature in Fa'Diel has an unmistakable living silhouette & animated props!
    */
   const MODEL_ATTACHMENTS = {
     thorn_wisp_add:             { front: 'vine_spores', color: '#8ce99a' },
@@ -136,10 +136,27 @@
     deepway_basilisk:           { front: 'vine_spores', color: '#69db7c' },
     sand_wurm:                  { front: 'sand_spray', color: '#f4a261' },
     magma_leviathan:            { back: 'abyss_tendrils', front: 'fire_orbs', color: '#ff5722' },
+    // ---- All 20/20 Bosses Living Signature Model Attachments! ----
+    lord_brambelot:             { back: 'vine_crown', front: 'rose_petals', color: '#ff4d6d' },
+    jumi_guardian:              { back: 'rune_ring', front: 'jumi_shards', color: '#72efdd' },
+    flame_abbot_ignis:          { back: 'solar_halo', front: 'fire_orbs', color: '#ff6b35' },
+    dread_lord_malakor:         { back: 'eclipse_halo', front: 'soul_lanterns', color: '#c77dff' },
     grand_lich_mordecai:        { back: 'rune_ring', front: 'soul_lanterns', color: '#63e6be' },
+    arch_dragon_aurelion:       { back: 'solar_halo', front: 'fire_orbs', color: '#ffd43b' },
+    crystal_wyrm_veloria:       { back: 'rune_ring', front: 'frost_shards', color: '#a5f3fc' },
     abyssal_dragon_nyxar:       { back: 'eclipse_halo', front: 'crimson_eyes', color: '#cc5de8' },
+    world_eater_fenrir:         { back: 'eclipse_halo', front: 'lightning_arc', color: '#74c0fc' },
+    chrono_sphinx_aeon:         { back: 'clockwork_gears', front: 'jumi_shards', color: '#ffd43b' },
+    abyssal_kraken_thalassa:    { back: 'abyss_tendrils', front: 'tide_bubbles', color: '#3bc9db' },
+    leviathan_empress_scyla:    { back: 'water_ribbons', front: 'tide_bubbles', color: '#4cc9f0' },
+    solar_colossus_helios:      { back: 'solar_halo', front: 'fire_orbs', color: '#ff922b' },
+    clockwork_god_aion:         { back: 'clockwork_gears', front: 'lightning_arc', color: '#fcc419' },
+    seraphina_mana_avatar:      { back: 'seraph_wings', front: 'rose_petals', color: '#ffe066' },
     celestial_archon_seraphiel: { back: 'seraph_wings', front: 'lightning_arc', color: '#fff3bf' },
-    mana_sovereign_radiance:    { back: 'sovereign_wheel', color: '#ffe066' },
+    infinite_mana_emperor:      { back: 'sovereign_wheel', front: 'lightning_arc', color: '#ffe066' },
+    mana_sovereign_radiance:    { back: 'sovereign_wheel', front: 'jumi_shards', color: '#ffe066' },
+    eclipse_empress_nyx:        { back: 'eclipse_halo', front: 'frost_shards', color: '#b197fc' },
+    mirror_phantom_noir:        { back: 'eclipse_halo', front: 'mirror_shards', color: '#a5f3fc' },
   };
 
   // Complete 64-entity (all 44 non-dummy mobs + all 20 bosses) sprite sheet mapping!
@@ -310,6 +327,41 @@
         rg.addColorStop(0.45, 'rgba(255, 235, 160, 0.04)');
         rg.addColorStop(1, 'rgba(42, 24, 16, 0.14)');
         cctx.fillStyle = rg;
+        cctx.fillRect(0, 0, meta.fw, meta.fh);
+      } else if (overlayMode === 'enrage_fire') {
+        // Blazing crimson-amber volcanic rim-light glaze for Enraged Phase 2/3 Bosses & Burning foes!
+        cctx.globalCompositeOperation = 'source-atop';
+        const eg = cctx.createLinearGradient(0, 0, meta.fw, meta.fh);
+        eg.addColorStop(0, 'rgba(255, 214, 102, 0.34)');
+        eg.addColorStop(0.5, 'rgba(255, 86, 54, 0.22)');
+        eg.addColorStop(1, 'rgba(92, 16, 24, 0.26)');
+        cctx.fillStyle = eg;
+        cctx.fillRect(0, 0, meta.fw, meta.fh);
+      } else if (overlayMode === 'overdrive_prism') {
+        // Radiant iridescent gold-cyan rim-light glaze for Hero Mana Overdrive & Fully-Charged strikes!
+        cctx.globalCompositeOperation = 'source-atop';
+        const og = cctx.createLinearGradient(0, 0, meta.fw, meta.fh);
+        og.addColorStop(0, 'rgba(255, 248, 178, 0.38)');
+        og.addColorStop(0.55, 'rgba(114, 239, 221, 0.22)');
+        og.addColorStop(1, 'rgba(72, 149, 239, 0.16)');
+        cctx.fillStyle = og;
+        cctx.fillRect(0, 0, meta.fw, meta.fh);
+      } else if (overlayMode === 'break_vuln') {
+        // High-contrast golden stagger-break shimmer glaze!
+        cctx.globalCompositeOperation = 'source-atop';
+        const bg = cctx.createRadialGradient(meta.fw * 0.5, meta.fh * 0.42, 8, meta.fw * 0.5, meta.fh * 0.48, meta.fw * 0.56);
+        bg.addColorStop(0, 'rgba(255, 248, 184, 0.46)');
+        bg.addColorStop(1, 'rgba(255, 196, 36, 0.18)');
+        cctx.fillStyle = bg;
+        cctx.fillRect(0, 0, meta.fw, meta.fh);
+      } else if (overlayMode === 'shadow_cloak') {
+        // Arcane violet moonlight rim-light glaze for Shadowstep Crit-Ready & Abyssal foes!
+        cctx.globalCompositeOperation = 'source-atop';
+        const sg = cctx.createLinearGradient(0, 0, meta.fw, meta.fh);
+        sg.addColorStop(0, 'rgba(224, 170, 255, 0.36)');
+        sg.addColorStop(0.6, 'rgba(157, 78, 221, 0.18)');
+        sg.addColorStop(1, 'rgba(36, 12, 62, 0.26)');
+        cctx.fillStyle = sg;
         cctx.fillRect(0, 0, meta.fw, meta.fh);
       }
     }
@@ -728,6 +780,29 @@
         ctx.ellipse(0, ry, rr, rr * 0.32, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
+    } else if (kind === 'solar_halo') {
+      ctx.save();
+      ctx.translate(0, cy - size * 0.10);
+      ctx.rotate(t * 0.85);
+      const rIn = size * 0.30;
+      const rOut = size * 0.46;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.6;
+      ctx.globalAlpha = 0.80;
+      ctx.beginPath();
+      ctx.arc(0, 0, rIn, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        ctx.fillStyle = i % 2 === 0 ? '#fff9db' : color;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a - 0.10) * rIn, Math.sin(a - 0.10) * rIn);
+        ctx.lineTo(Math.cos(a) * rOut, Math.sin(a) * rOut);
+        ctx.lineTo(Math.cos(a + 0.10) * rIn, Math.sin(a + 0.10) * rIn);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     } else if (kind === 'water_ribbons' || kind === 'abyss_tendrils') {
       ctx.strokeStyle = color;
       ctx.lineWidth = 3.4;
@@ -804,6 +879,41 @@
         ctx.lineTo(size * 0.10, cy - 8);
         ctx.lineTo(size * 0.28, cy - 18);
         ctx.stroke();
+      }
+    } else if (kind === 'rose_petals') {
+      for (let i = 0; i < 5; i++) {
+        const a = t * 2.4 + (i * Math.PI * 2) / 5;
+        const ox = Math.cos(a) * size * 0.42;
+        const oy = cy + Math.sin(a * 1.4) * size * 0.20;
+        ctx.save();
+        ctx.translate(ox, oy);
+        ctx.rotate(t * 3 + i);
+        ctx.fillStyle = i % 2 === 0 ? color : '#ffb3c6';
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 5.2, 2.8, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (kind === 'jumi_shards' || kind === 'mirror_shards') {
+      const cols = kind === 'jumi_shards' ? ['#72efdd', '#ff6b8b', '#ffe066', '#b197fc'] : ['#e3fafc', '#a5f3fc', '#dee2e6', '#ffffff'];
+      for (let i = 0; i < 4; i++) {
+        const a = t * 2.6 + (i * Math.PI * 2) / 4;
+        const ox = Math.cos(a) * size * 0.40;
+        const oy = cy - 4 + Math.sin(a) * size * 0.18;
+        ctx.save();
+        ctx.translate(ox, oy);
+        ctx.rotate(t * 4.2 + i);
+        ctx.fillStyle = cols[i % cols.length];
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.globalAlpha = 0.88;
+        ctx.beginPath();
+        ctx.moveTo(0, -8); ctx.lineTo(5, 0); ctx.lineTo(0, 8); ctx.lineTo(-5, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
     } else if (kind === 'crimson_eyes') {
       const pulse = 0.7 + Math.sin(t * 7.5) * 0.3;
@@ -980,7 +1090,13 @@
       if (row >= 2) { col = col === 0 ? 0 : 1; row = 1; }
     }
     const variantFilter = HERO_OUTFIT_FILTERS[outfitId] || '';
-    const overlayMode = p.state === 'hurt' ? 'hit' : 'rim_gold';
+    const overlayMode = p.state === 'hurt'
+      ? 'hit'
+      : (p.overdriveTimer > 0 || (p.chargeTime || 0) >= 0.45)
+        ? 'overdrive_prism'
+        : (p.shadowstepCritTimer || 0) > 0
+          ? 'shadow_cloak'
+          : 'rim_gold';
     const baked = getBakedFrame(sheetKey, col, row, variantFilter, overlayMode);
     if (!baked) return false;
 
@@ -1529,7 +1645,40 @@
       ctx.globalAlpha = Math.max(0, 1 - ((t * 18) % 18) / 18) * 0.85;
       ctx.fillText('♪', 14 + Math.sin(t * 5) * 5, ny);
     }
+    // Signature Bespoke Attack VFX for all 8 Story Guests when lunging!
     if (lunging) {
+      ctx.save();
+      const gp = Math.max(0.2, Math.min(1, g.poseBlend || swing || 0.7));
+      ctx.globalAlpha = 0.86 * gp;
+      if (g.id === 'peddler_pip') {
+        ctx.strokeStyle = '#ff6b35'; ctx.lineWidth = 4.5;
+        ctx.beginPath(); ctx.arc(28, -46, 22 * gp + 8, -1.0, 0.8); ctx.stroke();
+      } else if (g.id === 'baron_ribbit') {
+        ctx.strokeStyle = '#51cf66'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(14, -42); ctx.lineTo(56, -44); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+      } else if (g.id === 'pippin') {
+        ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(32, -48, 14 + gp * 16, 0, Math.PI * 2); ctx.stroke();
+      } else if (g.id === 'prof_cogsworth') {
+        ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.moveTo(18, -46); ctx.lineTo(54, -46); ctx.stroke();
+      } else if (g.id === 'captain_dune') {
+        ctx.strokeStyle = '#f4a261'; ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.arc(16, -46, 36, -1.2, 0.9); ctx.stroke();
+      } else if (g.id === 'sister_prism') {
+        ctx.strokeStyle = '#a5f3fc'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(36, -48, 18 + gp * 10, 0, Math.PI * 2); ctx.stroke();
+      } else if (g.id === 'first_mate_bones') {
+        ctx.strokeStyle = '#63e6be'; ctx.lineWidth = 6.5;
+        ctx.beginPath(); ctx.arc(18, -46, 36, -1.1, 0.85); ctx.stroke();
+      } else if (g.id === 'sir_kettleton') {
+        const sg = ctx.createLinearGradient(14, -46, 62, -46);
+        sg.addColorStop(0, 'rgba(255,255,255,0.92)'); sg.addColorStop(1, 'rgba(114,239,221,0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.moveTo(14, -46); ctx.lineTo(62, -62); ctx.lineTo(62, -30); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
       drawAnimeGlint(ctx, spec.size * 0.36, -spec.size * 0.48, 13, spec.accent, t * 12);
     }
     ctx.restore();
@@ -1552,10 +1701,44 @@
     const arch = ARCHETYPE_ANIM[spec.arch] || ARCHETYPE_ANIM.heavy;
     const attach = MODEL_ATTACHMENTS[e.type] || null;
     const isStun = e.state === 'stun';
-    const overlayMode = isHit ? 'hit' : isChill ? 'chill' : 'rim_gold';
+    const isBroken = (e.breakTimer || 0) > 0 || (e.guardBrokenTimer || 0) > 0;
+    const isEnraged = (e.burnTimer || 0) > 0 || (e.isBoss && (e.phase || 1) >= 2);
+    const overlayMode = isHit
+      ? 'hit'
+      : isChill
+        ? 'chill'
+        : isBroken
+          ? 'break_vuln'
+          : isEnraged
+            ? 'enrage_fire'
+            : 'rim_gold';
     const bakedIdle = getBakedFrame(spec.sheet, spec.idle[0], spec.idle[1], spec.filter || '', overlayMode);
     const bakedAtk = getBakedFrame(spec.sheet, spec.atk[0], spec.atk[1], spec.filter || '', overlayMode);
     if (!bakedIdle) return false;
+
+    // Smooth Spawn Materialization (0.42s elastic rise + Mana Summon Ring on ground!)
+    const spawnRem = Math.max(0, e.spawnAnim || 0);
+    const spawnProg = spawnRem > 0 ? Math.max(0, Math.min(1, 1 - spawnRem / 0.42)) : 1;
+    const spawnScale = spawnProg < 1
+      ? (0.28 + 0.72 * Math.sin(spawnProg * Math.PI * 0.65) / Math.sin(Math.PI * 0.65))
+      : 1;
+    if (spawnProg < 1) {
+      ctx.save();
+      const sCol = (ELEMENT_MOTE_COLORS[e.element || 'light'] || ELEMENT_MOTE_COLORS.light)[0];
+      ctx.globalAlpha = (1 - spawnProg) * 0.75;
+      ctx.strokeStyle = sCol;
+      ctx.lineWidth = e.isBoss ? 3.5 : 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 4, spec.size * (0.24 + spawnProg * 0.34), spec.size * (0.08 + spawnProg * 0.11), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      const pillarG = ctx.createLinearGradient(0, -spec.size, 0, 4);
+      pillarG.addColorStop(0, 'rgba(255,255,255,0)');
+      pillarG.addColorStop(1, sCol);
+      ctx.fillStyle = pillarG;
+      ctx.globalAlpha = (1 - spawnProg) * 0.35;
+      ctx.fillRect(-spec.size * 0.24, -spec.size, spec.size * 0.48, spec.size + 4);
+      ctx.restore();
+    }
 
     // Smooth crossfade morph blend (from combat_25d e.poseBlend or fallback)
     const fallbackBlend = (isLunge || e.state === 'channel_heal') ? 1.0 : isWindup ? 0.55 : 0.0;
@@ -1629,9 +1812,16 @@
     const impBounce = impPct > 0 ? Math.sin(impPct * Math.PI) * (e.impactHeavy ? 0.22 : 0.13) : 0;
     const hitShakeX = isHit ? Math.sin(t * 72) * (e.isBoss ? 2.6 : 3.5) : (lowHp && !e.isBoss ? Math.sin(t * 28) * 0.8 : 0);
     ctx.translate(driftX + hitShakeX, hoverY + walkBob);
-    const combSx = turnScaleX * (1 + impBounce);
-    const combSy = (1 + (1 - turnScaleX) * 0.14) * (1 - impBounce * 0.72);
+    const combSx = turnScaleX * (1 + impBounce) * spawnScale;
+    const combSy = (1 + (1 - turnScaleX) * 0.14) * (1 - impBounce * 0.72) * (spawnProg < 1 ? (1.28 - spawnProg * 0.28) : 1);
+    if (spawnProg < 1) ctx.globalAlpha *= Math.min(1, spawnProg * 1.4);
     if (combSx !== 1 || combSy !== 1) ctx.scale(combSx, combSy);
+    // Directional Hit-Reaction Knockback Tilt (leans smoothly away from exact strike vector!)
+    const hitRec = Math.max(0, e.hitRecoil || 0);
+    if (hitRec > 0.02 && !e.isDummy) {
+      const localImpactDir = (e.hitDir || 1) * (e.facing || -1);
+      ctx.rotate(localImpactDir * hitRec * (e.isBoss ? 0.10 : 0.22));
+    }
 
     // Ambient Elemental Aura Motes drifting gently around bosses & elemental foes!
     if (e.isBoss || e.isElite || spec.hover) {

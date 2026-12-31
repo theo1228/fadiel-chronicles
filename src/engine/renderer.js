@@ -214,6 +214,7 @@
 
       // World-space Combat VFX, Particles & Floating Numbers
       this._drawSlashRibbons(ctx, combat);
+      this._drawImpactSparks(ctx, combat);
       this._drawSpellVfx(ctx, combat);
       this._drawBossSoulVfx(ctx, combat);
       this._drawArmorVfx(ctx, combat);
@@ -595,6 +596,67 @@
           ctx.beginPath();
           ctx.arc(tipX, tipY, rb.kind === 'charged' || rb.kind === 'finisher' ? 5.2 * t : 3.2 * t, 0, Math.PI * 2);
           ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    /** Directional Anime Hit-Impact Starbursts (expanding shock-rings + radial slash-sparks + crit lens flare!) */
+    _drawImpactSparks(ctx, combat) {
+      const sparks = combat && combat.impactSparks;
+      if (!Array.isArray(sparks) || sparks.length === 0) return;
+      const reducedFlash = Boolean(combat.feelSettings && combat.feelSettings.reducedFlash);
+      for (const sp of sparks) {
+        const pct = Math.max(0, Math.min(1, sp.life / Math.max(0.01, sp.maxLife)));
+        const prog = 1 - pct;
+        const cx = sp.x;
+        const cy = sp.z - (sp.y || 34);
+        const col = sp.color || '#ffe066';
+        const baseR = sp.isCrit ? 34 : sp.isHeavy ? 26 : 18;
+        ctx.save();
+        ctx.translate(cx, cy);
+        // 1. Expanding shockwave impact ring
+        ctx.globalAlpha = pct * (reducedFlash ? 0.45 : 0.78);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = (sp.isCrit ? 4.2 : 2.6) * pct + 0.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, baseR * (0.28 + prog * 1.15), 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 2. Directional razor impact speed-sparks spraying outward along strike vector
+        const count = sp.isCrit ? 8 : sp.isHeavy ? 7 : 5;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < count; i++) {
+          const spread = ((i / Math.max(1, count - 1)) - 0.5) * 2.1 + Math.sin((sp.seed || 0) + i * 2.3) * 0.25;
+          const ang = (sp.dir < 0 ? Math.PI : 0) + spread;
+          const r0 = baseR * (0.18 + prog * 0.65);
+          const r1 = baseR * (0.55 + prog * 1.45);
+          ctx.globalAlpha = pct * (reducedFlash ? 0.5 : 0.90);
+          ctx.strokeStyle = i % 2 === 0 ? '#ffffff' : col;
+          ctx.lineWidth = (i % 2 === 0 ? 2.6 : 1.9) * pct + 0.6;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+          ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+          ctx.stroke();
+        }
+
+        // 3. Golden 4-Point Anime Cross-Lens Flare Flash on Crits & Heavy Slams!
+        if (!reducedFlash && (sp.isCrit || sp.isHeavy)) {
+          const flareR = baseR * (0.95 - prog * 0.35);
+          ctx.globalAlpha = pct * 0.92;
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let k = 0; k < 8; k++) {
+            const ka = (k * Math.PI) / 4;
+            const rr = k % 2 === 0 ? flareR : flareR * 0.18;
+            if (k === 0) ctx.moveTo(Math.cos(ka) * rr, Math.sin(ka) * rr);
+            else ctx.lineTo(Math.cos(ka) * rr, Math.sin(ka) * rr);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
         }
         ctx.restore();
       }

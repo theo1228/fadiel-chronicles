@@ -8431,6 +8431,7 @@ check(
   const distinctP2Frames = new Set(p2Frames.map((f) => f.join(','))).size === 12;
   const allArchValid = Object.values(Sheets.ENEMY_SHEET_MAP).every((spec) => Boolean(spec.arch && Sheets.ARCHETYPE_ANIM && Sheets.ARCHETYPE_ANIM[spec.arch]));
   const attachCount = Object.keys(Sheets.MODEL_ATTACHMENTS || {}).length;
+  const all20BossesHaveAttachments = allBosses.every((b) => Boolean(Sheets.MODEL_ATTACHMENTS && Sheets.MODEL_ATTACHMENTS[b.id]));
   const uniqueBossSprites = new Set(allBosses.map((b) => {
     const sp = Sheets.ENEMY_SHEET_MAP[b.id];
     return sp ? `${sp.sheet}:${sp.idle.join(',')}` : '';
@@ -8467,14 +8468,30 @@ check(
     animCombat._updatePlayer(0.06, {});
     allyPoseMorphed = (animCombat.companion.poseBlend || 0) > 0.35;
   }
+  const coopAnimCombat = new sandbox.LOM.Combat25D({
+    encounterId: 'whispering_woods_glade',
+    artifactId: 'mossy_stone',
+    hero: sandbox.LOM.LandMake.createInitialGameState().hero,
+    coopEnabled: true,
+  });
+  const p2RibBefore = coopAnimCombat.player2 && coopAnimCombat.player2.ribbonNodes ? coopAnimCombat.player2.ribbonNodes[4].x : 0;
+  for (let fi = 0; fi < 5; fi++) coopAnimCombat._updatePlayer2(0.05, { moveX: 1, moveZ: 0 });
+  const p2RibbonMoved = Boolean(coopAnimCombat.player2 && coopAnimCombat.player2.ribbonNodes && Math.abs(coopAnimCombat.player2.ribbonNodes[4].x - p2RibBefore) > 5);
+  const freshEnemySpawned = Boolean(coopAnimCombat.enemies[0] && (coopAnimCombat.enemies[0].spawnAnim || 0) > 0.2);
+
   const testMob = animCombat.enemies[0];
   let enemyPoseMorphed = false;
   let enemyTurnSquashed = false;
   let enemyImpactSquashed = false;
+  let enemyHitRecoiled = false;
+  let impactSparkSpawned = false;
   if (testMob) {
     testMob.hp = Math.max(testMob.hp, 200);
+    const sparksBefore = (animCombat.impactSparks || []).length;
     animCombat._damageEnemy(testMob, 10, 1, true, false);
     enemyImpactSquashed = (testMob.impactSquash || 0) > 0;
+    enemyHitRecoiled = (testMob.hitRecoil || 0) > 0.5 && testMob.hitDir === 1;
+    impactSparkSpawned = (animCombat.impactSparks || []).length > sparksBefore;
     testMob.state = 'lunge';
     testMob.facing = testMob.prevFacing === -1 ? 1 : -1;
     animCombat._updateEnemies(0.05);
@@ -8493,23 +8510,28 @@ check(
       uniqueBossSprites &&
       uniqueNonBossSprites >= 40 &&
       allArchValid &&
-      attachCount >= 30 &&
+      attachCount >= 48 &&
+      all20BossesHaveAttachments &&
       all8GuestsUnique &&
       heroTurnSquashed &&
       scarfMoved &&
+      p2RibbonMoved &&
+      freshEnemySpawned &&
       jumpRingTriggered &&
       bladeTrailRecorded &&
       allyPoseMorphed &&
       enemyPoseMorphed &&
       enemyTurnSquashed &&
       enemyImpactSquashed &&
+      enemyHitRecoiled &&
+      impactSparkSpawned &&
       allIds.length === 65 &&
       uncovered.length === 0 &&
       allBosses.length === 20 &&
       uncoveredBosses.length === 0 &&
       landedSquash &&
       spawnedFootDust,
-    'bestiary_65_enemies_23_sheets_40_unique_mobs_20_bosses_16f_hero_12f_p2_ally_poseblend_and_weapon_bladetrail'
+    'bestiary_65_enemies_23_sheets_20_boss_attachments_spawn_recoil_impact_sparks_lumi_cloth_and_weapon_bladetrail'
   );
 }
 

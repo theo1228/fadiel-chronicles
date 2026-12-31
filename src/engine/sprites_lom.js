@@ -1246,6 +1246,30 @@
   function drawPlayer2(ctx, p2, combat) {
     const t = combat ? combat.time : p2.animPhase * 0.2;
     drawGroundedShadow(ctx, p2.x, p2.z, 19, 7, p2.y);
+
+    // 5-Node Verlet Cloth Physics Starlight Ribbon trailing behind Lumi in world space!
+    if (Array.isArray(p2.ribbonNodes) && p2.ribbonNodes.length >= 4) {
+      const rn = p2.ribbonNodes;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = p2.state === 'dash' ? 9.5 : 7.6;
+      ctx.beginPath();
+      ctx.moveTo(rn[0].x, rn[0].y);
+      for (let ri = 1; ri < rn.length - 1; ri++) {
+        ctx.quadraticCurveTo(rn[ri].x, rn[ri].y, (rn[ri].x + rn[ri + 1].x) * 0.5, (rn[ri].y + rn[ri + 1].y) * 0.5);
+      }
+      ctx.lineTo(rn[rn.length - 1].x, rn[rn.length - 1].y);
+      ctx.stroke();
+      const rg = ctx.createLinearGradient(rn[0].x, rn[0].y, rn[rn.length - 1].x, rn[rn.length - 1].y);
+      rg.addColorStop(0, '#a5f3fc');
+      rg.addColorStop(1, '#3b82f6');
+      ctx.strokeStyle = rg;
+      ctx.lineWidth = p2.state === 'dash' ? 6.6 : 5.0;
+      ctx.stroke();
+      ctx.restore();
+    }
     const moving = p2.state === 'move';
     const stride = moving ? Math.sin(p2.animPhase) : 0;
     const breath2 = Math.sin(t * 3.6);
@@ -1872,66 +1896,145 @@
   }
 
   /**
-   * 5. ELEMENTAL MANA SPIRITS — Expressive Legend of Mana Sprites (Gnome, Salamando, Undine, Sylphid, Shade, Lumina)
+   * 5. ELEMENTAL MANA SPIRITS — All 8 Bespoke Hand-Inked Legend of Mana Spirit Silhouettes!
+   * (Salamander, Undine, Gnome, Jinn, Shade, Wisp, Dryad, Aura)
    */
   function drawManaSpirit(ctx, sp, t) {
-    const bob = Math.sin(sp.bobPhase) * 8;
-    const sy = sp.z - 46 + bob;
-    const flap = Math.sin(t * 14) * 0.35;
+    const bob = Math.sin(sp.bobPhase) * 8.5;
+    const sy = sp.z - 48 + bob;
+    const flap = Math.sin(t * 13) * 0.34;
+    const el = sp.element || 'light';
+    const col = sp.color || '#ffe066';
     ctx.save();
     ctx.translate(sp.x, sy);
 
-    // Radiant elemental watercolor aura
+    // Radiant elemental watercolor aura + orbiting starlight motes
     ctx.save();
-    ctx.globalAlpha = 0.30 + Math.sin(sp.bobPhase * 1.5) * 0.1;
-    ctx.fillStyle = rGrad(ctx, 0, 0, 2, 0, 0, 28, '#ffffff', sp.color, 'rgba(255,255,255,0)');
+    ctx.globalAlpha = 0.34 + Math.sin(sp.bobPhase * 1.5) * 0.12;
+    ctx.fillStyle = rGrad(ctx, 0, 0, 2, 0, 0, 32, '#ffffff', col, 'rgba(255,255,255,0)');
     ctx.beginPath();
-    ctx.arc(0, 0, 28, 0, Math.PI * 2);
+    ctx.arc(0, 0, 32, 0, Math.PI * 2);
     ctx.fill();
+    for (let mi = 0; mi < 3; mi++) {
+      const ma = t * 3.4 + (mi * Math.PI * 2) / 3;
+      ctx.globalAlpha = 0.78;
+      ctx.fillStyle = mi % 2 === 0 ? '#ffffff' : col;
+      ctx.beginPath();
+      ctx.arc(Math.cos(ma) * 22, Math.sin(ma) * 11, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
 
-    // Translucent butterfly wings
-    ctx.fillStyle = 'rgba(255, 255, 245, 0.82)';
-    ctx.strokeStyle = sp.color;
-    ctx.lineWidth = 1.4;
+    // Translucent elemental fairy/spirit wings (fluttering at 60 FPS)
+    ctx.fillStyle = el === 'dark' ? 'rgba(180, 130, 255, 0.72)' : 'rgba(255, 255, 245, 0.86)';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.5;
     for (const dir of [-1, 1]) {
       ctx.save();
       ctx.scale(dir, 1);
-      ctx.rotate(-0.25 + flap);
+      ctx.rotate(-0.26 + flap);
       ctx.beginPath();
-      ctx.ellipse(12, -4, 9, 5, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(13, -4, el === 'wind' ? 12 : 9.5, 5.2, -0.32, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.beginPath();
-      ctx.ellipse(9, 4, 6, 3.5, 0.3, 0, Math.PI * 2);
+      ctx.ellipse(9.5, 4, 6.5, 3.6, 0.3, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
     }
 
-    // Little robed elemental body + head
-    ctx.fillStyle = rGrad(ctx, -3, -4, 1, 0, 0, 12, '#ffffff', sp.color);
+    // Bespoke elemental spirit lower tail/robe silhouette!
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.6;
+    if (el === 'fire') {
+      // Salamander curling flame tail
+      ctx.fillStyle = '#ff6b35';
+      ctx.beginPath();
+      ctx.moveTo(-6, 7);
+      ctx.quadraticCurveTo(-16, 15 + Math.sin(t * 14) * 3, -4, 21);
+      ctx.quadraticCurveTo(6, 16, 5, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (el === 'water') {
+      // Undine flowing cerulean mermaid ribbon tail
+      ctx.fillStyle = '#4cc9f0';
+      ctx.beginPath();
+      ctx.moveTo(-6, 6);
+      ctx.quadraticCurveTo(-3 + Math.sin(t * 8) * 5, 19, 8, 20);
+      ctx.quadraticCurveTo(5, 13, 6, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (el === 'dark') {
+      // Shade tattered midnight cloak hem
+      ctx.fillStyle = '#4c1d95';
+      ctx.beginPath();
+      ctx.moveTo(-10, 4); ctx.lineTo(-12, 18); ctx.lineTo(-4, 14); ctx.lineTo(2, 19); ctx.lineTo(10, 14); ctx.lineTo(9, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Expressive glowing spirit body + head
+    ctx.fillStyle = rGrad(ctx, -3, -4, 1, 0, 0, 12.5, '#ffffff', col);
     ctx.beginPath();
-    ctx.arc(0, -1, 10.5, 0, Math.PI * 2);
+    ctx.arc(0, -1, 11, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Tiny pointed elemental hat/crown
-    ctx.fillStyle = sp.color;
+
+    // Signature Elemental Headgear / Crown / Lantern!
+    if (el === 'fire') {
+      // Salamander flickering flame crest
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath();
+      ctx.moveTo(-6, -10); ctx.lineTo(-2, -20 - Math.sin(t * 18) * 2); ctx.lineTo(2, -13); ctx.lineTo(5, -22); ctx.lineTo(7, -10);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (el === 'water') {
+      // Undine pearl shell tiara
+      ctx.fillStyle = '#a5f3fc';
+      ctx.beginPath(); ctx.arc(0, -12, 6, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(0, -15, 2.4, 0, Math.PI * 2); ctx.fill();
+    } else if (el === 'earth') {
+      // Gnome gem-studded dwarf cap & fluffy beard
+      ctx.fillStyle = '#8ce99a';
+      ctx.beginPath(); ctx.moveTo(-9, -8); ctx.lineTo(2, -22); ctx.lineTo(9, -8); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff9db';
+      ctx.beginPath(); ctx.ellipse(0, 8, 7, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (el === 'wind') {
+      // Jinn curled sultan turban & floating jewel
+      ctx.fillStyle = '#b8f2e6';
+      ctx.beginPath(); ctx.ellipse(0, -11, 10, 5.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath(); ctx.arc(0, -13, 2.6, 0, Math.PI * 2); ctx.fill();
+    } else if (el === 'dark') {
+      // Shade pointed shadow wizard hood + glowing violet eyes
+      ctx.fillStyle = '#3b0764';
+      ctx.beginPath(); ctx.moveTo(-10, -7); ctx.lineTo(-3, -23); ctx.lineTo(10, -7); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else {
+      // Wisp / Light / Aura golden sun-halo crown!
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.ellipse(0, -16, 10, 3.6, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+    }
+
+    // Shining expressive eyes (luminous gold for Shade, ink with catchlight for others)
+    ctx.fillStyle = el === 'dark' ? '#ffe066' : INK;
     ctx.beginPath();
-    ctx.moveTo(-7, -9);
-    ctx.lineTo(0, -19);
-    ctx.lineTo(7, -9);
-    ctx.closePath();
+    ctx.arc(-3.6, -1, 1.8, 0, Math.PI * 2);
+    ctx.arc(3.6, -1, 1.8, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-    // Cute shining spirit eyes
-    ctx.fillStyle = INK;
-    ctx.beginPath();
-    ctx.arc(-3.5, -1, 1.6, 0, Math.PI * 2);
-    ctx.arc(3.5, -1, 1.6, 0, Math.PI * 2);
-    ctx.fill();
+    if (el !== 'dark') {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-4.1, -1.6, 0.7, 0, Math.PI * 2);
+      ctx.arc(3.1, -1.6, 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Charm callout
     ctx.fillStyle = '#fff9d6';
@@ -1939,8 +2042,8 @@
     ctx.lineWidth = 2.6;
     ctx.font = 'bold 10.5px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.strokeText(`${sp.icon} ${sp.name} ♪[I]`, 0, -24);
-    ctx.fillText(`${sp.icon} ${sp.name} ♪[I]`, 0, -24);
+    ctx.strokeText(`${sp.icon} ${sp.name} ♪[I]`, 0, -26);
+    ctx.fillText(`${sp.icon} ${sp.name} ♪[I]`, 0, -26);
     ctx.restore();
   }
 

@@ -688,6 +688,13 @@
             hitIds: new Set(),
             slashVisual: null,
             animPhase: 0,
+            ribbonNodes: [
+              { x: 179, y: 285 },
+              { x: 169, y: 288 },
+              { x: 159, y: 292 },
+              { x: 149, y: 297 },
+              { x: 139, y: 302 },
+            ],
           }
         : null;
 
@@ -708,6 +715,7 @@
       this.manaWell = null;     // Step 21: Interactive Elemental Mana Well (stand inside 1.1s for +30 ST & +15 HP!)
       this.manaWellCd = 8.0;
       this.particles = [];
+      this.impactSparks = [];
       this.dissolves = [];
       this.floatingTexts = [];
       this.defeatedCounts = {};
@@ -775,6 +783,7 @@
       this.treasureChests = [];
       this.groundSigils = [];
       this.enemies = [];
+      this.impactSparks = [];
       this.dissolves = [];
       this.overworldTrailCleared = false;
       this.overworldHadWild = false;
@@ -3806,6 +3815,9 @@
         turnSquash: 0,
         impactSquash: 0,
         impactHeavy: false,
+        spawnAnim: def.isDummy ? 0 : 0.42,
+        hitRecoil: 0,
+        hitDir: -1,
         prevX: x,
         moveSpeedNorm: 0,
         stepDustCd: 0.35 + (i % 3) * 0.14,
@@ -6607,6 +6619,23 @@
       e.hitFlash = 0.14;
       e.impactSquash = isHeavy || isSpecial || isCrit ? 0.22 : 0.14;
       e.impactHeavy = Boolean(isHeavy || isSpecial || isCrit);
+      e.hitRecoil = isHeavy || isSpecial || isCrit ? 1.0 : 0.62;
+      e.hitDir = dir || 1;
+      if (!Array.isArray(this.impactSparks)) this.impactSparks = [];
+      const sparkElCol = (el && Schemas.ELEMENT_META && Schemas.ELEMENT_META[el] && Schemas.ELEMENT_META[el].color) || null;
+      this.impactSparks.push({
+        x: e.x - (dir || 1) * Math.min(18, (e.radius || 24) * 0.45),
+        z: e.z,
+        y: (e.y || 0) + (e.isBoss ? 52 : 34),
+        dir: dir || 1,
+        color: isCrit ? '#ffe066' : isWeakness ? '#72efdd' : sparkElCol || (isHeavy || isSpecial ? '#ff9f43' : '#fff3bf'),
+        isCrit: Boolean(isCrit || isWeakness),
+        isHeavy: Boolean(isHeavy || isSpecial),
+        life: isCrit || isHeavy || isSpecial ? 0.26 : 0.18,
+        maxLife: isCrit || isHeavy || isSpecial ? 0.26 : 0.18,
+        seed: ((e.x || 0) * 0.13 + (this.time || 0) * 17) % 6.28,
+      });
+      if (this.impactSparks.length > 24) this.impactSparks.shift();
       this.comboCount += 1;
       if (this.comboCount > this.maxCombo) this.maxCombo = this.comboCount;
       this._recordTrialEvent('peakCombo', this.comboCount);
@@ -7575,6 +7604,25 @@
         p2.state = 'idle';
         p2.animPhase += dt * 3.0;
       }
+      // 5-Node Verlet Cloth Physics Ribbon for P2 Lumi's cerulean starlight cape!
+      if (!Array.isArray(p2.ribbonNodes) || p2.ribbonNodes.length !== 5) {
+        p2.ribbonNodes = Array.from({ length: 5 }, (_, si) => ({
+          x: p2.x - (p2.facing || 1) * (10 + si * 8),
+          y: p2.z - (p2.y || 0) - 52 + si * 4,
+        }));
+      } else {
+        p2.ribbonNodes[0].x = p2.x - (p2.facing || 1) * 8;
+        p2.ribbonNodes[0].y = p2.z - (p2.y || 0) - 52;
+        const wind = -(p2.facing || 1) * (p2.state === 'dash' ? 14 : p2.state === 'move' ? 10 : 6);
+        const rate = Math.min(1, dt * 19);
+        for (let si = 1; si < p2.ribbonNodes.length; si++) {
+          const prev = p2.ribbonNodes[si - 1];
+          const cur = p2.ribbonNodes[si];
+          const flutter = Math.sin((this.time || 0) * 11 + si * 1.1) * (p2.state === 'move' ? 3.5 : 1.8);
+          cur.x += (prev.x + wind - cur.x) * rate;
+          cur.y += (prev.y + 3.2 + flutter - cur.y) * rate;
+        }
+      }
     }
 
     _updateSynchro() {
@@ -7614,6 +7662,8 @@
         e.hitFlash = Math.max(0, e.hitFlash - dt);
         e.chillTimer = Math.max(0, e.chillTimer - dt);
         if ((e.impactSquash || 0) > 0) e.impactSquash = Math.max(0, e.impactSquash - dt);
+        if ((e.spawnAnim || 0) > 0) e.spawnAnim = Math.max(0, e.spawnAnim - dt);
+        if ((e.hitRecoil || 0) > 0) e.hitRecoil = Math.max(0, e.hitRecoil - dt * 5.2);
         if ((e.turnSquash || 0) > 0) e.turnSquash = Math.max(0, e.turnSquash - dt);
         if (e.prevFacing !== undefined && e.facing !== e.prevFacing) {
           e.turnSquash = 0.11;
@@ -8421,6 +8471,10 @@
         ds.life -= dt;
         ds.y += (ds.isBoss ? 38 : 52) * dt;
         return ds.life > 0;
+      });
+      this.impactSparks = (this.impactSparks || []).filter((sp) => {
+        sp.life -= dt;
+        return sp.life > 0;
       });
     }
   }
