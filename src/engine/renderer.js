@@ -158,6 +158,7 @@
         this._drawOverworldLandmarks(ctx, combat);
       }
       this._drawArenaHazards(ctx, combat);
+      this._drawGroundImpacts(ctx, combat);
       this._drawMeteorTelegraphs(ctx, combat);
       this._drawEnemyTelegraphs(ctx, combat);
       this._drawTargetReticle(ctx, combat);
@@ -206,7 +207,7 @@
         }
       }
       for (const pr of combat.projectiles || []) {
-        drawables.push({ z: pr.z, fn: () => this._drawProjectile(ctx, pr) });
+        drawables.push({ z: pr.z, fn: () => this._drawProjectile(ctx, pr, combat.time) });
       }
       drawables.push({ z: combat.player.z, fn: () => this._drawPlayer(ctx, combat.player, combat.heroState, combat) });
       drawables.sort((a, b) => a.z - b.z);
@@ -2200,7 +2201,52 @@
       }
     }
 
-    _drawProjectile(ctx, pr) {
+    /** Expanding 2.5D Arena Floor Impact Shockwaves & Cracks (Heavy Slams, Boss Landings, Air-Juggle Bounces!) */
+    _drawGroundImpacts(ctx, combat) {
+      const list = combat && combat.groundImpacts;
+      if (!Array.isArray(list) || list.length === 0) return;
+      for (const gi of list) {
+        const pct = Math.max(0, Math.min(1, gi.life / Math.max(0.01, gi.maxLife)));
+        const prog = 1 - pct;
+        const r = (gi.radius || 52) * (0.28 + prog * 0.92);
+        const ry = r * 0.34;
+        const col = gi.color || '#ffe066';
+        ctx.save();
+        ctx.translate(gi.x, gi.z);
+        // Outer expanding dust/mana wave
+        ctx.globalAlpha = pct * 0.72;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = (gi.heavy ? 4.4 : 2.6) * pct + 0.8;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        // Inner luminous echo ring
+        ctx.globalAlpha = pct * 0.45;
+        ctx.strokeStyle = '#fffef2';
+        ctx.lineWidth = 1.8 * pct + 0.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 0.66, ry * 0.66, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        // Radiating ground-crack fissures on heavy/boss impacts!
+        if (gi.heavy) {
+          ctx.globalAlpha = pct * 0.56;
+          ctx.strokeStyle = '#3b2416';
+          ctx.lineWidth = 2.0 * pct + 0.6;
+          for (let ci = 0; ci < 6; ci++) {
+            const ca = (ci / 6) * Math.PI * 2 + (gi.seed || 0);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ca) * r * 0.18, Math.sin(ca) * ry * 0.18);
+            ctx.lineTo(Math.cos(ca + 0.12) * r * 0.52, Math.sin(ca + 0.12) * ry * 0.52);
+            ctx.lineTo(Math.cos(ca) * r * 0.84, Math.sin(ca) * ry * 0.84);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    _drawProjectile(ctx, pr, t) {
+      const time = t || 0;
       if (pr.isLightBeam) {
         ctx.save();
         ctx.globalAlpha = 0.72;
@@ -2218,16 +2264,56 @@
         ctx.restore();
         return;
       }
-      this._drawShadow(ctx, pr.x, pr.z, 7, 3, 18);
+      this._drawShadow(ctx, pr.x, pr.z, 8.5, 3.2, 18);
       ctx.save();
-      ctx.fillStyle = pr.color;
+      const col = pr.color || '#ffe066';
+      // Tapered world-space comet ribbon trail!
+      if (Array.isArray(pr.trail) && pr.trail.length >= 2) {
+        ctx.lineCap = 'round';
+        for (let ti = 1; ti < pr.trail.length; ti++) {
+          const a = pr.trail[ti - 1];
+          const b = pr.trail[ti];
+          const frac = ti / pr.trail.length;
+          ctx.globalAlpha = frac * 0.58;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = frac * 11 + 1.5;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.z - 20);
+          ctx.lineTo(b.x, b.z - 20);
+          ctx.stroke();
+          ctx.globalAlpha = frac * 0.85;
+          ctx.strokeStyle = '#fffef2';
+          ctx.lineWidth = frac * 3.5 + 0.6;
+          ctx.stroke();
+        }
+      }
+      // Radiant watercolor halo + spinning 4-point star glint core!
+      const py = pr.z - 20;
+      ctx.globalAlpha = 0.42;
+      const g = ctx.createRadialGradient(pr.x, py, 2, pr.x, py, 19);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.5, col);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(pr.x, pr.z - 20, 10, 0, Math.PI * 2);
+      ctx.arc(pr.x, py, 19, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = col;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(pr.x, py, 8.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Rotating starlight sparkles orbiting projectile
+      const rot = time * 9 + (pr.x || 0) * 0.04;
       ctx.fillStyle = '#fffef2';
-      ctx.font = 'bold 14px Georgia, serif';
+      ctx.font = 'bold 13px Georgia, serif';
       ctx.textAlign = 'center';
-      ctx.fillText(pr.glyph || '✦', pr.x, pr.z - 15);
+      ctx.fillText(pr.glyph || '✦', pr.x + Math.cos(rot) * 1.2, py + 4.5);
       ctx.restore();
     }
 

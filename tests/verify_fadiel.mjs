@@ -8448,6 +8448,12 @@ check(
   const zeroRecolorEnemies = nonDummyIds.every((id) => !Sheets.ENEMY_SHEET_MAP[id].filter);
   const all64HaveAttachments = nonDummyIds.every((id) => Boolean(Sheets.MODEL_ATTACHMENTS && Sheets.MODEL_ATTACHMENTS[id]));
   const all8SpiritsMapped = ['wisp', 'shade', 'salamander', 'undine', 'gnome', 'jinn', 'dryad', 'luna'].every((k) => Boolean(Sheets.MANA_SPIRIT_SHEET_MAP && Sheets.MANA_SPIRIT_SHEET_MAP[k]));
+  const all12PetsUnique = Object.keys(Schemas.PET_SPECIES || {}).length === 12 &&
+    Object.keys(Schemas.PET_SPECIES).every((pid) => Boolean(Sheets.PET_SHEET_MAP && Sheets.PET_SHEET_MAP[pid] && Sheets.SHEETS[Sheets.PET_SHEET_MAP[pid].sheet])) &&
+    new Set(Object.keys(Schemas.PET_SPECIES).map((pid) => `${Sheets.PET_SHEET_MAP[pid].sheet}:${Sheets.PET_SHEET_MAP[pid].idle.join(',')}`)).size === 12;
+  const dummyHasPaintedSprite = Boolean(Sheets.ENEMY_SHEET_MAP.straw_dummy && Sheets.getEnemySpec({ isDummy: true, type: 'straw_dummy' }));
+  const all5NonSwordWeaponsMapped = ['spear', 'hammer', 'bow', 'gloves', 'staff'].every((wc) => Boolean(Sheets.selectHeroWeaponSheetFrame({ state: 'attack', attackPhase: 'active', y: 0 }, wc))) &&
+    Boolean(Sheets.selectHeroWeaponSheetFrame({ state: 'special', y: 0 }, 'sword'));
   const scarfBeforeX = animCombat.player.scarfNodes && animCombat.player.scarfNodes[4] ? animCombat.player.scarfNodes[4].x : 0;
   const scarf2BeforeX = animCombat.player.scarfNodes2 && animCombat.player.scarfNodes2[3] ? animCombat.player.scarfNodes2[3].x : 0;
   animCombat.update(0.05, { moveX: -1, moveZ: 0 });
@@ -8502,15 +8508,19 @@ check(
   let enemyImpactSquashed = false;
   let enemyHitRecoiled = false;
   let impactSparkSpawned = false;
+  let groundImpactSpawned = false;
+  let projTrailRecorded = false;
   let enemyWindupProg = false;
   let enemyAirBounce = false;
   if (testMob) {
     testMob.hp = Math.max(testMob.hp, 200);
     const sparksBefore = (animCombat.impactSparks || []).length;
+    const giBefore = (animCombat.groundImpacts || []).length;
     animCombat._damageEnemy(testMob, 10, 1, true, false);
     enemyImpactSquashed = (testMob.impactSquash || 0) > 0;
     enemyHitRecoiled = (testMob.hitRecoil || 0) > 0.5 && testMob.hitDir === 1;
     impactSparkSpawned = (animCombat.impactSparks || []).length > sparksBefore;
+    groundImpactSpawned = (animCombat.groundImpacts || []).length > giBefore;
     testMob.state = 'windup';
     testMob.windupSec = 0.5;
     testMob.stateTimer = 0.2;
@@ -8527,11 +8537,15 @@ check(
     enemyPoseMorphed = (testMob.poseBlend || 0) > 0.35;
     enemyTurnSquashed = (testMob.turnSquash || 0) > 0;
   }
+  animCombat.projectiles.push({ x: 180, z: 360, vx: 240, vz: 0, life: 1.0, fromPlayer: true, dmg: 5, color: '#ffe066', hitIds: new Set() });
+  animCombat._updateProjectiles(0.03);
+  animCombat._updateProjectiles(0.03);
+  projTrailRecorded = Boolean(animCombat.projectiles[0] && Array.isArray(animCombat.projectiles[0].trail) && animCombat.projectiles[0].trail.length >= 2);
 
   check(
     Boolean(Bestiary && typeof Bestiary.drawBestiaryEntity === 'function') &&
-      Boolean(Sheets && typeof Sheets.drawHeroSprite === 'function' && typeof Sheets.drawSmoothSpineMesh === 'function' && typeof Sheets.drawWingFlapMesh === 'function' && typeof Sheets.drawScissorStrideMesh === 'function' && typeof Sheets.drawSerpentCoilMesh === 'function' && typeof Sheets.drawSlimeJellyMesh === 'function' && typeof Sheets.drawActorStatusVfx === 'function' && typeof Sheets.drawManaSpiritSprite === 'function' && typeof Sheets.drawCrossfadedSpineMesh === 'function' && typeof Sheets.drawStunStars === 'function' && typeof Sheets.drawArmorSpecularSheen === 'function' && typeof Sheets.drawActorGroundAura === 'function') &&
-      Object.keys(Sheets.SHEETS).length >= 26 &&
+      Boolean(Sheets && typeof Sheets.drawHeroSprite === 'function' && typeof Sheets.selectHeroWeaponSheetFrame === 'function' && typeof Sheets.drawSmoothSpineMesh === 'function' && typeof Sheets.drawWingFlapMesh === 'function' && typeof Sheets.drawScissorStrideMesh === 'function' && typeof Sheets.drawSerpentCoilMesh === 'function' && typeof Sheets.drawSlimeJellyMesh === 'function' && typeof Sheets.drawActorStatusVfx === 'function' && typeof Sheets.drawManaSpiritSprite === 'function' && typeof Sheets.drawCrossfadedSpineMesh === 'function' && typeof Sheets.drawStunStars === 'function' && typeof Sheets.drawArmorSpecularSheen === 'function' && typeof Sheets.drawActorGroundAura === 'function') &&
+      Object.keys(Sheets.SHEETS).length >= 30 &&
       sheetFilesExist &&
       unmappedSheets.length === 0 &&
       distinctHeroFrames &&
@@ -8545,6 +8559,9 @@ check(
       all20BossesHaveAttachments &&
       all8GuestsUnique &&
       all8SpiritsMapped &&
+      all12PetsUnique &&
+      dummyHasPaintedSprite &&
+      all5NonSwordWeaponsMapped &&
       heroTurnSquashed &&
       scarfMoved &&
       scarf2Moved &&
@@ -8562,13 +8579,15 @@ check(
       enemyWindupProg &&
       enemyAirBounce &&
       impactSparkSpawned &&
+      groundImpactSpawned &&
+      projTrailRecorded &&
       allIds.length === 65 &&
       uncovered.length === 0 &&
       allBosses.length === 20 &&
       uncoveredBosses.length === 0 &&
       landedSquash &&
       spawnedFootDust,
-    'bestiary_65_enemies_26_sheets_100pct_unique_models_dual_pose_guests_mana_spirits_serpent_slime_meshes_and_verlet_capes'
+    'bestiary_65_enemies_30_sheets_12_unique_pets_3_golem_tiers_dummy_6_hero_weapons_ground_impacts_and_projectile_trails'
   );
 }
 

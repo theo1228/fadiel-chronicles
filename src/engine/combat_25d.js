@@ -524,6 +524,8 @@
         prevFacing: 1,
         turnSquash: 0,
         moveBlend: 0,
+        combatAlert: 0,
+        attackFollowThrough: 0,
         jumpRingTimer: 0,
         velX: 0,
         velZ: 0,
@@ -722,6 +724,7 @@
       this.manaWellCd = 8.0;
       this.particles = [];
       this.impactSparks = [];
+      this.groundImpacts = [];
       this.dissolves = [];
       this.floatingTexts = [];
       this.defeatedCounts = {};
@@ -790,6 +793,7 @@
       this.groundSigils = [];
       this.enemies = [];
       this.impactSparks = [];
+      this.groundImpacts = [];
       this.dissolves = [];
       this.overworldTrailCleared = false;
       this.overworldHadWild = false;
@@ -6120,6 +6124,14 @@
       p.prevFacing = p.facing;
       const moveTarget = p.state === 'move' || p.state === 'dash' ? 1 : 0;
       p.moveBlend = (p.moveBlend || 0) + (moveTarget - (p.moveBlend || 0)) * Math.min(1, dt * 12);
+      // Combat-Alert proximity tension (0..1) + elastic attack follow-through settle!
+      const nearEnemy = (this.enemies || []).some((e) => e.hp > 0 && !e.isDummy && Math.hypot(e.x - p.x, e.z - p.z) <= 215);
+      p.combatAlert = (p.combatAlert || 0) + ((nearEnemy ? 1 : 0) - (p.combatAlert || 0)) * Math.min(1, dt * 6);
+      if (p.state === 'attack' || p.state === 'heavy' || p.state === 'spin') {
+        p.attackFollowThrough = Math.max(p.attackFollowThrough || 0, p.state === 'heavy' ? 1.0 : 0.65);
+      } else if ((p.attackFollowThrough || 0) > 0) {
+        p.attackFollowThrough = Math.max(0, p.attackFollowThrough - dt * 4.5);
+      }
       if (!Array.isArray(p.scarfNodes) || p.scarfNodes.length !== 5) {
         p.scarfNodes = Array.from({ length: 5 }, (_, si) => ({
           x: p.x - (p.facing || 1) * (10 + si * 9),
@@ -6706,6 +6718,19 @@
         seed: ((e.x || 0) * 0.13 + (this.time || 0) * 17) % 6.28,
       });
       if (this.impactSparks.length > 24) this.impactSparks.shift();
+      if (isHeavy || isSpecial || isCrit) {
+        if (!Array.isArray(this.groundImpacts)) this.groundImpacts = [];
+        this.groundImpacts.push({
+          x: e.x, z: e.z + 3,
+          radius: isSpecial ? 78 : isHeavy ? 62 : 48,
+          heavy: Boolean(isHeavy || isSpecial),
+          color: isCrit ? '#ffe066' : sparkElCol || '#ff9f43',
+          life: isHeavy || isSpecial ? 0.36 : 0.26,
+          maxLife: isHeavy || isSpecial ? 0.36 : 0.26,
+          seed: ((e.x || 0) * 0.07) % 3.14,
+        });
+        if (this.groundImpacts.length > 14) this.groundImpacts.shift();
+      }
       this.comboCount += 1;
       if (this.comboCount > this.maxCombo) this.maxCombo = this.comboCount;
       this._recordTrialEvent('peakCombo', this.comboCount);
@@ -7824,13 +7849,15 @@
         }
 
         if (e.isDummy) {
-          // Sir Strawsworth stays planted on X/Z in the dojo, with damped spring-pendulum physics & air-juggle!
+          // Sir Strawsworth stays planted on X/Z in the dojo, with damped spring-pendulum physics & recoil poseBlend!
           e.x = 620;
           e.z = 360;
           e.vx = 0;
           const dAccel = -165 * (e.dummyAngle || 0) - 9.5 * (e.dummyVel || 0);
           e.dummyVel = (e.dummyVel || 0) + dAccel * dt;
           e.dummyAngle = clamp((e.dummyAngle || 0) + e.dummyVel * dt, -0.55, 0.55);
+          const dummyRecoil = (e.hitFlash > 0 || Math.abs(e.dummyAngle || 0) > 0.09) ? 1.0 : 0.0;
+          e.poseBlend = (e.poseBlend || 0) + (dummyRecoil - (e.poseBlend || 0)) * Math.min(1, dt * 18);
           if (e.y > 0 || e.vy > 0) {
             e.y += e.vy * dt;
             e.vy -= 560 * dt;
@@ -7862,9 +7889,14 @@
             e.vy = 0;
             e.airTumble = 0;
             if (prevVy < -110) {
-              // Elastic ground-impact bounce squash + landing dust puff!
+              // Elastic ground-impact bounce squash + floor impact shockwave + landing dust puff!
               e.impactSquash = 0.16;
               e.impactHeavy = false;
+              if (!Array.isArray(this.groundImpacts)) this.groundImpacts = [];
+              this.groundImpacts.push({
+                x: e.x, z: e.z + 3, radius: 42, heavy: false,
+                color: elTrailColor, life: 0.28, maxLife: 0.28, seed: (e.x || 0) * 0.05,
+              });
               this.particles.push({
                 x: e.x, z: e.z + 3, y: 2,
                 vx: (Math.random() - 0.5) * 40, vy: 22,
@@ -8147,6 +8179,9 @@
       const p = this.player;
       const kept = [];
       for (const pr of this.projectiles) {
+        if (!Array.isArray(pr.trail)) pr.trail = [];
+        pr.trail.push({ x: pr.x, z: pr.z });
+        if (pr.trail.length > 6) pr.trail.shift();
         pr.x += pr.vx * dt;
         pr.z = clamp(pr.z + pr.vz * dt, this.arenaMinZ - 20, this.arenaMaxZ + 20);
         pr.life -= dt;
@@ -8599,6 +8634,10 @@
       this.impactSparks = (this.impactSparks || []).filter((sp) => {
         sp.life -= dt;
         return sp.life > 0;
+      });
+      this.groundImpacts = (this.groundImpacts || []).filter((gi) => {
+        gi.life -= dt;
+        return gi.life > 0;
       });
     }
   }

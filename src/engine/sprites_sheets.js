@@ -16,10 +16,14 @@
   const SHEETS = {
     sheet_hero:                { src: 'assets/sprites/hero_sheet.png',                cols: 4, rows: 2, fw: 192, fh: 192 },
     sheet_hero_hd:             { src: 'assets/sprites/hero_sheet_hd.png',             cols: 4, rows: 4, fw: 192, fh: 192 },
+    sheet_hero_weapons:        { src: 'assets/sprites/hero_weapons_sheet.png',        cols: 4, rows: 2, fw: 192, fh: 192 },
     sheet_p2_lumi:             { src: 'assets/sprites/p2_lumi_sheet.png',             cols: 4, rows: 1, fw: 192, fh: 192 },
     sheet_p2_lumi_hd:          { src: 'assets/sprites/p2_lumi_hd_sheet.png',          cols: 4, rows: 3, fw: 192, fh: 192 },
     sheet_pets_golem:          { src: 'assets/sprites/pets_golem_sheet.png',          cols: 4, rows: 1, fw: 176, fh: 176 },
     sheet_pets_golem_hd:       { src: 'assets/sprites/pets_golem_hd_sheet.png',       cols: 4, rows: 2, fw: 176, fh: 176 },
+    sheet_pets_fauna:          { src: 'assets/sprites/pets_fauna_sheet.png',          cols: 4, rows: 2, fw: 176, fh: 176 },
+    sheet_pets_mythic:         { src: 'assets/sprites/pets_mythic_sheet.png',         cols: 4, rows: 2, fw: 176, fh: 176 },
+    sheet_pets_dojo:           { src: 'assets/sprites/pets_dojo_sheet.png',           cols: 4, rows: 2, fw: 176, fh: 176 },
     sheet_kettleton:           { src: 'assets/sprites/kettleton_sprite.png',           cols: 1, rows: 1, fw: 176, fh: 176 },
     sheet_story_guests:        { src: 'assets/sprites/story_guests_sheet.png',        cols: 4, rows: 2, fw: 176, fh: 176 },
     sheet_story_guests_atk:    { src: 'assets/sprites/story_guests_atk_sheet.png',    cols: 4, rows: 2, fw: 176, fh: 176 },
@@ -231,6 +235,9 @@
     deepway_basilisk:    { sheet: 'sheet_enemies_new_beasts2', idle: [2, 1], atk: [3, 1], size: 114, wave: true, arch: 'serpent' },
     sand_wurm:           { sheet: 'sheet_enemies_new_legends', idle: [0, 1], atk: [1, 1], size: 114, wave: true, arch: 'serpent' },
     magma_leviathan:     { sheet: 'sheet_enemies_new_seas',    idle: [0, 0], atk: [1, 0], size: 118, wave: true, arch: 'serpent' },
+
+    // ---- Dojo Training Dummy (Sir Strawsworth — 65/65 100% Hand-Painted Bestiary Coverage!) ----
+    straw_dummy:                { sheet: 'sheet_pets_dojo',          idle: [2, 0], atk: [3, 0], size: 108, arch: 'heavy', isDummySprite: true },
 
     // ---- All 20/20 Monumental Bosses — 100% UNIQUE BESPOKE HAND-PAINTED SPRITE MODELS! ----
     lord_brambelot:             { sheet: 'sheet_bosses_knights',     idle: [0, 0], atk: [1, 0], size: 172, arch: 'boss_titan', strideLegs: true },
@@ -1311,12 +1318,30 @@
     ctx.restore();
   }
 
-  /** Hero hand-painted 16-frame HD sprite with 24-Slice Smooth Spine Mesh, Class Halo, Equipped Weapon & Multi-Layer Slash Arcs! */
+  /**
+   * Bespoke Hand-Painted Non-Sword Hero Weapon Stance & Mana Overdrive Selector (sheet_hero_weapons)!
+   * Returns [col, row] when the Hero is using a bespoke weapon stance/attack or Special Overdrive, or null to use hero_sheet_hd.
+   */
+  function selectHeroWeaponSheetFrame(p, wcId) {
+    if (!p) return null;
+    if (p.state === 'special') return [3, 1]; // Mana Overdrive Ascension!
+    if (!wcId || wcId === 'sword') return null;
+    const isAtk = p.state === 'attack' || p.state === 'heavy' || p.state === 'spin' || Boolean(p.slashVisual);
+    const isWindup = p.attackPhase === 'startup' || (p.chargeTime || 0) > 0.08;
+    const isGroundedIdle = p.state === 'idle' && (p.y || 0) <= 6;
+    if (!isAtk && !isWindup && !isGroundedIdle) return null;
+    if (wcId === 'spear') return (isAtk && !isWindup) ? [1, 0] : [0, 0];
+    if (wcId === 'hammer') return (isAtk && !isWindup) ? [3, 0] : [2, 0];
+    if (wcId === 'bow') return [0, 1];
+    if (wcId === 'gloves') return [1, 1];
+    if (wcId === 'staff') return [2, 1];
+    return null;
+  }
+
+  /** Hero hand-painted 16-frame HD sprite + Bespoke 6-Weapon Stance Sheet, 24-Slice Spine Mesh, Shear Smear, Class Halo & Slash Arcs! */
   function drawHeroSprite(ctx, p, heroState, combat, opts) {
     const useHd = Boolean(getSheetImage('sheet_hero_hd'));
-    const sheetKey = useHd ? 'sheet_hero_hd' : 'sheet_hero';
-    const img = getSheetImage(sheetKey);
-    if (!img) return false;
+    const hasWepSheet = Boolean(getSheetImage('sheet_hero_weapons'));
     const t = (combat && combat.time) || 0;
     const outfitId = (heroState && heroState.outfitId) || 'classic';
     const wcId = (heroState && heroState.weapon && heroState.weapon.classId) || 'sword';
@@ -1326,8 +1351,13 @@
     const elColor = (elMeta && elMeta.color) || null;
     const clsHud = combat && combat.getHeroClassHudSnapshot ? combat.getHeroClassHudSnapshot() : null;
 
-    let [col, row] = selectHeroFrame(p, t);
-    if (!useHd) {
+    const wepFrame = hasWepSheet ? selectHeroWeaponSheetFrame(p, wcId) : null;
+    const sheetKey = wepFrame ? 'sheet_hero_weapons' : (useHd ? 'sheet_hero_hd' : 'sheet_hero');
+    const img = getSheetImage(sheetKey);
+    if (!img) return false;
+
+    let [col, row] = wepFrame || selectHeroFrame(p, t);
+    if (!wepFrame && !useHd) {
       // Fallback mapping onto 4x2 legacy sheet if HD sheet hasn't finished decoding
       if (row >= 2) { col = col === 0 ? 0 : 1; row = 1; }
     }
@@ -1347,23 +1377,43 @@
     const drawSize = (opts && opts.size) || 116;
     const moving = p.state === 'move' && (p.y || 0) <= 6;
     const mBlend = p.moveBlend !== undefined ? p.moveBlend : (moving ? 1 : 0);
+    const alertLvl = Math.max(0, Math.min(1, p.combatAlert || 0));
     const stride = moving ? Math.sin(p.animPhase || 0) : 0;
-    const breath = Math.sin(t * 3.4);
+    const breath = Math.sin(t * (3.4 + alertLvl * 1.4));
     const turnPct = Math.max(0, Math.min(1, (p.turnSquash || 0) / 0.095));
     const turnScaleX = turnPct > 0 ? 1 - Math.sin(turnPct * Math.PI) * 0.42 : 1;
+    const followPct = Math.max(0, Math.min(1, p.attackFollowThrough || 0));
 
-    // 24-Slice Ultra-Fluid Spine-Deformation parameters (zero cut seams!)
+    // 24-Slice Ultra-Fluid Spine-Deformation parameters (zero cut seams + combat-alert tension + attack follow-through!)
     const rig = {
       slices: 24,
-      leanTop: (moving ? (3.5 + stride * 3.0) * mBlend : 0) + (p.state === 'dash' ? 8.0 : p.state === 'hurt' ? -7.0 : p.state === 'attack' ? 4.6 : 0),
-      hipSway: moving ? Math.sin((p.animPhase || 0) - 0.4) * 2.8 * mBlend : breath * 0.65,
-      breathScale: moving ? Math.abs(stride) * 0.035 : breath * 0.040,
-      headLag: moving ? Math.sin((p.animPhase || 0) - 1.1) * 2.8 * mBlend : (p.state === 'hurt' ? -4.5 : 0),
-      bobScale: moving ? -Math.abs(stride) * 2.4 : breath * 1.5,
+      leanTop: (moving ? (3.5 + stride * 3.0) * mBlend : alertLvl * 1.8) + (p.state === 'dash' ? 8.5 : p.state === 'hurt' ? -7.2 : p.state === 'attack' ? 5.2 : followPct * 3.4),
+      hipSway: moving ? Math.sin((p.animPhase || 0) - 0.4) * 2.8 * mBlend : breath * (0.65 + alertLvl * 0.35),
+      breathScale: moving ? Math.abs(stride) * 0.035 : breath * (0.040 + alertLvl * 0.012),
+      headLag: moving ? Math.sin((p.animPhase || 0) - 1.1) * 2.8 * mBlend : (p.state === 'hurt' ? -4.5 : -followPct * 2.4),
+      bobScale: moving ? -Math.abs(stride) * 2.4 : breath * 1.5 + alertLvl * 1.4,
     };
 
     ctx.save();
     if (turnScaleX !== 1) ctx.scale(turnScaleX, 1 + (1 - turnScaleX) * 0.16);
+
+    // Sprint / Dash Horizontal Anime Wind Speed-Streaks behind Hero!
+    if (p.state === 'dash' || (moving && Math.abs(p.velX || 0) > 220)) {
+      ctx.save();
+      ctx.strokeStyle = p.overdriveTimer > 0 ? '#72efdd' : '#fff9db';
+      ctx.globalAlpha = p.state === 'dash' ? 0.68 : 0.34;
+      ctx.lineWidth = p.state === 'dash' ? 2.6 : 1.7;
+      ctx.lineCap = 'round';
+      for (let wi = 0; wi < 3; wi++) {
+        const wy = -26 - wi * 22 + Math.sin(t * 24 + wi) * 3;
+        const wx = -28 - wi * 8;
+        ctx.beginPath();
+        ctx.moveTo(wx, wy);
+        ctx.lineTo(wx - (p.state === 'dash' ? 36 : 22), wy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // Infused Weapon / Tempered Elemental Ground-Bounce Light Pool!
     if (elColor || tLv >= 6) {
@@ -1428,6 +1478,11 @@
     }
     if (comboY !== 0) ctx.translate(0, comboY);
     if (comboRot !== 0) ctx.rotate(comboRot);
+    // Active Strike Anime Motion-Shear Skew (Beat 2 pop!)
+    if ((p.state === 'attack' || p.state === 'heavy') && sv && atkProg > 0.18 && atkProg < 0.72) {
+      const shear = -(p.state === 'heavy' ? 0.16 : 0.10) * Math.sin(((atkProg - 0.18) / 0.54) * Math.PI);
+      ctx.transform(1, 0, shear, 1, 0, 0);
+    }
 
     // 24-Slice Ultra-Fluid Hand-Painted Hero!
     drawSmoothSpineMesh(ctx, baked, drawSize, drawSize, rig);
@@ -1435,8 +1490,13 @@
     // Periodic Sunlit Blade/Armor Specular Sheen Sweep!
     drawArmorSpecularSheen(ctx, t, drawSize, 0.12);
 
-    // Hand-anchored equipped Weapon Signature Overlay (makes all 6 weapon classes + elemental infusion visible!)
-    drawHeroHeldWeaponOverlay(ctx, wcId, col, row, t, elColor, tLv, Boolean(sv));
+    // Hand-anchored equipped Weapon Signature Overlay (suppressed when bespoke painted weapon sheet frame is active!)
+    if (!wepFrame) {
+      drawHeroHeldWeaponOverlay(ctx, wcId, col, row, t, elColor, tLv, Boolean(sv));
+    } else if (elColor || tLv >= 6) {
+      // Luminous elemental glint synced to painted weapon stance!
+      drawAnimeGlint(ctx, 36, -54, sv ? 13 : 7, elColor || '#ffe066', t * 8);
+    }
 
     // Guard / Counter-Stance Crystalline Hex Aegis Barrier in front of Hero!
     if (p.state === 'guard' || p.state === 'counter_stance') {
@@ -1617,28 +1677,40 @@
     return ok;
   }
 
+  /**
+   * 100% Bespoke Dual-Pose Hand-Painted Sprite Models for ALL 12/12 Monster Corral Pet Species!
+   */
+  const PET_SHEET_MAP = {
+    rabite:          { sheet: 'sheet_pets_golem_hd', idle: [0, 0], atk: [1, 0], size: 76, accent: '#ffe066', slimeJelly: true,  prop: 'hop' },
+    polter_box:      { sheet: 'sheet_pets_golem_hd', idle: [2, 0], atk: [3, 0], size: 78, accent: '#ffd43b', prop: 'coins' },
+    land_dragon:     { sheet: 'sheet_pets_golem_hd', idle: [0, 1], atk: [1, 1], size: 86, accent: '#ff6b35', wingFlap: true,    prop: 'flame' },
+    lullabud:        { sheet: 'sheet_pets_fauna',    idle: [0, 0], atk: [1, 0], size: 78, accent: '#ffb3c6', slimeJelly: true,  prop: 'pollen' },
+    mushboom:        { sheet: 'sheet_pets_fauna',    idle: [2, 0], atk: [3, 0], size: 80, accent: '#ff6b35', slimeJelly: true,  prop: 'spores' },
+    sahagin:         { sheet: 'sheet_pets_fauna',    idle: [0, 1], atk: [1, 1], size: 84, accent: '#4cc9f0', strideLegs: true,  prop: 'splash' },
+    chobin_hood:     { sheet: 'sheet_pets_fauna',    idle: [2, 1], atk: [3, 1], size: 84, accent: '#69db7c', strideLegs: true,  prop: 'gale_arrow' },
+    siren_sprite:    { sheet: 'sheet_pets_mythic',   idle: [0, 0], atk: [1, 0], size: 84, accent: '#72efdd', wingFlap: true,    hover: true, prop: 'bubbles' },
+    clockwork_owl:   { sheet: 'sheet_pets_mythic',   idle: [2, 0], atk: [3, 0], size: 82, accent: '#ffd43b', wingFlap: true,    hover: true, prop: 'gears' },
+    starlight_kirin: { sheet: 'sheet_pets_mythic',   idle: [0, 1], atk: [1, 1], size: 88, accent: '#ffe066', strideLegs: true,  prop: 'starbeam' },
+    shadow_zero:     { sheet: 'sheet_pets_mythic',   idle: [2, 1], atk: [3, 1], size: 80, accent: '#c77dff', strideLegs: true,  prop: 'eclipse' },
+    imp_trickster:   { sheet: 'sheet_pets_dojo',     idle: [0, 0], atk: [1, 0], size: 82, accent: '#ff6b8b', wingFlap: true,    hover: true, prop: 'hex' },
+  };
+
   function drawPetSprite(ctx, c, t) {
-    const useHd = Boolean(getSheetImage('sheet_pets_golem_hd'));
-    const sheetKey = useHd ? 'sheet_pets_golem_hd' : 'sheet_pets_golem';
+    const spec = PET_SHEET_MAP[c.species] || PET_SHEET_MAP.rabite;
+    const hasPrimary = Boolean(getSheetImage(spec.sheet));
+    const sheetKey = hasPrimary ? spec.sheet : (getSheetImage('sheet_pets_golem_hd') ? 'sheet_pets_golem_hd' : 'sheet_pets_golem');
     const stage = c.stage || (c.evolved ? 2 : 1);
     const petFilter = stage >= 3
       ? 'brightness(1.14) saturate(1.28) contrast(1.06)'
       : stage >= 2
         ? 'brightness(1.08) saturate(1.18)'
         : '';
-    let idlePos = [0, 0], atkPos = [0, 0];
-    if (useHd) {
-      if (c.species === 'polter_box') { idlePos = [2, 0]; atkPos = [3, 0]; }
-      else if (c.species === 'land_dragon') { idlePos = [0, 1]; atkPos = [1, 1]; }
-      else { idlePos = [0, 0]; atkPos = [1, 0]; }
-    } else {
-      const col = c.species === 'polter_box' ? 1 : c.species === 'land_dragon' ? 2 : 0;
-      idlePos = [col, 0]; atkPos = [col, 0];
-    }
+    const idlePos = hasPrimary ? spec.idle : [0, 0];
+    const atkPos = hasPrimary ? spec.atk : [0, 0];
     const bakedIdle = getBakedFrame(sheetKey, idlePos[0], idlePos[1], petFilter, 'rim_gold');
-    const bakedAtk = useHd ? getBakedFrame(sheetKey, atkPos[0], atkPos[1], petFilter, 'rim_gold') : bakedIdle;
+    const bakedAtk = hasPrimary ? getBakedFrame(sheetKey, atkPos[0], atkPos[1], petFilter, 'rim_gold') : bakedIdle;
     if (!bakedIdle) return false;
-    const sz = (c.species === 'land_dragon' ? 86 : c.species === 'polter_box' ? 78 : 76) + (stage - 1) * 5;
+    const sz = (spec.size || 78) + (stage - 1) * 5;
     const hop = Math.sin((c.hopPhase || 0) * 1.6);
     const lunging = (c.lungeTimer || 0) > 0;
     const poseBlend = typeof c.poseBlend === 'number' ? c.poseBlend : (lunging ? 1 : 0);
@@ -1647,10 +1719,9 @@
     const turnScaleX = turnPct > 0 ? 1 - Math.sin(turnPct * Math.PI) * 0.42 : 1;
 
     ctx.save();
+    if (spec.hover) ctx.translate(0, -6 + Math.sin(time * 5.2) * 4.5);
     if (turnScaleX !== 1) ctx.scale(turnScaleX, 1 + (1 - turnScaleX) * 0.14);
-    if (stage >= 2) {
-      drawActorGroundAura(ctx, stage >= 3 ? '#72efdd' : '#ffe066', sz * 0.48, 12, 0.26);
-    }
+    drawActorGroundAura(ctx, stage >= 3 ? '#72efdd' : (spec.accent || '#ffe066'), sz * 0.46, 12, stage >= 2 ? 0.28 : 0.18);
 
     if (lunging) {
       const ghostBaked = getBakedFrame(sheetKey, atkPos[0], atkPos[1], '', 'ghost_gold');
@@ -1665,50 +1736,60 @@
       }
     }
 
-    if (c.species === 'land_dragon') {
-      drawCrossfadedSpineMesh(ctx, bakedIdle, bakedAtk, poseBlend, sz, sz, {
-        slices: 24,
-        breathScale: Math.sin(time * 5.2) * 0.048,
-        waveAmpX: lunging ? 5.0 : 3.4,
-        waveAmpY: 1.9,
-        wavePhase: time * (lunging ? 11 : 7.5),
-        wingFlap: true,
-        wingPhase: time * (lunging ? 13 : 8.5),
-        wingAmp: 8.5,
-        leanTop: lunging ? 6.0 : 0,
-      });
-      if (lunging) {
-        ctx.save();
+    drawCrossfadedSpineMesh(ctx, bakedIdle, bakedAtk, poseBlend, sz, sz, {
+      slices: 24,
+      leanTop: lunging ? 6.5 : hop * 2.6,
+      breathScale: lunging ? 0.09 : Math.abs(hop) * 0.052,
+      slimeJelly: Boolean(spec.slimeJelly),
+      jellyAmp: spec.slimeJelly ? 3.2 : 0,
+      jellyPhase: time * 7.2,
+      wingFlap: Boolean(spec.wingFlap),
+      wingPhase: time * (lunging ? 14 : 9.2),
+      wingAmp: 8.5,
+      strideLegs: Boolean(spec.strideLegs && !lunging && Math.abs(hop) > 0.18),
+      stride: hop,
+      speedFactor: 0.72,
+      waveAmpX: spec.wingFlap ? (lunging ? 4.8 : 3.0) : 0,
+      waveAmpY: spec.wingFlap ? 1.8 : 0,
+      wavePhase: time * (lunging ? 11 : 7.5),
+      bobScale: lunging ? -3.5 : -Math.abs(hop) * 3.0,
+    });
+
+    // Bespoke Signature Lunge VFX tailored to ALL 12 Monster Corral Pet Species!
+    if (lunging) {
+      ctx.save();
+      if (spec.prop === 'flame') {
         const flG = ctx.createLinearGradient(16, -34, 72, -34);
         flG.addColorStop(0, 'rgba(255, 240, 140, 0.94)');
         flG.addColorStop(0.55, 'rgba(255, 107, 53, 0.76)');
         flG.addColorStop(1, 'rgba(255, 107, 53, 0)');
         ctx.fillStyle = flG;
-        ctx.beginPath();
-        ctx.moveTo(16, -36); ctx.lineTo(72, -54); ctx.lineTo(72, -18); ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-    } else {
-      if (c.species === 'polter_box' && lunging) {
-        ctx.save();
+        ctx.beginPath(); ctx.moveTo(16, -36); ctx.lineTo(72, -54); ctx.lineTo(72, -18); ctx.closePath(); ctx.fill();
+      } else if (spec.prop === 'coins' || spec.prop === 'pollen' || spec.prop === 'spores') {
         for (let ci = 0; ci < 5; ci++) {
           const a = time * 10 + ci * 1.3;
-          ctx.fillStyle = '#ffe066';
-          ctx.beginPath();
-          ctx.arc(16 + Math.cos(a) * 16, -28 - Math.abs(Math.sin(a)) * 20, 3.2, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.fillStyle = spec.prop === 'spores' ? '#ff6b35' : spec.prop === 'pollen' ? '#ffe066' : '#ffd43b';
+          ctx.beginPath(); ctx.arc(16 + Math.cos(a) * 18, -28 - Math.abs(Math.sin(a)) * 20, 3.3, 0, Math.PI * 2); ctx.fill();
         }
-        ctx.restore();
+      } else if (spec.prop === 'splash' || spec.prop === 'bubbles') {
+        ctx.strokeStyle = spec.accent; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.arc(32, -36, 18, -1.1, 1.1); ctx.stroke();
+        drawAnimeGlint(ctx, 44, -36, 11, '#a5f3fc', time * 10);
+      } else if (spec.prop === 'starbeam' || spec.prop === 'gale_arrow') {
+        ctx.strokeStyle = spec.accent; ctx.lineWidth = 4.6;
+        ctx.beginPath(); ctx.moveTo(18, -38); ctx.lineTo(74, -38); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.0; ctx.stroke();
+        drawAnimeGlint(ctx, 72, -38, 13, spec.accent, time * 12);
+      } else if (spec.prop === 'eclipse' || spec.prop === 'hex') {
+        ctx.strokeStyle = spec.accent; ctx.lineWidth = 4.5;
+        ctx.beginPath(); ctx.arc(22, -34, 28, -1.15, 0.95); ctx.stroke();
+        ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 2.0;
+        ctx.beginPath(); ctx.arc(26, -34, 22, -0.95, 0.85); ctx.stroke();
+      } else if (spec.prop === 'gears') {
+        ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.ellipse(24, -36, 26, 12, 0.2, 0, Math.PI * 2); ctx.stroke();
       }
-      drawCrossfadedSpineMesh(ctx, bakedIdle, bakedAtk, poseBlend, sz, sz, {
-        slices: 24,
-        leanTop: lunging ? 5.8 : hop * 2.6,
-        breathScale: lunging ? 0.10 : Math.abs(hop) * 0.058,
-        jellyAmp: c.species === 'rabite' ? 2.8 : 0,
-        jellyPhase: time * 7.2,
-        bobScale: lunging ? -3.5 : -Math.abs(hop) * 3.0,
-      });
+      ctx.restore();
     }
 
     // Evolution Stage 2/3 Crown & Orbiting Mythic Mana Orbs!
@@ -1730,17 +1811,22 @@
 
   function drawGolemSprite(ctx, g, t) {
     const time = t || 0;
+    const hasDojo = Boolean(getSheetImage('sheet_pets_dojo'));
     const useHd = Boolean(getSheetImage('sheet_pets_golem_hd'));
-    const sheetKey = useHd ? 'sheet_pets_golem_hd' : 'sheet_pets_golem';
-    const tierFilter = g.tier >= 3
-      ? 'hue-rotate(215deg) saturate(1.35) brightness(1.06)'
-      : g.tier === 2
-        ? 'hue-rotate(155deg) saturate(1.25) brightness(1.08)'
-        : '';
-    const idlePos = useHd ? [2, 1] : [3, 0];
-    const atkPos = useHd ? [3, 1] : [3, 0];
+    const tier = g.tier || 1;
+    let sheetKey = useHd ? 'sheet_pets_golem_hd' : 'sheet_pets_golem';
+    let idlePos = useHd ? [2, 1] : [3, 0];
+    let atkPos = useHd ? [3, 1] : [3, 0];
+    let tierFilter = '';
+    if (tier >= 3 && hasDojo) {
+      sheetKey = 'sheet_pets_dojo'; idlePos = [2, 1]; atkPos = [3, 1];
+    } else if (tier === 2 && hasDojo) {
+      sheetKey = 'sheet_pets_dojo'; idlePos = [0, 1]; atkPos = [1, 1];
+    } else if (!hasDojo) {
+      tierFilter = tier >= 3 ? 'hue-rotate(215deg) saturate(1.35) brightness(1.06)' : tier === 2 ? 'hue-rotate(155deg) saturate(1.25) brightness(1.08)' : '';
+    }
     const bakedIdle = getBakedFrame(sheetKey, idlePos[0], idlePos[1], tierFilter, 'rim_gold');
-    const bakedAtk = useHd ? getBakedFrame(sheetKey, atkPos[0], atkPos[1], tierFilter, 'rim_gold') : bakedIdle;
+    const bakedAtk = (useHd || hasDojo) ? getBakedFrame(sheetKey, atkPos[0], atkPos[1], tierFilter, 'rim_gold') : bakedIdle;
     if (!bakedIdle) return false;
     const stride = Math.sin(g.marchPhase || 0);
     const punching = (g.punchAnim || 0) > 0;
@@ -1983,7 +2069,7 @@
 
   function getEnemySpec(e) {
     if (!e) return null;
-    if (e.isDummy) return null;
+    if (e.isDummy) return ENEMY_SHEET_MAP.straw_dummy;
     if (ENEMY_SHEET_MAP[e.type]) return ENEMY_SHEET_MAP[e.type];
     if (e.isSuperboss) return ENEMY_SHEET_MAP.jumi_guardian;
     if (e.isFinale || e.isFinalBoss) return ENEMY_SHEET_MAP.arch_dragon_aurelion;
@@ -2018,20 +2104,21 @@
     const bakedAtk = getBakedFrame(spec.sheet, spec.atk[0], spec.atk[1], spec.filter || '', overlayMode);
     if (!bakedIdle) return false;
 
-    // Smooth Spawn Materialization (0.42s elastic rise + Mana Summon Ring on ground!)
+    // Smooth Spawn Materialization (Boss Skyward Descent Slam + Mana Summon Ring on ground!)
     const spawnRem = Math.max(0, e.spawnAnim || 0);
     const spawnProg = spawnRem > 0 ? Math.max(0, Math.min(1, 1 - spawnRem / 0.42)) : 1;
     const spawnScale = spawnProg < 1
       ? (0.28 + 0.72 * Math.sin(spawnProg * Math.PI * 0.65) / Math.sin(Math.PI * 0.65))
       : 1;
+    const bossDropY = (e.isBoss && spawnProg < 1) ? -Math.pow(1 - spawnProg, 2) * 145 : 0;
     if (spawnProg < 1) {
       ctx.save();
       const sCol = (ELEMENT_MOTE_COLORS[e.element || 'light'] || ELEMENT_MOTE_COLORS.light)[0];
       ctx.globalAlpha = (1 - spawnProg) * 0.75;
       ctx.strokeStyle = sCol;
-      ctx.lineWidth = e.isBoss ? 3.5 : 2.2;
+      ctx.lineWidth = e.isBoss ? 3.8 : 2.2;
       ctx.beginPath();
-      ctx.ellipse(0, 4, spec.size * (0.24 + spawnProg * 0.34), spec.size * (0.08 + spawnProg * 0.11), 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 4, spec.size * (0.24 + spawnProg * 0.36), spec.size * (0.08 + spawnProg * 0.12), 0, 0, Math.PI * 2);
       ctx.stroke();
       const pillarG = ctx.createLinearGradient(0, -spec.size, 0, 4);
       pillarG.addColorStop(0, 'rgba(255,255,255,0)');
@@ -2137,11 +2224,19 @@
         : (lowHp && !e.isBoss ? Math.sin(t * 28) * 0.8 : 0);
     const windupProg = isWindup ? Math.max(0, Math.min(1, e.windupProg || 0.5)) : 0;
     const windupCoilX = isWindup ? -(e.isBoss ? 8.5 : 5.5) * windupProg : 0;
-    ctx.translate(driftX + hitShakeX + windupCoilX, hoverY + walkBob + (isWindup ? windupProg * 4.2 : 0));
+    ctx.translate(driftX + hitShakeX + windupCoilX, hoverY + walkBob + bossDropY + (isWindup ? windupProg * 4.2 : 0));
     const combSx = turnScaleX * (1 + impBounce + (isWindup ? windupProg * 0.07 : 0)) * spawnScale;
     const combSy = (1 + (1 - turnScaleX) * 0.14) * (1 - impBounce * 0.72 - (isWindup ? windupProg * 0.06 : 0)) * (spawnProg < 1 ? (1.28 - spawnProg * 0.28) : 1);
     if (spawnProg < 1) ctx.globalAlpha *= Math.min(1, spawnProg * 1.4);
     if (combSx !== 1 || combSy !== 1) ctx.scale(combSx, combSy);
+    // Damped Spring-Pendulum Wobble for Hand-Painted Sir Strawsworth Dojo Dummy!
+    if (e.isDummy && Math.abs(e.dummyAngle || 0) > 0.002) {
+      ctx.rotate(e.dummyAngle);
+    }
+    // Active Lunge Anime Motion-Shear Skew (snappy forward strike momentum!)
+    if (isLunge && !e.isDummy) {
+      ctx.transform(1, 0, -(e.isBoss ? 0.10 : 0.14), 1, 0, 0);
+    }
     // Air-Juggle Tumble Rotation for airborne non-boss enemies!
     if (!e.isBoss && !e.isDummy && (e.y || 0) > 10) {
       const airSpin = (e.airTumble || 0) || Math.max(-0.55, Math.min(0.55, -(e.vy || 0) * 0.0018));
@@ -2276,10 +2371,24 @@
       drawStunStars(ctx, t, -spec.size * 0.88, spec.size * 0.24);
     }
 
-    // Windup Flashing 4-Point Anime Telegraph Glint Star!
+    // Windup Flashing 4-Point Anime Telegraph Glint Star + Boss Parry-Cue Danger Flash Line!
     if (isWindup) {
       const glintR = (e.isBoss ? 23 : 15) * (0.75 + Math.sin(t * 26) * 0.3);
       drawAnimeGlint(ctx, spec.size * 0.20, -spec.size * 0.54, glintR, e.isBoss ? '#ffe066' : '#ff4d6d', t * 6);
+      if (e.isBoss && windupProg > 0.52) {
+        const flashPct = (windupProg - 0.52) / 0.48;
+        ctx.save();
+        ctx.globalAlpha = Math.sin(flashPct * Math.PI) * 0.92;
+        ctx.strokeStyle = '#fffef2';
+        ctx.shadowColor = '#ff4d6d';
+        ctx.shadowBlur = 12;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(-spec.size * 0.45, -spec.size * 0.58);
+        ctx.lineTo(spec.size * 0.58, -spec.size * 0.50);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // Hit-Impact 4-Point Anime Spark Cross!
@@ -2372,6 +2481,7 @@
     HERO_OUTFIT_FILTERS,
     ARCHETYPE_ANIM,
     MODEL_ATTACHMENTS,
+    PET_SHEET_MAP,
     STORY_GUEST_SHEET_MAP,
     MANA_SPIRIT_SHEET_MAP,
     getSheetImage,
@@ -2388,6 +2498,7 @@
     drawStunStars,
     drawArmorSpecularSheen,
     selectHeroFrame,
+    selectHeroWeaponSheetFrame,
     selectPlayer2Frame,
     drawHeroSprite,
     drawHeroAfterimage,
