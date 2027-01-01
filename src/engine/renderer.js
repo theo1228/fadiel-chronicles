@@ -163,8 +163,28 @@
       this._drawEnemyTelegraphs(ctx, combat);
       this._drawTargetReticle(ctx, combat);
 
-      // Depth-sort all 2.5D world scenery, actors, destructible props, chests & crystals by their Z plane!
+      // Depth-sort all 2.5D world scenery, actors, destructible props, chests & crystals by their Z plane
+      // with smooth 2.5D Isometric Perspective Z-Depth Scaling (0.91x far lane -> 1.07x foreground lane)!
       const drawables = [];
+      const zScale = (z) => this._getZDepthScale(z, combat);
+      const pushScaled = (x, z, drawFn) => {
+        drawables.push({
+          z,
+          fn: () => {
+            const zs = zScale(z);
+            if (Math.abs(zs - 1) > 0.002) {
+              ctx.save();
+              ctx.translate(x, z);
+              ctx.scale(zs, zs);
+              ctx.translate(-x, -z);
+              drawFn();
+              ctx.restore();
+            } else {
+              drawFn();
+            }
+          },
+        });
+      };
       if (isOpenField && Array.isArray(combat.worldScenery)) {
         for (const sc of combat.worldScenery) {
           if (sc.x < camX - 130 || sc.x > camX + this.w + 130 || sc.z < camY - 120 || sc.z > camY + this.h + 150) continue;
@@ -172,44 +192,44 @@
         }
       }
       for (const ch of combat.treasureChests || []) {
-        drawables.push({ z: ch.z, fn: () => this._drawTreasureChest(ctx, ch, combat.time) });
+        pushScaled(ch.x, ch.z, () => this._drawTreasureChest(ctx, ch, combat.time));
       }
       for (const prop of combat.arenaProps || []) {
         if (prop.intact) {
-          drawables.push({ z: prop.z, fn: () => this._drawArenaProp(ctx, prop, combat.time) });
+          pushScaled(prop.x, prop.z, () => this._drawArenaProp(ctx, prop, combat.time));
         }
       }
       for (const cr of combat.crystals) {
         drawables.push({ z: cr.z, fn: () => this._drawCrystal(ctx, cr, combat.time) });
       }
       for (const pk of combat.arenaPickups || []) {
-        drawables.push({ z: pk.z, fn: () => this._drawManaBerry(ctx, pk, combat.time) });
+        pushScaled(pk.x, pk.z, () => this._drawManaBerry(ctx, pk, combat.time));
       }
-      drawables.push({ z: combat.companion.z, fn: () => this._drawPet(ctx, combat.companion, combat) });
+      pushScaled(combat.companion.x, combat.companion.z, () => this._drawPet(ctx, combat.companion, combat));
       if (combat.golem) {
-        drawables.push({ z: combat.golem.z, fn: () => this._drawGolem(ctx, combat.golem, combat) });
+        pushScaled(combat.golem.x, combat.golem.z, () => this._drawGolem(ctx, combat.golem, combat));
       }
       if (combat.storyGuest) {
-        drawables.push({ z: combat.storyGuest.z, fn: () => this._drawStoryGuest(ctx, combat.storyGuest, combat) });
+        pushScaled(combat.storyGuest.x, combat.storyGuest.z, () => this._drawStoryGuest(ctx, combat.storyGuest, combat));
       }
       if (combat.player2) {
-        drawables.push({ z: combat.player2.z, fn: () => this._drawPlayer2(ctx, combat.player2, combat) });
+        pushScaled(combat.player2.x, combat.player2.z, () => this._drawPlayer2(ctx, combat.player2, combat));
       }
       if (combat.manaSpirit && !combat.manaSpirit.charmed) {
-        drawables.push({ z: combat.manaSpirit.z, fn: () => this._drawManaSpirit(ctx, combat.manaSpirit, combat.time) });
+        pushScaled(combat.manaSpirit.x, combat.manaSpirit.z, () => this._drawManaSpirit(ctx, combat.manaSpirit, combat.time));
       }
       for (const ds of combat.dissolves || []) {
-        drawables.push({ z: ds.z, fn: () => this._drawEnemyDissolve(ctx, ds) });
+        pushScaled(ds.x, ds.z, () => this._drawEnemyDissolve(ctx, ds));
       }
       for (const e of combat.enemies) {
         if (e.hp > 0) {
-          drawables.push({ z: e.z, fn: () => this._drawEnemy(ctx, e, combat) });
+          pushScaled(e.x, e.z, () => this._drawEnemy(ctx, e, combat));
         }
       }
       for (const pr of combat.projectiles || []) {
         drawables.push({ z: pr.z, fn: () => this._drawProjectile(ctx, pr, combat.time) });
       }
-      drawables.push({ z: combat.player.z, fn: () => this._drawPlayer(ctx, combat.player, combat.heroState, combat) });
+      pushScaled(combat.player.x, combat.player.z, () => this._drawPlayer(ctx, combat.player, combat.heroState, combat));
       drawables.sort((a, b) => a.z - b.z);
       for (const item of drawables) item.fn();
 
@@ -1430,6 +1450,16 @@
       ctx.restore();
     }
 
+    /** Smooth 2.5D Isometric Perspective Z-Depth Scale (0.91x far lane -> 1.07x foreground lane!) */
+    _getZDepthScale(z, combat) {
+      if (!combat || combat.openFieldMode) return 1.0;
+      const minZ = typeof combat.arenaMinZ === 'number' ? combat.arenaMinZ : 278;
+      const maxZ = typeof combat.arenaMaxZ === 'number' ? combat.arenaMaxZ : 442;
+      const span = Math.max(1, maxZ - minZ);
+      const t = Math.max(0, Math.min(1, ((z || minZ) - minZ) / span));
+      return 0.91 + t * 0.16;
+    }
+
     _drawSynchroLink(ctx, combat) {
       const p = combat.player;
       const ally =
@@ -1441,21 +1471,56 @@
               ? combat.golem
               : combat.companion;
       if (!ally) return;
+      const t = combat.time || 0;
+      const mainCol = combat.synchroTarget === 'guest' && combat.storyGuest
+        ? (combat.storyGuest.accent || '#ffe066')
+        : combat.synchroTarget === 'p2'
+          ? '#74c0fc'
+          : '#ffe066';
+      const midX = (p.x + ally.x) * 0.5;
+      const midY = Math.min(p.z, ally.z) - 44 + Math.sin(t * 6) * 5;
       ctx.save();
-      ctx.strokeStyle = combat.synchroTarget === 'guest' && combat.storyGuest
-        ? (combat.storyGuest.accent || 'rgba(255, 232, 128, 0.85)')
-        : 'rgba(255, 232, 128, 0.75)';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([7, 5]);
-      ctx.lineDashOffset = -combat.time * 28;
+      // 1. Soft luminous outer Mana Silk Tether Ribbon
+      ctx.globalAlpha = 0.36;
+      ctx.strokeStyle = mainCol;
+      ctx.lineWidth = 8.5;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(p.x, p.z - 16);
-      ctx.quadraticCurveTo((p.x + ally.x) / 2, Math.min(p.z, ally.z) - 46, ally.x, ally.z - 16);
+      ctx.moveTo(p.x, p.z - 22);
+      ctx.quadraticCurveTo(midX, midY, ally.x, ally.z - 22);
       ctx.stroke();
 
-      // Soft pulsing Synchro aura rings under hero & ally
+      // 2. Twin intertwined harmonic energy strands + travelling resonance pearls!
+      ctx.globalAlpha = 0.88;
+      ctx.strokeStyle = '#fffef2';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -t * 36;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.z - 22);
+      ctx.quadraticCurveTo(midX, midY - 6, ally.x, ally.z - 22);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#72efdd';
+      ctx.lineWidth = 2.0;
+      ctx.lineDashOffset = t * 32;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.z - 22);
+      ctx.quadraticCurveTo(midX, midY + 6, ally.x, ally.z - 22);
+      ctx.stroke();
       ctx.setLineDash([]);
-      const pulse = 0.22 + Math.sin(combat.time * 7) * 0.08;
+
+      for (let oi = 0; oi < 3; oi++) {
+        const u = (t * 0.75 + oi / 3) % 1;
+        const iu = 1 - u;
+        const ox = iu * iu * p.x + 2 * iu * u * midX + u * u * ally.x;
+        const oy = iu * iu * (p.z - 22) + 2 * iu * u * midY + u * u * (ally.z - 22);
+        ctx.fillStyle = oi % 2 === 0 ? '#ffffff' : mainCol;
+        ctx.beginPath(); ctx.arc(ox, oy, 3.6, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Soft pulsing Synchro aura rings under hero & ally
+      const pulse = 0.22 + Math.sin(t * 7) * 0.08;
       ctx.fillStyle = `rgba(255, 226, 110, ${pulse})`;
       ctx.beginPath();
       ctx.ellipse(p.x, p.z + 4, 28, 10, 0, 0, Math.PI * 2);

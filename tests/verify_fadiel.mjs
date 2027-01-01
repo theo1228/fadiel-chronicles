@@ -8465,6 +8465,8 @@ check(
     Sheets.getBiomeLightingProfile({ artifact: { id: 'gorgon_crater', primaryElement: 'fire' } }).rim === 'rim_fire' &&
     typeof Sheets.drawActorFloorReflection === 'function' &&
     typeof Sheets.drawCastSilhouetteShadow === 'function' &&
+    typeof Sheets.drawChargeVortex === 'function' &&
+    typeof Sheets.drawElementalTelegraphAura === 'function' &&
     typeof Sheets.drawWingtipVortexes === 'function' &&
     typeof Sheets.drawBreakShards === 'function' &&
     typeof Sheets.drawEliteDiadem === 'function' &&

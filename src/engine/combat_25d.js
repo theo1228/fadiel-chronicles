@@ -4468,6 +4468,7 @@
     _openTreasureChest(ch) {
       if (!ch || ch.opened) return;
       ch.opened = true;
+      ch.openAnim = 0.40;
       const goldBonus = Math.round(35 * (1 + (this.tileModifiers.lootBonusPct || 0) / 100));
       this.collectedLoot.gold += goldBonus;
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 15);
@@ -5927,6 +5928,7 @@
     _updateChestsAndSigils(dt) {
       const p = this.player;
       for (const ch of this.treasureChests) {
+        if ((ch.openAnim || 0) > 0) ch.openAnim = Math.max(0, ch.openAnim - dt);
         if (ch.y > 0 || ch.vy > 0) {
           ch.y += ch.vy * dt;
           ch.vy -= 540 * dt;
@@ -7793,7 +7795,16 @@
         e.hitFlash = Math.max(0, e.hitFlash - dt);
         e.chillTimer = Math.max(0, e.chillTimer - dt);
         if ((e.impactSquash || 0) > 0) e.impactSquash = Math.max(0, e.impactSquash - dt);
-        if ((e.spawnAnim || 0) > 0) e.spawnAnim = Math.max(0, e.spawnAnim - dt);
+        if ((e.spawnAnim || 0) > 0) {
+          const prevSpawn = e.spawnAnim;
+          e.spawnAnim = Math.max(0, e.spawnAnim - dt);
+          if (e.isBoss && prevSpawn > 0 && e.spawnAnim === 0) {
+            // Boss Grand Entrance Skyward Touchdown Shockwave!
+            if (!Array.isArray(this.groundImpacts)) this.groundImpacts = [];
+            this.groundImpacts.push({ x: e.x, z: e.z + 4, radius: 118, heavy: true, color: '#ffe066', life: 0.44, maxLife: 0.44, seed: 0.25 });
+            this.shake = Math.max(this.shake || 0, 5.5);
+          }
+        }
         if ((e.phaseTransformTimer || 0) > 0) e.phaseTransformTimer = Math.max(0, e.phaseTransformTimer - dt);
         if ((e.hitRecoil || 0) > 0) e.hitRecoil = Math.max(0, e.hitRecoil - dt * 5.2);
         if ((e.turnSquash || 0) > 0) e.turnSquash = Math.max(0, e.turnSquash - dt);
@@ -7923,8 +7934,22 @@
           continue;
         }
         if (Math.abs(e.vx) > 2) {
-          e.x = clamp(e.x + e.vx * dt, ARENA.minX, this.arenaMaxX);
-          e.vx *= Math.pow(0.06, dt);
+          const nextX = e.x + e.vx * dt;
+          if (!e.isBoss && Math.abs(e.vx) > 95 && (nextX <= ARENA.minX + 2 || nextX >= this.arenaMaxX - 2)) {
+            // Elastic Arena Wall-Slam Rebound + Wall-Impact Starburst!
+            const wallDir = nextX <= ARENA.minX + 2 ? 1 : -1;
+            e.x = clamp(nextX, ARENA.minX, this.arenaMaxX);
+            e.vx = wallDir * Math.min(135, Math.abs(e.vx) * 0.48);
+            e.impactSquash = 0.20;
+            e.impactHeavy = true;
+            e.hitRecoil = 0.85;
+            e.hitDir = wallDir;
+            if (!Array.isArray(this.impactSparks)) this.impactSparks = [];
+            this.impactSparks.push({ x: e.x, z: e.z, y: (e.y || 0) + 32, dir: wallDir, color: '#ffe066', isCrit: false, isHeavy: true, life: 0.22, maxLife: 0.22, seed: 1.7 });
+          } else {
+            e.x = clamp(nextX, ARENA.minX, this.arenaMaxX);
+            e.vx *= Math.pow(0.06, dt);
+          }
           if ((e.y || 0) <= 2 && Math.abs(e.vx) > 65 && Math.random() < 0.45) {
             this.particles.push({
               x: e.x, z: e.z + 4, y: 2,

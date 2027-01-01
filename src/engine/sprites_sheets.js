@@ -667,6 +667,108 @@
     ctx.restore();
   }
 
+  /** Hero Hold-to-Charge Converging Spiral Vortex & Crackling Full-Charge Starburst! */
+  function drawChargeVortex(ctx, t, pct, elColor) {
+    const col = pct >= 1 ? '#ffe066' : (elColor || '#72efdd');
+    ctx.save();
+    // Converging spiral energy motes pulled into the Hero's core
+    const count = pct >= 1 ? 8 : 5;
+    for (let i = 0; i < count; i++) {
+      const prog = (t * (1.8 + pct * 1.4) + i / count) % 1;
+      const r = (1 - prog) * (58 + pct * 16);
+      const ang = t * 5.2 + i * ((Math.PI * 2) / count) + prog * 2.2;
+      ctx.globalAlpha = prog * (0.55 + pct * 0.35);
+      ctx.fillStyle = i % 2 === 0 ? '#ffffff' : col;
+      ctx.beginPath();
+      ctx.arc(Math.cos(ang) * r, -48 + Math.sin(ang) * r * 0.58, 2.4 + pct * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Rising wind-pressure floor ring
+    const wp = (t * 2.4) % 1;
+    ctx.globalAlpha = (1 - wp) * (0.45 + pct * 0.35);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.0 + pct * 1.4;
+    ctx.beginPath();
+    ctx.ellipse(0, 4 - wp * 18, 24 + wp * 28, 8 + wp * 9, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (pct >= 1) {
+      drawAnimeGlint(ctx, 18, -56, 15 + Math.sin(t * 22) * 4, '#ffe066', t * 9);
+    }
+    ctx.restore();
+  }
+
+  /** Element-Bespoke Animated Telegraph Anticipation Aura during Enemy & Boss Windups! */
+  function drawElementalTelegraphAura(ctx, el, t, size, windupProg) {
+    const wp = Math.max(0.15, Math.min(1, windupProg || 0.5));
+    const cy = -size * 0.44;
+    ctx.save();
+    if (el === 'fire') {
+      // Blazing solar ember pillars & expanding heat ring
+      ctx.globalAlpha = 0.55 * wp;
+      ctx.strokeStyle = '#ff6b35';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.ellipse(0, 4, size * 0.42 * wp, size * 0.14 * wp, 0, 0, Math.PI * 2); ctx.stroke();
+      for (let i = -1; i <= 1; i += 2) {
+        const g = ctx.createLinearGradient(0, 4, 0, -size * 0.85 * wp);
+        g.addColorStop(0, 'rgba(255, 107, 53, 0.55)'); g.addColorStop(1, 'rgba(255, 224, 102, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(i * size * 0.24 - 5, -size * 0.85 * wp, 10, size * 0.85 * wp + 4);
+      }
+    } else if (el === 'water') {
+      // Swirling tidal foam vortex rings
+      ctx.globalAlpha = 0.62 * wp;
+      ctx.strokeStyle = '#72efdd';
+      ctx.lineWidth = 2.4;
+      for (let r = 0; r < 2; r++) {
+        ctx.beginPath();
+        ctx.ellipse(0, 2 - r * 16 * wp, size * (0.36 + r * 0.10), size * 0.12, 0, t * 7 + r, t * 7 + r + Math.PI * 1.4);
+        ctx.stroke();
+      }
+    } else if (el === 'dark') {
+      // Eclipsing crescent shadow rift behind enemy
+      ctx.globalAlpha = 0.58 * wp;
+      ctx.strokeStyle = '#c77dff';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.arc(0, cy, size * (0.32 + wp * 0.14), t * 3, t * 3 + Math.PI * 1.3); ctx.stroke();
+    } else if (el === 'wind') {
+      // Spiraling sylph gale vortex ribbons
+      ctx.globalAlpha = 0.60 * wp;
+      ctx.strokeStyle = '#b8f2e6';
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < 3; i++) {
+        const ry = -12 - i * size * 0.24 * wp;
+        ctx.beginPath();
+        ctx.ellipse(Math.sin(t * 14 + i) * 5, ry, size * (0.28 + i * 0.06), size * 0.08, 0, 0, Math.PI * 1.5);
+        ctx.stroke();
+      }
+    } else if (el === 'earth') {
+      // Trembling seismic floor fissure lines
+      ctx.globalAlpha = 0.64 * wp;
+      ctx.strokeStyle = '#ffd43b';
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + 0.3;
+        ctx.beginPath();
+        ctx.moveTo(0, 4);
+        ctx.lineTo(Math.cos(a) * size * 0.44 * wp, 4 + Math.sin(a) * size * 0.15 * wp);
+        ctx.stroke();
+      }
+    } else {
+      // Light: converging golden prism sunbeam rays
+      ctx.globalAlpha = 0.58 * wp;
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 2.0;
+      for (let i = 0; i < 6; i++) {
+        const a = t * 2.2 + (i * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * size * 0.52, cy + Math.sin(a) * size * 0.52);
+        ctx.lineTo(Math.cos(a) * size * 0.18, cy + Math.sin(a) * size * 0.18);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   /**
    * 8-Slice Water/Crystal Planar Floor Reflection beneath actors on reflective stages
    * (Lake Kilma, Madora Beach, Polpota Harbor, Sunken Spire, Fieg Snowfields, Lumina/Mana Sanctuary, Observatory)!
@@ -1803,10 +1905,36 @@
         drawAnimeGlint(ctx, 26, -42, 11 * ((fPulse - 0.72) / 0.28) + 3, elColor || '#ffe066', t * 5);
       }
     }
-    // Back-Hemisphere Hero Class Wings & Armor Mantle 3D Orbit + Overdrive 3D Ring!
+    // Back-Hemisphere Hero Class Wings & Armor Mantle 3D Orbit + Overdrive / Spin-Cyclone 3D Ring + Warm Figure-Ground Separation Glow!
+    ctx.save();
+    ctx.globalAlpha = 0.16;
+    const fgG = ctx.createRadialGradient(0, -52, 8, 0, -52, 54);
+    fgG.addColorStop(0, elColor || '#fff9db');
+    fgG.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = fgG;
+    ctx.beginPath(); ctx.arc(0, -52, 54, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
     drawHeroEquipmentAuras(ctx, 'back', clsHud, armHud, t);
     if (p.overdriveTimer > 0) {
       drawVolumetricOrbit(ctx, 'back', -50, 42, 14, 0.18, 4, t * 4.2, '#72efdd', 4.0, true);
+    }
+    if ((p.state === 'spin' || p.comboStep === 3) && p.slashVisual) {
+      drawVolumetricOrbit(ctx, 'back', -46, 56, 18, 0.08, 4, t * 14, elColor || '#ffe066', 4.2, true);
+    }
+    if ((p.chargeTime || 0) > 0.08) {
+      drawChargeVortex(ctx, t, Math.min(1, p.chargeTime / 0.45), elColor);
+    }
+    // Acrobatic Roll / Backflip Crescent Wind-Ribbon Arc!
+    if (p.state === 'roll' || p.state === 'backflip') {
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      ctx.strokeStyle = p.state === 'backflip' ? '#72efdd' : '#fff3bf';
+      ctx.lineWidth = 4.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, -44, 38, t * 14, t * 14 + Math.PI * 1.25);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Victory Celebration Sparkling Golden Starlight Confetti!
@@ -1942,10 +2070,13 @@
       drawSmoothSpineMesh(ctx, baked, drawSize, drawSize, rig);
     }
 
-    // Front-Hemisphere Armor Mantle 3D Orbit & Overdrive 3D Ring (wraps in front of Hero!)
+    // Front-Hemisphere Armor Mantle 3D Orbit, Overdrive 3D Ring & Spin-Cyclone Ribbon (wraps in front of Hero!)
     drawHeroEquipmentAuras(ctx, 'front', clsHud, armHud, t);
     if (p.overdriveTimer > 0) {
       drawVolumetricOrbit(ctx, 'front', -50, 42, 14, 0.18, 4, t * 4.2, '#ffe066', 4.0, true);
+    }
+    if ((p.state === 'spin' || p.comboStep === 3) && p.slashVisual) {
+      drawVolumetricOrbit(ctx, 'front', -46, 56, 18, 0.08, 4, t * 14, '#ffffff', 4.2, true);
     }
 
     // Perfect Parry / Deflect Expanding Double-Hex Starburst Flash!
@@ -2740,8 +2871,9 @@
       }
     }
 
-    // Windup Directional Danger Cone + Converging Energy Charge Particles!
+    // Windup Directional Danger Cone + Element-Bespoke Telegraph Aura + Converging Energy Charge Particles!
     if (isWindup) {
+      drawElementalTelegraphAura(ctx, e.element || 'light', t, spec.size, e.windupProg || 0.5);
       ctx.save();
       const wp = 0.55 + Math.sin(t * 22) * 0.35;
       const coneLen = e.isBoss ? 118 : 74;
@@ -3172,7 +3304,20 @@
       const bounce = Math.sin(time * 4.5 + (ch.x || 0) * 0.03);
       drawSlimeJellyMesh(ctx, baked, sz, sz, { jellyAmp: 1.4, jellyPhase: time * 5.2, breathScale: bounce * 0.025 });
     } else {
+      const popRem = Math.max(0, ch.openAnim || 0);
+      const popPct = popRem > 0 ? Math.sin((popRem / 0.40) * Math.PI) : 0;
+      if (popPct > 0.01) ctx.scale(1 + popPct * 0.22, 1 - popPct * 0.14);
       ctx.drawImage(baked.src, baked.sx, baked.sy, baked.sw, baked.sh, -sz / 2, -sz + 5, sz, sz);
+      if (popPct > 0.05) {
+        // Fountain of spinning golden coins & gem sparkles popping out!
+        for (let ci = 0; ci < 5; ci++) {
+          const p = 1 - popRem / 0.40;
+          const cx = (ci - 2) * 10 * (0.4 + p);
+          const cy = -sz * 0.55 - Math.sin(p * Math.PI) * (24 + (ci % 2) * 10);
+          ctx.fillStyle = ci % 2 === 0 ? '#ffe066' : '#72efdd';
+          ctx.beginPath(); ctx.arc(cx, cy, 3.2 * (1 - p * 0.4), 0, Math.PI * 2); ctx.fill();
+        }
+      }
       drawAnimeGlint(ctx, 4, -sz * 0.62, 10, '#ffe066', time * 5);
     }
     ctx.restore();
@@ -3226,6 +3371,8 @@
     drawActorStatusVfx,
     drawActorFloorReflection,
     drawCastSilhouetteShadow,
+    drawChargeVortex,
+    drawElementalTelegraphAura,
     drawWingtipVortexes,
     drawBreakShards,
     drawEliteDiadem,
