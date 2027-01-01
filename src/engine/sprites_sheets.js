@@ -668,6 +668,160 @@
     ctx.restore();
   }
 
+  /** Progressive Hero Style-Rank Fever Aura (A -> S -> ★ MANA MASTER!) right on the 2.5D Hero Model! */
+  function drawHeroStyleAura(ctx, t, comboCount) {
+    if ((comboCount || 0) < 7) return;
+    const isMaster = comboCount >= 20;
+    const isSRank = comboCount >= 12;
+    ctx.save();
+    // Rising elemental fever sparks
+    const count = isMaster ? 9 : isSRank ? 6 : 4;
+    for (let i = 0; i < count; i++) {
+      const prog = (t * (isMaster ? 2.4 : 1.7) + i / count) % 1;
+      const sx = Math.sin(t * 4.5 + i * 1.9) * (isMaster ? 36 : 28);
+      const sy = -8 - prog * (isMaster ? 104 : 84);
+      ctx.globalAlpha = Math.sin(prog * Math.PI) * (isMaster ? 0.92 : 0.72);
+      ctx.fillStyle = isMaster
+        ? (i % 3 === 0 ? '#ffe066' : i % 3 === 1 ? '#72efdd' : '#ff8fa3')
+        : isSRank
+          ? (i % 2 === 0 ? '#ffe066' : '#72efdd')
+          : '#ffe066';
+      ctx.beginPath();
+      ctx.arc(sx, sy, isMaster ? 3.4 : 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Blazing iridescent flame corona at S / Mana Master rank
+    if (isSRank) {
+      const rg = ctx.createRadialGradient(0, -48, 12, 0, -48, isMaster ? 62 : 48);
+      rg.addColorStop(0, isMaster ? 'rgba(255, 232, 120, 0.34)' : 'rgba(255, 224, 102, 0.22)');
+      rg.addColorStop(0.6, isMaster ? 'rgba(114, 239, 221, 0.20)' : 'rgba(255, 168, 76, 0.10)');
+      rg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath(); ctx.arc(0, -48, isMaster ? 62 : 48, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** Faceted Crystalline Jumi Prism Barrier Dome around Hero when armorPrismShield > 0! */
+  function drawHeroPrismShield(ctx, t, shieldHp, shieldMax) {
+    if (!shieldHp || shieldHp <= 0) return;
+    const ratio = Math.max(0.25, Math.min(1, shieldHp / Math.max(1, shieldMax || shieldHp)));
+    ctx.save();
+    ctx.translate(0, -48);
+    ctx.globalAlpha = (0.28 + Math.sin(t * 5.2) * 0.08) * ratio;
+    const dg = ctx.createRadialGradient(-10, -14, 4, 0, 0, 44);
+    dg.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+    dg.addColorStop(0.65, 'rgba(229, 153, 247, 0.28)');
+    dg.addColorStop(1, 'rgba(114, 239, 221, 0.45)');
+    ctx.fillStyle = dg;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = t * 0.45 + (i / 8) * Math.PI * 2;
+      const px = Math.cos(a) * 38;
+      const py = Math.sin(a) * 44;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.72 * ratio;
+    ctx.strokeStyle = '#e599f7';
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Elemental Counter-Weakness Expanding Diamond Resonance Burst over struck enemies! */
+  function drawWeaknessResonanceBurst(ctx, t, pct, size, color) {
+    if (pct <= 0) return;
+    const prog = 1 - pct;
+    const r = size * (0.26 + prog * 0.55);
+    ctx.save();
+    ctx.translate(0, -size * 0.48);
+    ctx.globalAlpha = pct * 0.92;
+    ctx.strokeStyle = color || '#72efdd';
+    ctx.lineWidth = 3.6 * pct + 0.8;
+    ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.lineTo(r, 0); ctx.lineTo(0, r); ctx.lineTo(-r, 0);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.0 * pct;
+    ctx.rotate(Math.PI / 4);
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.72); ctx.lineTo(r * 0.72, 0); ctx.lineTo(0, r * 0.72); ctx.lineTo(-r * 0.72, 0);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Bespoke Family-Signature Lunge VFX for ALL 20/20 Monumental Bosses! */
+  function drawBossSignatureLungeVfx(ctx, e, t, size) {
+    if (!e || !e.isBoss) return;
+    const id = e.type || '';
+    const cy = -size * 0.46;
+    ctx.save();
+    if (id === 'arch_dragon_aurelion' || id === 'crystal_wyrm_veloria' || id === 'abyssal_dragon_nyxar') {
+      // Blazing Dragon Volumetric Breath Cone (Solar / Frost-Prism / Void Plasma!)
+      const c0 = id === 'crystal_wyrm_veloria' ? 'rgba(227, 250, 252, 0.92)' : id === 'abyssal_dragon_nyxar' ? 'rgba(216, 180, 254, 0.90)' : 'rgba(255, 248, 178, 0.94)';
+      const c1 = id === 'crystal_wyrm_veloria' ? 'rgba(76, 201, 240, 0.55)' : id === 'abyssal_dragon_nyxar' ? 'rgba(157, 78, 221, 0.58)' : 'rgba(255, 107, 53, 0.62)';
+      const cg = ctx.createLinearGradient(size * 0.14, cy, size * 0.95, cy);
+      cg.addColorStop(0, c0); cg.addColorStop(0.55, c1); cg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.moveTo(size * 0.14, cy - 8);
+      ctx.lineTo(size * 0.96, cy - 42 + Math.sin(t * 28) * 6);
+      ctx.lineTo(size * 0.96, cy + 34 + Math.cos(t * 26) * 6);
+      ctx.lineTo(size * 0.14, cy + 8);
+      ctx.closePath();
+      ctx.fill();
+    } else if (id === 'abyssal_kraken_thalassa' || id === 'leviathan_empress_scyla') {
+      // Crashing Turquoise Tidal Wave Crest!
+      ctx.strokeStyle = '#4cc9f0'; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.globalAlpha = 0.80;
+      ctx.beginPath(); ctx.arc(size * 0.24, cy + 12, size * 0.44, -1.35, 0.45); ctx.stroke();
+      ctx.strokeStyle = '#e3fafc'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(size * 0.28, cy + 8, size * 0.46, -1.25, 0.35); ctx.stroke();
+    } else if (id === 'solar_colossus_helios' || id === 'clockwork_god_aion' || id === 'chrono_sphinx_aeon') {
+      // Radiant Golden Chrono-Solar Lance Beam!
+      ctx.globalAlpha = 0.84;
+      ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 14; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(size * 0.10, cy); ctx.lineTo(size * 0.88, cy); ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(size * 0.12, cy); ctx.lineTo(size * 0.90, cy); ctx.stroke();
+      drawAnimeGlint(ctx, size * 0.84, cy, 24, '#ffe066', t * 14);
+    } else if (id === 'seraphina_mana_avatar' || id === 'celestial_archon_seraphiel' || id === 'infinite_mana_emperor' || id === 'mana_sovereign_radiance' || id === 'eclipse_empress_nyx') {
+      // Twin Prismatic Celestial Judgement Arcs!
+      const colA = id === 'eclipse_empress_nyx' ? '#c77dff' : '#ffe066';
+      const colB = id === 'eclipse_empress_nyx' ? '#e5dbff' : '#72efdd';
+      ctx.globalAlpha = 0.86; ctx.lineCap = 'round';
+      ctx.strokeStyle = colA; ctx.lineWidth = 11;
+      ctx.beginPath(); ctx.arc(size * 0.18, cy, size * 0.45, -1.25, 1.05); ctx.stroke();
+      ctx.strokeStyle = colB; ctx.lineWidth = 5.5;
+      ctx.beginPath(); ctx.arc(size * 0.24, cy, size * 0.36, -1.05, 0.90); ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.arc(size * 0.18, cy, size * 0.47, -1.1, 0.85); ctx.stroke();
+    } else if (id === 'world_eater_fenrir') {
+      // Triple Frost-Lightning Fang Claw-Rip!
+      ctx.globalAlpha = 0.88; ctx.lineCap = 'round';
+      for (let ci = -1; ci <= 1; ci++) {
+        ctx.strokeStyle = ci === 0 ? '#ffffff' : '#74c0fc';
+        ctx.lineWidth = ci === 0 ? 5.5 : 4.0;
+        ctx.beginPath();
+        ctx.arc(size * 0.20, cy + ci * 14, size * 0.38, -0.95, 0.85);
+        ctx.stroke();
+      }
+    } else {
+      // Royal Knights, Grand Lich & Flame Abbot: Towering Twin-Arc Greatsword / Scythe Cleave!
+      const col = e.accent || '#ff4d6d';
+      ctx.globalAlpha = 0.84; ctx.lineCap = 'round';
+      ctx.strokeStyle = col; ctx.lineWidth = 12;
+      ctx.beginPath(); ctx.arc(size * 0.20, cy, size * 0.42, -1.20, 0.95); ctx.stroke();
+      ctx.strokeStyle = '#fffef2'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(size * 0.20, cy, size * 0.44, -1.0, 0.80); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   /** Hero Hold-to-Charge Converging Spiral Vortex & Crackling Full-Charge Starburst! */
   function drawChargeVortex(ctx, t, pct, elColor) {
     const col = pct >= 1 ? '#ffe066' : (elColor || '#72efdd');
@@ -1959,12 +2113,14 @@
     const followPct = Math.max(0, Math.min(1, p.attackFollowThrough || 0));
     const landWave = Math.max(0, Math.min(1, (p.landSquash || 0) / 0.18));
     const velLean = Math.max(-7, Math.min(7, (p.velLean || 0) * (p.facing || 1)));
+    const heroRecoil = Math.max(0, p.hitRecoil || 0);
+    const guardBrace = Math.max(0, Math.min(1, (p.guardImpactTimer || 0) / 0.24));
     const victoryHop = p.state === 'victory' ? -Math.abs(Math.sin(t * 6.5)) * 7.5 : 0;
 
-    // 24-Slice Ultra-Fluid Spine-Deformation parameters (+ landing compression wave, velocity-inertia lean & scissor stride!)
+    // 24-Slice Ultra-Fluid Spine-Deformation parameters (+ landing compression wave, guard brace recoil & velocity-inertia lean!)
     const rig = {
       slices: 24,
-      leanTop: velLean + (moving ? (3.5 + stride * 3.0) * mBlend : alertLvl * 1.8) + (p.state === 'dash' ? 8.5 : p.state === 'hurt' ? -7.2 : p.state === 'attack' ? 5.2 : followPct * 3.4),
+      leanTop: velLean - heroRecoil * 9.5 - guardBrace * 7.5 + (moving ? (3.5 + stride * 3.0) * mBlend : alertLvl * 1.8) + (p.state === 'dash' ? 8.5 : p.state === 'hurt' ? -7.2 : p.state === 'attack' ? 5.2 : followPct * 3.4),
       hipSway: moving ? Math.sin((p.animPhase || 0) - 0.4) * 2.8 * mBlend : breath * (0.65 + alertLvl * 0.35),
       breathScale: (landWave > 0 ? Math.sin(landWave * Math.PI) * 0.11 : 0) + (moving ? Math.abs(stride) * 0.035 : breath * (0.040 + alertLvl * 0.012 + (lowHpHero ? 0.018 : 0))),
       headLag: moving ? Math.sin((p.animPhase || 0) - 1.1) * 2.8 * mBlend : (p.state === 'hurt' ? -4.5 : -followPct * 2.4),
@@ -1999,6 +2155,9 @@
     ctx.beginPath(); ctx.arc(0, -52, 54, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
     drawHeroEquipmentAuras(ctx, 'back', clsHud, armHud, t);
+    if (combat && (combat.comboCount || 0) >= 7) {
+      drawHeroStyleAura(ctx, t, combat.comboCount);
+    }
     if (p.overdriveTimer > 0) {
       drawVolumetricOrbit(ctx, 'back', -50, 42, 14, 0.18, 4, t * 4.2, '#72efdd', 4.0, true);
     }
@@ -2171,8 +2330,15 @@
       drawSmoothSpineMesh(ctx, baked, drawSize, drawSize, rig);
     }
 
-    // Front-Hemisphere Armor Mantle 3D Orbit, Overdrive 3D Ring & Spin-Cyclone Ribbon (wraps in front of Hero!)
+    // Front-Hemisphere Armor Mantle 3D Orbit, Overdrive 3D Ring, Spin-Cyclone Ribbon & Active Prism Shield Dome!
     drawHeroEquipmentAuras(ctx, 'front', clsHud, armHud, t);
+    if (combat && (combat.armorPrismShield || 0) > 0) {
+      drawHeroPrismShield(ctx, t, combat.armorPrismShield, combat.armorPrismShieldMax);
+    }
+    if (guardBrace > 0.05) {
+      // Metallic Shield-Clash Impact Sparks when absorbing a guarded blow!
+      drawAnimeGlint(ctx, 30, -48, 18 * guardBrace + 4, '#9fd8ff', t * 14);
+    }
     if (p.overdriveTimer > 0) {
       drawVolumetricOrbit(ctx, 'front', -50, 42, 14, 0.18, 4, t * 4.2, '#ffe066', 4.0, true);
     }
@@ -3293,27 +3459,34 @@
       }
     }
 
-    // Hit-Impact 4-Point Anime Spark Cross!
+    // Hit-Impact 4-Point Anime Spark Cross + Elemental Counter-Weakness Diamond Resonance Burst!
     if (isHit) {
       drawAnimeGlint(ctx, -spec.size * 0.08, -spec.size * 0.46, e.isBoss ? 26 : 18, '#ffe066', t * 14);
     }
+    if ((e.weaknessFlashTimer || 0) > 0) {
+      drawWeaknessResonanceBurst(ctx, t, Math.min(1, e.weaknessFlashTimer / 0.36), spec.size, elCols[0]);
+    }
 
-    // Crisp double-layered lunge strike smear
+    // Crisp double-layered lunge strike smear (or 20-Boss Family Signature Lunge VFX!)
     if (isLunge) {
-      ctx.save();
-      ctx.globalAlpha = 0.74;
-      ctx.strokeStyle = e.accent || '#ffe066';
-      ctx.lineWidth = e.isBoss ? 10 : 5.6;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(spec.size * 0.18, -spec.size * 0.45, spec.size * 0.36, -0.95, 0.85);
-      ctx.stroke();
-      ctx.strokeStyle = '#fffef2';
-      ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      ctx.arc(spec.size * 0.18, -spec.size * 0.45, spec.size * 0.38, -0.78, 0.68);
-      ctx.stroke();
-      ctx.restore();
+      if (e.isBoss) {
+        drawBossSignatureLungeVfx(ctx, e, t, spec.size);
+      } else {
+        ctx.save();
+        ctx.globalAlpha = 0.74;
+        ctx.strokeStyle = e.accent || '#ffe066';
+        ctx.lineWidth = 5.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(spec.size * 0.18, -spec.size * 0.45, spec.size * 0.36, -0.95, 0.85);
+        ctx.stroke();
+        ctx.strokeStyle = '#fffef2';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.arc(spec.size * 0.18, -spec.size * 0.45, spec.size * 0.38, -0.78, 0.68);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
     ctx.restore();
     return true;
@@ -3499,6 +3672,10 @@
     drawEliteDiadem,
     drawVolumetricOrbit,
     drawHeroEquipmentAuras,
+    drawHeroStyleAura,
+    drawHeroPrismShield,
+    drawWeaknessResonanceBurst,
+    drawBossSignatureLungeVfx,
     drawCrossfadedSpineMesh,
     drawActorGroundAura,
     drawStunStars,

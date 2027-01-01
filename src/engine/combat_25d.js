@@ -528,6 +528,8 @@
         attackFollowThrough: 0,
         velLean: 0,
         parryFlashTimer: 0,
+        guardImpactTimer: 0,
+        hitRecoil: 0,
         bladeMoteCd: 0,
         idleDuration: 0,
         jumpRingTimer: 0,
@@ -3834,6 +3836,7 @@
         spawnAnim: def.isDummy ? 0 : 0.42,
         hitRecoil: 0,
         hitDir: -1,
+        weaknessFlashTimer: 0,
         windupProg: 0,
         airTumble: 0,
         velLean: 0,
@@ -6053,6 +6056,8 @@
       if ((p.stepDustCd || 0) > 0) p.stepDustCd = Math.max(0, p.stepDustCd - dt);
       if ((p.turnSquash || 0) > 0) p.turnSquash = Math.max(0, p.turnSquash - dt);
       if ((p.parryFlashTimer || 0) > 0) p.parryFlashTimer = Math.max(0, p.parryFlashTimer - dt);
+      if ((p.guardImpactTimer || 0) > 0) p.guardImpactTimer = Math.max(0, p.guardImpactTimer - dt);
+      if ((p.hitRecoil || 0) > 0) p.hitRecoil = Math.max(0, p.hitRecoil - dt * 5.0);
       if ((p.jumpRingTimer || 0) > 0) p.jumpRingTimer = Math.max(0, p.jumpRingTimer - dt);
       // Living Elemental Weapon-Hand Stream Motes when Hero has an infused blade!
       const heroElInf = this.heroState && this.heroState.weapon && this.heroState.weapon.infusedElement;
@@ -6754,6 +6759,7 @@
       e.impactHeavy = Boolean(isHeavy || isSpecial || isCrit);
       e.hitRecoil = isHeavy || isSpecial || isCrit ? 1.0 : 0.62;
       e.hitDir = dir || 1;
+      if (isWeakness) e.weaknessFlashTimer = 0.36;
       if (e.isDummy) {
         // Kick damped harmonic spring-pendulum velocity & burst golden straw wisps!
         e.dummyVel = (e.dummyVel || 0) + (dir || 1) * (isHeavy || isSpecial || isCrit ? 9.2 : 5.6);
@@ -7841,6 +7847,7 @@
         }
         if ((e.phaseTransformTimer || 0) > 0) e.phaseTransformTimer = Math.max(0, e.phaseTransformTimer - dt);
         if ((e.hitRecoil || 0) > 0) e.hitRecoil = Math.max(0, e.hitRecoil - dt * 5.2);
+        if ((e.weaknessFlashTimer || 0) > 0) e.weaknessFlashTimer = Math.max(0, e.weaknessFlashTimer - dt);
         if ((e.turnSquash || 0) > 0) e.turnSquash = Math.max(0, e.turnSquash - dt);
         if (e.prevFacing !== undefined && e.facing !== e.prevFacing) {
           e.turnSquash = 0.11;
@@ -8462,6 +8469,9 @@
         p.hp = Math.max(0, p.hp - chip);
         p.st = Math.min(100, p.st + 6);
         p.invuln = 0.24;
+        p.guardImpactTimer = 0.24;
+        p.x = clamp(p.x - (p.facing || 1) * 12, ARENA.minX, this.arenaMaxX);
+        this._spawnBurst(p.x + (p.facing || 1) * 18, p.z, 8, '#9fd8ff', 14);
         this._spawnFloatingText(p.x, p.z - 44, `GUARD -${chip}`, '#9fd8ff', false);
         this._triggerArmorTrait('guard', attackerEnemy || null);
         if (p.hp <= 0) {
@@ -8505,6 +8515,7 @@
       }
 
       p.hp = Math.max(0, p.hp - finalDmg);
+      p.hitRecoil = 1.0;
       // Dojo & Sandbox Practice Mode: Hero never drops below 1 HP during practice drills!
       if (p.hp <= 0 && this.encounter.isDojo) {
         p.hp = p.maxHp;

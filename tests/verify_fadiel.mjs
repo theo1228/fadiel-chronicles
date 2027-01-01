@@ -8473,7 +8473,11 @@ check(
     typeof Sheets.drawBreakShards === 'function' &&
     typeof Sheets.drawEliteDiadem === 'function' &&
     typeof Sheets.drawVolumetricOrbit === 'function' &&
-    typeof Sheets.drawHeroEquipmentAuras === 'function'
+    typeof Sheets.drawHeroEquipmentAuras === 'function' &&
+    typeof Sheets.drawHeroStyleAura === 'function' &&
+    typeof Sheets.drawHeroPrismShield === 'function' &&
+    typeof Sheets.drawWeaknessResonanceBurst === 'function' &&
+    typeof Sheets.drawBossSignatureLungeVfx === 'function'
   );
   const scarfBeforeX = animCombat.player.scarfNodes && animCombat.player.scarfNodes[4] ? animCombat.player.scarfNodes[4].x : 0;
   const scarf2BeforeX = animCombat.player.scarfNodes2 && animCombat.player.scarfNodes2[3] ? animCombat.player.scarfNodes2[3].x : 0;
