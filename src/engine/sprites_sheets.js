@@ -308,6 +308,7 @@
 
   const _imgCache = new Map();
   const _bakedCache = new Map();
+  const _morphState = { hero: null, p2: null };
 
   function getSheetImage(sheetKey) {
     const meta = SHEETS[sheetKey];
@@ -1200,10 +1201,93 @@
     }
   }
 
-  /** Smooth Pose Crossfade through the 24-Slice Spine / Wing-Flap / Scissor-Stride / Serpent-Coil / Slime-Jelly Meshes! */
+  /**
+   * 36-Quad (6x6) Biaxial Live2D Grid Deformation Mesh!
+   * Simultaneously drives X-axis aerodynamic wingbeat sweep (outer columns with flexible wingtip lag)
+   * AND Y-axis chest breathing, torso S-sway, spine lean, and head bob (inner torso rows) so winged
+   * Bosses, Dragons, Valkyries & Seraphs breathe, lean, and flap their giant wings in one unified mesh!
+   */
+  function drawBiaxialLive2DMesh(ctx, baked, drawW, drawH, rig) {
+    if (!baked) return false;
+    const { src, sx, sy, sw, sh } = baked;
+    const cols = 6;
+    const rows = 6;
+    const topY = -drawH + 5;
+    const cwS = sw / cols, chS = sh / rows;
+    const cwD = drawW / cols, chD = drawH / rows;
+    const ovXS = cwS * 0.16, ovYS = chS * 0.16;
+    const ovXD = cwD * 0.16, ovYD = chD * 0.16;
+
+    const wingPhase = (rig && rig.wingPhase) || 0;
+    const wingAmp = (rig && rig.wingAmp) || 12;
+    const leanTop = (rig && rig.leanTop) || 0;
+    const hipSway = (rig && rig.hipSway) || 0;
+    const breathScale = (rig && rig.breathScale) || 0;
+    const bobScale = (rig && rig.bobScale) || 0;
+    const flapSin = Math.sin(wingPhase);
+
+    for (let r = 0; r < rows; r++) {
+      const u = 1 - (r + 0.5) / rows; // 0 feet -> 1 crown
+      const u2 = u * u;
+      const bell = Math.sin(u * Math.PI);
+      const rowDx = leanTop * u2 + hipSway * bell;
+      const rowDy = bobScale * u;
+      const rowBreath = 1 + breathScale * bell;
+      const sy0 = sy + Math.max(0, r * chS - (r > 0 ? ovYS : 0));
+      const sy1 = sy + Math.min(sh, (r + 1) * chS + (r < rows - 1 ? ovYS : 0));
+      const dy0Base = topY + Math.max(0, r * chD - (r > 0 ? ovYD : 0)) + rowDy;
+      const dy1Base = topY + Math.min(drawH, (r + 1) * chD + (r < rows - 1 ? ovYD : 0)) + rowDy;
+
+      for (let c = 0; c < cols; c++) {
+        const xNorm = ((c + 0.5) / cols) * 2 - 1; // -1 left wingtip .. 0 spine .. +1 right wingtip
+        const dist = Math.abs(xNorm);
+        const wingW = dist > 0.22 ? Math.pow((dist - 0.22) / 0.78, 1.35) * (0.35 + 0.65 * Math.sin(u * Math.PI * 0.85)) : 0;
+        const lagPhase = wingPhase - wingW * 0.80;
+        const wingDy = Math.sin(lagPhase) * wingAmp * wingW;
+        const wingFoldX = -Math.sign(xNorm) * Math.abs(flapSin) * (wingAmp * 0.24) * wingW;
+
+        const sx0 = sx + Math.max(0, c * cwS - (c > 0 ? ovXS : 0));
+        const sx1 = sx + Math.min(sw, (c + 1) * cwS + (c < cols - 1 ? ovXS : 0));
+        const dx0 = (-drawW / 2 + Math.max(0, c * cwD - (c > 0 ? ovXD : 0))) * rowBreath + rowDx + wingFoldX;
+        const dx1 = (-drawW / 2 + Math.min(drawW, (c + 1) * cwD + (c < cols - 1 ? ovXD : 0))) * rowBreath + rowDx + wingFoldX;
+        ctx.drawImage(src, sx0, sy0, sx1 - sx0, sy1 - sy0, dx0, dy0Base + wingDy, dx1 - dx0, dy1Base - dy0Base);
+      }
+    }
+    return true;
+  }
+
+  /** Expressive Storybook Anime Combat Emotes (Dizzy Spiral, Enrage Crown Flare, Sparkle Flash) */
+  function drawActorEmote(ctx, kind, t, yTop, color) {
+    ctx.save();
+    ctx.translate(0, yTop);
+    if (kind === 'dizzy_spiral') {
+      ctx.strokeStyle = color || '#ffe066';
+      ctx.lineWidth = 1.8;
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      for (let a = 0; a < Math.PI * 3.5; a += 0.35) {
+        const r = 1.2 + a * 1.15;
+        const px = Math.cos(a + t * 8) * r;
+        const py = Math.sin(a + t * 8) * (r * 0.48);
+        if (a === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    } else if (kind === 'enrage_flare') {
+      const pulse = 0.72 + Math.sin(t * 16) * 0.28;
+      ctx.globalAlpha = pulse * 0.92;
+      drawAnimeGlint(ctx, 0, 0, 14 * pulse + 4, color || '#ff6b35', t * 7);
+    }
+    ctx.restore();
+  }
+
+  /** Smooth Pose Crossfade through 36-Quad Biaxial / 24-Slice Spine / Wing-Flap / Scissor-Stride / Serpent-Coil / Slime-Jelly Meshes! */
   function drawCrossfadedSpineMesh(ctx, bakedA, bakedB, blend, drawW, drawH, rig) {
     if (!bakedA && !bakedB) return false;
     const drawOne = (bk) => {
+      if (rig && rig.biaxialWingSpine) {
+        return drawBiaxialLive2DMesh(ctx, bk, drawW, drawH, rig);
+      }
       if (rig && rig.wingFlap) {
         return drawWingFlapMesh(ctx, bk, drawW, drawH, rig.wingPhase || 0, rig.wingAmp || 11, rig.leanTop || 0);
       }
@@ -2063,8 +2147,25 @@
       }
     }
 
-    // 24-Slice Ultra-Fluid Hand-Painted Hero (with Scissor-Stride leg articulation on 4-pose Endgame Outfits!)
-    if (rig.strideLegs) {
+    // 24-Slice Ultra-Fluid Hand-Painted Hero with silky 0.065s Sub-Frame Motion Crossfade!
+    const hFrameId = `${sheetKey}:${col},${row}:${variantFilter}`;
+    let hPrevBaked = null;
+    let hMorphBlend = 1.0;
+    if (_morphState.hero && _morphState.hero.id !== hFrameId && Math.abs(t - _morphState.hero.time) < 0.25) {
+      _morphState.hero = { id: hFrameId, prevBaked: _morphState.hero.curBaked, curBaked: baked, startTime: t, time: t };
+    } else if (!_morphState.hero) {
+      _morphState.hero = { id: hFrameId, prevBaked: null, curBaked: baked, startTime: t - 1, time: t };
+    } else {
+      _morphState.hero.curBaked = baked;
+      _morphState.hero.time = t;
+    }
+    if (_morphState.hero.prevBaked) {
+      hMorphBlend = Math.max(0, Math.min(1, (t - _morphState.hero.startTime) / 0.065));
+      if (hMorphBlend < 0.96) hPrevBaked = _morphState.hero.prevBaked;
+    }
+    if (hPrevBaked) {
+      drawCrossfadedSpineMesh(ctx, hPrevBaked, baked, hMorphBlend, drawSize, drawSize, rig);
+    } else if (rig.strideLegs) {
       drawScissorStrideMesh(ctx, baked, drawSize, drawSize, rig, rig.stride, rig.speedFactor);
     } else {
       drawSmoothSpineMesh(ctx, baked, drawSize, drawSize, rig);
@@ -2296,10 +2397,22 @@
       headLag: moving ? Math.sin((p2.animPhase || 0) - 0.9) * 2.2 : 0,
       bobScale: moving ? -Math.abs(stride) * 2.2 : breath * 1.3,
     };
+    const p2FrameId = `${sheetKey}:${col},${row}`;
+    if (_morphState.p2 && _morphState.p2.id !== p2FrameId && Math.abs(t - _morphState.p2.time) < 0.25) {
+      _morphState.p2 = { id: p2FrameId, prevBaked: _morphState.p2.curBaked, curBaked: baked, startTime: t, time: t };
+    } else if (!_morphState.p2) {
+      _morphState.p2 = { id: p2FrameId, prevBaked: null, curBaked: baked, startTime: t - 1, time: t };
+    } else {
+      _morphState.p2.curBaked = baked;
+      _morphState.p2.time = t;
+    }
+    const p2MorphPct = _morphState.p2.prevBaked ? Math.max(0, Math.min(1, (t - _morphState.p2.startTime) / 0.065)) : 1;
     const p2Blend = typeof p2.poseBlend === 'number' ? p2.poseBlend : (attacking ? 1 : 0);
-    const ok = (useHd && attacking && bakedIdle && p2Blend > 0.05 && p2Blend < 0.95)
-      ? drawCrossfadedSpineMesh(ctx, bakedIdle, baked, p2Blend, 114, 114, rig)
-      : drawSmoothSpineMesh(ctx, baked, 114, 114, rig);
+    const ok = (_morphState.p2.prevBaked && p2MorphPct < 0.96)
+      ? drawCrossfadedSpineMesh(ctx, _morphState.p2.prevBaked, baked, p2MorphPct, 114, 114, rig)
+      : (useHd && attacking && bakedIdle && p2Blend > 0.05 && p2Blend < 0.95)
+        ? drawCrossfadedSpineMesh(ctx, bakedIdle, baked, p2Blend, 114, 114, rig)
+        : drawSmoothSpineMesh(ctx, baked, 114, 114, rig);
     if (attacking) {
       ctx.save();
       ctx.strokeStyle = '#a5f3fc';
@@ -3097,6 +3210,7 @@
       waveAmpX: (spec.wave || arch.waveAmpX) && !isHit ? (isLunge ? (arch.waveAmpX || 3.8) * 1.38 : (arch.waveAmpX || 3.4)) : 0,
       waveAmpY: (spec.wave || arch.waveAmpY) && !isHit ? (arch.waveAmpY || 1.4) : 0,
       wavePhase: t * (isWindup ? (arch.waveFreq || 5.4) * 1.6 : (arch.waveFreq || 5.4)) + (e.animPhase || 0) * 0.18,
+      biaxialWingSpine: Boolean(spec.wingFlap && !isHit && !isStun),
       wingFlap: Boolean(spec.wingFlap && !isHit && !isStun),
       wingPhase: t * (isWindup ? 12.5 : isLunge ? 14.0 : e.isBoss ? 5.6 : 7.8) + (e.animPhase || 0) * 0.25,
       wingAmp: e.isBoss ? 14.5 : 10.5,
@@ -3149,9 +3263,14 @@
       drawModelAttachmentFront(ctx, attach.front, attach.color, t, spec.size);
     }
 
-    // Orbiting 3D-Perspective Gold Stun Stars when Stunned or Guard-Broken!
+    // Orbiting 3D-Perspective Gold Stun Stars + Dizzy Spiral Emote when Stunned or Guard-Broken!
     if (isStun || (e.breakTimer || 0) > 0 || (e.guardBrokenTimer || 0) > 0) {
       drawStunStars(ctx, t, -spec.size * 0.88, spec.size * 0.24);
+      drawActorEmote(ctx, 'dizzy_spiral', t, -spec.size * 0.98, '#ffe066');
+    }
+    // Phase 2/3 Awakened Boss Enrage Crown Flare Emote during windup!
+    if (e.isBoss && (e.phase || 1) >= 2 && isWindup) {
+      drawActorEmote(ctx, 'enrage_flare', t, -spec.size * 0.94, e.phase >= 3 ? '#ffe066' : '#ff4d6d');
     }
 
     // Windup Flashing 4-Point Anime Telegraph Glint Star + Boss Parry-Cue Danger Flash Line!
@@ -3365,9 +3484,11 @@
     preloadAllSheets,
     drawSmoothSpineMesh,
     drawWingFlapMesh,
+    drawBiaxialLive2DMesh,
     drawScissorStrideMesh,
     drawSerpentCoilMesh,
     drawSlimeJellyMesh,
+    drawActorEmote,
     drawActorStatusVfx,
     drawActorFloorReflection,
     drawCastSilhouetteShadow,

@@ -729,6 +729,7 @@
       this.particles = [];
       this.impactSparks = [];
       this.groundImpacts = [];
+      this.footprints = [];
       this.dissolves = [];
       this.floatingTexts = [];
       this.defeatedCounts = {};
@@ -798,6 +799,7 @@
       this.enemies = [];
       this.impactSparks = [];
       this.groundImpacts = [];
+      this.footprints = [];
       this.dissolves = [];
       this.overworldTrailCleared = false;
       this.overworldHadWild = false;
@@ -6119,6 +6121,26 @@
         const allyRate = allyAttacking ? 22 : 10;
         ally.poseBlend = (ally.poseBlend || 0) + (allyTarget - (ally.poseBlend || 0)) * Math.min(1, dt * allyRate);
       }
+      if (this.companion && this.companion.species === 'starlight_kirin' && !this.companion.downed) {
+        const c = this.companion;
+        const cAx = c.x - (c.facing || 1) * 10;
+        const cAy = c.z - (c.y || 0) - 34;
+        if (!Array.isArray(c.ribbonNodes) || c.ribbonNodes.length !== 4) {
+          c.ribbonNodes = Array.from({ length: 4 }, (_, si) => ({ x: cAx - (c.facing || 1) * si * 7, y: cAy + si * 3 }));
+        } else {
+          c.ribbonNodes[0].x = cAx;
+          c.ribbonNodes[0].y = cAy;
+          const kWind = -(c.facing || 1) * ((c.lungeTimer || 0) > 0 ? 14 : 7.5);
+          const kRate = Math.min(1, dt * 20);
+          for (let si = 1; si < c.ribbonNodes.length; si++) {
+            const prev = c.ribbonNodes[si - 1];
+            const cur = c.ribbonNodes[si];
+            const fl = Math.sin(this.time * 12 - si * 1.1) * 2.5;
+            cur.x += (prev.x + kWind - cur.x) * kRate;
+            cur.y += (prev.y + 2.2 + fl - cur.y) * kRate;
+          }
+        }
+      }
       if (this.storyGuest && !this.storyGuest.downed) {
         const g = this.storyGuest;
         const gAnchorX = g.x - (g.facing || 1) * 9;
@@ -6218,6 +6240,18 @@
             cur.y = prev.y + (dy / dist) * maxLen2;
           }
         }
+      }
+      // Leave subtle fading 2.5D footprints when Hero strides across the stage!
+      if (p.state === 'move' && (p.y || 0) <= 2 && p.stepDustCd <= 0.01) {
+        if (!Array.isArray(this.footprints)) this.footprints = [];
+        const pEl = (this.artifact && this.artifact.primaryElement) || 'earth';
+        this.footprints.push({
+          x: p.x, z: p.z + 4, facing: p.facing || 1,
+          kind: pEl === 'water' ? 'water_ripple' : pEl === 'fire' ? 'fire_scorch' : 'boot',
+          color: pEl === 'water' ? '#72efdd' : pEl === 'fire' ? '#ff922b' : 'rgba(42, 26, 16, 0.34)',
+          life: 1.6, maxLife: 1.6,
+        });
+        if (this.footprints.length > 48) this.footprints.shift();
       }
       p.invuln = Math.max(0, p.invuln - dt);
       p.shadowstepCritTimer = Math.max(0, (p.shadowstepCritTimer || 0) - dt);
@@ -7829,8 +7863,8 @@
         } else {
           e.windupProg = Math.max(0, (e.windupProg || 0) - dt * 8);
         }
-        // Live 5-Node Verlet Royal Mantle/Cape Physics for Caped Bosses!
-        if (e.isBoss && (e.type === 'lord_brambelot' || e.type === 'dread_lord_malakor' || e.type === 'grand_lich_mordecai' || e.type === 'flame_abbot_ignis' || e.type === 'eclipse_empress_nyx' || e.type === 'mirror_phantom_noir' || e.type === 'infinite_mana_emperor' || e.type === 'mana_sovereign_radiance')) {
+        // Live 5-Node Verlet Royal Mantle / Mane / Silk Ribbon / Tendril Physics for 14 Monumental Bosses!
+        if (e.isBoss && (e.type === 'lord_brambelot' || e.type === 'dread_lord_malakor' || e.type === 'grand_lich_mordecai' || e.type === 'flame_abbot_ignis' || e.type === 'eclipse_empress_nyx' || e.type === 'mirror_phantom_noir' || e.type === 'infinite_mana_emperor' || e.type === 'mana_sovereign_radiance' || e.type === 'world_eater_fenrir' || e.type === 'crystal_wyrm_veloria' || e.type === 'abyssal_kraken_thalassa' || e.type === 'leviathan_empress_scyla' || e.type === 'seraphina_mana_avatar' || e.type === 'celestial_archon_seraphiel')) {
           const cAx = e.x - (e.facing || -1) * 14;
           const cAy = e.z - (e.y || 0) - 96;
           if (!Array.isArray(e.capeNodes) || e.capeNodes.length !== 5) {
@@ -7873,6 +7907,12 @@
                 x: e.x, z: e.z + 4, radius: 46, heavy: false,
                 color: elTrailColor, life: 0.28, maxLife: 0.28, seed: (e.x || 0) * 0.04,
               });
+              if (!Array.isArray(this.footprints)) this.footprints = [];
+              this.footprints.push({
+                x: e.x, z: e.z + 5, facing: e.facing || -1, kind: 'boss_claw',
+                color: elTrailColor, life: 1.9, maxLife: 1.9,
+              });
+              if (this.footprints.length > 48) this.footprints.shift();
             }
             this.particles.push({
               x: e.x - (e.facing || -1) * (e.isBoss ? 14 : 8),
@@ -8722,6 +8762,10 @@
       this.groundImpacts = (this.groundImpacts || []).filter((gi) => {
         gi.life -= dt;
         return gi.life > 0;
+      });
+      this.footprints = (this.footprints || []).filter((fp) => {
+        fp.life -= dt;
+        return fp.life > 0;
       });
     }
   }

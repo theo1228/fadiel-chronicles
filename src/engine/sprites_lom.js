@@ -1441,6 +1441,27 @@
   function drawPet(ctx, c, combat) {
     const t = combat ? combat.time : c.hopPhase * 0.2;
     drawGroundedShadow(ctx, c.x, c.z, 16, 6, c.y);
+    // 4-Node Verlet Comet-Tail Ribbon trailing behind Starlight Kirin Pet!
+    if (!c.downed && Array.isArray(c.ribbonNodes) && c.ribbonNodes.length >= 3) {
+      const kr = c.ribbonNodes;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.globalAlpha = 0.72;
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 6.2;
+      ctx.beginPath();
+      ctx.moveTo(kr[0].x, kr[0].y);
+      for (let ki = 1; ki < kr.length - 1; ki++) {
+        ctx.quadraticCurveTo(kr[ki].x, kr[ki].y, (kr[ki].x + kr[ki + 1].x) * 0.5, (kr[ki].y + kr[ki + 1].y) * 0.5);
+      }
+      ctx.lineTo(kr[kr.length - 1].x, kr[kr.length - 1].y);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.restore();
+    }
     const cy = c.z - (c.y || 0) - 13;
     const fx = c.facing || 1;
     const sway = Math.sin(c.hopPhase * 1.3);

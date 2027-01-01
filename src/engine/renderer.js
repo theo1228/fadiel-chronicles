@@ -158,6 +158,7 @@
         this._drawOverworldLandmarks(ctx, combat);
       }
       this._drawArenaHazards(ctx, combat);
+      this._drawFootprints(ctx, combat);
       this._drawGroundImpacts(ctx, combat);
       this._drawMeteorTelegraphs(ctx, combat);
       this._drawEnemyTelegraphs(ctx, combat);
@@ -2263,6 +2264,37 @@
           ctx.fillText(badges.join(''), e.x, by - 4);
           ctx.restore();
         }
+      }
+    }
+
+    /** Persistent Fading 2.5D Ground Footprints, Boss Claw Imprints & Water Ripples! */
+    _drawFootprints(ctx, combat) {
+      const list = combat && combat.footprints;
+      if (!Array.isArray(list) || list.length === 0) return;
+      for (const fp of list) {
+        const pct = Math.max(0, Math.min(1, fp.life / Math.max(0.01, fp.maxLife)));
+        const prog = 1 - pct;
+        ctx.save();
+        ctx.translate(fp.x, fp.z);
+        if (fp.kind === 'water_ripple') {
+          ctx.globalAlpha = pct * 0.52;
+          ctx.strokeStyle = fp.color || '#72efdd';
+          ctx.lineWidth = 1.6;
+          const r = 8 + prog * 18;
+          ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.34, 0, 0, Math.PI * 2); ctx.stroke();
+        } else if (fp.kind === 'boss_claw') {
+          ctx.globalAlpha = pct * 0.45;
+          ctx.strokeStyle = fp.color || '#ffe066';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.ellipse(0, 0, 14, 5.5, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = 'rgba(32, 18, 12, 0.36)';
+          ctx.beginPath(); ctx.ellipse(0, 0, 10, 4, 0, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.globalAlpha = pct * 0.42;
+          ctx.fillStyle = fp.color || 'rgba(42, 26, 16, 0.34)';
+          ctx.beginPath(); ctx.ellipse(0, 0, 5.2, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
       }
     }
 
@@ -5610,31 +5642,48 @@
         || (root.LOM && root.LOM.Schemas && root.LOM.Schemas.COMBAT_TUNING && root.LOM.Schemas.COMBAT_TUNING.zLaneTolerance)
         || 26;
       const zAligned = Math.abs(target.z - combat.player.z) <= zTol;
-      const pulse = 1 + Math.sin(combat.time * 8) * 0.08;
+      const t = combat.time || 0;
+      const pulse = 1 + Math.sin(t * 7.5) * 0.06;
       const tRad = Number.isFinite(target.radius) && target.radius > 0 ? target.radius : (target.isBoss ? 38 : 24);
-      const rx = (tRad + 10) * pulse;
-      const rz = (tRad * 0.42 + 4) * pulse;
+      const rx = (tRad + 12) * pulse;
+      const rz = (tRad * 0.40 + 4.5) * pulse;
+      const ringCol = zAligned ? '#72efdd' : '#ffe066';
       ctx.save();
-      ctx.strokeStyle = zAligned ? '#72efdd' : 'rgba(255, 224, 102, 0.65)';
-      ctx.lineWidth = zAligned ? 2.2 : 1.5;
-      ctx.setLineDash([7, 5]);
+      // 1. Rotating Legend of Mana Brass-and-Starlight Astrolabe Outer Ring
+      ctx.globalAlpha = zAligned ? 0.86 : 0.56;
+      ctx.strokeStyle = ringCol;
+      ctx.lineWidth = zAligned ? 2.4 : 1.6;
+      ctx.setLineDash([9, 5]);
+      ctx.lineDashOffset = -t * 24;
       ctx.beginPath();
       ctx.ellipse(target.x, target.z + 2, rx, rz, 0, 0, Math.PI * 2);
       ctx.stroke();
+      // 2. Counter-rotating Inner Starlight Ring
+      ctx.lineDashOffset = t * 18;
+      ctx.lineWidth = 1.2;
+      ctx.globalAlpha = zAligned ? 0.62 : 0.36;
+      ctx.beginPath();
+      ctx.ellipse(target.x, target.z + 2, rx * 0.78, rz * 0.78, 0, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.setLineDash([]);
-      if (zAligned) {
-        // Crisp Z-lane alignment ticks on left & right edges of reticle
-        ctx.fillStyle = '#72efdd';
+      // 3. 4 Orbiting Diamond Astrolabe Markers around the target ring
+      for (let i = 0; i < 4; i++) {
+        const a = t * (zAligned ? 1.8 : 1.0) + (i * Math.PI) / 2;
+        const mx = target.x + Math.cos(a) * rx;
+        const my = target.z + 2 + Math.sin(a) * rz;
+        ctx.globalAlpha = zAligned ? 0.95 : 0.65;
+        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : ringCol;
         ctx.beginPath();
-        ctx.arc(target.x - rx - 3, target.z + 2, 2.5, 0, Math.PI * 2);
-        ctx.arc(target.x + rx + 3, target.z + 2, 2.5, 0, Math.PI * 2);
+        ctx.moveTo(mx, my - 3.6); ctx.lineTo(mx + 3.6, my); ctx.lineTo(mx, my + 3.6); ctx.lineTo(mx - 3.6, my);
+        ctx.closePath();
         ctx.fill();
       }
       if (Math.abs(target.x - combat.player.x) <= 190) {
         // Subtle ground-lane guide ticks beside the Hero's shadow to mirror Z-alignment
-        ctx.fillStyle = zAligned ? '#72efdd' : 'rgba(255, 224, 102, 0.45)';
-        ctx.fillRect(combat.player.x - 22, combat.player.z + 1, 5, 2);
-        ctx.fillRect(combat.player.x + 17, combat.player.z + 1, 5, 2);
+        ctx.globalAlpha = zAligned ? 0.92 : 0.45;
+        ctx.fillStyle = ringCol;
+        ctx.fillRect(combat.player.x - 24, combat.player.z + 1, 6, 2.2);
+        ctx.fillRect(combat.player.x + 18, combat.player.z + 1, 6, 2.2);
       }
       ctx.restore();
     }
