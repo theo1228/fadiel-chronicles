@@ -536,6 +536,12 @@
           { x: 174, y: 327 },
           { x: 164, y: 332 },
         ],
+        scarfNodes2: [
+          { x: 204, y: 318 },
+          { x: 195, y: 324 },
+          { x: 186, y: 330 },
+          { x: 177, y: 336 },
+        ],
       };
 
       const corralOpt = opts.corral || { activeSpecies: 'rabite', petLevel: 1, petBond: 1, customPetName: '', evolved: false };
@@ -3818,6 +3824,11 @@
         spawnAnim: def.isDummy ? 0 : 0.42,
         hitRecoil: 0,
         hitDir: -1,
+        windupProg: 0,
+        airTumble: 0,
+        dummyAngle: 0,
+        dummyVel: 0,
+        capeNodes: null,
         prevX: x,
         moveSpeedNorm: 0,
         stepDustCd: 0.35 + (i % 3) * 0.14,
@@ -6058,7 +6069,7 @@
         p.bladeTrail.push({ tipX, tipY, baseX, baseY, wcId, color: sv.color || '#ffe066', life: 0.16, maxLife: 0.16 });
         if (p.bladeTrail.length > 10) p.bladeTrail.shift();
       }
-      // Track ally turn-squash & smooth attack poseBlend crossfading for Pet, Golem, Story Guest & P2 Lumi
+      // Track ally turn-squash, smooth attack poseBlend & 4-node Verlet ribbon for Story Guest!
       for (const ally of [this.companion, this.golem, this.storyGuest, this.player2]) {
         if (!ally) continue;
         if ((ally.turnSquash || 0) > 0) ally.turnSquash = Math.max(0, ally.turnSquash - dt);
@@ -6076,6 +6087,26 @@
         const allyTarget = allyAttacking ? 1.0 : 0.0;
         const allyRate = allyAttacking ? 22 : 10;
         ally.poseBlend = (ally.poseBlend || 0) + (allyTarget - (ally.poseBlend || 0)) * Math.min(1, dt * allyRate);
+      }
+      if (this.storyGuest && !this.storyGuest.downed) {
+        const g = this.storyGuest;
+        const gAnchorX = g.x - (g.facing || 1) * 9;
+        const gAnchorY = g.z - (g.y || 0) - 44;
+        if (!Array.isArray(g.ribbonNodes) || g.ribbonNodes.length !== 4) {
+          g.ribbonNodes = Array.from({ length: 4 }, (_, si) => ({ x: gAnchorX - (g.facing || 1) * si * 7, y: gAnchorY + si * 4 }));
+        } else {
+          g.ribbonNodes[0].x = gAnchorX;
+          g.ribbonNodes[0].y = gAnchorY;
+          const gWind = -(g.facing || 1) * ((g.lungeTimer || 0) > 0 ? 12 : 6.5);
+          const gRate = Math.min(1, dt * 18);
+          for (let si = 1; si < g.ribbonNodes.length; si++) {
+            const prev = g.ribbonNodes[si - 1];
+            const cur = g.ribbonNodes[si];
+            const fl = Math.sin(this.time * 10 - si * 1.1) * 2.4;
+            cur.x += (prev.x + gWind - cur.x) * gRate;
+            cur.y += (prev.y + 3.4 + fl - cur.y) * gRate;
+          }
+        }
       }
       // Track live velocity, facing turn-squash & 5-node Verlet cloth physics for Hero's flowing scarf!
       const safeDt = Math.max(0.001, dt);
@@ -6117,6 +6148,33 @@
           if (dist > maxLen) {
             cur.x = prev.x + (dx / dist) * maxLen;
             cur.y = prev.y + (dy / dist) * maxLen;
+          }
+        }
+      }
+      // Secondary shorter harmonic scarf tail (authentic Legend of Mana twin-ribbon scarf!)
+      if (!Array.isArray(p.scarfNodes2) || p.scarfNodes2.length !== 4) {
+        p.scarfNodes2 = Array.from({ length: 4 }, (_, si) => ({
+          x: p.x - (p.facing || 1) * (10 + si * 7),
+          y: p.z - (p.y || 0) - 51 + si * 5,
+        }));
+      } else {
+        p.scarfNodes2[0].x = p.x - (p.facing || 1) * 7;
+        p.scarfNodes2[0].y = p.z - (p.y || 0) - 53;
+        const wind2 = -(p.facing || 1) * (p.state === 'dash' ? 12 : p.state === 'move' ? 8.5 : 4.8);
+        const rate2 = Math.min(1, dt * 18);
+        for (let si = 1; si < p.scarfNodes2.length; si++) {
+          const prev = p.scarfNodes2[si - 1];
+          const cur = p.scarfNodes2[si];
+          const fl2 = Math.sin(this.time * (p.state === 'move' || p.state === 'dash' ? 14 : 4.8) + 1.4 - si * 1.1) * (p.state === 'dash' ? 3.8 : 2.3);
+          cur.x += (prev.x + wind2 - clamp(p.velX * 0.012, -7, 7) - cur.x) * rate2;
+          cur.y += (prev.y + 4.8 + fl2 - cur.y) * rate2;
+          const dx = cur.x - prev.x;
+          const dy = cur.y - prev.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const maxLen2 = p.state === 'dash' ? 11.5 : 9.0;
+          if (dist > maxLen2) {
+            cur.x = prev.x + (dx / dist) * maxLen2;
+            cur.y = prev.y + (dy / dist) * maxLen2;
           }
         }
       }
@@ -6621,6 +6679,18 @@
       e.impactHeavy = Boolean(isHeavy || isSpecial || isCrit);
       e.hitRecoil = isHeavy || isSpecial || isCrit ? 1.0 : 0.62;
       e.hitDir = dir || 1;
+      if (e.isDummy) {
+        // Kick damped harmonic spring-pendulum velocity & burst golden straw wisps!
+        e.dummyVel = (e.dummyVel || 0) + (dir || 1) * (isHeavy || isSpecial || isCrit ? 9.2 : 5.6);
+        for (let sw = 0; sw < 4; sw++) {
+          this.particles.push({
+            x: e.x, z: e.z, y: 28 + Math.random() * 18,
+            vx: (dir || 1) * (35 + Math.random() * 65),
+            vy: 40 + Math.random() * 50,
+            life: 0.36, maxLife: 0.36, color: '#f2cc68', size: 2.8,
+          });
+        }
+      }
       if (!Array.isArray(this.impactSparks)) this.impactSparks = [];
       const sparkElCol = (el && Schemas.ELEMENT_META && Schemas.ELEMENT_META[el] && Schemas.ELEMENT_META[el].color) || null;
       this.impactSparks.push({
@@ -7673,10 +7743,43 @@
         e.prevX = e.x;
         const instantSpd = Math.min(1.5, movedDx / Math.max(0.001, dt * Math.max(40, e.speed || 70)));
         e.moveSpeedNorm = (e.moveSpeedNorm || 0) + (instantSpd - (e.moveSpeedNorm || 0)) * Math.min(1, dt * 10);
-        // Smooth pose crossfade morph (0 = idle, 0.55 = windup coil, 1.0 = active lunge/channel)
+        // Smooth pose crossfade morph (0 = idle, 0.58 = windup coil, 1.0 = active lunge/channel) + escalating windupProg (0..1)
         const poseTarget = (e.state === 'lunge' || e.state === 'channel_heal') ? 1.0 : e.state === 'windup' ? 0.58 : 0.0;
         const poseRate = (e.state === 'lunge') ? 22 : 9.5;
         e.poseBlend = (e.poseBlend || 0) + (poseTarget - (e.poseBlend || 0)) * Math.min(1, dt * poseRate);
+        if (e.state === 'windup') {
+          const wTotal = Math.max(0.12, e.windupSec || 0.45);
+          e.windupProg = clamp(1 - (e.stateTimer || 0) / wTotal, 0, 1);
+        } else {
+          e.windupProg = Math.max(0, (e.windupProg || 0) - dt * 8);
+        }
+        // Live 5-Node Verlet Royal Mantle/Cape Physics for Caped Bosses!
+        if (e.isBoss && (e.type === 'lord_brambelot' || e.type === 'dread_lord_malakor' || e.type === 'grand_lich_mordecai' || e.type === 'flame_abbot_ignis' || e.type === 'eclipse_empress_nyx' || e.type === 'mirror_phantom_noir' || e.type === 'infinite_mana_emperor' || e.type === 'mana_sovereign_radiance')) {
+          const cAx = e.x - (e.facing || -1) * 14;
+          const cAy = e.z - (e.y || 0) - 96;
+          if (!Array.isArray(e.capeNodes) || e.capeNodes.length !== 5) {
+            e.capeNodes = Array.from({ length: 5 }, (_, ci) => ({ x: cAx - (e.facing || -1) * ci * 12, y: cAy + ci * 11 }));
+          } else {
+            e.capeNodes[0].x = cAx;
+            e.capeNodes[0].y = cAy;
+            const cWind = -(e.facing || -1) * (e.state === 'lunge' ? 22 : e.state === 'windup' ? 14 : 10);
+            const cRate = Math.min(1, dt * 16);
+            for (let ci = 1; ci < e.capeNodes.length; ci++) {
+              const prev = e.capeNodes[ci - 1];
+              const cur = e.capeNodes[ci];
+              const fl = Math.sin(this.time * (e.state === 'lunge' ? 14 : 6.2) - ci * 0.9) * (e.state === 'lunge' ? 6.0 : 3.5);
+              cur.x += (prev.x + cWind - cur.x) * cRate;
+              cur.y += (prev.y + 11.5 + fl - cur.y) * cRate;
+              const dx = cur.x - prev.x;
+              const dy = cur.y - prev.y;
+              const dist = Math.hypot(dx, dy) || 1;
+              if (dist > 19) {
+                cur.x = prev.x + (dx / dist) * 19;
+                cur.y = prev.y + (dy / dist) * 19;
+              }
+            }
+          }
+        }
         // Element-matched enemy footstep & lunge trail particles (fire embers, aqua droplets, shadow wisps, starlight motes!)
         const elTrailColor = e.element === 'fire' ? '#ff7b47'
           : e.element === 'water' ? '#72efdd'
@@ -7721,10 +7824,13 @@
         }
 
         if (e.isDummy) {
-          // Sir Strawsworth stays planted on X/Z in the dojo, but can be launched & air-juggled vertically!
+          // Sir Strawsworth stays planted on X/Z in the dojo, with damped spring-pendulum physics & air-juggle!
           e.x = 620;
           e.z = 360;
           e.vx = 0;
+          const dAccel = -165 * (e.dummyAngle || 0) - 9.5 * (e.dummyVel || 0);
+          e.dummyVel = (e.dummyVel || 0) + dAccel * dt;
+          e.dummyAngle = clamp((e.dummyAngle || 0) + e.dummyVel * dt, -0.55, 0.55);
           if (e.y > 0 || e.vy > 0) {
             e.y += e.vy * dt;
             e.vy -= 560 * dt;
@@ -7747,9 +7853,27 @@
           e.vx *= Math.pow(0.06, dt);
         }
         if (e.y > 0 || e.vy > 0) {
+          const prevVy = e.vy;
           e.y += e.vy * dt;
           e.vy -= 560 * dt;
-          if (e.y < 0) { e.y = 0; e.vy = 0; }
+          e.airTumble = clamp((e.airTumble || 0) + dt * (e.vy > 0 ? -5.8 : 6.4), -0.68, 0.68);
+          if (e.y <= 0) {
+            e.y = 0;
+            e.vy = 0;
+            e.airTumble = 0;
+            if (prevVy < -110) {
+              // Elastic ground-impact bounce squash + landing dust puff!
+              e.impactSquash = 0.16;
+              e.impactHeavy = false;
+              this.particles.push({
+                x: e.x, z: e.z + 3, y: 2,
+                vx: (Math.random() - 0.5) * 40, vy: 22,
+                life: 0.28, maxLife: 0.28, color: elTrailColor, size: 3.6,
+              });
+            }
+          }
+        } else if (Math.abs(e.airTumble || 0) > 0.005) {
+          e.airTumble *= Math.max(0, 1 - dt * 16);
         }
 
         if (e.state === 'stun') {

@@ -22,8 +22,11 @@
     sheet_pets_golem_hd:       { src: 'assets/sprites/pets_golem_hd_sheet.png',       cols: 4, rows: 2, fw: 176, fh: 176 },
     sheet_kettleton:           { src: 'assets/sprites/kettleton_sprite.png',           cols: 1, rows: 1, fw: 176, fh: 176 },
     sheet_story_guests:        { src: 'assets/sprites/story_guests_sheet.png',        cols: 4, rows: 2, fw: 176, fh: 176 },
+    sheet_story_guests_atk:    { src: 'assets/sprites/story_guests_atk_sheet.png',    cols: 4, rows: 2, fw: 176, fh: 176 },
+    sheet_mana_spirits:        { src: 'assets/sprites/mana_spirits_sheet.png',        cols: 4, rows: 2, fw: 176, fh: 176 },
     sheet_enemies_forest:      { src: 'assets/sprites/enemies_forest_sheet.png',      cols: 4, rows: 2, fw: 176, fh: 176 },
     sheet_enemies_new_fae:     { src: 'assets/sprites/enemies_new_fae_sheet.png',     cols: 4, rows: 2, fw: 176, fh: 176 },
+    sheet_enemies_new_celestials: { src: 'assets/sprites/enemies_new_celestials_sheet.png', cols: 4, rows: 2, fw: 176, fh: 176 },
     sheet_enemies_wilds:       { src: 'assets/sprites/enemies_wilds_sheet.png',       cols: 4, rows: 2, fw: 176, fh: 176 },
     sheet_enemies_new_wilds:   { src: 'assets/sprites/enemies_new_wilds_sheet.png',   cols: 4, rows: 2, fw: 176, fh: 176 },
     sheet_enemies_martial:     { src: 'assets/sprites/enemies_martial_sheet.png',     cols: 4, rows: 2, fw: 176, fh: 176 },
@@ -104,10 +107,26 @@
   };
 
   /**
-   * Bespoke Animated Model Attachments for ALL 20/20 Bosses & signature monsters so every
-   * major creature in Fa'Diel has an unmistakable living silhouette & animated props!
+   * Bespoke Animated Model Attachments for ALL 64/64 Enemies & 20/20 Bosses so EVERY
+   * creature in Fa'Diel has an unmistakable living silhouette & animated props!
    */
   const MODEL_ATTACHMENTS = {
+    bramble_slime:              { front: 'slime_bubbles', color: '#74e870' },
+    cinder_imp:                 { back: 'ember_sparks', front: 'fire_orbs', color: '#ff6b35' },
+    marsh_wisp:                 { back: 'rune_ring', front: 'soul_lanterns', color: '#63e6be' },
+    zephyr_sprite:              { back: 'wind_ribbons', front: 'tide_bubbles', color: '#b8f2e6' },
+    sand_scorpion:              { front: 'venom_glint', color: '#f4a261' },
+    glacial_yeti:               { back: 'blizzard_swirl', front: 'frost_shards', color: '#a5f3fc' },
+    bramble_stag:               { back: 'vine_crown', front: 'rose_petals', color: '#8ce99a' },
+    wind_harpy:                 { back: 'wind_ribbons', color: '#96f2d7' },
+    aegis_knight:               { back: 'shield_crest', color: '#ffe066' },
+    phantom_corsair:            { back: 'water_ribbons', front: 'soul_lanterns', color: '#63e6be' },
+    astral_mage:                { back: 'star_orrery', front: 'jumi_shards', color: '#c77dff' },
+    dryad_cleric:               { back: 'vine_crown', front: 'rose_petals', color: '#69db7c' },
+    prism_golem:                { back: 'rune_ring', front: 'jumi_shards', color: '#72efdd' },
+    clockwork_doll:             { back: 'clockwork_gears', color: '#ffd43b' },
+    crater_drake:               { back: 'ember_sparks', front: 'fire_orbs', color: '#ff7b47' },
+    prismatic_hydra:            { back: 'sovereign_wheel', front: 'jumi_shards', color: '#72efdd' },
     thorn_wisp_add:             { front: 'vine_spores', color: '#8ce99a' },
     frost_wisp:                 { front: 'frost_shards', color: '#a5f3fc' },
     siren_spirit:               { back: 'water_ribbons', front: 'tide_bubbles', color: '#4cc9f0' },
@@ -161,14 +180,14 @@
 
   // Complete 64-entity (all 44 non-dummy mobs + all 20 bosses) sprite sheet mapping!
   const ENEMY_SHEET_MAP = {
-    // ---- Forest & Bespoke Fae/Elemental Sheets (Frost Wisp, Siren Spirit, Mist Kelpie, Clockwork Harpy!) ----
-    bramble_slime:       { sheet: 'sheet_enemies_forest',      idle: [0, 0], atk: [1, 0], size: 88, arch: 'slime' },
-    thorn_wisp_add:      { sheet: 'sheet_enemies_forest',      idle: [0, 0], atk: [1, 0], size: 64, hover: true, wave: true, arch: 'caster', filter: 'hue-rotate(30deg) brightness(1.12)' },
-    cinder_imp:          { sheet: 'sheet_enemies_forest',      idle: [2, 0], atk: [3, 0], size: 92, hover: true, wave: true, arch: 'flyer' },
-    marsh_wisp:          { sheet: 'sheet_enemies_forest',      idle: [0, 1], atk: [1, 1], size: 94, hover: true, wave: true, arch: 'caster' },
-    frost_wisp:          { sheet: 'sheet_enemies_new_fae',     idle: [0, 0], atk: [1, 0], size: 96, hover: true, wave: true, arch: 'caster' },
-    zephyr_sprite:       { sheet: 'sheet_enemies_forest',      idle: [2, 1], atk: [3, 1], size: 92, hover: true, wave: true, arch: 'flyer' },
-    siren_spirit:        { sheet: 'sheet_enemies_new_fae',     idle: [2, 0], atk: [3, 0], size: 102, hover: true, wave: true, arch: 'caster' },
+    // ---- Forest & Bespoke Fae/Celestial Sheets (100% Zero-Recolor Unique Hand-Painted Models!) ----
+    bramble_slime:       { sheet: 'sheet_enemies_forest',         idle: [0, 0], atk: [1, 0], size: 88, arch: 'slime' },
+    thorn_wisp_add:      { sheet: 'sheet_enemies_new_celestials', idle: [0, 0], atk: [1, 0], size: 84, hover: true, wave: true, arch: 'caster' },
+    cinder_imp:          { sheet: 'sheet_enemies_forest',         idle: [2, 0], atk: [3, 0], size: 92, hover: true, wave: true, arch: 'flyer' },
+    marsh_wisp:          { sheet: 'sheet_enemies_forest',         idle: [0, 1], atk: [1, 1], size: 94, hover: true, wave: true, arch: 'caster' },
+    frost_wisp:          { sheet: 'sheet_enemies_new_fae',        idle: [0, 0], atk: [1, 0], size: 96, hover: true, wave: true, arch: 'caster' },
+    zephyr_sprite:       { sheet: 'sheet_enemies_forest',         idle: [2, 1], atk: [3, 1], size: 92, hover: true, wave: true, arch: 'flyer' },
+    siren_spirit:        { sheet: 'sheet_enemies_new_fae',        idle: [2, 0], atk: [3, 0], size: 102, hover: true, wave: true, arch: 'caster' },
 
     // ---- Wilderness Sheets (Bespoke Magma Beetle, Tide Crab, Root Guardian, Golem Sentinel, Mist Kelpie, Clockwork Harpy!) ----
     sand_scorpion:       { sheet: 'sheet_enemies_wilds',       idle: [0, 0], atk: [1, 0], size: 96, arch: 'beast', strideLegs: true },
@@ -186,8 +205,8 @@
     // ---- Martial, Arcane, Seas & Legends Sheets (Bespoke Eclipse Warden, Tower Pyromancer, Dune Djinn, Astral Seraph, Chrono Phantom, Harbor Corsair, Ghost Sailor!) ----
     aegis_knight:        { sheet: 'sheet_enemies_martial',     idle: [0, 0], atk: [1, 0], size: 108, arch: 'heavy', strideLegs: true },
     eclipse_warden:      { sheet: 'sheet_enemies_new_arcane2', idle: [0, 0], atk: [1, 0], size: 112, arch: 'heavy', strideLegs: true },
-    norn_valkyrie:       { sheet: 'sheet_enemies_new_legends', idle: [0, 0], atk: [1, 0], size: 110, hover: true, wingFlap: true, arch: 'flyer' },
-    tempest_valkyrie:    { sheet: 'sheet_enemies_new_legends', idle: [0, 0], atk: [1, 0], size: 112, hover: true, wingFlap: true, arch: 'flyer', filter: 'hue-rotate(-140deg) saturate(1.4) brightness(1.06)' },
+    norn_valkyrie:       { sheet: 'sheet_enemies_new_legends',    idle: [0, 0], atk: [1, 0], size: 110, hover: true, wingFlap: true, arch: 'flyer' },
+    tempest_valkyrie:    { sheet: 'sheet_enemies_new_celestials', idle: [2, 0], atk: [3, 0], size: 114, hover: true, wingFlap: true, arch: 'flyer' },
     phantom_corsair:     { sheet: 'sheet_enemies_martial',     idle: [2, 0], atk: [3, 0], size: 106, wave: true, arch: 'caster' },
     harbor_corsair:      { sheet: 'sheet_enemies_new_seas',    idle: [0, 1], atk: [1, 1], size: 108, arch: 'heavy', strideLegs: true },
     ghost_sailor:        { sheet: 'sheet_enemies_new_seas',    idle: [2, 1], atk: [3, 1], size: 106, hover: true, wave: true, arch: 'caster' },
@@ -196,9 +215,9 @@
     tower_pyromancer:    { sheet: 'sheet_enemies_new_arcane2', idle: [2, 0], atk: [3, 0], size: 106, arch: 'caster' },
     dune_djinn:          { sheet: 'sheet_enemies_new_arcane2', idle: [0, 1], atk: [1, 1], size: 110, hover: true, wave: true, arch: 'caster' },
     dryad_cleric:        { sheet: 'sheet_enemies_martial',     idle: [2, 1], atk: [3, 1], size: 104, hover: true, wingFlap: true, arch: 'caster' },
-    astral_seraph:       { sheet: 'sheet_enemies_new_arcane2', idle: [2, 1], atk: [3, 1], size: 110, hover: true, wingFlap: true, arch: 'flyer' },
-    celestial_seraph:    { sheet: 'sheet_enemies_new_arcane2', idle: [2, 1], atk: [3, 1], size: 112, hover: true, wingFlap: true, arch: 'flyer', filter: 'hue-rotate(155deg) saturate(1.32) brightness(1.08)' },
-    mana_seraphim:       { sheet: 'sheet_enemies_new_arcane2', idle: [2, 1], atk: [3, 1], size: 114, hover: true, wingFlap: true, arch: 'flyer', filter: 'hue-rotate(-36deg) saturate(1.42) brightness(1.14)' },
+    astral_seraph:       { sheet: 'sheet_enemies_new_arcane2',    idle: [2, 1], atk: [3, 1], size: 110, hover: true, wingFlap: true, arch: 'flyer' },
+    celestial_seraph:    { sheet: 'sheet_enemies_new_celestials', idle: [0, 1], atk: [1, 1], size: 114, hover: true, wingFlap: true, arch: 'flyer' },
+    mana_seraphim:       { sheet: 'sheet_enemies_new_celestials', idle: [2, 1], atk: [3, 1], size: 118, hover: true, wingFlap: true, arch: 'flyer' },
 
     // ---- Arcane, Construct, Drake & Serpent Sheets (Bespoke Astral Golem, Junkyard Golem, Void Wyrmling, Deepway Basilisk, Magma Leviathan!) ----
     prism_golem:         { sheet: 'sheet_enemies_arcane',      idle: [0, 0], atk: [1, 0], size: 102, hover: true, arch: 'caster' },
@@ -362,6 +381,33 @@
         sg.addColorStop(0.6, 'rgba(157, 78, 221, 0.18)');
         sg.addColorStop(1, 'rgba(36, 12, 62, 0.26)');
         cctx.fillStyle = sg;
+        cctx.fillRect(0, 0, meta.fw, meta.fh);
+      } else if (overlayMode === 'burn_ember') {
+        // Flickering warm ember-orange rim glaze for Burning foes!
+        cctx.globalCompositeOperation = 'source-atop';
+        const bg2 = cctx.createLinearGradient(0, meta.fh, meta.fw, 0);
+        bg2.addColorStop(0, 'rgba(255, 92, 34, 0.36)');
+        bg2.addColorStop(0.55, 'rgba(255, 196, 66, 0.24)');
+        bg2.addColorStop(1, 'rgba(255, 244, 180, 0.16)');
+        cctx.fillStyle = bg2;
+        cctx.fillRect(0, 0, meta.fw, meta.fh);
+      } else if (overlayMode === 'guard_aegis') {
+        // Shimmering crystalline cyan-gold Aegis rim glaze while Guarding / Counter-Stancing!
+        cctx.globalCompositeOperation = 'source-atop';
+        const ag = cctx.createLinearGradient(meta.fw, 0, 0, meta.fh);
+        ag.addColorStop(0, 'rgba(165, 243, 252, 0.38)');
+        ag.addColorStop(0.5, 'rgba(114, 239, 221, 0.16)');
+        ag.addColorStop(1, 'rgba(255, 224, 102, 0.22)');
+        cctx.fillStyle = ag;
+        cctx.fillRect(0, 0, meta.fw, meta.fh);
+      } else if (overlayMode === 'void_shimmer') {
+        // Celestial violet-gold Awakened Phase 3 Boss rim glaze!
+        cctx.globalCompositeOperation = 'source-atop';
+        const vg = cctx.createLinearGradient(0, 0, meta.fw, meta.fh);
+        vg.addColorStop(0, 'rgba(255, 238, 153, 0.40)');
+        vg.addColorStop(0.5, 'rgba(199, 125, 255, 0.24)');
+        vg.addColorStop(1, 'rgba(42, 14, 72, 0.24)');
+        cctx.fillStyle = vg;
         cctx.fillRect(0, 0, meta.fw, meta.fh);
       }
     }
@@ -574,12 +620,132 @@
     return true;
   }
 
-  /** Smooth Pose Crossfade through the 24-Slice Spine Mesh (eliminates jarring 2-frame snapping!) */
+  /**
+   * 24-Slice Biaxial Serpentine Coil Mesh!
+   * Drives Hydras, Wurms, Basilisks, Krakens, Leviathans & Nautilus with sinusoidal S-coiling,
+   * vertical scale compression ripples, backward coiled-spring tension on windup, and snap extension on lunge!
+   */
+  function drawSerpentCoilMesh(ctx, baked, drawW, drawH, rig) {
+    if (!baked) return false;
+    const { src, sx, sy, sw, sh } = baked;
+    const slices = 24;
+    const topY = -drawH + 5;
+    const sliceS = sh / slices;
+    const sliceD = drawH / slices;
+    const ovS = sliceS * 0.24;
+    const ovD = sliceD * 0.24;
+    const phase = (rig && rig.wavePhase) || 0;
+    const ampX = (rig && rig.waveAmpX) || 5.6;
+    const ampY = (rig && rig.waveAmpY) || 2.0;
+    const coilTension = (rig && rig.coilTension) || 0; // -1..+1 (-coil back on windup, +extend on lunge)
+    const leanTop = (rig && rig.leanTop) || 0;
+
+    for (let i = 0; i < slices; i++) {
+      const u = 1 - (i + 0.5) / slices;
+      const groundLock = u < 0.12 ? (u / 0.12) : 1;
+      const sCurve = Math.sin(phase - u * 5.4);
+      const cCurve = Math.cos(phase - u * 4.2);
+      const dx = (sCurve * ampX * (0.45 + u * 0.85) + leanTop * u * u + coilTension * 9.5 * Math.sin(u * Math.PI * 1.15)) * groundLock;
+      const dy = cCurve * ampY * u - coilTension * 3.2 * u;
+      const sxScale = 1 + Math.sin(phase * 1.2 - u * 4.0) * 0.045 * Math.sin(u * Math.PI) - coilTension * 0.05 * Math.sin(u * Math.PI);
+      const sy0 = sy + Math.max(0, i * sliceS - (i > 0 ? ovS : 0));
+      const sy1 = sy + Math.min(sh, (i + 1) * sliceS + (i < slices - 1 ? ovS : 0));
+      const dy0 = topY + Math.max(0, i * sliceD - (i > 0 ? ovD : 0)) + dy;
+      const dy1 = topY + Math.min(drawH, (i + 1) * sliceD + (i < slices - 1 ? ovD : 0)) + dy;
+      const segW = drawW * sxScale;
+      ctx.drawImage(src, sx, sy0, sw, sy1 - sy0, -segW / 2 + dx, dy0, segW, dy1 - dy0);
+    }
+    return true;
+  }
+
+  /**
+   * 24-Slice Volume-Preserving Elastic Jelly Mesh!
+   * Gives Slimes & Rabites genuine harmonic squash-and-stretch (sx * sy ≈ 1) with phase-lagged
+   * base-to-crown jiggle waves so every hop, idle bounce & impact hit feels palpably squishy!
+   */
+  function drawSlimeJellyMesh(ctx, baked, drawW, drawH, rig) {
+    if (!baked) return false;
+    const { src, sx, sy, sw, sh } = baked;
+    const slices = 24;
+    const topY = -drawH + 5;
+    const sliceS = sh / slices;
+    const sliceD = drawH / slices;
+    const ovS = sliceS * 0.24;
+    const ovD = sliceD * 0.24;
+    const jPhase = (rig && rig.jellyPhase) || 0;
+    const jAmp = (rig && rig.jellyAmp) || 4.4;
+    const leanTop = (rig && rig.leanTop) || 0;
+    const breathScale = (rig && rig.breathScale) || 0;
+
+    for (let i = 0; i < slices; i++) {
+      const u = 1 - (i + 0.5) / slices;
+      const bell = Math.sin(u * Math.PI);
+      const ripple = Math.sin(jPhase - u * 4.4);
+      const sxScale = 1 + (ripple * jAmp * 0.024 + breathScale) * Math.pow(bell, 1.1);
+      const dy = -ripple * jAmp * 0.65 * u + (rig && rig.bobScale ? rig.bobScale * u : 0);
+      const dx = (Math.cos(jPhase - u * 3.1) * jAmp * 0.52 * u + leanTop * u * u) * (u < 0.14 ? u / 0.14 : 1);
+      const sy0 = sy + Math.max(0, i * sliceS - (i > 0 ? ovS : 0));
+      const sy1 = sy + Math.min(sh, (i + 1) * sliceS + (i < slices - 1 ? ovS : 0));
+      const dy0 = topY + Math.max(0, i * sliceD - (i > 0 ? ovD : 0)) + dy;
+      const dy1 = topY + Math.min(drawH, (i + 1) * sliceD + (i < slices - 1 ? ovD : 0)) + dy;
+      const segW = drawW * sxScale;
+      ctx.drawImage(src, sx, sy0, sw, sy1 - sy0, -segW / 2 + dx, dy0, segW, dy1 - dy0);
+    }
+    return true;
+  }
+
+  /** Live Status-Anchored Body VFX (Burning Flame Tongues, Frost Shards, Boss Awakened Columns) */
+  function drawActorStatusVfx(ctx, e, t, size) {
+    if (!e) return;
+    // 1. Burning Gouache Flame Tongues & Rising Sparks
+    if ((e.burnTimer || 0) > 0) {
+      ctx.save();
+      for (let fi = 0; fi < 4; fi++) {
+        const prog = (t * 2.4 + fi * 0.25) % 1;
+        const fx = Math.sin(t * 7 + fi * 2.1) * (size * 0.24);
+        const fy = -size * 0.18 - prog * (size * 0.64);
+        const fr = (1 - prog) * (size > 140 ? 9 : 6) + 2;
+        ctx.globalAlpha = Math.sin(prog * Math.PI) * 0.88;
+        ctx.fillStyle = fi % 2 === 0 ? '#ff6b35' : '#ffe066';
+        ctx.beginPath();
+        ctx.moveTo(fx, fy - fr * 1.4);
+        ctx.quadraticCurveTo(fx + fr, fy, fx, fy + fr * 0.8);
+        ctx.quadraticCurveTo(fx - fr, fy, fx, fy - fr * 1.4);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    // 2. Chilled Crystalline Frost Shards clinging to silhouette
+    if ((e.chillTimer || 0) > 0) {
+      ctx.save();
+      for (let ci = 0; ci < 3; ci++) {
+        const a = t * 1.6 + (ci * Math.PI * 2) / 3;
+        const cx = Math.cos(a) * (size * 0.26);
+        const cy = -size * 0.44 + Math.sin(a) * (size * 0.18);
+        ctx.globalAlpha = 0.82;
+        ctx.fillStyle = '#e3fafc';
+        ctx.strokeStyle = '#4cc9f0';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 7); ctx.lineTo(cx + 4, cy); ctx.lineTo(cx, cy + 7); ctx.lineTo(cx - 4, cy);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  /** Smooth Pose Crossfade through the 24-Slice Spine / Wing-Flap / Scissor-Stride / Serpent-Coil / Slime-Jelly Meshes! */
   function drawCrossfadedSpineMesh(ctx, bakedA, bakedB, blend, drawW, drawH, rig) {
     if (!bakedA && !bakedB) return false;
     const drawOne = (bk) => {
       if (rig && rig.wingFlap) {
         return drawWingFlapMesh(ctx, bk, drawW, drawH, rig.wingPhase || 0, rig.wingAmp || 11, rig.leanTop || 0);
+      }
+      if (rig && rig.serpentCoil) {
+        return drawSerpentCoilMesh(ctx, bk, drawW, drawH, rig);
+      }
+      if (rig && rig.slimeJelly) {
+        return drawSlimeJellyMesh(ctx, bk, drawW, drawH, rig);
       }
       if (rig && rig.strideLegs && (rig.speedFactor || 0) > 0.28) {
         return drawScissorStrideMesh(ctx, bk, drawW, drawH, rig, rig.stride || 0, rig.speedFactor || 0.8);
@@ -815,6 +981,66 @@
         ctx.bezierCurveTo(side * size * 0.38, cy - 12 + w, side * size * 0.44, cy + 16 - w, side * size * 0.28, cy + 28 + w * 0.5);
         ctx.stroke();
       }
+    } else if (kind === 'ember_sparks') {
+      for (let i = 0; i < 6; i++) {
+        const prog = (t * 1.45 + i * 0.17) % 1;
+        const ex = Math.sin(t * 4.5 + i * 1.9) * (size * 0.32);
+        const ey = cy + size * 0.22 - prog * (size * 0.65);
+        ctx.globalAlpha = Math.sin(prog * Math.PI) * 0.85;
+        ctx.fillStyle = i % 2 === 0 ? '#ffe066' : color;
+        ctx.beginPath(); ctx.arc(ex, ey, 3.2 * (1 - prog * 0.4), 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (kind === 'wind_ribbons') {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 2; i++) {
+        const wy = cy - 10 + i * 24;
+        const wv = Math.sin(t * 8.5 + i * 1.7) * 8;
+        ctx.globalAlpha = 0.68;
+        ctx.beginPath();
+        ctx.moveTo(-size * 0.38, wy + wv);
+        ctx.bezierCurveTo(-size * 0.12, wy - wv, size * 0.14, wy + wv, size * 0.38, wy - wv * 0.6);
+        ctx.stroke();
+      }
+    } else if (kind === 'blizzard_swirl') {
+      ctx.save();
+      ctx.translate(0, cy);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.2;
+      ctx.globalAlpha = 0.65;
+      for (let ri = 0; ri < 2; ri++) {
+        ctx.beginPath();
+        ctx.ellipse(0, ri * 14 - 6, size * (0.32 + ri * 0.08), size * 0.12, Math.sin(t * 2 + ri) * 0.15, t * 3 + ri, t * 3 + ri + Math.PI * 1.4);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (kind === 'shield_crest') {
+      ctx.save();
+      ctx.translate(0, cy - size * 0.06);
+      ctx.globalAlpha = 0.56 + Math.sin(t * 4.2) * 0.16;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -size * 0.28); ctx.lineTo(size * 0.24, -size * 0.16);
+      ctx.lineTo(size * 0.20, size * 0.14); ctx.lineTo(0, size * 0.28);
+      ctx.lineTo(-size * 0.20, size * 0.14); ctx.lineTo(-size * 0.24, -size * 0.16);
+      ctx.closePath(); ctx.stroke();
+      ctx.restore();
+    } else if (kind === 'star_orrery') {
+      ctx.save();
+      ctx.translate(0, cy - size * 0.04);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.8;
+      ctx.globalAlpha = 0.72;
+      ctx.beginPath(); ctx.ellipse(0, 0, size * 0.42, size * 0.16, 0.32, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, 0, size * 0.42, size * 0.16, -0.32, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 3; i++) {
+        const a = t * 2.4 + (i * Math.PI * 2) / 3;
+        ctx.fillStyle = i === 0 ? '#ffe066' : '#ffffff';
+        ctx.beginPath(); ctx.arc(Math.cos(a) * size * 0.40, Math.sin(a) * size * 0.16, 3.2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -925,6 +1151,22 @@
       ctx.arc(size * 0.09, -size * 0.68, size > 140 ? 4.4 : 2.8, 0, Math.PI * 2);
       ctx.fill();
       drawAnimeGlint(ctx, size * 0.09, -size * 0.68, size > 140 ? 11 : 7, color, t * 4);
+    } else if (kind === 'slime_bubbles') {
+      for (let i = 0; i < 4; i++) {
+        const prog = (t * 0.95 + i * 0.25) % 1;
+        const bx = Math.sin(t * 3.2 + i * 2.1) * (size * 0.26);
+        const by = -size * 0.18 - prog * (size * 0.58);
+        const br = 2.6 + (i % 2) * 1.4;
+        ctx.globalAlpha = Math.sin(prog * Math.PI) * 0.82;
+        ctx.strokeStyle = '#ffffff';
+        ctx.fillStyle = `${color}66`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    } else if (kind === 'venom_glint') {
+      const vp = 0.6 + Math.sin(t * 8.5) * 0.4;
+      ctx.globalAlpha = vp;
+      drawAnimeGlint(ctx, -size * 0.16, -size * 0.66, 8.5 * vp + 3, '#a9e34b', t * 5);
     }
     ctx.restore();
   }
@@ -1092,11 +1334,13 @@
     const variantFilter = HERO_OUTFIT_FILTERS[outfitId] || '';
     const overlayMode = p.state === 'hurt'
       ? 'hit'
-      : (p.overdriveTimer > 0 || (p.chargeTime || 0) >= 0.45)
-        ? 'overdrive_prism'
-        : (p.shadowstepCritTimer || 0) > 0
-          ? 'shadow_cloak'
-          : 'rim_gold';
+      : (p.state === 'guard' || p.state === 'counter_stance')
+        ? 'guard_aegis'
+        : (p.overdriveTimer > 0 || (p.chargeTime || 0) >= 0.45)
+          ? 'overdrive_prism'
+          : (p.shadowstepCritTimer || 0) > 0
+            ? 'shadow_cloak'
+            : 'rim_gold';
     const baked = getBakedFrame(sheetKey, col, row, variantFilter, overlayMode);
     if (!baked) return false;
 
@@ -1562,20 +1806,68 @@
   }
 
   /**
-   * 100% Bespoke Hand-Painted Sprite Models for ALL 8 Recruitable Story Guests (story_guests_sheet.png)!
-   * Every guest renders with unique hand-painted Legend of Mana art, 24-slice mesh, turn-squash,
-   * lunge trails & signature animated props!
+   * 100% Bespoke Dual-Pose Hand-Painted Sprite Models for ALL 8 Recruitable Story Guests!
+   * Idle poses from story_guests_sheet.png smoothly crossfade into dynamic signature action
+   * poses from story_guests_atk_sheet.png via g.poseBlend!
    */
   const STORY_GUEST_SHEET_MAP = {
-    peddler_pip:      { sheet: 'sheet_story_guests', idle: [0, 0], atk: [0, 0], size: 94, filter: '', accent: '#ff922b', front: 'fire_orbs' },
-    baron_ribbit:     { sheet: 'sheet_story_guests', idle: [1, 0], atk: [1, 0], size: 94, filter: '', accent: '#51cf66', front: 'tide_bubbles' },
-    pippin:           { sheet: 'sheet_story_guests', idle: [2, 0], atk: [2, 0], size: 92, filter: '', accent: '#ffe066', hover: true, wingFlap: true, prop: 'music_notes' },
-    prof_cogsworth:   { sheet: 'sheet_story_guests', idle: [3, 0], atk: [3, 0], size: 94, filter: '', accent: '#ffd43b', back: 'clockwork_gears' },
-    captain_dune:     { sheet: 'sheet_story_guests', idle: [0, 1], atk: [0, 1], size: 96, filter: '', accent: '#f4a261', front: 'sand_spray' },
-    sister_prism:     { sheet: 'sheet_story_guests', idle: [1, 1], atk: [1, 1], size: 96, filter: '', accent: '#a5f3fc', hover: true, wave: true, front: 'frost_shards' },
-    first_mate_bones: { sheet: 'sheet_story_guests', idle: [2, 1], atk: [2, 1], size: 96, filter: '', accent: '#63e6be', front: 'soul_lanterns' },
-    sir_kettleton:    { sheet: 'sheet_story_guests', idle: [3, 1], atk: [3, 1], size: 90, filter: '', accent: '#72efdd', prop: 'tea_steam' },
+    peddler_pip:      { sheet: 'sheet_story_guests', atkSheet: 'sheet_story_guests_atk', idle: [0, 0], atk: [0, 0], size: 96, filter: '', accent: '#ff922b', front: 'fire_orbs', strideLegs: true },
+    baron_ribbit:     { sheet: 'sheet_story_guests', atkSheet: 'sheet_story_guests_atk', idle: [1, 0], atk: [1, 0], size: 96, filter: '', accent: '#51cf66', front: 'tide_bubbles', strideLegs: true },
+    pippin:           { sheet: 'sheet_story_guests', atkSheet: 'sheet_story_guests_atk', idle: [2, 0], atk: [2, 0], size: 94, filter: '', accent: '#ffe066', hover: true, wingFlap: true, prop: 'music_notes' },
+    prof_cogsworth:   { sheet: 'sheet_story_guests', atkSheet: 'sheet_story_guests_atk', idle: [3, 0], atk: [3, 0], size: 96, filter: '', accent: '#ffd43b', back: 'clockwork_gears' },
+    captain_dune:     { sheet: 'sheet_story_guests', atkSheet: 'sheet_story_guests_atk', idle: [0, 1], atk: [0, 1], size: 98, filter: '', accent: '#f4a261', front: 'sand_spray', strideLegs: true },
+    sister_prism:     { sheet: 'sheet_story_guests', atkSheet: 'sheet_story_guests_atk', idle: [1, 1], atk: [1, 1], size: 98, filter: '', accent: '#a5f3fc', hover: true, wave: true, front: 'frost_shards' },
+    first_mate_bones: { sheet: 'sheet_story_guests', atkSheet: 'sheet_story_guests_atk', idle: [2, 1], atk: [2, 1], size: 98, filter: '', accent: '#63e6be', front: 'soul_lanterns', strideLegs: true },
+    sir_kettleton:    { sheet: 'sheet_story_guests', atkSheet: 'sheet_story_guests_atk', idle: [3, 1], atk: [3, 1], size: 92, filter: '', accent: '#72efdd', prop: 'tea_steam' },
   };
+
+  /**
+   * 100% Bespoke Hand-Painted Sprite Models for ALL 8 Elemental Mana Spirits (mana_spirits_sheet.png)!
+   */
+  const MANA_SPIRIT_SHEET_MAP = {
+    wisp:       { sheet: 'sheet_mana_spirits', pos: [0, 0], size: 78, wingFlap: true,  color: '#ffe066' },
+    light:      { sheet: 'sheet_mana_spirits', pos: [0, 0], size: 78, wingFlap: true,  color: '#ffe066' },
+    shade:      { sheet: 'sheet_mana_spirits', pos: [1, 0], size: 78, wave: true,      color: '#c77dff' },
+    dark:       { sheet: 'sheet_mana_spirits', pos: [1, 0], size: 78, wave: true,      color: '#c77dff' },
+    salamander: { sheet: 'sheet_mana_spirits', pos: [2, 0], size: 80, wingFlap: true,  color: '#ff6b35' },
+    fire:       { sheet: 'sheet_mana_spirits', pos: [2, 0], size: 80, wingFlap: true,  color: '#ff6b35' },
+    undine:     { sheet: 'sheet_mana_spirits', pos: [3, 0], size: 80, wingFlap: true,  color: '#4cc9f0' },
+    water:      { sheet: 'sheet_mana_spirits', pos: [3, 0], size: 80, wingFlap: true,  color: '#4cc9f0' },
+    gnome:      { sheet: 'sheet_mana_spirits', pos: [0, 1], size: 74, wave: false,     color: '#8ce99a' },
+    earth:      { sheet: 'sheet_mana_spirits', pos: [0, 1], size: 74, wave: false,     color: '#8ce99a' },
+    jinn:       { sheet: 'sheet_mana_spirits', pos: [1, 1], size: 80, wave: true,      color: '#72efdd' },
+    wind:       { sheet: 'sheet_mana_spirits', pos: [1, 1], size: 80, wave: true,      color: '#72efdd' },
+    dryad:      { sheet: 'sheet_mana_spirits', pos: [2, 1], size: 78, wingFlap: true,  color: '#69db7c' },
+    wood:       { sheet: 'sheet_mana_spirits', pos: [2, 1], size: 78, wingFlap: true,  color: '#69db7c' },
+    luna:       { sheet: 'sheet_mana_spirits', pos: [3, 1], size: 78, wingFlap: true,  color: '#d0bfff' },
+    aura:       { sheet: 'sheet_mana_spirits', pos: [0, 0], size: 78, wingFlap: true,  color: '#ffe066' },
+  };
+
+  function drawManaSpiritSprite(ctx, sp, t) {
+    if (!sp) return false;
+    const key = String(sp.id || sp.name || sp.element || 'light').toLowerCase();
+    const spec = MANA_SPIRIT_SHEET_MAP[key] || MANA_SPIRIT_SHEET_MAP[sp.element || 'light'] || MANA_SPIRIT_SHEET_MAP.light;
+    const baked = getBakedFrame(spec.sheet, spec.pos[0], spec.pos[1], '', 'rim_gold');
+    if (!baked) return false;
+    const sz = spec.size || 78;
+    const time = t || 0;
+    ctx.save();
+    ctx.translate(0, sz * 0.45);
+    if (spec.wingFlap) {
+      drawWingFlapMesh(ctx, baked, sz, sz, time * 9.2 + (sp.bobPhase || 0), 8.2, Math.sin(time * 3.4) * 2.4);
+    } else {
+      drawSmoothSpineMesh(ctx, baked, sz, sz, {
+        slices: 24,
+        leanTop: Math.sin(time * 3.2) * 3.2,
+        breathScale: Math.sin(time * 4.4) * 0.045,
+        waveAmpX: spec.wave ? 3.8 : 0,
+        waveAmpY: spec.wave ? 1.6 : 0,
+        wavePhase: time * 5.8,
+      });
+    }
+    ctx.restore();
+    return true;
+  }
 
   function drawStoryGuestSprite(ctx, g, t) {
     if (!g) return false;
@@ -1583,9 +1875,11 @@
     if (!spec) return false;
     const isHit = (g.hitFlash || 0) > 0;
     const lunging = (g.lungeTimer || 0) > 0;
-    const [col, row] = lunging ? spec.atk : spec.idle;
-    const baked = getBakedFrame(spec.sheet, col, row, spec.filter || '', isHit ? 'hit' : 'rim_gold');
-    if (!baked) return false;
+    const poseBlend = typeof g.poseBlend === 'number' ? g.poseBlend : (lunging ? 1 : 0);
+    const bakedIdle = getBakedFrame(spec.sheet, spec.idle[0], spec.idle[1], spec.filter || '', isHit ? 'hit' : 'rim_gold');
+    const atkSheet = (spec.atkSheet && getSheetImage(spec.atkSheet)) ? spec.atkSheet : spec.sheet;
+    const bakedAtk = getBakedFrame(atkSheet, spec.atk[0], spec.atk[1], spec.filter || '', isHit ? 'hit' : 'rim_gold');
+    if (!bakedIdle) return false;
 
     const waddle = Math.sin(g.bobPhase || t * 5.2);
     const swing = lunging ? Math.sin(Math.min(1, g.lungeTimer / 0.24) * Math.PI) : 0;
@@ -1602,7 +1896,7 @@
     }
 
     if (lunging) {
-      const ghostBaked = getBakedFrame(spec.sheet, col, row, spec.filter || '', 'ghost_gold');
+      const ghostBaked = getBakedFrame(atkSheet, spec.atk[0], spec.atk[1], spec.filter || '', 'ghost_gold');
       if (ghostBaked) {
         for (let gi = 2; gi >= 1; gi--) {
           ctx.save();
@@ -1612,23 +1906,25 @@
           ctx.restore();
         }
       }
-      ctx.rotate(swing * 0.15);
+      ctx.rotate(swing * 0.14);
     }
 
-    if (spec.wingFlap) {
-      drawWingFlapMesh(ctx, baked, spec.size, spec.size, t * 9.5, 9.5, lunging ? 5.5 : waddle * 2.2);
-    } else {
-      drawSmoothSpineMesh(ctx, baked, spec.size, spec.size, {
-        slices: 24,
-        leanTop: lunging ? 6.5 : waddle * 2.8,
-        hipSway: waddle * 1.8,
-        breathScale: Math.abs(waddle) * 0.040,
-        bobScale: -Math.abs(waddle) * 2.2,
-        waveAmpX: spec.wave ? 3.2 : 0,
-        waveAmpY: spec.wave ? 1.4 : 0,
-        wavePhase: t * 5.8,
-      });
-    }
+    drawCrossfadedSpineMesh(ctx, bakedIdle, bakedAtk, poseBlend, spec.size, spec.size, {
+      slices: 24,
+      leanTop: lunging ? 6.8 : waddle * 2.8,
+      hipSway: waddle * 1.8,
+      breathScale: Math.abs(waddle) * 0.040,
+      bobScale: -Math.abs(waddle) * 2.2,
+      waveAmpX: spec.wave ? 3.2 : 0,
+      waveAmpY: spec.wave ? 1.4 : 0,
+      wavePhase: t * 5.8,
+      wingFlap: Boolean(spec.wingFlap),
+      wingPhase: t * (lunging ? 13.5 : 9.5),
+      wingAmp: 9.5,
+      strideLegs: Boolean(spec.strideLegs && !lunging && Math.abs(waddle) > 0.15),
+      stride: waddle,
+      speedFactor: 0.65,
+    });
 
     if (spec.front) {
       drawModelAttachmentFront(ctx, spec.front, spec.accent, t, spec.size);
@@ -1702,16 +1998,22 @@
     const attach = MODEL_ATTACHMENTS[e.type] || null;
     const isStun = e.state === 'stun';
     const isBroken = (e.breakTimer || 0) > 0 || (e.guardBrokenTimer || 0) > 0;
-    const isEnraged = (e.burnTimer || 0) > 0 || (e.isBoss && (e.phase || 1) >= 2);
+    const isBurn = (e.burnTimer || 0) > 0;
+    const isPhase3 = Boolean(e.isBoss && (e.phase || 1) >= 3);
+    const isEnraged = Boolean(e.isBoss && (e.phase || 1) >= 2);
     const overlayMode = isHit
       ? 'hit'
       : isChill
         ? 'chill'
         : isBroken
           ? 'break_vuln'
-          : isEnraged
-            ? 'enrage_fire'
-            : 'rim_gold';
+          : isPhase3
+            ? 'void_shimmer'
+            : isBurn
+              ? 'burn_ember'
+              : isEnraged
+                ? 'enrage_fire'
+                : 'rim_gold';
     const bakedIdle = getBakedFrame(spec.sheet, spec.idle[0], spec.idle[1], spec.filter || '', overlayMode);
     const bakedAtk = getBakedFrame(spec.sheet, spec.atk[0], spec.atk[1], spec.filter || '', overlayMode);
     if (!bakedIdle) return false;
@@ -1777,6 +2079,24 @@
       drawBossTierFloorCircle(ctx, e, t, spec.size);
     }
 
+    // Aerodynamic Wingbeat Ground Downwash Ring beneath hovering winged Flyers & Dragons!
+    if (spec.wingFlap && !isHit && !isStun) {
+      const wfRate = isWindup ? 12.5 : isLunge ? 14.0 : e.isBoss ? 5.6 : 7.8;
+      const wfCycle = ((t * wfRate + (e.animPhase || 0) * 0.25) / (Math.PI * 2)) % 1;
+      const downwash = Math.max(0, 1 - wfCycle * 1.45);
+      if (downwash > 0.05) {
+        ctx.save();
+        ctx.globalAlpha = downwash * (e.isBoss ? 0.36 : 0.24);
+        ctx.strokeStyle = elCols[0];
+        ctx.lineWidth = e.isBoss ? 2.4 : 1.6;
+        const dwR = spec.size * (0.22 + (1 - downwash) * 0.38);
+        ctx.beginPath();
+        ctx.ellipse(0, 5, dwR, dwR * 0.28, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     // Windup Directional Danger Cone + Converging Energy Charge Particles!
     if (isWindup) {
       ctx.save();
@@ -1810,12 +2130,25 @@
     const impMax = e.impactHeavy ? 0.22 : 0.14;
     const impPct = Math.max(0, Math.min(1, (e.impactSquash || 0) / impMax));
     const impBounce = impPct > 0 ? Math.sin(impPct * Math.PI) * (e.impactHeavy ? 0.22 : 0.13) : 0;
-    const hitShakeX = isHit ? Math.sin(t * 72) * (e.isBoss ? 2.6 : 3.5) : (lowHp && !e.isBoss ? Math.sin(t * 28) * 0.8 : 0);
-    ctx.translate(driftX + hitShakeX, hoverY + walkBob);
-    const combSx = turnScaleX * (1 + impBounce) * spawnScale;
-    const combSy = (1 + (1 - turnScaleX) * 0.14) * (1 - impBounce * 0.72) * (spawnProg < 1 ? (1.28 - spawnProg * 0.28) : 1);
+    const hitShakeX = isHit
+      ? Math.sin(t * 72) * (e.isBoss ? 2.6 : 3.5)
+      : isChill
+        ? Math.sin(t * 42) * 1.1
+        : (lowHp && !e.isBoss ? Math.sin(t * 28) * 0.8 : 0);
+    const windupProg = isWindup ? Math.max(0, Math.min(1, e.windupProg || 0.5)) : 0;
+    const windupCoilX = isWindup ? -(e.isBoss ? 8.5 : 5.5) * windupProg : 0;
+    ctx.translate(driftX + hitShakeX + windupCoilX, hoverY + walkBob + (isWindup ? windupProg * 4.2 : 0));
+    const combSx = turnScaleX * (1 + impBounce + (isWindup ? windupProg * 0.07 : 0)) * spawnScale;
+    const combSy = (1 + (1 - turnScaleX) * 0.14) * (1 - impBounce * 0.72 - (isWindup ? windupProg * 0.06 : 0)) * (spawnProg < 1 ? (1.28 - spawnProg * 0.28) : 1);
     if (spawnProg < 1) ctx.globalAlpha *= Math.min(1, spawnProg * 1.4);
     if (combSx !== 1 || combSy !== 1) ctx.scale(combSx, combSy);
+    // Air-Juggle Tumble Rotation for airborne non-boss enemies!
+    if (!e.isBoss && !e.isDummy && (e.y || 0) > 10) {
+      const airSpin = (e.airTumble || 0) || Math.max(-0.55, Math.min(0.55, -(e.vy || 0) * 0.0018));
+      ctx.translate(0, -spec.size * 0.45);
+      ctx.rotate(airSpin);
+      ctx.translate(0, spec.size * 0.45);
+    }
     // Directional Hit-Reaction Knockback Tilt (leans smoothly away from exact strike vector!)
     const hitRec = Math.max(0, e.hitRecoil || 0);
     if (hitRec > 0.02 && !e.isDummy) {
@@ -1910,6 +2243,9 @@
       wingFlap: Boolean(spec.wingFlap && !isHit && !isStun),
       wingPhase: t * (isWindup ? 12.5 : isLunge ? 14.0 : e.isBoss ? 5.6 : 7.8) + (e.animPhase || 0) * 0.25,
       wingAmp: e.isBoss ? 14.5 : 10.5,
+      serpentCoil: Boolean(spec.arch === 'serpent' && !isHit && !isStun),
+      coilTension: isWindup ? -(0.45 + windupProg * 0.65) : isLunge ? 1.0 : 0,
+      slimeJelly: Boolean(spec.arch === 'slime' && !isHit),
       strideLegs: Boolean(spec.strideLegs && !isHit && !isStun && !isWindup && !isLunge),
       stride,
       speedFactor,
@@ -1921,6 +2257,9 @@
     }
     drawCrossfadedSpineMesh(ctx, bakedIdle, bakedAtk, poseBlend, spec.size, spec.size, rig);
     ctx.restore();
+
+    // Live Status-Anchored Body VFX (flickering Burn Flames & orbiting Frost Shards!)
+    drawActorStatusVfx(ctx, e, t, spec.size);
 
     // Periodic Metallic Specular Armor Sheen Sweep across armored knights, golems & titans!
     if (arch.armorSheen && !isHit) {
@@ -1969,25 +2308,54 @@
     return true;
   }
 
-  /** 16-Slice Skyward Ripple Dissolve-Out Death Animation into Rising Mana Light! */
+  /** 24-Slice Multi-Stage Mana-Ascension Death Dissolve into Rising Starlight Rings & Motes! */
   function drawDissolveSprite(ctx, ds) {
     if (!ds || !ds.type) return false;
     const spec = getEnemySpec({ type: ds.type, isBoss: ds.isBoss });
     if (!spec) return false;
     const pct = Math.max(0, Math.min(1, ds.life / Math.max(0.01, ds.maxLife)));
     const prog = 1 - pct;
-    const baked = getBakedFrame(spec.sheet, spec.idle[0], spec.idle[1], spec.filter || '', prog > 0.22 ? 'ghost_gold' : 'hit');
+    const baked = getBakedFrame(spec.sheet, spec.idle[0], spec.idle[1], spec.filter || '', prog > 0.20 ? 'ghost_gold' : 'hit');
     if (!baked) return false;
     ctx.save();
-    ctx.translate(ds.x, ds.z - (ds.y || 0) - prog * 18);
-    ctx.scale((ds.facing || -1) * Math.max(0.18, 1 - prog * 0.52), 1 + prog * 0.82);
+    ctx.translate(ds.x, ds.z - (ds.y || 0) - prog * (ds.isBoss ? 28 : 18));
+    // Expanding golden-prismatic Mana Ascension Ring on the ground!
+    ctx.save();
+    ctx.globalAlpha = pct * (ds.isBoss ? 0.85 : 0.65);
+    ctx.strokeStyle = ds.isBoss ? '#ffe066' : '#72efdd';
+    ctx.lineWidth = (ds.isBoss ? 4.2 : 2.6) * pct + 0.8;
+    const ringR = spec.size * (0.20 + prog * (ds.isBoss ? 0.85 : 0.55));
+    ctx.beginPath();
+    ctx.ellipse(0, prog * 16, ringR, ringR * 0.32, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.scale((ds.facing || -1) * Math.max(0.14, 1 - prog * 0.58), 1 + prog * 0.90);
     ctx.globalAlpha = pct * 0.88;
     drawSmoothSpineMesh(ctx, baked, spec.size, spec.size, {
-      slices: 16,
-      waveAmpX: 6 + prog * 14,
-      waveAmpY: 2.5,
-      wavePhase: prog * 16,
+      slices: 24,
+      waveAmpX: 6 + prog * 16,
+      waveAmpY: 2.8,
+      wavePhase: prog * 18,
     });
+    ctx.restore();
+
+    // Rising luminous Mana ascension motes & Boss celestial starburst!
+    const moteCount = ds.isBoss ? 10 : 5;
+    for (let mi = 0; mi < moteCount; mi++) {
+      const ang = (mi / moteCount) * Math.PI * 2 + prog * 2.8;
+      const mx = Math.cos(ang) * (spec.size * (0.14 + prog * 0.42));
+      const my = -spec.size * 0.25 - prog * (spec.size * 0.72) + Math.sin(ang * 2) * 10;
+      ctx.globalAlpha = pct * 0.92;
+      ctx.fillStyle = mi % 2 === 0 ? '#ffffff' : (ds.isBoss ? '#ffe066' : '#72efdd');
+      ctx.beginPath();
+      ctx.arc(mx, my, (ds.isBoss ? 4.2 : 2.8) * pct + 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (ds.isBoss && prog < 0.65) {
+      drawAnimeGlint(ctx, 0, -spec.size * 0.46, spec.size * 0.44 * (1 - prog * 1.2), '#ffe066', prog * 5);
+    }
     ctx.restore();
     return true;
   }
@@ -2005,12 +2373,16 @@
     ARCHETYPE_ANIM,
     MODEL_ATTACHMENTS,
     STORY_GUEST_SHEET_MAP,
+    MANA_SPIRIT_SHEET_MAP,
     getSheetImage,
     getBakedFrame,
     preloadAllSheets,
     drawSmoothSpineMesh,
     drawWingFlapMesh,
     drawScissorStrideMesh,
+    drawSerpentCoilMesh,
+    drawSlimeJellyMesh,
+    drawActorStatusVfx,
     drawCrossfadedSpineMesh,
     drawActorGroundAura,
     drawStunStars,
@@ -2023,6 +2395,7 @@
     drawPetSprite,
     drawGolemSprite,
     drawStoryGuestSprite,
+    drawManaSpiritSprite,
     drawEnemySprite,
     drawDissolveSprite,
     getEnemySpec,

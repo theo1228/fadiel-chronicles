@@ -433,7 +433,26 @@
 
     drawGroundedShadow(ctx, p.x, p.z, 24, 8.5, p.y);
 
-    // Real-time 5-Node Verlet Cloth Physics Scarf Ribbon trailing behind Hero in world space!
+    // Real-time Dual-Tail Verlet Cloth Physics Scarf Ribbons trailing behind Hero in world space!
+    if (Array.isArray(p.scarfNodes2) && p.scarfNodes2.length >= 3) {
+      const sn2 = p.scarfNodes2;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = p.state === 'dash' ? 8.2 : 6.6;
+      ctx.beginPath();
+      ctx.moveTo(sn2[0].x, sn2[0].y);
+      for (let si = 1; si < sn2.length - 1; si++) {
+        ctx.quadraticCurveTo(sn2[si].x, sn2[si].y, (sn2[si].x + sn2[si + 1].x) * 0.5, (sn2[si].y + sn2[si + 1].y) * 0.5);
+      }
+      ctx.lineTo(sn2[sn2.length - 1].x, sn2[sn2.length - 1].y);
+      ctx.stroke();
+      ctx.strokeStyle = pal.scarfLo || '#a1312f';
+      ctx.lineWidth = p.state === 'dash' ? 5.6 : 4.2;
+      ctx.stroke();
+      ctx.restore();
+    }
     if (Array.isArray(p.scarfNodes) && p.scarfNodes.length >= 4) {
       const sn = p.scarfNodes;
       ctx.save();
@@ -1925,7 +1944,10 @@
     }
     ctx.restore();
 
-    // Translucent elemental fairy/spirit wings (fluttering at 60 FPS)
+    // Translucent elemental fairy/spirit wings (fluttering at 60 FPS) — or Hand-Painted Mana Spirit Sheet!
+    const SheetsSp = root.LOM && root.LOM.SpritesSheets;
+    const drewPaintedSpirit = Boolean(SheetsSp && SheetsSp.drawManaSpiritSprite && SheetsSp.drawManaSpiritSprite(ctx, sp, t));
+    if (!drewPaintedSpirit) {
     ctx.fillStyle = el === 'dark' ? 'rgba(180, 130, 255, 0.72)' : 'rgba(255, 255, 245, 0.86)';
     ctx.strokeStyle = col;
     ctx.lineWidth = 1.5;
@@ -2035,6 +2057,7 @@
       ctx.arc(3.1, -1.6, 0.7, 0, Math.PI * 2);
       ctx.fill();
     }
+    } // end procedural Mana Spirit fallback
 
     // Charm callout
     ctx.fillStyle = '#fff9d6';
@@ -2042,8 +2065,8 @@
     ctx.lineWidth = 2.6;
     ctx.font = 'bold 10.5px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.strokeText(`${sp.icon} ${sp.name} ♪[I]`, 0, -26);
-    ctx.fillText(`${sp.icon} ${sp.name} ♪[I]`, 0, -26);
+    ctx.strokeText(`${sp.icon} ${sp.name} ♪[I]`, 0, drewPaintedSpirit ? -44 : -26);
+    ctx.fillText(`${sp.icon} ${sp.name} ♪[I]`, 0, drewPaintedSpirit ? -44 : -26);
     ctx.restore();
   }
 
@@ -2087,6 +2110,34 @@
 
     const shadowR = e.isFinale ? 38 : e.isBoss ? 32 : e.type === 'sand_scorpion' || e.type === 'bramble_stag' ? 28 : e.radius * 1.05;
     drawGroundedShadow(ctx, e.x, e.z, shadowR, shadowR * 0.3, e.y);
+
+    // 5-Node World-Space Verlet Royal Mantle/Cape Ribbon billowing behind Caped Bosses!
+    if (e.isBoss && Array.isArray(e.capeNodes) && e.capeNodes.length >= 4) {
+      const cn = e.capeNodes;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.globalAlpha = 0.86;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = e.state === 'lunge' ? 24 : 20;
+      ctx.beginPath();
+      ctx.moveTo(cn[0].x, cn[0].y);
+      for (let ci = 1; ci < cn.length - 1; ci++) {
+        ctx.quadraticCurveTo(cn[ci].x, cn[ci].y, (cn[ci].x + cn[ci + 1].x) * 0.5, (cn[ci].y + cn[ci + 1].y) * 0.5);
+      }
+      ctx.lineTo(cn[cn.length - 1].x, cn[cn.length - 1].y);
+      ctx.stroke();
+      const cg = ctx.createLinearGradient(cn[0].x, cn[0].y, cn[cn.length - 1].x, cn[cn.length - 1].y);
+      cg.addColorStop(0, e.color || '#8c2d52');
+      cg.addColorStop(1, e.accent || '#3b1530');
+      ctx.strokeStyle = cg;
+      ctx.lineWidth = e.state === 'lunge' ? 18 : 15;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 232, 160, 0.45)';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Rich directional squash-stretch, hit-recoil spring & windup anticipation coil!
     const hitSpring = isHit ? Math.sin(Math.min(1, e.hitFlash / 0.14) * Math.PI) : 0;
@@ -3101,8 +3152,8 @@
   }
 
   function _drawStrawDummy(ctx, e, t, isHit) {
-    const wobble = isHit ? Math.sin(e.hitFlash * 85) * 0.24 : Math.sin(t * 2) * 0.02;
-    ctx.rotate(wobble);
+    const springWobble = Math.abs(e.dummyAngle || 0) > 0.002 ? e.dummyAngle : (isHit ? Math.sin(e.hitFlash * 85) * 0.24 : Math.sin(t * 2) * 0.02);
+    ctx.rotate(springWobble);
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2;
     // Oak post & crossbar
@@ -3705,6 +3756,28 @@
     const sy = g.scaleY || 1;
 
     drawGroundedShadow(ctx, g.x, g.z, 20, 7.5, elev);
+
+    // 4-Node Verlet Cloth Ribbon trailing behind Story Guests!
+    if (!g.downed && Array.isArray(g.ribbonNodes) && g.ribbonNodes.length >= 3) {
+      const gr = g.ribbonNodes;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.globalAlpha = 0.78;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 7.4;
+      ctx.beginPath();
+      ctx.moveTo(gr[0].x, gr[0].y);
+      for (let gi = 1; gi < gr.length - 1; gi++) {
+        ctx.quadraticCurveTo(gr[gi].x, gr[gi].y, (gr[gi].x + gr[gi + 1].x) * 0.5, (gr[gi].y + gr[gi + 1].y) * 0.5);
+      }
+      ctx.lineTo(gr[gr.length - 1].x, gr[gr.length - 1].y);
+      ctx.stroke();
+      ctx.strokeStyle = g.accent || '#ffe066';
+      ctx.lineWidth = 4.6;
+      ctx.stroke();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(g.x + facing * swing * 12, g.z - elev + bob);

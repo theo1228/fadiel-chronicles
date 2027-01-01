@@ -8443,13 +8443,18 @@ check(
   })).size;
   const guestEntries = Object.keys(sandbox.LOM.StoryGuests.STORY_GUESTS || {}).map((gid) => Sheets.STORY_GUEST_SHEET_MAP[gid]);
   const all8GuestsUnique = guestEntries.length === 8 &&
-    guestEntries.every((sp) => Boolean(sp && Sheets.SHEETS[sp.sheet])) &&
+    guestEntries.every((sp) => Boolean(sp && Sheets.SHEETS[sp.sheet] && sp.atkSheet && Sheets.SHEETS[sp.atkSheet])) &&
     new Set(guestEntries.map((sp) => `${sp.sheet}:${sp.idle.join(',')}`)).size === 8;
+  const zeroRecolorEnemies = nonDummyIds.every((id) => !Sheets.ENEMY_SHEET_MAP[id].filter);
+  const all64HaveAttachments = nonDummyIds.every((id) => Boolean(Sheets.MODEL_ATTACHMENTS && Sheets.MODEL_ATTACHMENTS[id]));
+  const all8SpiritsMapped = ['wisp', 'shade', 'salamander', 'undine', 'gnome', 'jinn', 'dryad', 'luna'].every((k) => Boolean(Sheets.MANA_SPIRIT_SHEET_MAP && Sheets.MANA_SPIRIT_SHEET_MAP[k]));
   const scarfBeforeX = animCombat.player.scarfNodes && animCombat.player.scarfNodes[4] ? animCombat.player.scarfNodes[4].x : 0;
+  const scarf2BeforeX = animCombat.player.scarfNodes2 && animCombat.player.scarfNodes2[3] ? animCombat.player.scarfNodes2[3].x : 0;
   animCombat.update(0.05, { moveX: -1, moveZ: 0 });
   const heroTurnSquashed = (animCombat.player.turnSquash || 0) > 0 && animCombat.player.facing === -1;
   for (let fi = 0; fi < 5; fi++) animCombat.update(0.05, { moveX: -1, moveZ: 0 });
   const scarfMoved = animCombat.player.scarfNodes && Math.abs(animCombat.player.scarfNodes[4].x - scarfBeforeX) > 6 && (animCombat.player.moveBlend || 0) > 0.4;
+  const scarf2Moved = Boolean(animCombat.player.scarfNodes2 && Math.abs(animCombat.player.scarfNodes2[3].x - scarf2BeforeX) > 5);
   animCombat.player.y = 0;
   animCombat.triggerDoubleJump();
   const jumpRingTriggered = (animCombat.player.jumpRingTimer || 0) > 0;
@@ -8473,11 +8478,23 @@ check(
     artifactId: 'mossy_stone',
     hero: sandbox.LOM.LandMake.createInitialGameState().hero,
     coopEnabled: true,
+    storyGuest: { id: 'baron_ribbit', name: 'Baron Ribbit', accent: '#51cf66', hp: 120, maxHp: 120 },
   });
   const p2RibBefore = coopAnimCombat.player2 && coopAnimCombat.player2.ribbonNodes ? coopAnimCombat.player2.ribbonNodes[4].x : 0;
   for (let fi = 0; fi < 5; fi++) coopAnimCombat._updatePlayer2(0.05, { moveX: 1, moveZ: 0 });
   const p2RibbonMoved = Boolean(coopAnimCombat.player2 && coopAnimCombat.player2.ribbonNodes && Math.abs(coopAnimCombat.player2.ribbonNodes[4].x - p2RibBefore) > 5);
+  coopAnimCombat._updatePlayer(0.05, {});
+  const guestRibbonReady = Boolean(coopAnimCombat.storyGuest && Array.isArray(coopAnimCombat.storyGuest.ribbonNodes) && coopAnimCombat.storyGuest.ribbonNodes.length === 4);
   const freshEnemySpawned = Boolean(coopAnimCombat.enemies[0] && (coopAnimCombat.enemies[0].spawnAnim || 0) > 0.2);
+
+  // Test Boss Verlet Cape Physics on Lord Brambelot
+  const bossCapeCombat = new sandbox.LOM.Combat25D({
+    encounterId: 'thornspire_boss_hall',
+    artifactId: 'crown_of_thorns',
+    hero: sandbox.LOM.LandMake.createInitialGameState().hero,
+  });
+  for (let fi = 0; fi < 4; fi++) bossCapeCombat._updateEnemies(0.05);
+  const bossCapeUpdated = Boolean(bossCapeCombat.enemies[0] && Array.isArray(bossCapeCombat.enemies[0].capeNodes) && bossCapeCombat.enemies[0].capeNodes.length === 5);
 
   const testMob = animCombat.enemies[0];
   let enemyPoseMorphed = false;
@@ -8485,6 +8502,8 @@ check(
   let enemyImpactSquashed = false;
   let enemyHitRecoiled = false;
   let impactSparkSpawned = false;
+  let enemyWindupProg = false;
+  let enemyAirBounce = false;
   if (testMob) {
     testMob.hp = Math.max(testMob.hp, 200);
     const sparksBefore = (animCombat.impactSparks || []).length;
@@ -8492,6 +8511,16 @@ check(
     enemyImpactSquashed = (testMob.impactSquash || 0) > 0;
     enemyHitRecoiled = (testMob.hitRecoil || 0) > 0.5 && testMob.hitDir === 1;
     impactSparkSpawned = (animCombat.impactSparks || []).length > sparksBefore;
+    testMob.state = 'windup';
+    testMob.windupSec = 0.5;
+    testMob.stateTimer = 0.2;
+    animCombat._updateEnemies(0.05);
+    enemyWindupProg = (testMob.windupProg || 0) > 0.4;
+    testMob.y = 4;
+    testMob.vy = -180;
+    testMob.impactSquash = 0;
+    animCombat._updateEnemies(0.05);
+    enemyAirBounce = testMob.y === 0 && (testMob.impactSquash || 0) > 0.05;
     testMob.state = 'lunge';
     testMob.facing = testMob.prevFacing === -1 ? 1 : -1;
     animCombat._updateEnemies(0.05);
@@ -8501,21 +8530,27 @@ check(
 
   check(
     Boolean(Bestiary && typeof Bestiary.drawBestiaryEntity === 'function') &&
-      Boolean(Sheets && typeof Sheets.drawHeroSprite === 'function' && typeof Sheets.drawSmoothSpineMesh === 'function' && typeof Sheets.drawWingFlapMesh === 'function' && typeof Sheets.drawScissorStrideMesh === 'function' && typeof Sheets.drawCrossfadedSpineMesh === 'function' && typeof Sheets.drawStunStars === 'function' && typeof Sheets.drawArmorSpecularSheen === 'function' && typeof Sheets.drawActorGroundAura === 'function') &&
-      Object.keys(Sheets.SHEETS).length >= 23 &&
+      Boolean(Sheets && typeof Sheets.drawHeroSprite === 'function' && typeof Sheets.drawSmoothSpineMesh === 'function' && typeof Sheets.drawWingFlapMesh === 'function' && typeof Sheets.drawScissorStrideMesh === 'function' && typeof Sheets.drawSerpentCoilMesh === 'function' && typeof Sheets.drawSlimeJellyMesh === 'function' && typeof Sheets.drawActorStatusVfx === 'function' && typeof Sheets.drawManaSpiritSprite === 'function' && typeof Sheets.drawCrossfadedSpineMesh === 'function' && typeof Sheets.drawStunStars === 'function' && typeof Sheets.drawArmorSpecularSheen === 'function' && typeof Sheets.drawActorGroundAura === 'function') &&
+      Object.keys(Sheets.SHEETS).length >= 26 &&
       sheetFilesExist &&
       unmappedSheets.length === 0 &&
       distinctHeroFrames &&
       distinctP2Frames &&
       uniqueBossSprites &&
-      uniqueNonBossSprites >= 40 &&
+      uniqueNonBossSprites === 44 &&
+      zeroRecolorEnemies &&
       allArchValid &&
-      attachCount >= 48 &&
+      attachCount >= 64 &&
+      all64HaveAttachments &&
       all20BossesHaveAttachments &&
       all8GuestsUnique &&
+      all8SpiritsMapped &&
       heroTurnSquashed &&
       scarfMoved &&
+      scarf2Moved &&
       p2RibbonMoved &&
+      guestRibbonReady &&
+      bossCapeUpdated &&
       freshEnemySpawned &&
       jumpRingTriggered &&
       bladeTrailRecorded &&
@@ -8524,6 +8559,8 @@ check(
       enemyTurnSquashed &&
       enemyImpactSquashed &&
       enemyHitRecoiled &&
+      enemyWindupProg &&
+      enemyAirBounce &&
       impactSparkSpawned &&
       allIds.length === 65 &&
       uncovered.length === 0 &&
@@ -8531,7 +8568,7 @@ check(
       uncoveredBosses.length === 0 &&
       landedSquash &&
       spawnedFootDust,
-    'bestiary_65_enemies_23_sheets_20_boss_attachments_spawn_recoil_impact_sparks_lumi_cloth_and_weapon_bladetrail'
+    'bestiary_65_enemies_26_sheets_100pct_unique_models_dual_pose_guests_mana_spirits_serpent_slime_meshes_and_verlet_capes'
   );
 }
 
