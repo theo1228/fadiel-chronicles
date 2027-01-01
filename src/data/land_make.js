@@ -2660,8 +2660,9 @@
       : { atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, bossDmgPct: 0, lootBonusPct: 0, staggerBonusPct: 0, instBonus: 0, activeSignet: null, milestonesUnlocked: [], rank: null };
     const storyChronicleBonuses = StoryChronicle && typeof StoryChronicle.getStoryChronicleBonuses === 'function'
       ? StoryChronicle.getStoryChronicleBonuses(state && state.storyChronicle)
-      : { bonusMaxHp: 0, bonusAtk: 0, bonusDef: 0, bonusCritPct: 0, hpPct: 0, atkPct: 0, defPct: 0, healMult: 1, goldMult: 1, xpMult: 1, dominantFate: null, claimedCount: 0 };
-    const totalAtk =
+      : { bonusMaxHp: 0, bonusAtk: 0, bonusDef: 0, bonusCritPct: 0, hpPct: 0, atkPct: 0, defPct: 0, bossDmgPct: 0, healMult: 1, goldMult: 1, xpMult: 1, dominantFate: null, rankInfo: null, claimedCount: 0 };
+    const storyFateHpBonus = Math.round(((state && state.hero && state.hero.maxHp) || 100) * ((storyChronicleBonuses.hpPct || 0) / 100));
+    const rawTotalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
       forged.weaponAtkBonus +
@@ -2714,6 +2715,13 @@
       synAtk +
       heroLvAtk +
       bestiaryAtk;
+    const totalAtk = (storyChronicleBonuses.atkPct || 0) > 0
+      ? Math.round(rawTotalAtk * (1 + storyChronicleBonuses.atkPct / 100))
+      : rawTotalAtk;
+    const rawTotalDef = forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0) + (museumBonuses.defBonus || 0) + (classBonuses.defBonus || 0) + (armorSmithyBonuses.defBonus || 0) + (shrineBonuses.defBonus || 0) + (ulkanMinesBonuses.defBonus || 0) + (geoAcademyBonuses.defBonus || 0) + (bazaarBonuses.defBonus || 0) + (storyChronicleBonuses.bonusDef || 0);
+    const totalDef = (storyChronicleBonuses.defPct || 0) > 0
+      ? Math.round(rawTotalDef * (1 + storyChronicleBonuses.defPct / 100))
+      : rawTotalDef;
     return {
       weaponClass: wClass,
       masteryLv,
@@ -2865,17 +2873,18 @@
       bazaarProfile: bazaarBonuses,
       storyChronicleBonusAtk: storyChronicleBonuses.bonusAtk || 0,
       storyChronicleBonusDef: storyChronicleBonuses.bonusDef || 0,
-      storyChronicleBonusHp: storyChronicleBonuses.bonusMaxHp || 0,
+      storyChronicleBonusHp: (storyChronicleBonuses.bonusMaxHp || 0) + storyFateHpBonus,
+      storyChronicleBossDmgPct: storyChronicleBonuses.bossDmgPct || 0,
       storyChronicleProfile: storyChronicleBonuses,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
-      orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0) + (villageBonuses.orchardHealPct || 0) + (festivalBonuses.orchardHealPct || 0) + (greenhouseBonuses.orchardHealPct || 0),
+      orchardHealBonusPct: (kitchenBonuses.orchardHealBonusPct || 0) + (estateBonuses.orchardHealPct || 0) + (arcanaBonuses.orchardHealPct || 0) + (villageBonuses.orchardHealPct || 0) + (festivalBonuses.orchardHealPct || 0) + (greenhouseBonuses.orchardHealPct || 0) + Math.round(((storyChronicleBonuses.healMult || 1) - 1) * 100),
       activeFeast: kitchenBonuses.activeFeast || null,
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0) + (museumBonuses.defBonus || 0) + (classBonuses.defBonus || 0) + (armorSmithyBonuses.defBonus || 0) + (shrineBonuses.defBonus || 0) + (ulkanMinesBonuses.defBonus || 0) + (geoAcademyBonuses.defBonus || 0) + (bazaarBonuses.defBonus || 0) + (storyChronicleBonuses.bonusDef || 0),
+      totalDef,
       elementResistances: forged.resistances,
       critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0) + (classBonuses.critBonus || 0) + (greenhouseBonuses.critBonus || 0) + (shrineBonuses.critBonus || 0) + (manaCardsBonuses.critBonus || 0) + (ulkanMinesBonuses.critBonus || 0) + (geoAcademyBonuses.critBonus || 0) + (bazaarBonuses.critBonus || 0) + ((storyChronicleBonuses.bonusCritPct || 0) / 100)).toFixed(2)),
       totalAtk,
@@ -3519,14 +3528,17 @@
     const edMeta = DungeonExpeditions.getExpeditionDepthMeta(state.expeditionDepth || 'deep');
     const ngProfile = NewGamePlus.getDifficultyProfile(state.ngPlusMode || 'normal');
     const cycleMult = 1 + ((state.worldCycle || 1) - 1) * 0.50;
+    const scFateBonuses = StoryChronicle && typeof StoryChronicle.getStoryChronicleBonuses === 'function'
+      ? StoryChronicle.getStoryChronicleBonuses(state && state.storyChronicle)
+      : { goldMult: 1, xpMult: 1 };
     const sagaRewardMult = wtMeta.rewardMult * edMeta.rewardMult * cycleMult * (state.ngPlusMode && state.ngPlusMode !== 'normal' ? ngProfile.goldMult : 1.0);
-    state.gold += Math.round((loot.gold || 0) * goldMult * luckyMult * sagaRewardMult);
+    state.gold += Math.round((loot.gold || 0) * goldMult * luckyMult * sagaRewardMult * (scFateBonuses.goldMult || 1.0));
     if (loot.spiritCoins) state.spiritCoins = (state.spiritCoins || 0) + loot.spiritCoins;
     const kitchenPreTick = HearthKitchen && typeof HearthKitchen.summarizeKitchenBonuses === 'function'
       ? HearthKitchen.summarizeKitchenBonuses(state)
       : { xpBonusPct: 0, guestBondXpPct: 0 };
     const feastXpMult = 1 + (kitchenPreTick.xpBonusPct || 0) / 100;
-    const levelOutcome = addHeroXp(state, (loot.xp || 25) * (state.noFutureMode ? 1.5 : 1.0) * sagaRewardMult * feastXpMult);
+    const levelOutcome = addHeroXp(state, (loot.xp || 25) * (state.noFutureMode ? 1.5 : 1.0) * sagaRewardMult * feastXpMult * (scFateBonuses.xpMult || 1.0));
     for (const [mId, qty] of Object.entries(loot.materials || {})) {
       state.materials[mId] = (state.materials[mId] || 0) + qty;
     }
@@ -3872,6 +3884,44 @@
       state.diary.push(`👑 Claimed Chapter ${res.chapter.roman}: ${res.chapter.title} (+${res.rewards.gold}g, ${res.rewards.blessing.label})!`);
     }
     return res;
+  }
+
+  function recordBossConfrontation(state, bossId) {
+    if (!StoryChronicle || typeof StoryChronicle.recordBossConfrontation !== 'function') {
+      return { ok: false, firstTime: false };
+    }
+    return StoryChronicle.recordBossConfrontation(state, bossId, Schemas);
+  }
+
+  function watchStorySkit(state, skitId, choiceId) {
+    if (!StoryChronicle || typeof StoryChronicle.watchStorySkit !== 'function') {
+      return { ok: false, reason: 'StoryChronicle unavailable.' };
+    }
+    const res = StoryChronicle.watchStorySkit(state, skitId, choiceId, { Schemas, StoryGuests });
+    if (res.ok && !res.alreadyWatched && res.skit) {
+      state.diary.push(`🔥 Hearth Skit "${res.skit.title}" (+${res.goldAwarded}g, +1 ${res.choice.fate} Fate)!`);
+    }
+    return res;
+  }
+
+  function recordClimaxSceneWatched(state, chapterId) {
+    if (!StoryChronicle || typeof StoryChronicle.recordClimaxSceneWatched !== 'function') return false;
+    return StoryChronicle.recordClimaxSceneWatched(state, chapterId);
+  }
+
+  function recordEndingWatched(state) {
+    if (!StoryChronicle || typeof StoryChronicle.recordEndingWatched !== 'function') return false;
+    return StoryChronicle.recordEndingWatched(state);
+  }
+
+  function buildSagaRoadmapSvg(state) {
+    if (!StoryChronicle || typeof StoryChronicle.buildSagaRoadmapSvg !== 'function') return '';
+    return StoryChronicle.buildSagaRoadmapSvg(state, Schemas);
+  }
+
+  function getStoryCompass(state) {
+    if (!StoryChronicle || typeof StoryChronicle.getStoryCompass !== 'function') return null;
+    return StoryChronicle.getStoryCompass(state, Schemas, WorldContinent);
   }
 
   function getContinentProgress(state) {
@@ -5124,6 +5174,12 @@
     getStoryProgressionSnapshot,
     recordStoryChoice,
     claimStoryChapter,
+    recordBossConfrontation,
+    watchStorySkit,
+    recordClimaxSceneWatched,
+    recordEndingWatched,
+    buildSagaRoadmapSvg,
+    getStoryCompass,
     travelToWorldStage,
     fastTravelToWorldStage,
     markTrailChestLooted,

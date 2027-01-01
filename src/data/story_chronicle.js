@@ -1,6 +1,7 @@
 /**
- * Fa'Diel Chronicles — 7-Chapter Main Storyline, Interactive Cutscenes,
- * 4 Branching Fate Paths, 20/20 Boss Confrontations & Guided Story Progression (LOM.StoryChronicle).
+ * Fa'Diel Chronicles — 7-Chapter Main Storyline, Illustrated Opening & Resolution Cutscenes,
+ * 16 Multi-Character Party Hearth Skits, 4 Branching Fate Paths & True Endings,
+ * 20/20 Boss Confrontations, 6 Chronicle Ranks, SVG Saga Roadmap & Smart Story Compass (LOM.StoryChronicle).
  *
  * Pure zero-build UMD/IIFE module shared by land_make.js, save_schema.js,
  * combat_25d.js, main.js, audit-fadiel.mjs, and verify_fadiel.mjs.
@@ -17,10 +18,28 @@
       color: '#ffe066',
       virtue: 'Compassion & Renewal',
       perkLabel: '+10% Max HP & +12% Healing Potency',
-      bonuses: { hpPct: 10, healMult: 1.12, atkPct: 0, defPct: 0, critPct: 0, goldMult: 1.0, xpMult: 1.0 },
+      bonuses: { hpPct: 10, healMult: 1.12, atkPct: 0, defPct: 0, critPct: 0, goldMult: 1.0, xpMult: 1.0, bossDmgPct: 0 },
+      fateRetort: '"Even a wounded heart can still welcome the morning light—lay down your sorrow!"',
+      endingBg: 'assets/backgrounds/mana_sanctuary.jpg',
       epilogueTitle: 'Ending I · The Lantern of Unbroken Dawn',
       epilogueBody:
         "Because you answered sorrow with mercy across every torn page of Fa'Diel, the reborn Mana Tree blooms in warm morning gold. Former foes lay down their cursed blades beneath its boughs, and Sir Kettleton brews endless tea for a world that remembers how to forgive.",
+      endingScenes: [
+        {
+          speaker: "Lil' Sprout — Chronicler of the Dawn",
+          icon: '☀',
+          portraitSrc: 'assets/characters/lil_sprout.jpg',
+          bgImage: 'assets/backgrounds/home_village.jpg',
+          text: "Morning light spills over the Home Treehouse roof like melted honey. Travelers who once hid behind locked shutters now gather along the garden path, laughing as petals drift across the World Parchment.",
+        },
+        {
+          speaker: 'Mana Sovereign Radiance — Heart of the Reborn Tree',
+          icon: '🌳',
+          portraitSrc: 'assets/characters/boss_mana_sovereign.jpg',
+          bgImage: 'assets/backgrounds/mana_sanctuary.jpg',
+          text: "You proved that mercy is not weakness—it is the root that holds the soil together after every storm. Because you chose to heal rather than merely conquer, even the Infinite Sovereign sleeps in peace at last.",
+        },
+      ],
     },
     wildheart: {
       id: 'wildheart',
@@ -29,11 +48,29 @@
       icon: '🌿',
       color: '#69db7c',
       virtue: 'Courage & Untamed Freedom',
-      perkLabel: '+8% ATK & +5% Crit Chance',
-      bonuses: { hpPct: 0, healMult: 1.0, atkPct: 8, defPct: 0, critPct: 5, goldMult: 1.0, xpMult: 1.0 },
+      perkLabel: '+8% ATK, +5% Crit & +6% Boss DMG',
+      bonuses: { hpPct: 0, healMult: 1.0, atkPct: 8, defPct: 0, critPct: 5, goldMult: 1.0, xpMult: 1.0, bossDmgPct: 6 },
+      fateRetort: '"No cage, curse, or frozen prophecy can hold a free spirit—show me your best!"',
+      endingBg: 'assets/backgrounds/ss_buccaneer.jpg',
       epilogueTitle: 'Ending II · Song of the Unbound Frontier',
       epilogueBody:
         "Because you chose daring freedom over gilded cages, Fa'Diel's sixteen regions burst with untamed blossoms and fearless voyagers. Captain Dune's desert banners and the S.S. Buccaneer race across open horizons where no tyrant or frozen prophecy will ever bind mortal dreams again.",
+      endingScenes: [
+        {
+          speaker: 'Captain Dune & First Mate Bones — Voyagers of the Horizon',
+          icon: '⚓',
+          portraitSrc: 'assets/characters/npc_captain_dune.jpg',
+          bgImage: 'assets/backgrounds/ss_buccaneer.jpg',
+          text: "The sails of the S.S. Buccaneer snap taut against an emerald trade wind! Across every dune, canyon, and sapphire sea, new trailblazers set out singing the legend of the hero who broke the chains of amber.",
+        },
+        {
+          speaker: "Arch-Dragon Aurelion — Mana's Ancient Echo",
+          icon: '🐉',
+          portraitSrc: 'assets/characters/boss_aurelion.jpg',
+          bgImage: 'assets/backgrounds/norn_peaks.jpg',
+          text: "Soar high, Wildheart! The skies of Fa'Diel belong once more to those bold enough to stumble, laugh, and rise again beneath unscripted stars.",
+        },
+      ],
     },
     starweaver: {
       id: 'starweaver',
@@ -42,11 +79,29 @@
       icon: '💎',
       color: '#72efdd',
       virtue: 'Wisdom & Prismatic Memory',
-      perkLabel: '+8% Crit & +15% XP Yield',
-      bonuses: { hpPct: 0, healMult: 1.0, atkPct: 0, defPct: 0, critPct: 8, goldMult: 1.0, xpMult: 1.15 },
+      perkLabel: '+8% Crit, +15% XP & +4% Boss DMG',
+      bonuses: { hpPct: 0, healMult: 1.0, atkPct: 0, defPct: 0, critPct: 8, goldMult: 1.0, xpMult: 1.15, bossDmgPct: 4 },
+      fateRetort: '"Every illusion fractures beneath clear starlight—let the truth shine through!"',
+      endingBg: 'assets/backgrounds/jumi_starlight_core.jpg',
       epilogueTitle: 'Ending III · The Cathedral of Living Stars',
       epilogueBody:
         "Because you sought truth beneath every illusion and mended every weeping Jumi tear, the Starlight Core sings in harmony with Geo's ancient academy. Sister Prism and Prof. Cogsworth chart constellations that were lost for nine centuries, illuminating a golden age of wonder.",
+      endingScenes: [
+        {
+          speaker: 'Sister Prism — Oracle of the Reborn Jumi',
+          icon: '💎',
+          portraitSrc: 'assets/characters/npc_sister_prism.jpg',
+          bgImage: 'assets/backgrounds/lumina_sanctuary.jpg',
+          text: "Every stained-glass window in Lumina hums like a living harp. Not a single Jumi tear was forgotten—instead, their luminous memories shine across the night sky beside the constellations of Geo.",
+        },
+        {
+          speaker: 'Prof. Cogsworth — Grand Archivist of Fa\'Diel',
+          icon: '🦉',
+          portraitSrc: 'assets/characters/npc_prof_cogsworth.jpg',
+          bgImage: 'assets/backgrounds/celestial_observatory.jpg',
+          text: "Hoot—magnificent! Our chronometers chime in flawless harmony with the stars! Future scholars will read your Starweaver Chronicle for a thousand years to come.",
+        },
+      ],
     },
     sovereign: {
       id: 'sovereign',
@@ -56,25 +111,137 @@
       color: '#c77dff',
       virtue: 'Resolve & World Balance',
       perkLabel: '+5% ATK, +5% DEF & +12% Gold/XP',
-      bonuses: { hpPct: 0, healMult: 1.0, atkPct: 5, defPct: 5, critPct: 2, goldMult: 1.12, xpMult: 1.12 },
+      bonuses: { hpPct: 0, healMult: 1.0, atkPct: 5, defPct: 5, critPct: 2, goldMult: 1.12, xpMult: 1.12, bossDmgPct: 3 },
+      fateRetort: '"Balance endures where tyranny fails—for all eight Spirits of Fa\'Diel, stand down!"',
+      endingBg: 'assets/backgrounds/mana_sanctuary_apex.jpg',
       epilogueTitle: 'Ending IV · The Crown of Harmonious Seasons',
       epilogueBody:
         "Because you balanced compassion with steel and wonder with resolve, all Eight Mana Spirits bow in equal chorus around your Home Treehouse. Your name is inked into the World Parchment not as a conqueror, but as the keeper who held Fa'Diel's dream together.",
+      endingScenes: [
+        {
+          speaker: 'Seraphina — Avatar of the Reborn Mana Tree',
+          icon: '⚖',
+          portraitSrc: 'assets/characters/boss_seraphina.jpg',
+          bgImage: 'assets/backgrounds/mana_sanctuary_apex.jpg',
+          text: "Light and Shadow, Fire and Tide, Earth and Gale—all eight Spirits circle your banner in unbroken cadence. Neither chaos nor frozen stasis rules Fa'Diel today; only the steady heartbeat of living seasons.",
+        },
+        {
+          speaker: "Lil' Sprout — Keeper of the Golden Ledger",
+          icon: '👑',
+          portraitSrc: 'assets/characters/lil_sprout.jpg',
+          bgImage: 'assets/backgrounds/tree_of_mana_roots.jpg',
+          text: "The last clasp of the World Parchment shines with sovereign gold. Whenever a new seed falls anywhere across the sixteen regions, the Tree remembers the gentle balance you forged.",
+        },
+      ],
     },
   };
 
   const FATE_IDS = Object.keys(FATE_PATHS);
+
+  const CHRONICLE_RANKS = [
+    { rank: 1, minScore: 0,  title: 'Page-Turner',         icon: '📄', bonusAtk: 0, bonusDef: 0, bonusHp: 0 },
+    { rank: 2, minScore: 4,  title: 'Parchment Keeper',    icon: '📜', bonusAtk: 1, bonusDef: 1, bonusHp: 6 },
+    { rank: 3, minScore: 10, title: 'Hearth Tale-Weaver',  icon: '🕯', bonusAtk: 2, bonusDef: 1, bonusHp: 12 },
+    { rank: 4, minScore: 18, title: 'Lorewarden of Mana',  icon: '🔮', bonusAtk: 3, bonusDef: 2, bonusHp: 20 },
+    { rank: 5, minScore: 28, title: 'Grand Fate-Scribe',   icon: '✦',  bonusAtk: 5, bonusDef: 3, bonusHp: 30 },
+    { rank: 6, minScore: 40, title: 'Chronicle Sovereign', icon: '👑', bonusAtk: 7, bonusDef: 5, bonusHp: 45 },
+  ];
+
+  const COMPANION_CAMEOS = {
+    sir_kettleton: {
+      speaker: 'Sir Kettleton (Traveling Companion)',
+      icon: '🫖',
+      portraitSrc: 'assets/characters/teacup_spirit.jpg',
+      linesByAct: [
+        '"Fweet-fweet! Fear not, friend—as long as my kettle whistles at your side, no dark tale shall chill our resolve!"',
+        '"Splendid courage! After this chapter, I insist on steeping a celebratory pot of Heart Mint tea!"',
+        '"Even before gods and dragons, a proper teapot never trembles! Lead onward, my heroic comrade!"',
+      ],
+    },
+    peddler_pip: {
+      speaker: 'Peddler Pip (Traveling Companion)',
+      icon: '🔥',
+      portraitSrc: 'assets/characters/npc_peddler_pip.jpg',
+      linesByAct: [
+        '"Hoo-wee! Now THIS is a front-row seat to history! Wait \'til Niccolo hears the story we\'re livin\'!"',
+        '"Keep your coin-purse tight and your blade bright, partner—I\'ve got plenty of embers left for whatever\'s ahead!"',
+        '"From Cinder Market all the way to the roof of the world! No bargain on earth beats fightin\' beside you!"',
+      ],
+    },
+    baron_ribbit: {
+      speaker: 'Baron Ribbit (Traveling Companion)',
+      icon: '🐸',
+      portraitSrc: 'assets/characters/npc_baron_ribbit.jpg',
+      linesByAct: [
+        '"Ribbit! A knight\'s steel is measured not by its polish, but by the comrades it shields. I stand ready!"',
+        '"Through mire, tide, and crystal sorrow, my lily crest remains unbroken at your flank!"',
+        '"Should heaven itself test your vow, Baron Ribbit shall leap first into the thunder!"',
+      ],
+    },
+    pippin: {
+      speaker: 'Pippin (Traveling Companion)',
+      icon: '🧚',
+      portraitSrc: 'assets/characters/npc_pippin_faerie.jpg',
+      linesByAct: [
+        '"♪ Teehee! Don\'t forget to smile—I\'m already composing the chorus for this chapter!"',
+        '"Every breeze across Fa\'Diel carries our melody further. Let\'s play a verse they\'ll never forget!"',
+        '"Even the Mana Tree is humming along with us now! One grand crescendo together!"',
+      ],
+    },
+    prof_cogsworth: {
+      speaker: 'Prof. Cogsworth (Traveling Companion)',
+      icon: '⚙',
+      portraitSrc: 'assets/characters/npc_prof_cogsworth.jpg',
+      linesByAct: [
+        '"Hoot! My pocket chronometer predicts a 99.4% likelihood of extraordinary heroism ahead!"',
+        '"Fascinating! Every gear of destiny clicks into alignment whenever you take a stand!"',
+        '"No frozen clockwork can out-calculate a living heart—my mainspring is wound to maximum!"',
+      ],
+    },
+    captain_dune: {
+      speaker: 'Captain Dune (Traveling Companion)',
+      icon: '⏳',
+      portraitSrc: 'assets/characters/npc_captain_dune.jpg',
+      linesByAct: [
+        '"Hah! I\'ve crossed the fiercest sandstorms in Duma, and I\'d still rather ride beside you than any king!"',
+        '"Keep your boots steady and your gaze on the horizon—fortunes favor blades that never flinch!"',
+        '"From golden dunes to the Apex Throne—let\'s carve our names across the sky, partner!"',
+      ],
+    },
+    first_mate_bones: {
+      speaker: 'First Mate Bones (Traveling Companion)',
+      icon: '☠',
+      portraitSrc: 'assets/characters/npc_first_mate_bones.jpg',
+      linesByAct: [
+        '"Har-har! Me ribs be rattlin\' with excitement! Raise the black-and-gold pennant, cap\'n!"',
+        '"Ghostly fog or stormy abyss, old Bones never abandons a shipmate!"',
+        '"Wait \'til the crew at Polpota hears we crossed swords with eternity itself—har-har!"',
+      ],
+    },
+    sister_prism: {
+      speaker: 'Sister Prism (Traveling Companion)',
+      icon: '💎',
+      portraitSrc: 'assets/characters/npc_sister_prism.jpg',
+      linesByAct: [
+        '"My Jumi core glows warmer whenever you speak. May gentle starlight guard every step we take."',
+        '"Even in the shadows of ancient grief, your lantern keeps the prism whole."',
+        '"All seven rays of Lumina shine with you now—let us bring peace to Fa\'Diel at last."',
+      ],
+    },
+  };
 
   const CHAPTERS = [
     {
       id: 'ch1_first_dawn',
       num: 1,
       roman: 'I',
+      actNum: 1,
       act: 'Act I · Whispering Dawn',
       title: 'The Empty Parchment & The First Dawn',
       subtitle: 'Awaken sleeping Artifacts and kindle the first spark of Fa\'Diel',
       icon: '📜',
       color: '#8ce99a',
+      bgImage: 'assets/backgrounds/whispering_woods.jpg',
       featuredArtifactId: 'mossy_stone',
       featuredBossId: 'lord_brambelot',
       synopsis:
@@ -89,6 +256,7 @@
       },
       cutscene: {
         title: 'Chapter I · When the Blank Map Breathes',
+        bgImage: 'assets/backgrounds/home_village.jpg',
         beats: [
           {
             speaker: "Lil' Sprout — Chronicler of the Home Tree",
@@ -139,16 +307,36 @@
           },
         ],
       },
+      climaxCutscene: {
+        title: 'Chapter I Finale · The First Ley-Lines Awaken',
+        bgImage: 'assets/backgrounds/whispering_woods.jpg',
+        beats: [
+          {
+            speaker: "Lil' Sprout — Chronicler of the Home Tree",
+            icon: '🌱',
+            portraitSrc: 'assets/characters/lil_sprout.jpg',
+            text: "Look! The roots beneath our Home Treehouse are glowing emerald! Three sleeping Lands now breathe together on the Parchment—and their Mana echoes are rolling straight toward Thornspire Keep!",
+          },
+          {
+            speaker: 'Sir Kettleton — Teapot Knight of the Hearth',
+            icon: '🫖',
+            portraitSrc: 'assets/characters/teacup_spirit.jpg',
+            text: "Yet an ominous crimson mist coils over the valley ridges... Baron Ribbit sent word by dragonfly post: Lord Brambelot's roses have turned fierce, and a strange violet sigil burns inside the Grottoes!",
+          },
+        ],
+      },
     },
     {
       id: 'ch2_rose_anvil',
       num: 2,
       roman: 'II',
+      actNum: 1,
       act: 'Act I · Whispering Dawn',
       title: 'Rose Thorns & The Smoldering Anvil',
       subtitle: 'Topple Thornspire Keep and calm the volcanic fury of the Grottoes',
       icon: '🌹',
       color: '#ff6b8b',
+      bgImage: 'assets/backgrounds/thornspire_keep.jpg',
       featuredArtifactId: 'crown_of_thorns',
       featuredBossId: 'flame_abbot_ignis',
       synopsis:
@@ -163,6 +351,7 @@
       },
       cutscene: {
         title: 'Chapter II · The Sigil Beneath the Thorns',
+        bgImage: 'assets/backgrounds/thornspire_keep.jpg',
         beats: [
           {
             speaker: 'Baron Ribbit — Knight of the Silver Bell',
@@ -213,16 +402,36 @@
           },
         ],
       },
+      climaxCutscene: {
+        title: 'Chapter II Finale · Embers of a Larger Plot',
+        bgImage: 'assets/backgrounds/gato_grottoes.jpg',
+        beats: [
+          {
+            speaker: 'Peddler Pip — Wandering Tinker of Cinder Market',
+            icon: '🎒',
+            portraitSrc: 'assets/characters/npc_peddler_pip.jpg',
+            text: "Sunlight's pouring back into Thornspire's rose garden and the Grottoes' hearth is calm again! Look what dropped out of the violet sigil—a tiny brass cog stamped with the crest of Polpota Harbor!",
+          },
+          {
+            speaker: 'Baron Ribbit — Knight of the Silver Bell',
+            icon: '🐸',
+            portraitSrc: 'assets/characters/npc_baron_ribbit.jpg',
+            text: "Act I closes in triumph, yet the conspiracy stretches far beyond our green valley. Toward the coastal harbors and the Junkyard of Echoes we ride—where time itself has begun to stutter!",
+          },
+        ],
+      },
     },
     {
       id: 'ch3_tides_clockwork',
       num: 3,
       roman: 'III',
+      actNum: 2,
       act: 'Act II · Tides & Pendulums',
       title: 'Tides of the Buccaneer & The Clockwork Choir',
       subtitle: 'Sail ghost-lit harbors and restart the stalled pendulums of time',
       icon: '⚓',
       color: '#4cc9f0',
+      bgImage: 'assets/backgrounds/polpota_harbor.jpg',
       featuredArtifactId: 'ghost_compass',
       featuredBossId: 'clockwork_god_aion',
       synopsis:
@@ -237,6 +446,7 @@
       },
       cutscene: {
         title: 'Chapter III · When the Pendulum Paused',
+        bgImage: 'assets/backgrounds/polpota_harbor.jpg',
         beats: [
           {
             speaker: 'First Mate Bones — Spectral Corsair of the S.S. Buccaneer',
@@ -287,16 +497,36 @@
           },
         ],
       },
+      climaxCutscene: {
+        title: 'Chapter III Finale · The Chime That Freed the Sea',
+        bgImage: 'assets/backgrounds/junkyard_clockwork.jpg',
+        beats: [
+          {
+            speaker: 'Professor Cogsworth — Master Horologist',
+            icon: '🦉',
+            portraitSrc: 'assets/characters/npc_prof_cogsworth.jpg',
+            text: "CHIME! Every pendulum from Polpota to the Junkyard swings freely once more! And look inside Aion's core—a fractured jewel pulsing with cerulean sorrow. That is no ordinary crystal... it is a Jumi tear!",
+          },
+          {
+            speaker: 'First Mate Bones — Spectral Corsair of the S.S. Buccaneer',
+            icon: '☠',
+            portraitSrc: 'assets/characters/npc_first_mate_bones.jpg',
+            text: "Then set course for the stained-glass spires of Lumina! Sister Prism has waited centuries for someone bold enough to look past the glass!",
+          },
+        ],
+      },
     },
     {
       id: 'ch4_jumi_tears',
       num: 4,
       roman: 'IV',
+      actNum: 2,
       act: 'Act II · Tides & Pendulums',
       title: 'Tears of the Jumi & The Frozen Crown',
       subtitle: 'Unveil the sorrow of the Jumi Knights and shatter the Eclipse seal',
       icon: '💎',
       color: '#a5f3fc',
+      bgImage: 'assets/backgrounds/lumina_sanctuary.jpg',
       featuredArtifactId: 'glass_prism',
       featuredBossId: 'jumi_guardian',
       synopsis:
@@ -311,6 +541,7 @@
       },
       cutscene: {
         title: 'Chapter IV · The Cathedral of Weeping Light',
+        bgImage: 'assets/backgrounds/lumina_sanctuary.jpg',
         beats: [
           {
             speaker: 'Sister Prism — Oracle of the Jumi',
@@ -361,16 +592,36 @@
           },
         ],
       },
+      climaxCutscene: {
+        title: 'Chapter IV Finale · The Prism Mended',
+        bgImage: 'assets/backgrounds/jumi_starlight_core.jpg',
+        beats: [
+          {
+            speaker: 'Sister Prism — Oracle of the Jumi',
+            icon: '🔮',
+            portraitSrc: 'assets/characters/npc_sister_prism.jpg',
+            text: "The weeping glass sings in seven pure chords once again! With the stolen cores freed, the veil over the upper skies has lifted—revealing six colossal beacons burning across Fa'Diel's outer frontiers!",
+          },
+          {
+            speaker: 'The Hero of Fa\'Diel',
+            icon: '⚔',
+            portraitSrc: 'assets/characters/hero_portrait.jpg',
+            text: "Act III begins. The Dragons of the Firmament and the Six Regional Wardens have awakened along the road to the Citadel of Eternity. Gather your allies—the Grand Convergence awaits!",
+          },
+        ],
+      },
     },
     {
       id: 'ch5_six_wardens',
       num: 5,
       roman: 'V',
+      actNum: 3,
       act: 'Act III · The Grand Convergence',
       title: 'Dragons of the Firmament & The Six Wardens',
       subtitle: 'Overcome the Six Regional Semi-Final Guardians guarding the Apex Road',
       icon: '🐉',
       color: '#ff922b',
+      bgImage: 'assets/backgrounds/norn_peaks.jpg',
       featuredArtifactId: 'astral_tear',
       featuredBossId: 'arch_dragon_aurelion',
       synopsis:
@@ -385,6 +636,7 @@
       },
       cutscene: {
         title: 'Chapter V · Trial of the Six Horizons',
+        bgImage: 'assets/backgrounds/norn_peaks.jpg',
         beats: [
           {
             speaker: "Arch-Dragon Aurelion — Mana's Ancient Echo",
@@ -435,16 +687,36 @@
           },
         ],
       },
+      climaxCutscene: {
+        title: 'Chapter V Finale · The Sky-Bridge Unsealed',
+        bgImage: 'assets/backgrounds/citadel_of_eternity.jpg',
+        beats: [
+          {
+            speaker: "Arch-Dragon Aurelion — Mana's Ancient Echo",
+            icon: '🐉',
+            portraitSrc: 'assets/characters/boss_aurelion.jpg',
+            text: '"You have endured the judgment of six horizons! Behold—the golden cloud-bridge to the Mana Sanctuary Apex opens before your boots!"',
+          },
+          {
+            speaker: 'Seraphina — Avatar of the Slumbering Tree',
+            icon: '🌟',
+            portraitSrc: 'assets/characters/boss_seraphina.jpg',
+            text: '"Ascend with all the courage you have gathered, Parchment-Bearer. At the summit waits the Infinite Mana Emperor—still clutching the frozen amber of an age that refused to say goodbye."',
+          },
+        ],
+      },
     },
     {
       id: 'ch6_eternity_apex',
       num: 6,
       roman: 'VI',
+      actNum: 3,
       act: 'Act III · The Grand Convergence',
       title: 'The Citadel of Eternity & The Infinite Sovereign',
       subtitle: 'Ascend the Mana Sanctuary Apex and confront the Sovereign of Frozen Amber',
       icon: '👑',
       color: '#c77dff',
+      bgImage: 'assets/backgrounds/mana_sanctuary_apex.jpg',
       featuredArtifactId: 'mana_seed',
       featuredBossId: 'infinite_mana_emperor',
       synopsis:
@@ -459,6 +731,7 @@
       },
       cutscene: {
         title: 'Chapter VI · The Offer of Eternal Amber',
+        bgImage: 'assets/backgrounds/mana_sanctuary_apex.jpg',
         beats: [
           {
             speaker: 'Infinite Mana Emperor — Sovereign of the Apex',
@@ -509,16 +782,36 @@
           },
         ],
       },
+      climaxCutscene: {
+        title: 'Chapter VI Finale · Dawn Breaks the Amber',
+        bgImage: 'assets/backgrounds/mana_sanctuary.jpg',
+        beats: [
+          {
+            speaker: 'Infinite Mana Emperor — Unmasked at Last',
+            icon: '👑',
+            portraitSrc: 'assets/characters/boss_mana_emperor.jpg',
+            text: '"The amber melts... and for the first time in nine hundred years, I feel the cool wind of morning on my face. You were right, Parchment-Bearer. A single living sunrise outshines a frozen throne."',
+          },
+          {
+            speaker: "Lil' Sprout — Chronicler of the Home Tree",
+            icon: '🌳',
+            portraitSrc: 'assets/characters/lil_sprout.jpg',
+            text: "The Great Mana Tree is blossoming across all sixteen regions! Your True Epilogue is now unlocked—whenever you're ready, let's celebrate the Ever-Blooming Tree together!",
+          },
+        ],
+      },
     },
     {
       id: 'ch7_true_epilogue',
       num: 7,
       roman: 'VII',
+      actNum: 4,
       act: 'True Epilogue · The Ever-Blooming Tree',
       title: 'The Ever-Blooming Tree & Your Living Legend',
       subtitle: 'Unite the 100 Tales, 20 Bosses & 8 Spirits to ink your True Ending',
       icon: '🌳',
       color: '#ffe066',
+      bgImage: 'assets/backgrounds/tree_of_mana_roots.jpg',
       featuredArtifactId: 'mana_seed',
       featuredBossId: 'mana_sovereign_radiance',
       synopsis:
@@ -533,6 +826,7 @@
       },
       cutscene: {
         title: 'Chapter VII · The Ever-Blooming Storybook',
+        bgImage: 'assets/backgrounds/tree_of_mana_roots.jpg',
         beats: [
           {
             speaker: "Mana Sovereign Radiance — Heart of the Reborn Tree",
@@ -586,10 +880,353 @@
           },
         ],
       },
+      climaxCutscene: {
+        title: 'True Epilogue Sealed · The Legend Never Ends',
+        bgImage: 'assets/backgrounds/mana_sanctuary.jpg',
+        beats: [
+          {
+            speaker: "Lil' Sprout — Chronicler of the Home Tree",
+            icon: '🌟',
+            portraitSrc: 'assets/characters/lil_sprout.jpg',
+            text: "Every chapter is sealed in gold leaf! Visit the Fate & Endings tab anytime to replay your Illustrated True Ending Finale with all your companions—and carry your Legend onward into No Future or New Game+!",
+          },
+        ],
+      },
     },
   ];
 
   const CHAPTER_BY_ID = Object.fromEntries(CHAPTERS.map((c) => [c.id, c]));
+
+  /**
+   * 16 Multi-Character Party Hearth Skits ("Tales by the Hearth")!
+   * Unlock organically as you progress chapters, recruit Story Guests, and topple bosses.
+   */
+  const CAMPFIRE_SKITS = [
+    {
+      id: 'skit_first_kettle',
+      title: 'The Great Parchment Tea Ceremony',
+      chapterNum: 1,
+      icon: '🫖',
+      bgImage: 'assets/backgrounds/home_village.jpg',
+      participants: ['sir_kettleton'],
+      unlock: { minChapterNum: 1 },
+      rewardGold: 35,
+      rewardBondXp: 25,
+      beats: [
+        { speaker: 'Sir Kettleton', icon: '🫖', portraitSrc: 'assets/characters/teacup_spirit.jpg', text: "Now hold still, Lil' Sprout! One does NOT unfold an ancient continent on an empty stomach—chamomile first, heroism second!" },
+        { speaker: "Lil' Sprout", icon: '🌱', portraitSrc: 'assets/characters/lil_sprout.jpg', text: "Careful, Sir Kettleton—if you spill tea on the World Parchment, we'll accidentally sprout a Teapot Ocean right next to the orchard!" },
+        { speaker: 'Sir Kettleton', icon: '🫖', portraitSrc: 'assets/characters/teacup_spirit.jpg', text: "A Teapot Ocean? Hmm... now THERE is a splendid Land-Make idea! What say you, traveler?" },
+      ],
+      choices: [
+        { id: 'toast_warmth', fate: 'dawnkeeper', label: '☀ Raise a teacup to warm hearths & new friends!', reply: "Sir Kettleton's whistle chimes a jubilant C-major!" },
+        { id: 'toast_adventure', fate: 'wildheart', label: '🌿 Gulp it down—the woods are waiting!', reply: "Lil' Sprout cheers as Sir Kettleton scrambles to pack a travel thermos!" },
+      ],
+    },
+    {
+      id: 'skit_pip_pricing',
+      title: 'Cinder Market Tariff Debate',
+      chapterNum: 1,
+      icon: '🔥',
+      bgImage: 'assets/backgrounds/cinder_market.jpg',
+      participants: ['sir_kettleton', 'peddler_pip'],
+      unlock: { minQuests: 2 },
+      rewardGold: 45,
+      rewardBondXp: 30,
+      beats: [
+        { speaker: 'Peddler Pip', icon: '🎒', portraitSrc: 'assets/characters/npc_peddler_pip.jpg', text: "Wait a second, Kettleton—you're tellin' me you pour gourmet Dewdrop Tea for FREE?! You're ruin'in the local beverage economy!" },
+        { speaker: 'Sir Kettleton', icon: '🫖', portraitSrc: 'assets/characters/teacup_spirit.jpg', text: "Preposterous! Hospitality cannot be measured in Lucre, you roguish cinder-peddler! Though... I suppose a modest biscuit donation is acceptable." },
+        { speaker: 'Peddler Pip', icon: '🎒', portraitSrc: 'assets/characters/npc_peddler_pip.jpg', text: "Aha! Now we're talkin' business! Hero, settle this—should our camp tea be free or a five-Lucre luxury?" },
+      ],
+      choices: [
+        { id: 'free_tea', fate: 'dawnkeeper', label: '☀ Free tea for every weary traveler in Fa\'Diel!', reply: 'Pip sighs and laughs, tossing a handful of roasted chestnuts into the pot anyway.' },
+        { id: 'fair_trade', fate: 'sovereign', label: '⚖ Free for friends, premium blend for Niccolo!', reply: 'Both Pip and Kettleton nod enthusiastically—an unbeatable compromise!' },
+      ],
+    },
+    {
+      id: 'skit_ribbit_chivalry',
+      title: 'Philosophy of the Lily Pond',
+      chapterNum: 2,
+      icon: '🐸',
+      bgImage: 'assets/backgrounds/lake_kilma.jpg',
+      participants: ['baron_ribbit', 'pippin'],
+      unlock: { minQuests: 4 },
+      rewardGold: 45,
+      rewardBondXp: 30,
+      beats: [
+        { speaker: 'Baron Ribbit', icon: '🐸', portraitSrc: 'assets/characters/npc_baron_ribbit.jpg', text: "Ribbit. Observe the dragonfly upon the reed, Pippin. It does not boast of its wings—it simply dances above the ripples." },
+        { speaker: 'Pippin', icon: '🧚', portraitSrc: 'assets/characters/npc_pippin_faerie.jpg', text: "Teehee! Easy for you to say, Baron—you literally announce your own name in three-part harmony before every lunge!" },
+        { speaker: 'Baron Ribbit', icon: '🐸', portraitSrc: 'assets/characters/npc_baron_ribbit.jpg', text: "Ahem... A knight's heraldry is an exception! Tell her, comrade—is flair not half of chivalry?" },
+      ],
+      choices: [
+        { id: 'flair_yes', fate: 'wildheart', label: '🌿 Bold flair shakes the enemy before the blade even lands!', reply: 'Baron Ribbit puffs his chest proudly while Pippin plays a cheeky fanfare!' },
+        { id: 'quiet_grace', fate: 'starweaver', label: '💎 True mastery shines quiet and clear like pond-glass.', reply: 'Baron Ribbit bows thoughtfully, admiring your serene wisdom.' },
+      ],
+    },
+    {
+      id: 'skit_thornspire_aftermath',
+      title: 'The Rose That Refused to Wilt',
+      chapterNum: 2,
+      icon: '🌹',
+      bgImage: 'assets/backgrounds/thornspire_keep.jpg',
+      participants: ['baron_ribbit', 'sir_kettleton'],
+      unlock: { minBosses: 1 },
+      rewardGold: 50,
+      rewardBondXp: 30,
+      beats: [
+        { speaker: 'Baron Ribbit', icon: '🐸', portraitSrc: 'assets/characters/npc_baron_ribbit.jpg', text: "Lord Brambelot's eyes cleared the moment his curse broke. Even proud thorns only grow so sharp when they're terrified of winter." },
+        { speaker: 'Sir Kettleton', icon: '🫖', portraitSrc: 'assets/characters/teacup_spirit.jpg', text: "Indeed... Whoever whispered that promise of 'eternal bloom' to the valley wardens knew exactly which fears to pluck." },
+        { speaker: "Lil' Sprout", icon: '🌱', portraitSrc: 'assets/characters/lil_sprout.jpg', text: "I pressed a single sunlit rose petal inside our Chronicle so we never forget why we fight." },
+      ],
+      choices: [
+        { id: 'vow_heal', fate: 'dawnkeeper', label: '☀ Every corrupted guardian deserves a chance at sunrise.', reply: 'The pressed rose petal glows softly between the parchment pages.' },
+        { id: 'vow_expose', fate: 'starweaver', label: '💎 We will unmask whoever planted that violet fear.', reply: 'Baron Ribbit sharpens his rapier with quiet determination.' },
+      ],
+    },
+    {
+      id: 'skit_pippin_ballad',
+      title: 'Ballad of the Hero\'s Footsteps',
+      chapterNum: 2,
+      icon: '🎵',
+      bgImage: 'assets/backgrounds/whispering_woods.jpg',
+      participants: ['pippin', 'peddler_pip'],
+      unlock: { minChapterNum: 2 },
+      rewardGold: 50,
+      rewardBondXp: 35,
+      beats: [
+        { speaker: 'Pippin', icon: '🧚', portraitSrc: 'assets/characters/npc_pippin_faerie.jpg', text: "Wait—what rhymes with 'Fa'Diel'? Steel? Zeal? Oh! 'A hero who made the whole continent heal!'" },
+        { speaker: 'Peddler Pip', icon: '🎒', portraitSrc: 'assets/characters/npc_peddler_pip.jpg', text: "Don't forget a verse about my discount ember bombs! 'With Peddler Pip's unbeatable deal!'" },
+        { speaker: 'Pippin', icon: '🧚', portraitSrc: 'assets/characters/npc_pippin_faerie.jpg', text: "Hahaha! Alright, Hero—what mood should the chorus of your legend carry?" },
+      ],
+      choices: [
+        { id: 'song_brave', fate: 'wildheart', label: '🌿 A thunderous march for open roads!', reply: 'Pippin launches into an electrifying gale-jig around the campfire!' },
+        { id: 'song_gentle', fate: 'dawnkeeper', label: '☀ A warm lantern-lullaby that calls wanderers home.', reply: 'Fireflies drift down from the canopy to dance along with Pippin\'s flute.' },
+      ],
+    },
+    {
+      id: 'skit_bones_shanty',
+      title: 'Midnight Shanty on the S.S. Buccaneer',
+      chapterNum: 3,
+      icon: '⚓',
+      bgImage: 'assets/backgrounds/ss_buccaneer.jpg',
+      participants: ['first_mate_bones', 'pippin'],
+      unlock: { minChapterNum: 3 },
+      rewardGold: 55,
+      rewardBondXp: 35,
+      beats: [
+        { speaker: 'First Mate Bones', icon: '☠', portraitSrc: 'assets/characters/npc_first_mate_bones.jpg', text: "♪ Fifteen chests on a starlight reef, yo-ho-ho and a cup o' Mana leaf! ♪ Why ain't ye clappin', little faerie?" },
+        { speaker: 'Pippin', icon: '🧚', portraitSrc: 'assets/characters/npc_pippin_faerie.jpg', text: "Because you're keeping rhythm by rattling your own elbow, Bones! Here—let my flute add a treble line!" },
+        { speaker: 'First Mate Bones', icon: '☠', portraitSrc: 'assets/characters/npc_first_mate_bones.jpg', text: "Har-har! Now THAT'S music fit to wake the Leviathan! Join the chorus, cap'n!" },
+      ],
+      choices: [
+        { id: 'join_shanty', fate: 'wildheart', label: '🌿 Belt out the chorus at the top of your lungs!', reply: 'Even the harbor gulls squawk along in surprisingly decent harmony!' },
+        { id: 'steer_stars', fate: 'starweaver', label: '💎 Hum the ancient navigator\'s cadence by starlight.', reply: 'Bones tips his tricorn hat in deep respect—"A true sky-sailor\'s ear!"' },
+      ],
+    },
+    {
+      id: 'skit_cogsworth_time',
+      title: 'Why Clocks Should Never Stop',
+      chapterNum: 3,
+      icon: '⚙',
+      bgImage: 'assets/backgrounds/junkyard_clockwork.jpg',
+      participants: ['prof_cogsworth', 'sir_kettleton'],
+      unlock: { minQuests: 10 },
+      rewardGold: 60,
+      rewardBondXp: 35,
+      beats: [
+        { speaker: 'Prof. Cogsworth', icon: '🦉', portraitSrc: 'assets/characters/npc_prof_cogsworth.jpg', text: "Hoot... I confess I once admired Aion's designs. An engine that never wears down, a brass flower that never loses a petal..." },
+        { speaker: 'Sir Kettleton', icon: '🫖', portraitSrc: 'assets/characters/teacup_spirit.jpg', text: "Yet if time never turned, Professor, tea would never finish steeping! Sweetness requires waiting, warmth, and change." },
+        { speaker: 'Prof. Cogsworth', icon: '🦉', portraitSrc: 'assets/characters/npc_prof_cogsworth.jpg', text: "Remarkable philosophy from a teapot! What keeps your own mainspring ticking forward, traveler?" },
+      ],
+      choices: [
+        { id: 'tick_curiosity', fate: 'starweaver', label: '💎 Knowing tomorrow holds mysteries we haven\'t even imagined yet.', reply: 'Prof. Cogsworth polishes his lenses with a beaming smile.' },
+        { id: 'tick_balance', fate: 'sovereign', label: '⚖ Every season has its own duty—and its own gift.', reply: 'Both Cogsworth and Kettleton lift their mugs in quiet accord.' },
+      ],
+    },
+    {
+      id: 'skit_dune_honor',
+      title: 'Sand & Steel: Creed of the Frontier',
+      chapterNum: 3,
+      icon: '🏜',
+      bgImage: 'assets/backgrounds/duma_dunes.jpg',
+      participants: ['captain_dune', 'baron_ribbit'],
+      unlock: { minBosses: 4 },
+      rewardGold: 60,
+      rewardBondXp: 40,
+      beats: [
+        { speaker: 'Captain Dune', icon: '⏳', portraitSrc: 'assets/characters/npc_captain_dune.jpg', text: "You swamp knights carry too many rules, Ribbit! Out on Duma's dunes, the only law is keeping your crew alive 'til sundown." },
+        { speaker: 'Baron Ribbit', icon: '🐸', portraitSrc: 'assets/characters/npc_baron_ribbit.jpg', text: "Ribbit! Yet keeping one's comrades safe IS the very heart of knighthood, Captain! We speak the same oath in different dialects." },
+        { speaker: 'Captain Dune', icon: '⏳', portraitSrc: 'assets/characters/npc_captain_dune.jpg', text: "Hah! Fair hit, frog knight! Hero—whose code carries further across Fa'Diel?" },
+      ],
+      choices: [
+        { id: 'creed_both', fate: 'sovereign', label: '⚖ Honor and grit belong side by side in the same scabbard.', reply: 'Dune and Ribbit clink scimitar against rapier with twin grins!' },
+        { id: 'creed_free', fate: 'wildheart', label: '🌿 Trust your instincts and never leave a friend in the dust!', reply: 'Captain Dune laughs heartily, clapping a hand on your shoulder.' },
+      ],
+    },
+    {
+      id: 'skit_prism_tears',
+      title: 'Lanterns in the Stained Glass',
+      chapterNum: 4,
+      icon: '💎',
+      bgImage: 'assets/backgrounds/lumina_sanctuary.jpg',
+      participants: ['sister_prism', 'pippin'],
+      unlock: { minChapterNum: 4 },
+      rewardGold: 65,
+      rewardBondXp: 40,
+      beats: [
+        { speaker: 'Sister Prism', icon: '🔮', portraitSrc: 'assets/characters/npc_sister_prism.jpg', text: "For centuries, we Jumi feared showing our light to strangers. Every sparkle felt like a beacon for jewel-hunters..." },
+        { speaker: 'Pippin', icon: '🧚', portraitSrc: 'assets/characters/npc_pippin_faerie.jpg', text: "Then let's fill Lumina with so much laughter and music that nobody ever dares treat a living soul like treasure again!" },
+        { speaker: 'Sister Prism', icon: '🔮', portraitSrc: 'assets/characters/npc_sister_prism.jpg', text: "Kind faerie... Traveler, do you truly believe mortals and Jumi can share one unbroken sky?" },
+      ],
+      choices: [
+        { id: 'sky_mercy', fate: 'dawnkeeper', label: '☀ As long as we stand together, no Jumi will ever walk afraid again.', reply: 'A warm golden prism-halo blooms softly over Sister Prism\'s palms.' },
+        { id: 'sky_truth', fate: 'starweaver', label: '💎 Truth and shared memory will bind our peoples forever.', reply: 'The cathedral crystals chime in serene celestial resonance.' },
+      ],
+    },
+    {
+      id: 'skit_prism_cogsworth',
+      title: 'Living Crystal vs. Eternal Brass',
+      chapterNum: 4,
+      icon: '🔮',
+      bgImage: 'assets/backgrounds/celestial_observatory.jpg',
+      participants: ['sister_prism', 'prof_cogsworth'],
+      unlock: { minQuests: 18 },
+      rewardGold: 70,
+      rewardBondXp: 40,
+      beats: [
+        { speaker: 'Prof. Cogsworth', icon: '🦉', portraitSrc: 'assets/characters/npc_prof_cogsworth.jpg', text: "Astounding! A Jumi core refracts all eight Mana Spirits without losing a single lumen—my finest prisms can't even manage four!" },
+        { speaker: 'Sister Prism', icon: '🔮', portraitSrc: 'assets/characters/npc_sister_prism.jpg', text: "Because a Jumi core is not cut by tools, Professor—it is shaped by the people we love and the promises we keep." },
+        { speaker: 'Prof. Cogsworth', icon: '🦉', portraitSrc: 'assets/characters/npc_prof_cogsworth.jpg', text: "Hoot... Perhaps the greatest blueprint in Fa'Diel isn't mechanical at all. What do you think, Hero?" },
+      ],
+      choices: [
+        { id: 'craft_wonder', fate: 'starweaver', label: '💎 Science and spirit shine brightest when they learn from each other.', reply: 'Prism and Cogsworth immediately begin sketching a shared star-chart!' },
+        { id: 'craft_heart', fate: 'dawnkeeper', label: '☀ Every masterpiece starts with caring for someone else.', reply: 'Sister Prism smiles gently as Cogsworth quietly writes that line in his journal.' },
+      ],
+    },
+    {
+      id: 'skit_bones_dune',
+      title: 'Sea Sand & Salt Wind Rivalry',
+      chapterNum: 4,
+      icon: '🏴‍☠️',
+      bgImage: 'assets/backgrounds/madora_beach.jpg',
+      participants: ['first_mate_bones', 'captain_dune'],
+      unlock: { minBosses: 6 },
+      rewardGold: 70,
+      rewardBondXp: 40,
+      beats: [
+        { speaker: 'First Mate Bones', icon: '☠', portraitSrc: 'assets/characters/npc_first_mate_bones.jpg', text: "Har-har! Callin' yerself a 'sand-corsair', Dune? Where's yer kraken? Where's yer salt spray?" },
+        { speaker: 'Captain Dune', icon: '⏳', portraitSrc: 'assets/characters/npc_captain_dune.jpg', text: "Try sailing a skiff across a hundred-foot golden dune while a Chrono Sphinx chases your rudder, Bones!" },
+        { speaker: 'First Mate Bones', icon: '☠', portraitSrc: 'assets/characters/npc_first_mate_bones.jpg', text: "Touché! Tell ye what—after we save Fa'Diel, we race from Madora Beach to Duma's Spire! Who's yer bet on, Hero?" },
+      ],
+      choices: [
+        { id: 'bet_adventure', fate: 'wildheart', label: '🌿 Forget betting—I\'m entering the race myself!', reply: 'Both captains roar with laughter and swear to save you a starting lane!' },
+        { id: 'bet_tie', fate: 'sovereign', label: '⚖ Combine both ships into a Sky-Sand-Sea flagship!', reply: 'Bones and Dune freeze—then grin wildly at the glorious madness of it!' },
+      ],
+    },
+    {
+      id: 'skit_six_wardens_council',
+      title: 'War Council Beneath the Peaks',
+      chapterNum: 5,
+      icon: '🐉',
+      bgImage: 'assets/backgrounds/norn_peaks.jpg',
+      participants: ['baron_ribbit', 'captain_dune', 'sister_prism'],
+      unlock: { minChapterNum: 5 },
+      rewardGold: 80,
+      rewardBondXp: 45,
+      beats: [
+        { speaker: 'Baron Ribbit', icon: '🐸', portraitSrc: 'assets/characters/npc_baron_ribbit.jpg', text: "Six titanic Wardens stand between us and the Apex—Fenrir's gales, Helios' sunfire, Thalassa's abyss, Aion's gears, Malakor's gloom, and Seraphiel's judgment." },
+        { speaker: 'Sister Prism', icon: '🔮', portraitSrc: 'assets/characters/npc_sister_prism.jpg', text: "None of them were born evil. Each guards a pillar of the old world, terrified that letting go means oblivion." },
+        { speaker: 'Captain Dune', icon: '⏳', portraitSrc: 'assets/characters/npc_captain_dune.jpg', text: "Then let's show all six that the new world is in steady hands. Give us the word, commander!" },
+      ],
+      choices: [
+        { id: 'council_balance', fate: 'sovereign', label: '⚖ Honor their vigil—and carry the torch forward ourselves.', reply: 'The council raises blades and staves in unified resolve.' },
+        { id: 'council_charge', fate: 'wildheart', label: '🌿 No trial too tall—we break through every gate together!', reply: 'A roaring cheer echoes off the snow-dusted peaks!' },
+      ],
+    },
+    {
+      id: 'skit_pip_relics',
+      title: 'The Priceless Treasure in the Pack',
+      chapterNum: 5,
+      icon: '🎒',
+      bgImage: 'assets/backgrounds/ulkan_crystal_mines.jpg',
+      participants: ['peddler_pip', 'first_mate_bones'],
+      unlock: { minBosses: 10 },
+      rewardGold: 85,
+      rewardBondXp: 45,
+      beats: [
+        { speaker: 'Peddler Pip', icon: '🎒', portraitSrc: 'assets/characters/npc_peddler_pip.jpg', text: "We've hauled adamantite, dragon scales, and astral gems worth a king's castle... yet look what's still wrapped at the bottom of my pack." },
+        { speaker: 'First Mate Bones', icon: '☠', portraitSrc: 'assets/characters/npc_first_mate_bones.jpg', text: "Ain't that the bent tin lantern from Cinder Market? Why keep scrap when we're swimming in starlight?" },
+        { speaker: 'Peddler Pip', icon: '🎒', portraitSrc: 'assets/characters/npc_peddler_pip.jpg', text: "Because that's the lantern our Hero walked out of the woods to return on Day One! No Lucre on earth buys a friend like that." },
+      ],
+      choices: [
+        { id: 'keep_memories', fate: 'dawnkeeper', label: '☀ Every small kindness we shared is worth more than gold.', reply: 'Pip wipes his eyes quickly—"Aw shucks, must be ember-smoke in here!"' },
+        { id: 'chart_treasures', fate: 'starweaver', label: '💎 Every Artifact tells the story of the hands that carried it.', reply: 'Bones claps Pip on the back, nodding solemnly.' },
+      ],
+    },
+    {
+      id: 'skit_eve_of_eternity',
+      title: 'Campfire on the Eve of Eternity',
+      chapterNum: 6,
+      icon: '👑',
+      bgImage: 'assets/backgrounds/citadel_of_eternity.jpg',
+      participants: ['sir_kettleton', 'baron_ribbit', 'sister_prism', 'pippin'],
+      unlock: { minChapterNum: 6 },
+      rewardGold: 100,
+      rewardBondXp: 55,
+      beats: [
+        { speaker: 'Sir Kettleton', icon: '🫖', portraitSrc: 'assets/characters/teacup_spirit.jpg', text: "Here we are—at the very threshold of the Mana Sanctuary Apex. One last pot of Midnight Mint before we meet the Infinite Sovereign." },
+        { speaker: 'Pippin', icon: '🧚', portraitSrc: 'assets/characters/npc_pippin_faerie.jpg', text: "Isn't it funny? We started with a blank map, a mossy rock, and a missing teapot whistle... and now we're standing above the clouds!" },
+        { speaker: 'Sister Prism', icon: '🔮', portraitSrc: 'assets/characters/npc_sister_prism.jpg', text: "Whatever waits beyond the golden gates, remember how brightly we shone around this little fire. What promise shall we carry into tomorrow?" },
+      ],
+      choices: [
+        { id: 'eve_dawn', fate: 'dawnkeeper', label: '☀ "We all come home together for breakfast beneath the Tree!"', reply: 'Everyone raises their steaming cups into the starlit sky!' },
+        { id: 'eve_sovereign', fate: 'sovereign', label: '⚖ "We face eternity with clear eyes, steady blades, and unshaken hearts."', reply: 'Baron Ribbit salutes as golden aurora ripples across the Citadel spires.' },
+      ],
+    },
+    {
+      id: 'skit_mirror_doubt',
+      title: 'Reflections Before the Apex',
+      chapterNum: 6,
+      icon: '🪞',
+      bgImage: 'assets/backgrounds/mana_sanctuary_apex.jpg',
+      participants: ['prof_cogsworth', 'captain_dune'],
+      unlock: { minBosses: 14 },
+      rewardGold: 110,
+      rewardBondXp: 55,
+      beats: [
+        { speaker: 'Prof. Cogsworth', icon: '🦉', portraitSrc: 'assets/characters/npc_prof_cogsworth.jpg', text: "The Infinite Emperor froze the world out of grief, not cruelty. Tell me honestly—if you could freeze one joyful afternoon forever, wouldn't you be tempted?" },
+        { speaker: 'Captain Dune', icon: '⏳', portraitSrc: 'assets/characters/npc_captain_dune.jpg', text: "For half a heartbeat, maybe. Then I'd miss the sunset, the next port, and the surprise of seeing who walks through the tavern door next." },
+        { speaker: 'The Hero of Fa\'Diel', icon: '⚔', portraitSrc: 'assets/characters/hero_portrait.jpg', text: "With the Apex Throne shining ahead, your own reflection gazes back from the crystal floor..." },
+      ],
+      choices: [
+        { id: 'mirror_wild', fate: 'wildheart', label: '🌿 "A story only lives when you dare to turn the next page!"', reply: 'Dune pumps his fist as the crystal floor blazes with verdant light!' },
+        { id: 'mirror_star', fate: 'starweaver', label: '💎 "Nothing we love is ever truly lost—it becomes part of who we are."', reply: 'Prof. Cogsworth bows quietly, deeply moved by your clarity.' },
+      ],
+    },
+    {
+      id: 'skit_everblooming_feast',
+      title: 'The Grand Hearth Feast of Fa\'Diel',
+      chapterNum: 7,
+      icon: '🌳',
+      bgImage: 'assets/backgrounds/tree_of_mana_roots.jpg',
+      participants: ['sir_kettleton', 'peddler_pip', 'baron_ribbit', 'pippin', 'prof_cogsworth', 'captain_dune', 'first_mate_bones', 'sister_prism'],
+      unlock: { minChapterNum: 7 },
+      rewardGold: 150,
+      rewardBondXp: 80,
+      beats: [
+        { speaker: "Lil' Sprout", icon: '🌱', portraitSrc: 'assets/characters/lil_sprout.jpg', text: "Everyone's here! Sir Kettleton's pouring honey-mint tea, Pip's grilling orchard skewers, Bones & Dune are arm-wrestling, and Pippin's leading the Eight Spirits in a waltz!" },
+        { speaker: 'Baron Ribbit & Sister Prism', icon: '🌟', portraitSrc: 'assets/characters/npc_sister_prism.jpg', text: "Through thorns, tides, clockwork, and frozen amber—you brought every scattered page of Fa'Diel back into one living family." },
+        { speaker: "Lil' Sprout", icon: '🌱', portraitSrc: 'assets/characters/lil_sprout.jpg', text: "Raise your glass, Legend of Fa'Diel—to the story we lived, and every adventure still waiting over the horizon!" },
+      ],
+      choices: [
+        { id: 'feast_dawn', fate: 'dawnkeeper', label: '☀ "To warm hearths and bright mornings across all sixteen regions!"', reply: 'A shower of golden Mana blossoms blankets the entire village square!' },
+        { id: 'feast_wild', fate: 'wildheart', label: '🌿 "To the next uncharted horizon—pack your boots, everyone!"', reply: 'The entire fellowship erupts in joyous laughter and clinking mugs!' },
+        { id: 'feast_star', fate: 'starweaver', label: '💎 "To every memory and every star that guided us home!"', reply: 'Prismatic constellations shimmer brightly above the reborn Mana Tree.' },
+        { id: 'feast_sov', fate: 'sovereign', label: '⚖ "To harmony, courage, and the eternal Storybook of Fa\'Diel!"', reply: 'All Eight Spirits ring out in a resplendent, unforgettable chord!' },
+      ],
+    },
+  ];
+
+  const SKIT_BY_ID = Object.fromEntries(CAMPFIRE_SKITS.map((s) => [s.id, s]));
 
   /**
    * 20/20 Bespoke Boss Pre-Battle Confrontations, Hero Retorts, Mid-Fight Phase Awakening Lines
@@ -724,18 +1361,23 @@
       unlockedChapters: [CHAPTERS[0].id],
       claimedChapters: [],
       watchedCutscenes: [],
-      choices: {}, // chapterId -> { choiceId, fate, note, chosenAt }
+      watchedClimaxScenes: [],
+      watchedSkits: [],
+      skitChoices: {},
+      choices: {}, // chapterId -> { choiceId, fate, points, note, chapterRoman, chapterTitle }
       fatePoints: { dawnkeeper: 0, wildheart: 0, starweaver: 0, sovereign: 0 },
       confrontedBosses: [],
+      chronicleTimeline: [], // [{ icon, tag, text, day }]
       activeTitle: 'Wandering Parchment-Bearer',
       epilogueUnlocked: false,
+      endingWatched: false,
     };
   }
 
   function normalizeStoryChronicleState(raw) {
     const def = createInitialStoryChronicleState();
     if (!raw || typeof raw !== 'object') return def;
-    const out = {
+    return {
       currentChapterId: CHAPTER_BY_ID[raw.currentChapterId] ? raw.currentChapterId : def.currentChapterId,
       unlockedChapters: Array.isArray(raw.unlockedChapters)
         ? Array.from(new Set([CHAPTERS[0].id, ...raw.unlockedChapters.filter((id) => Boolean(CHAPTER_BY_ID[id]))]))
@@ -746,6 +1388,13 @@
       watchedCutscenes: Array.isArray(raw.watchedCutscenes)
         ? Array.from(new Set(raw.watchedCutscenes.filter((id) => Boolean(CHAPTER_BY_ID[id]))))
         : [],
+      watchedClimaxScenes: Array.isArray(raw.watchedClimaxScenes)
+        ? Array.from(new Set(raw.watchedClimaxScenes.filter((id) => Boolean(CHAPTER_BY_ID[id]))))
+        : [],
+      watchedSkits: Array.isArray(raw.watchedSkits)
+        ? Array.from(new Set(raw.watchedSkits.filter((id) => Boolean(SKIT_BY_ID[id]))))
+        : [],
+      skitChoices: (raw.skitChoices && typeof raw.skitChoices === 'object') ? { ...raw.skitChoices } : {},
       choices: (raw.choices && typeof raw.choices === 'object') ? { ...raw.choices } : {},
       fatePoints: {
         dawnkeeper: Number(raw.fatePoints && raw.fatePoints.dawnkeeper) || 0,
@@ -754,10 +1403,27 @@
         sovereign: Number(raw.fatePoints && raw.fatePoints.sovereign) || 0,
       },
       confrontedBosses: Array.isArray(raw.confrontedBosses) ? Array.from(new Set(raw.confrontedBosses)) : [],
+      chronicleTimeline: Array.isArray(raw.chronicleTimeline) ? raw.chronicleTimeline.slice(-40) : [],
       activeTitle: typeof raw.activeTitle === 'string' && raw.activeTitle ? raw.activeTitle : def.activeTitle,
       epilogueUnlocked: Boolean(raw.epilogueUnlocked),
+      endingWatched: Boolean(raw.endingWatched),
     };
-    return out;
+  }
+
+  function appendTimelineEntry(state, icon, tag, text) {
+    if (!state) return;
+    state.storyChronicle = normalizeStoryChronicleState(state.storyChronicle);
+    const tl = state.storyChronicle.chronicleTimeline;
+    const entry = {
+      icon: icon || '📜',
+      tag: tag || 'Story',
+      text: String(text || ''),
+      day: (state.daysPassed || 0) + 1,
+    };
+    const last = tl[tl.length - 1];
+    if (last && last.tag === entry.tag && last.text === entry.text) return;
+    tl.push(entry);
+    if (tl.length > 40) tl.splice(0, tl.length - 40);
   }
 
   function getDominantFatePath(scState) {
@@ -777,6 +1443,25 @@
     return { ...FATE_PATHS[bestId], score: Math.max(0, bestScore), totalPoints: total };
   }
 
+  function getChronicleRank(scState) {
+    const norm = normalizeStoryChronicleState(scState);
+    const score =
+      norm.claimedChapters.length * 4 +
+      norm.watchedCutscenes.length * 1 +
+      norm.watchedSkits.length * 1 +
+      norm.confrontedBosses.length * 1 +
+      (norm.endingWatched ? 4 : 0);
+    let cur = CHRONICLE_RANKS[0];
+    let next = CHRONICLE_RANKS[1] || null;
+    for (let i = 0; i < CHRONICLE_RANKS.length; i++) {
+      if (score >= CHRONICLE_RANKS[i].minScore) {
+        cur = CHRONICLE_RANKS[i];
+        next = CHRONICLE_RANKS[i + 1] || null;
+      }
+    }
+    return { ...cur, score, nextRank: next };
+  }
+
   function getStoryChronicleBonuses(scState) {
     const norm = normalizeStoryChronicleState(scState);
     let bonusMaxHp = 0;
@@ -791,8 +1476,15 @@
       bonusDef += ch.rewards.blessing.def || 0;
       bonusCritPct += ch.rewards.blessing.critPct || 0;
     }
+    const rankInfo = getChronicleRank(norm);
+    bonusMaxHp += rankInfo.bonusHp || 0;
+    bonusAtk += rankInfo.bonusAtk || 0;
+    bonusDef += rankInfo.bonusDef || 0;
+
     const dom = getDominantFatePath(norm);
-    const activeFateBonus = dom.totalPoints >= 2 ? dom.bonuses : { hpPct: 0, healMult: 1, atkPct: 0, defPct: 0, critPct: 0, goldMult: 1, xpMult: 1 };
+    const activeFateBonus = dom.totalPoints >= 2
+      ? dom.bonuses
+      : { hpPct: 0, healMult: 1, atkPct: 0, defPct: 0, critPct: 0, goldMult: 1, xpMult: 1, bossDmgPct: 0 };
     return {
       bonusMaxHp,
       bonusAtk,
@@ -801,10 +1493,12 @@
       hpPct: activeFateBonus.hpPct || 0,
       atkPct: activeFateBonus.atkPct || 0,
       defPct: activeFateBonus.defPct || 0,
+      bossDmgPct: activeFateBonus.bossDmgPct || 0,
       healMult: activeFateBonus.healMult || 1.0,
       goldMult: activeFateBonus.goldMult || 1.0,
       xpMult: activeFateBonus.xpMult || 1.0,
       dominantFate: dom,
+      rankInfo,
       claimedCount: norm.claimedChapters.length,
     };
   }
@@ -873,14 +1567,45 @@
     return { complete, pct, items };
   }
 
+  function isSkitUnlocked(skit, state, Schemas) {
+    if (!skit) return false;
+    const sc = normalizeStoryChronicleState(state && state.storyChronicle);
+    const m = _collectStateMetrics(state, Schemas);
+    const maxUnlockedNum = sc.unlockedChapters.reduce((mx, id) => Math.max(mx, (CHAPTER_BY_ID[id] && CHAPTER_BY_ID[id].num) || 1), 1);
+    const u = skit.unlock || {};
+    if (typeof u.minChapterNum === 'number' && maxUnlockedNum < u.minChapterNum) return false;
+    if (typeof u.minQuests === 'number' && m.completedQuests < u.minQuests) return false;
+    if (typeof u.minBosses === 'number' && m.defeatedBossCount < u.minBosses) return false;
+    return true;
+  }
+
+  function getCompanionCameo(chapterId, activeGuestId) {
+    const ch = CHAPTER_BY_ID[chapterId];
+    const cameo = activeGuestId && COMPANION_CAMEOS[activeGuestId];
+    if (!ch || !cameo) return null;
+    const idx = Math.min(cameo.linesByAct.length - 1, Math.max(0, (ch.actNum || 1) - 1));
+    return {
+      speaker: cameo.speaker,
+      icon: cameo.icon,
+      portraitSrc: cameo.portraitSrc,
+      text: cameo.linesByAct[idx],
+    };
+  }
+
   function syncStoryChronicle(state, Schemas) {
-    if (!state) return { newlyUnlockedChapters: [], newlyReadyChapters: [] };
+    if (!state) return { newlyUnlockedChapters: [], newlyReadyChapters: [], newlyUnlockedSkits: [] };
     state.storyChronicle = normalizeStoryChronicleState(state.storyChronicle);
     const sc = state.storyChronicle;
     const unlockedSet = new Set(sc.unlockedChapters);
     const claimedSet = new Set(sc.claimedChapters);
     const newlyUnlockedChapters = [];
     const newlyReadyChapters = [];
+
+    // Sync any defeated bosses into confrontedBosses
+    const m = _collectStateMetrics(state, Schemas);
+    for (const bId of m.defeatedBossSet) {
+      if (!sc.confrontedBosses.includes(bId)) sc.confrontedBosses.push(bId);
+    }
 
     for (let i = 0; i < CHAPTERS.length; i++) {
       const ch = CHAPTERS[i];
@@ -890,6 +1615,7 @@
         unlockedSet.add(ch.id);
         sc.unlockedChapters.push(ch.id);
         newlyUnlockedChapters.push(ch);
+        appendTimelineEntry(state, ch.icon, `Chapter ${ch.roman}`, `Unlocked Chapter ${ch.roman}: ${ch.title}`);
       }
       if (unlockedSet.has(ch.id) && !claimedSet.has(ch.id)) {
         const ev = evaluateChapterRequirements(ch, state, Schemas);
@@ -909,7 +1635,24 @@
     if (claimedSet.has('ch6_eternity_apex') || claimedSet.has('ch7_true_epilogue')) {
       sc.epilogueUnlocked = true;
     }
-    return { newlyUnlockedChapters, newlyReadyChapters };
+
+    const newlyUnlockedSkits = CAMPFIRE_SKITS.filter(
+      (sk) => isSkitUnlocked(sk, state, Schemas) && !sc.watchedSkits.includes(sk.id)
+    );
+    return { newlyUnlockedChapters, newlyReadyChapters, newlyUnlockedSkits };
+  }
+
+  function recordBossConfrontation(state, bossId, Schemas) {
+    if (!state || !bossId || !BOSS_DIALOGUES[bossId]) return { ok: false, firstTime: false };
+    state.storyChronicle = normalizeStoryChronicleState(state.storyChronicle);
+    const sc = state.storyChronicle;
+    const firstTime = !sc.confrontedBosses.includes(bossId);
+    if (firstTime) {
+      sc.confrontedBosses.push(bossId);
+      const bName = (Schemas && Schemas.ENEMIES && Schemas.ENEMIES[bossId] && Schemas.ENEMIES[bossId].name) || bossId;
+      appendTimelineEntry(state, '👑', 'Boss Encounter', `Confronted ${bName}`);
+    }
+    return { ok: true, firstTime, dialogue: BOSS_DIALOGUES[bossId] };
   }
 
   function recordCutsceneChoice(state, chapterId, choiceId) {
@@ -935,12 +1678,79 @@
       if (sc.fatePoints[choice.fate] !== undefined) {
         sc.fatePoints[choice.fate] += choice.points || 2;
       }
+      const fp = FATE_PATHS[choice.fate];
+      appendTimelineEntry(state, fp ? fp.icon : '📜', `Ch.${ch.roman} Vow`, choice.chronicleNote || choice.label);
     }
     return {
       ok: true,
       alreadyChosen,
       choice,
       dominantFate: getDominantFatePath(sc),
+    };
+  }
+
+  function recordClimaxSceneWatched(state, chapterId) {
+    if (!state || !CHAPTER_BY_ID[chapterId]) return false;
+    state.storyChronicle = normalizeStoryChronicleState(state.storyChronicle);
+    if (!state.storyChronicle.watchedClimaxScenes.includes(chapterId)) {
+      state.storyChronicle.watchedClimaxScenes.push(chapterId);
+    }
+    return true;
+  }
+
+  function recordEndingWatched(state) {
+    if (!state) return false;
+    state.storyChronicle = normalizeStoryChronicleState(state.storyChronicle);
+    const first = !state.storyChronicle.endingWatched;
+    state.storyChronicle.endingWatched = true;
+    if (first) {
+      const dom = getDominantFatePath(state.storyChronicle);
+      appendTimelineEntry(state, '🌟', 'True Ending', `Witnessed ${dom.epilogueTitle}`);
+    }
+    return true;
+  }
+
+  function watchStorySkit(state, skitId, choiceId, deps) {
+    if (!state) return { ok: false, reason: 'Invalid state' };
+    state.storyChronicle = normalizeStoryChronicleState(state.storyChronicle);
+    const sc = state.storyChronicle;
+    const skit = SKIT_BY_ID[skitId];
+    if (!skit) return { ok: false, reason: 'Unknown Hearth Skit' };
+    const Schemas = deps && deps.Schemas;
+    if (!isSkitUnlocked(skit, state, Schemas)) return { ok: false, reason: 'Skit not yet unlocked' };
+    const choice = (skit.choices || []).find((c) => c.id === choiceId) || skit.choices[0];
+    if (!choice) return { ok: false, reason: 'Unknown skit choice' };
+
+    const alreadyWatched = sc.watchedSkits.includes(skitId);
+    let goldAwarded = 0;
+    let bondXpAwarded = 0;
+    if (!alreadyWatched) {
+      sc.watchedSkits.push(skitId);
+      sc.skitChoices[skitId] = { choiceId: choice.id, fate: choice.fate, title: skit.title };
+      if (sc.fatePoints[choice.fate] !== undefined) sc.fatePoints[choice.fate] += 1;
+      goldAwarded = skit.rewardGold || 40;
+      state.gold = (state.gold || 0) + goldAwarded;
+      const StoryGuests = deps && deps.StoryGuests;
+      if (StoryGuests && typeof StoryGuests.awardGuestBattleXp === 'function' && state.storyGuests) {
+        const unlocked = Array.isArray(state.storyGuests.unlocked) ? state.storyGuests.unlocked : [];
+        for (const gId of skit.participants || []) {
+          if (unlocked.includes(gId)) {
+            StoryGuests.awardGuestBattleXp(state, gId, skit.rewardBondXp || 25);
+            bondXpAwarded += skit.rewardBondXp || 25;
+          }
+        }
+      }
+      appendTimelineEntry(state, skit.icon, 'Hearth Skit', `Shared "${skit.title}" by the Hearth`);
+    }
+    return {
+      ok: true,
+      alreadyWatched,
+      skit,
+      choice,
+      goldAwarded,
+      bondXpAwarded,
+      dominantFate: getDominantFatePath(sc),
+      rankInfo: getChronicleRank(sc),
     };
   }
 
@@ -967,6 +1777,7 @@
     if (ch.rewards && ch.rewards.title) {
       sc.activeTitle = ch.rewards.title;
     }
+    appendTimelineEntry(state, ch.icon, `Chapter ${ch.roman} Clear`, `Completed "${ch.title}" — Title: ${ch.rewards.title}`);
     const nextIdx = CHAPTERS.findIndex((c) => c.id === chapterId) + 1;
     let nextChapter = null;
     if (nextIdx > 0 && nextIdx < CHAPTERS.length) {
@@ -989,11 +1800,87 @@
     return BOSS_DIALOGUES[bossId] || null;
   }
 
+  function getStoryCompass(state, Schemas, WorldContinent) {
+    const snap = getStoryProgressionSnapshot(state, Schemas);
+    const ch = snap.currentChapter;
+    const ns = snap.nextStep;
+    const stage = ns.artifactId && WorldContinent && WorldContinent.STAGE_BY_ARTIFACT
+      ? WorldContinent.STAGE_BY_ARTIFACT[ns.artifactId]
+      : (ch.featuredArtifactId && WorldContinent && WorldContinent.STAGE_BY_ARTIFACT
+        ? WorldContinent.STAGE_BY_ARTIFACT[ch.featuredArtifactId]
+        : null);
+    const region = stage && WorldContinent && WorldContinent.REGION_BY_ID
+      ? WorldContinent.REGION_BY_ID[stage.regionId]
+      : null;
+    const bossDef = ch.featuredBossId && Schemas && Schemas.ENEMIES ? Schemas.ENEMIES[ch.featuredBossId] : null;
+    return {
+      chapterId: ch.id,
+      chapterRoman: ch.roman,
+      chapterTitle: ch.title,
+      act: ch.act,
+      kind: ns.kind,
+      label: ns.label,
+      artifactId: ns.artifactId || ch.featuredArtifactId || null,
+      skitId: ns.skitId || null,
+      regionName: region ? `${region.icon} ${region.name}` : "Fa'Diel Frontier",
+      stageId: stage ? stage.id : null,
+      featuredBossName: bossDef ? bossDef.name : null,
+    };
+  }
+
+  function buildSagaRoadmapSvg(state, Schemas) {
+    const snap = getStoryProgressionSnapshot(state, Schemas);
+    const W = 640;
+    const H = 122;
+    const padX = 48;
+    const stepX = (W - padX * 2) / (CHAPTERS.length - 1);
+    const cy = 54;
+    const lines = [];
+    for (let i = 0; i < snap.chapters.length - 1; i++) {
+      const a = snap.chapters[i];
+      const b = snap.chapters[i + 1];
+      const x1 = padX + i * stepX;
+      const x2 = padX + (i + 1) * stepX;
+      const active = a.claimed || b.unlocked;
+      lines.push(`<line x1="${x1}" y1="${cy}" x2="${x2}" y2="${cy}" stroke="${active ? '#d9a441' : '#d8ccb2'}" stroke-width="${active ? 4 : 2.5}" stroke-dasharray="${active ? '' : '5,4'}" />`);
+    }
+    const nodes = snap.chapters.map((ch, i) => {
+      const x = padX + i * stepX;
+      const isCur = ch.id === snap.currentChapter.id;
+      const fill = ch.claimed ? '#3a8f49' : ch.canClaim ? '#d97706' : ch.unlocked ? '#fff8df' : '#ece3ce';
+      const stroke = ch.claimed ? '#235e2e' : isCur ? '#c97a16' : '#b7a47e';
+      const textCol = ch.claimed || ch.canClaim ? '#ffffff' : '#3a2a16';
+      const ring = isCur
+        ? `<circle cx="${x}" cy="${cy}" r="24" fill="none" stroke="${ch.color}" stroke-width="2.5" stroke-dasharray="4,3" opacity="0.9" />`
+        : '';
+      return `${ring}<g data-roadmap-ch="${ch.id}" style="cursor:pointer;">
+        <circle cx="${x}" cy="${cy}" r="19" fill="${fill}" stroke="${stroke}" stroke-width="2.5" />
+        <text x="${x}" y="${cy + 5}" text-anchor="middle" font-size="14" fill="${textCol}">${ch.icon}</text>
+        <text x="${x}" y="${cy + 35}" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#4a351e">Ch.${ch.roman}</text>
+        <text x="${x}" y="${cy + 48}" text-anchor="middle" font-size="9" fill="#7a6242">${ch.claimed ? '★ Done' : ch.canClaim ? '✦ Claim' : ch.unlocked ? `${ch.pct}%` : '🔒'}</text>
+      </g>`;
+    }).join('');
+    const actLabels = [
+      { x: padX + stepX * 0.5, text: 'ACT I · DAWN' },
+      { x: padX + stepX * 2.5, text: 'ACT II · TIDES & JUMI' },
+      { x: padX + stepX * 4.5, text: 'ACT III · CONVERGENCE' },
+      { x: padX + stepX * 6,   text: 'EPILOGUE' },
+    ].map((a) => `<text x="${a.x}" y="18" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#7a5b2c" letter-spacing="0.6">${a.text}</text>`).join('');
+
+    return `<svg class="saga-roadmap-svg" viewBox="0 0 ${W} ${H}" width="100%" style="max-height:126px;background:linear-gradient(180deg,#fffaf0,#f6ead0);border:1.5px solid #d5bd8a;border-radius:10px;display:block;">
+      ${actLabels}
+      ${lines.join('')}
+      ${nodes}
+    </svg>`;
+  }
+
   function getStoryProgressionSnapshot(state, Schemas) {
     const sc = normalizeStoryChronicleState(state && state.storyChronicle);
     const unlockedSet = new Set(sc.unlockedChapters);
     const claimedSet = new Set(sc.claimedChapters);
     const watchedSet = new Set(sc.watchedCutscenes);
+    const climaxSet = new Set(sc.watchedClimaxScenes);
+    const watchedSkitSet = new Set(sc.watchedSkits);
     const metrics = _collectStateMetrics(state, Schemas);
 
     const chapters = CHAPTERS.map((ch, idx) => {
@@ -1003,6 +1890,7 @@
       const claimed = claimedSet.has(ch.id);
       const ev = evaluateChapterRequirements(ch, state, Schemas);
       const watched = watchedSet.has(ch.id);
+      const climaxWatched = climaxSet.has(ch.id);
       const choice = sc.choices[ch.id] || null;
       const canClaim = unlocked && ev.complete && !claimed;
       const needsCutscene = unlocked && !watched;
@@ -1011,6 +1899,7 @@
         unlocked,
         claimed,
         watched,
+        climaxWatched,
         choice,
         complete: ev.complete,
         pct: claimed ? 100 : ev.pct,
@@ -1019,6 +1908,20 @@
         needsCutscene,
       };
     });
+
+    const skits = CAMPFIRE_SKITS.map((sk) => {
+      const unlocked = isSkitUnlocked(sk, state, Schemas);
+      const watched = watchedSkitSet.has(sk.id);
+      return {
+        ...sk,
+        unlocked,
+        watched,
+        isNew: unlocked && !watched,
+        choice: sc.skitChoices[sk.id] || null,
+      };
+    });
+    const newSkitsCount = skits.filter((s) => s.isNew).length;
+    const watchedSkitsCount = skits.filter((s) => s.watched).length;
 
     const currentChapter = chapters.find((c) => c.unlocked && !c.claimed) || chapters[chapters.length - 1];
     const completedCount = chapters.filter((c) => c.claimed || c.complete).length;
@@ -1076,13 +1979,20 @@
       overallPct,
       pendingRewards,
       unwatchedScenes,
-      badgeCount: pendingRewards + unwatchedScenes,
+      skits,
+      newSkitsCount,
+      watchedSkitsCount,
+      totalSkits: CAMPFIRE_SKITS.length,
+      badgeCount: pendingRewards + unwatchedScenes + newSkitsCount,
       fatePoints: sc.fatePoints,
       dominantFate: bonuses.dominantFate,
+      rankInfo: bonuses.rankInfo,
       bonuses,
       activeTitle: sc.activeTitle,
       epilogueUnlocked: sc.epilogueUnlocked || claimedCount >= 6,
+      endingWatched: Boolean(sc.endingWatched),
       choicesLedger: Object.entries(sc.choices).map(([chId, c]) => ({ chapterId: chId, ...c })),
+      timeline: sc.chronicleTimeline.slice().reverse(),
       nextStep,
       bossLog,
       metrics,
@@ -1092,18 +2002,32 @@
   const api = {
     FATE_PATHS,
     FATE_IDS,
+    CHRONICLE_RANKS,
+    COMPANION_CAMEOS,
     CHAPTERS,
     CHAPTER_BY_ID,
+    CAMPFIRE_SKITS,
+    SKIT_BY_ID,
     BOSS_DIALOGUES,
     createInitialStoryChronicleState,
     normalizeStoryChronicleState,
+    appendTimelineEntry,
     getDominantFatePath,
+    getChronicleRank,
     getStoryChronicleBonuses,
     evaluateChapterRequirements,
+    isSkitUnlocked,
+    getCompanionCameo,
     syncStoryChronicle,
+    recordBossConfrontation,
     recordCutsceneChoice,
+    recordClimaxSceneWatched,
+    recordEndingWatched,
+    watchStorySkit,
     claimChapterMilestone,
     getBossDialogue,
+    getStoryCompass,
+    buildSagaRoadmapSvg,
     getStoryProgressionSnapshot,
   };
 

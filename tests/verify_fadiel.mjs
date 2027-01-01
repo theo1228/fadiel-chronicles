@@ -8873,11 +8873,11 @@ check(
     scState.storyChronicle.unlockedChapters.includes('ch2_rose_anvil') &&
     scState.storyChronicle.currentChapterId === 'ch2_rose_anvil' &&
     scState.storyChronicle.activeTitle === 'Parchment Awakener' &&
-    afterStats.storyChronicleBonusHp === 8 &&
-    afterStats.storyChronicleBonusAtk === 1 &&
-    afterStats.totalAtk === beforeStats.totalAtk + 1;
+    afterStats.storyChronicleBonusHp === Math.round(scState.hero.maxHp * 0.10) + 8 + 6 &&
+    afterStats.storyChronicleBonusAtk === 2 &&
+    afterStats.totalAtk === beforeStats.totalAtk + 2;
 
-  // Verify Chapter Max HP blessing applies inside Combat25D!
+  // Verify Chapter Max HP blessing & Dawnkeeper +10% Max HP Fate Perk apply inside Combat25D!
   const scCombat = new Combat25D({
     encounterId: 'whispering_woods_glade',
     heroStats: afterStats,
@@ -8892,39 +8892,87 @@ check(
     corral: scState.corral,
     golem: scState.golem,
   });
-  const combatHpBlessingOk = scCombat.player.maxHp === baseCombat.player.maxHp + 8;
+  // Before claim: Dawnkeeper already had 2 pts (+10% HP = +10 HP). After claim: Ch.1 (+8 HP) + Chronicle Rank 2 (+6 HP) = +14 HP delta!
+  const expectedHpDelta = afterStats.storyChronicleBonusHp - beforeStats.storyChronicleBonusHp;
+  const combatHpBlessingOk = expectedHpDelta >= 8 && scCombat.player.maxHp === baseCombat.player.maxHp + expectedHpDelta;
 
-  // Verify Save Schema v7 round-trip preserves storyChronicle choices, fatePoints, claimedChapters & title
+  // Test Hearth Skit unlocking, watching (+gold, +Fate, +Guest Bond XP), idempotency, Companion Cameos, Boss Confrontation, Climax & Ending, SVG Roadmap & Story Compass!
+  scState.storyGuests.unlocked.push('sir_kettleton');
+  scState.storyGuests.activeGuestId = 'sir_kettleton';
+  const kettleXpBefore = (scState.storyGuests.bondXp && scState.storyGuests.bondXp.sir_kettleton) || 0;
+  const goldBeforeSkit = scState.gold;
+  const skitRes = LandMake.watchStorySkit(scState, 'skit_first_kettle', 'toast_warmth');
+  const skitReplay = LandMake.watchStorySkit(scState, 'skit_first_kettle', 'toast_adventure');
+  const lockedSkitRes = LandMake.watchStorySkit(scState, 'skit_everblooming_feast', 'feast_dawn');
+  const skitOk = skitRes.ok && !skitRes.alreadyWatched &&
+    skitReplay.ok && skitReplay.alreadyWatched &&
+    !lockedSkitRes.ok &&
+    scState.gold === goldBeforeSkit + 35 &&
+    scState.storyChronicle.fatePoints.dawnkeeper === 3 &&
+    ((scState.storyGuests.bondXp && scState.storyGuests.bondXp.sir_kettleton) || 0) >= kettleXpBefore + 25;
+
+  const cameoBeat = SC.getCompanionCameo('ch2_rose_anvil', 'sir_kettleton');
+  const confRes = LandMake.recordBossConfrontation(scState, 'flame_abbot_ignis');
+  const climaxOk = LandMake.recordClimaxSceneWatched(scState, 'ch1_first_dawn');
+  const endingOk = LandMake.recordEndingWatched(scState);
+  const roadmapSvg = LandMake.buildSagaRoadmapSvg(scState);
+  const compass = LandMake.getStoryCompass(scState);
+
+  // Test Wildheart Fate Path % ATK & Boss DMG multiplier in getEffectiveHeroStats
+  const wildState = LandMake.createInitialGameState();
+  const baseWildStats = LandMake.getEffectiveHeroStats(wildState);
+  LandMake.recordStoryChoice(wildState, 'ch1_first_dawn', 'ch1_courage');
+  const activeWildStats = LandMake.getEffectiveHeroStats(wildState);
+  const fateStatPerkOk = activeWildStats.totalAtk > baseWildStats.totalAtk && activeWildStats.storyChronicleBossDmgPct === 6;
+
+  // Verify Save Schema v7 round-trip preserves all V2 storyChronicle fields
   const scSer = LandMake.serializeGameState(scState);
   const scDeser = LandMake.deserializeGameState(scSer, { silent: true });
   const scSaveOk = scDeser.ok &&
     scDeser.state.storyChronicle.claimedChapters.includes('ch1_first_dawn') &&
     scDeser.state.storyChronicle.unlockedChapters.includes('ch2_rose_anvil') &&
-    scDeser.state.storyChronicle.fatePoints.dawnkeeper === 2 &&
+    scDeser.state.storyChronicle.fatePoints.dawnkeeper === 3 &&
     scDeser.state.storyChronicle.choices.ch1_first_dawn.choiceId === 'ch1_mercy' &&
+    scDeser.state.storyChronicle.watchedSkits.includes('skit_first_kettle') &&
+    scDeser.state.storyChronicle.watchedClimaxScenes.includes('ch1_first_dawn') &&
+    scDeser.state.storyChronicle.confrontedBosses.includes('flame_abbot_ignis') &&
+    scDeser.state.storyChronicle.endingWatched === true &&
+    scDeser.state.storyChronicle.chronicleTimeline.length >= 3 &&
     scDeser.state.storyChronicle.activeTitle === 'Parchment Awakener';
 
   // Verify snapshot guidance transitions cleanly after watching Ch.1 & advancing to Ch.2
   const snapAfter = LandMake.getStoryProgressionSnapshot(scState);
   const snapOk = snap0.chapters.length === 7 &&
+    snap0.totalSkits === 16 &&
     snap0.nextStep.kind === 'cutscene' &&
     snapAfter.currentChapter.id === 'ch2_rose_anvil' &&
     snapAfter.claimedCount === 1 &&
+    snapAfter.watchedSkitsCount === 1 &&
     snapAfter.bossLog.length === 20 &&
+    snapAfter.rankInfo.rank >= 2 &&
     snapAfter.nextStep.kind === 'cutscene';
 
   check(
     Boolean(SC) &&
       SC.CHAPTERS.length === 7 &&
+      SC.CAMPFIRE_SKITS.length === 16 &&
+      SC.CHRONICLE_RANKS.length === 6 &&
       SC.FATE_IDS.length === 4 &&
       all20BossDlgs &&
       choiceIdempotent &&
       syncRes.newlyReadyChapters.some((c) => c.id === 'ch1_first_dawn') &&
       ch1ClaimOk &&
       combatHpBlessingOk &&
+      skitOk &&
+      Boolean(cameoBeat && cameoBeat.text) &&
+      confRes.ok && confRes.firstTime &&
+      climaxOk && endingOk &&
+      roadmapSvg.includes('saga-roadmap-svg') && roadmapSvg.includes('ch7_true_epilogue') &&
+      Boolean(compass && compass.chapterId === 'ch2_rose_anvil' && compass.regionName) &&
+      fateStatPerkOk &&
       scSaveOk &&
       snapOk,
-    'story_chronicle_7_chapters_4_fates_20_boss_dialogues_cutscenes_stat_blessings_and_save_v7_roundtrip'
+    'story_chronicle_v2_7_chapters_16_skits_8_cameos_4_fates_endings_6_ranks_20_bosses_roadmap_compass_and_save_v7_roundtrip'
   );
 }
 

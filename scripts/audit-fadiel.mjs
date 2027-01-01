@@ -1606,7 +1606,7 @@ assertCheck(
   `Colossal 2.5D Interconnected Grand World parity (16 Regions, ${wcStages.length} Open-Field 6400×3840 Stages, 36/36 Artifacts, 16 Outposts, 16 Obelisks, 24 Vistas, 8 Waygates, 11×11 Minimap & Zoomable World Atlas)`
 );
 
-// 62. 7-Chapter Main Storyline, Interactive Cutscenes, 4 Branching Fate Paths & 20/20 Boss Confrontations Parity Gate
+// 62. 7-Chapter Main Storyline, Interactive Opening & Finale Cutscenes, 16 Hearth Skits, 8 Companion Cameos, 4 Fate Paths & Endings, 20/20 Boss Confrontations, SVG Saga Roadmap & Smart Compass Parity Gate
 const scAllBossIds = Object.entries(Schemas.ENEMIES || {})
   .filter(([, e]) => e && e.isBoss)
   .map(([id]) => id);
@@ -1616,43 +1616,78 @@ const scMissingBossDlgs = StoryChronicle
       return !(d && d.preBattle && d.heroRetort && d.phase2Line && d.defeatLine);
     })
   : ['StoryChronicle missing'];
-const scMissingPortraits = StoryChronicle
-  ? StoryChronicle.CHAPTERS.flatMap((ch) =>
-      ((ch.cutscene && ch.cutscene.beats) || [])
-        .map((b) => b.portraitSrc)
-        .filter((p) => !p || !fs.existsSync(path.join(fadielRoot, p)))
-    )
+const scMissingAssets = StoryChronicle
+  ? [
+      ...StoryChronicle.CHAPTERS.flatMap((ch) => [
+        ch.bgImage,
+        ch.cutscene && ch.cutscene.bgImage,
+        ch.climaxCutscene && ch.climaxCutscene.bgImage,
+        ...((ch.cutscene && ch.cutscene.beats) || []).map((b) => b.portraitSrc),
+        ...((ch.climaxCutscene && ch.climaxCutscene.beats) || []).map((b) => b.portraitSrc),
+      ]),
+      ...StoryChronicle.CAMPFIRE_SKITS.flatMap((sk) => [
+        sk.bgImage,
+        ...(sk.beats || []).map((b) => b.portraitSrc),
+      ]),
+      ...Object.values(StoryChronicle.FATE_PATHS).flatMap((fp) => [
+        fp.endingBg,
+        ...(fp.endingScenes || []).flatMap((s) => [s.portraitSrc, s.bgImage]),
+      ]),
+      ...Object.values(StoryChronicle.COMPANION_CAMEOS || {}).map((c) => c.portraitSrc),
+    ].filter((p) => !p || !fs.existsSync(path.join(fadielRoot, p)))
   : ['StoryChronicle missing'];
+const scSkitsValid = Boolean(StoryChronicle) &&
+  Array.isArray(StoryChronicle.CAMPFIRE_SKITS) &&
+  StoryChronicle.CAMPFIRE_SKITS.length === 16 &&
+  StoryChronicle.CAMPFIRE_SKITS.every((sk) =>
+    Array.isArray(sk.beats) && sk.beats.length >= 2 &&
+    Array.isArray(sk.choices) && sk.choices.length >= 2 &&
+    (sk.participants || []).every((gid) => Boolean(StoryGuests && StoryGuests.STORY_GUESTS && StoryGuests.STORY_GUESTS[gid]))
+  );
+const scCameosValid = Boolean(StoryChronicle && StoryChronicle.COMPANION_CAMEOS && StoryGuests && StoryGuests.STORY_GUESTS) &&
+  Object.keys(StoryGuests.STORY_GUESTS).every((gid) => Boolean(StoryChronicle.COMPANION_CAMEOS[gid]));
 const scChaptersValid = Boolean(StoryChronicle) &&
   Array.isArray(StoryChronicle.CHAPTERS) &&
   StoryChronicle.CHAPTERS.length === 7 &&
   Array.isArray(StoryChronicle.FATE_IDS) &&
   StoryChronicle.FATE_IDS.length === 4 &&
+  Array.isArray(StoryChronicle.CHRONICLE_RANKS) &&
+  StoryChronicle.CHRONICLE_RANKS.length === 6 &&
   StoryChronicle.CHAPTERS.every((ch) =>
     Boolean(Schemas.ARTIFACTS && Schemas.ARTIFACTS[ch.featuredArtifactId]) &&
     Boolean(Schemas.ENEMIES && Schemas.ENEMIES[ch.featuredBossId]) &&
     Boolean(Schemas.MATERIALS && Schemas.MATERIALS[ch.rewards && ch.rewards.material]) &&
     ch.cutscene && Array.isArray(ch.cutscene.beats) && ch.cutscene.beats.length >= 2 &&
-    Array.isArray(ch.cutscene.choices) && ch.cutscene.choices.length >= 3
+    Array.isArray(ch.cutscene.choices) && ch.cutscene.choices.length >= 3 &&
+    ch.climaxCutscene && Array.isArray(ch.climaxCutscene.beats) && ch.climaxCutscene.beats.length >= 1
   );
 assertCheck(
   scChaptersValid &&
+    scSkitsValid &&
+    scCameosValid &&
     scAllBossIds.length === 20 &&
     scMissingBossDlgs.length === 0 &&
-    scMissingPortraits.length === 0 &&
+    scMissingAssets.length === 0 &&
+    typeof StoryChronicle.buildSagaRoadmapSvg === 'function' &&
+    typeof StoryChronicle.getStoryCompass === 'function' &&
+    typeof StoryChronicle.watchStorySkit === 'function' &&
     saveSchemaSrc.includes('storyChronicle') &&
     indexHtml.includes('id="story-chronicle-modal"') &&
     indexHtml.includes('id="btn-pause-chronicle"') &&
     mainJsSrc.includes('openStoryChronicleModal') &&
     mainJsSrc.includes('playStoryCutscene') &&
+    mainJsSrc.includes('playChapterClimaxCutscene') &&
+    mainJsSrc.includes('playHearthSkit') &&
+    mainJsSrc.includes('playTrueEndingFinale') &&
     gamepadUiSrc.includes('story-chronicle-modal') &&
     combatJsSrc.includes('storyChronicleBonusHp') &&
+    combatJsSrc.includes('storyChronicleBossDmgPct') &&
     combatJsSrc.includes('bossDlg.phase2Line'),
-  '7-Chapter Main Storyline & Guided Progression parity (7 Chapters, 4 Fate Paths & Endings, Interactive Cutscenes, 20/20 Boss Dialogues, Save v7, Combat & Gamepad)',
+  '7-Chapter Main Storyline & Guided Progression V2 parity (7 Chapters + Finale Scenes, 16 Hearth Skits, 8 Cameos, 4 Fate Paths & Endings, 6 Ranks, 20/20 Boss Dialogues, SVG Roadmap, Compass & Save v7)',
   scMissingBossDlgs.length
     ? `missing boss dialogues: ${scMissingBossDlgs.join(', ')}`
-    : scMissingPortraits.length
-      ? `missing cutscene portraits: ${scMissingPortraits.join(', ')}`
+    : scMissingAssets.length
+      ? `missing story assets: ${Array.from(new Set(scMissingAssets)).join(', ')}`
       : ''
 );
 
