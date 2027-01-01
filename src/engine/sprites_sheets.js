@@ -490,11 +490,204 @@
         vg.addColorStop(1, 'rgba(42, 14, 72, 0.24)');
         cctx.fillStyle = vg;
         cctx.fillRect(0, 0, meta.fw, meta.fh);
+      } else if (overlayMode === 'rim_ice') {
+        // Glacial aqua-white upper rim + deep sapphire bounce for Snowfields, Beach & Water biomes!
+        cctx.globalCompositeOperation = 'source-atop';
+        const ig = cctx.createLinearGradient(0, 0, meta.fw * 0.85, meta.fh);
+        ig.addColorStop(0, 'rgba(210, 250, 255, 0.26)');
+        ig.addColorStop(0.48, 'rgba(114, 239, 221, 0.05)');
+        ig.addColorStop(1, 'rgba(22, 48, 86, 0.18)');
+        cctx.fillStyle = ig;
+        cctx.fillRect(0, 0, meta.fw, meta.fh);
+      } else if (overlayMode === 'rim_fire') {
+        // Blazing sunlit amber rim + warm volcanic magma under-bounce for Crater, Desert & Mines!
+        cctx.globalCompositeOperation = 'source-atop';
+        const fg = cctx.createLinearGradient(0, 0, meta.fw * 0.8, meta.fh);
+        fg.addColorStop(0, 'rgba(255, 232, 156, 0.26)');
+        fg.addColorStop(0.52, 'rgba(255, 134, 62, 0.07)');
+        fg.addColorStop(1, 'rgba(138, 36, 18, 0.20)');
+        cctx.fillStyle = fg;
+        cctx.fillRect(0, 0, meta.fw, meta.fh);
+      } else if (overlayMode === 'rim_void') {
+        // Moonlit lavender-silver rim + twilight indigo bounce for Ruins, Marsh & Underworld!
+        cctx.globalCompositeOperation = 'source-atop';
+        const ug = cctx.createLinearGradient(0, 0, meta.fw * 0.85, meta.fh);
+        ug.addColorStop(0, 'rgba(216, 188, 255, 0.26)');
+        ug.addColorStop(0.50, 'rgba(118, 88, 182, 0.06)');
+        ug.addColorStop(1, 'rgba(24, 14, 48, 0.22)');
+        cctx.fillStyle = ug;
+        cctx.fillRect(0, 0, meta.fw, meta.fh);
+      } else if (overlayMode === 'rim_forest') {
+        // Sun-dappled emerald-gold canopy rim + mossy forest floor bounce!
+        cctx.globalCompositeOperation = 'source-atop';
+        const ng = cctx.createLinearGradient(0, 0, meta.fw * 0.8, meta.fh);
+        ng.addColorStop(0, 'rgba(248, 255, 200, 0.24)');
+        ng.addColorStop(0.50, 'rgba(105, 219, 124, 0.06)');
+        ng.addColorStop(1, 'rgba(26, 56, 32, 0.16)');
+        cctx.fillStyle = ng;
+        cctx.fillRect(0, 0, meta.fw, meta.fh);
+      } else if (overlayMode === 'rim_celestial') {
+        // Luminous ivory-gold sanctuary rim + cyan prism bounce for Observatory, Jumi & Sanctuary!
+        cctx.globalCompositeOperation = 'source-atop';
+        const cg = cctx.createLinearGradient(0, 0, meta.fw * 0.85, meta.fh);
+        cg.addColorStop(0, 'rgba(255, 250, 210, 0.28)');
+        cg.addColorStop(0.50, 'rgba(114, 239, 221, 0.08)');
+        cg.addColorStop(1, 'rgba(48, 42, 92, 0.15)');
+        cctx.fillStyle = cg;
+        cctx.fillRect(0, 0, meta.fw, meta.fh);
       }
     }
     cached = { src: cv, sx: 0, sy: 0, sw: meta.fw, sh: meta.fh };
     _bakedCache.set(key, cached);
     return cached;
+  }
+
+  /**
+   * Biome-Adaptive Dual-Directional Rim-Lighting & Planar Mirror Reflection Profile!
+   * Grounds every character, ally, enemy & boss into the exact light temperature of the active stage.
+   */
+  const BIOME_LIGHTING = {
+    snow:        { rim: 'rim_ice',       bounce: '#a5f3fc', reflective: true,  reflAlpha: 0.26 },
+    beach:       { rim: 'rim_ice',       bounce: '#72efdd', reflective: true,  reflAlpha: 0.28 },
+    water:       { rim: 'rim_ice',       bounce: '#72efdd', reflective: true,  reflAlpha: 0.28 },
+    mines:       { rim: 'rim_fire',      bounce: '#ff922b', reflective: false, reflAlpha: 0 },
+    desert:      { rim: 'rim_fire',      bounce: '#ffd43b', reflective: false, reflAlpha: 0 },
+    fire:        { rim: 'rim_fire',      bounce: '#ff6b35', reflective: false, reflAlpha: 0 },
+    underworld:  { rim: 'rim_void',      bounce: '#c77dff', reflective: false, reflAlpha: 0 },
+    dark:        { rim: 'rim_void',      bounce: '#c77dff', reflective: false, reflAlpha: 0 },
+    forest:      { rim: 'rim_forest',    bounce: '#8ce99a', reflective: false, reflAlpha: 0 },
+    earth:       { rim: 'rim_forest',    bounce: '#8ce99a', reflective: false, reflAlpha: 0 },
+    observatory: { rim: 'rim_celestial', bounce: '#72efdd', reflective: true,  reflAlpha: 0.24 },
+    sanctuary:   { rim: 'rim_celestial', bounce: '#ffe066', reflective: true,  reflAlpha: 0.24 },
+    light:       { rim: 'rim_celestial', bounce: '#ffe066', reflective: true,  reflAlpha: 0.22 },
+    clockwork:   { rim: 'rim_gold',      bounce: '#f59f00', reflective: false, reflAlpha: 0 },
+    default:     { rim: 'rim_gold',      bounce: '#ffe066', reflective: false, reflAlpha: 0 },
+  };
+
+  function getBiomeLightingProfile(combat) {
+    if (!combat || !combat.artifact) return BIOME_LIGHTING.default;
+    const artId = combat.artifact.id;
+    const ba = root.LOM && root.LOM.BiomeAudio;
+    if (ba && ba.LAND_BIOME_MAP && ba.LAND_BIOME_MAP[artId] && typeof ba.getBiomeAtmosphere === 'function') {
+      const spec = ba.getBiomeAtmosphere(artId);
+      if (spec && spec.biome && BIOME_LIGHTING[spec.biome]) return BIOME_LIGHTING[spec.biome];
+    }
+    const el = combat.artifact.primaryElement;
+    if (el && BIOME_LIGHTING[el]) return BIOME_LIGHTING[el];
+    return BIOME_LIGHTING.default;
+  }
+
+  /**
+   * 8-Slice Water/Crystal Planar Floor Reflection beneath actors on reflective stages
+   * (Lake Kilma, Madora Beach, Polpota Harbor, Sunken Spire, Fieg Snowfields, Lumina/Mana Sanctuary, Observatory)!
+   */
+  function drawActorFloorReflection(ctx, baked, drawW, drawH, t, elev, baseAlpha) {
+    if (!baked) return;
+    const yFade = Math.max(0, 1 - (elev || 0) / 110);
+    if (yFade <= 0.05) return;
+    const { src, sx, sy, sw, sh } = baked;
+    const slices = 8;
+    const sliceS = sh / slices;
+    const reflH = drawH * 0.44;
+    const sliceD = reflH / slices;
+    ctx.save();
+    ctx.translate(0, 6 + (elev || 0) * 0.45);
+    ctx.scale(1, -1);
+    for (let i = 0; i < slices; i++) {
+      const frac = i / slices; // 0 near feet, 1 far bottom
+      const waveX = Math.sin((t || 0) * 4.8 + frac * 6.5) * (1.2 + frac * 3.8);
+      ctx.globalAlpha = (baseAlpha || 0.24) * yFade * (1 - frac * 0.85);
+      // Inverted: slice from bottom of sprite (sh - (i+1)*sliceS) downward
+      const sy0 = sy + sh - (i + 1) * sliceS;
+      ctx.drawImage(src, sx, sy0, sw, sliceS, -drawW / 2 + waveX, -i * sliceD - sliceD, drawW, sliceD + 0.6);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * True 3D-Depth Volumetric Orbital Ring (Back Hemisphere drawn BEHIND sprite, Front Hemisphere drawn IN FRONT!).
+   * Gives bosses, overdriven heroes & evolved pets genuine 3D wrap-around depth with Z perspective scaling!
+   */
+  function drawVolumetricOrbit(ctx, hemisphere, cy, rx, ry, tilt, count, phase, color, orbR, drawRing) {
+    ctx.save();
+    ctx.translate(0, cy);
+    ctx.rotate(tilt || 0);
+    if (drawRing) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = hemisphere === 'front' ? 2.4 : 1.7;
+      ctx.globalAlpha = hemisphere === 'front' ? 0.68 : 0.34;
+      ctx.beginPath();
+      if (hemisphere === 'back') ctx.ellipse(0, 0, rx, ry, 0, Math.PI, Math.PI * 2);
+      else ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI);
+      ctx.stroke();
+    }
+    for (let i = 0; i < count; i++) {
+      const a = phase + (i * Math.PI * 2) / count;
+      const sinA = Math.sin(a);
+      const isFront = sinA >= 0;
+      if ((hemisphere === 'front') !== isFront) continue;
+      const ox = Math.cos(a) * rx;
+      const oy = sinA * ry;
+      const zScale = 0.72 + (sinA + 1) * 0.26;
+      const rr = (orbR || 3.6) * zScale;
+      ctx.globalAlpha = isFront ? 0.92 : 0.48;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(ox, oy, rr, 0, Math.PI * 2);
+      ctx.fill();
+      if (isFront) {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ox - rr * 0.25, oy - rr * 0.25, rr * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Visible Hero Armor Set Mantle & Tier-3/4 Class Wings Aura directly on the 2.5D Hero Model! */
+  function drawHeroEquipmentAuras(ctx, hemisphere, clsHud, armHud, t) {
+    // 1. Tier 3/4 Light or Dark Hero Class Wings (drawn behind Hero!)
+    if (hemisphere === 'back' && clsHud && clsHud.tier >= 3) {
+      const isDark = clsHud.alignment === 'dark';
+      const wCol = clsHud.color || (isDark ? '#c77dff' : '#ffe066');
+      const flap = Math.sin(t * 6.2) * 0.16;
+      ctx.save();
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 8, -58);
+        ctx.scale(side, 1);
+        ctx.rotate(-0.32 + flap);
+        const wg = ctx.createLinearGradient(0, 0, 34, -22);
+        wg.addColorStop(0, isDark ? 'rgba(157, 78, 221, 0.78)' : 'rgba(255, 248, 196, 0.85)');
+        wg.addColorStop(0.6, wCol);
+        wg.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = wg;
+        ctx.globalAlpha = clsHud.tier >= 4 ? 0.82 : 0.60;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(22, -26, 42, -16);
+        ctx.quadraticCurveTo(24, -4, 34, 8);
+        ctx.quadraticCurveTo(14, 4, 0, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    // 2. Equipped Armor Set 3D-Depth Orbiting Mantle Motes/Runes (Front & Back!)
+    if (armHud && armHud.activeSetId) {
+      const setColMap = {
+        verdant_mail:   '#69db7c',
+        ember_plate:    '#ff6b35',
+        frost_mantle:   '#a5f3fc',
+        jumi_aegis:     '#72efdd',
+        celestial_robe: '#ffe066',
+        eclipse_shroud: '#c77dff',
+      };
+      const aCol = setColMap[armHud.activeSetId] || armHud.color || '#72efdd';
+      drawVolumetricOrbit(ctx, hemisphere, -52, 34, 10, -0.14, 3, t * 2.5, aCol, 3.2, false);
+    }
   }
 
   /**
@@ -1439,6 +1632,8 @@
     const elMeta = elId && root.LOM && root.LOM.Schemas && root.LOM.Schemas.ELEMENT_META && root.LOM.Schemas.ELEMENT_META[elId];
     const elColor = (elMeta && elMeta.color) || null;
     const clsHud = combat && combat.getHeroClassHudSnapshot ? combat.getHeroClassHudSnapshot() : null;
+    const armHud = combat && combat.getArmorSmithyHudSnapshot ? combat.getArmorSmithyHudSnapshot() : null;
+    const biomeLight = getBiomeLightingProfile(combat);
 
     const wepFrame = hasWepSheet ? selectHeroWeaponSheetFrame(p, wcId) : null;
     const outfitFrame = !wepFrame ? selectHeroOutfitSheetFrame(p, outfitId, wcId) : null;
@@ -1465,7 +1660,7 @@
     const lowHpHero = p.maxHp > 0 && (p.hp / p.maxHp) < 0.30;
     const overlayMode = p.state === 'hurt'
       ? 'hit'
-      : (p.state === 'guard' || p.state === 'counter_stance')
+      : ((p.parryFlashTimer || 0) > 0 || p.state === 'guard' || p.state === 'counter_stance')
         ? 'guard_aegis'
         : (p.overdriveTimer > 0 || (p.chargeTime || 0) >= 0.45)
           ? 'overdrive_prism'
@@ -1473,7 +1668,7 @@
             ? 'shadow_cloak'
             : (lowHpHero && Math.sin(t * 9) > 0.35)
               ? 'burn_ember'
-              : 'rim_gold';
+              : biomeLight.rim;
     const baked = getBakedFrame(sheetKey, col, row, variantFilter, overlayMode);
     if (!baked) return false;
 
@@ -1486,25 +1681,35 @@
     const turnPct = Math.max(0, Math.min(1, (p.turnSquash || 0) / 0.095));
     const turnScaleX = turnPct > 0 ? 1 - Math.sin(turnPct * Math.PI) * 0.42 : 1;
     const followPct = Math.max(0, Math.min(1, p.attackFollowThrough || 0));
+    const landWave = Math.max(0, Math.min(1, (p.landSquash || 0) / 0.18));
     const velLean = Math.max(-7, Math.min(7, (p.velLean || 0) * (p.facing || 1)));
     const victoryHop = p.state === 'victory' ? -Math.abs(Math.sin(t * 6.5)) * 7.5 : 0;
 
-    // 24-Slice Ultra-Fluid Spine-Deformation parameters (+ velocity-inertia lean, combat-alert & scissor stride on 4-pose outfits!)
+    // 24-Slice Ultra-Fluid Spine-Deformation parameters (+ landing compression wave, velocity-inertia lean & scissor stride!)
     const rig = {
       slices: 24,
       leanTop: velLean + (moving ? (3.5 + stride * 3.0) * mBlend : alertLvl * 1.8) + (p.state === 'dash' ? 8.5 : p.state === 'hurt' ? -7.2 : p.state === 'attack' ? 5.2 : followPct * 3.4),
       hipSway: moving ? Math.sin((p.animPhase || 0) - 0.4) * 2.8 * mBlend : breath * (0.65 + alertLvl * 0.35),
-      breathScale: moving ? Math.abs(stride) * 0.035 : breath * (0.040 + alertLvl * 0.012 + (lowHpHero ? 0.018 : 0)),
+      breathScale: (landWave > 0 ? Math.sin(landWave * Math.PI) * 0.11 : 0) + (moving ? Math.abs(stride) * 0.035 : breath * (0.040 + alertLvl * 0.012 + (lowHpHero ? 0.018 : 0))),
       headLag: moving ? Math.sin((p.animPhase || 0) - 1.1) * 2.8 * mBlend : (p.state === 'hurt' ? -4.5 : -followPct * 2.4),
-      bobScale: moving ? -Math.abs(stride) * 2.4 : breath * 1.5 + alertLvl * 1.4,
+      bobScale: (landWave > 0 ? Math.sin(landWave * Math.PI) * 7.5 : 0) + (moving ? -Math.abs(stride) * 2.4 : breath * 1.5 + alertLvl * 1.4),
       strideLegs: Boolean(outfitFrame && moving),
       stride,
       speedFactor: 0.85,
     };
 
     ctx.save();
+    // Planar Water/Crystal Floor Reflection on reflective stages!
+    if (biomeLight.reflective) {
+      drawActorFloorReflection(ctx, baked, drawSize, drawSize, t, p.y || 0, biomeLight.reflAlpha);
+    }
     if (victoryHop !== 0) ctx.translate(0, victoryHop);
     if (turnScaleX !== 1) ctx.scale(turnScaleX, 1 + (1 - turnScaleX) * 0.16);
+    // Back-Hemisphere Hero Class Wings & Armor Mantle 3D Orbit + Overdrive 3D Ring!
+    drawHeroEquipmentAuras(ctx, 'back', clsHud, armHud, t);
+    if (p.overdriveTimer > 0) {
+      drawVolumetricOrbit(ctx, 'back', -50, 42, 14, 0.18, 4, t * 4.2, '#72efdd', 4.0, true);
+    }
 
     // Victory Celebration Sparkling Golden Starlight Confetti!
     if (p.state === 'victory') {
@@ -1607,11 +1812,56 @@
       ctx.transform(1, 0, shear, 1, 0, 0);
     }
 
+    // 3-Ghost Motion-Arc Fan behind Hero Heavy Slams, Combo-3 Finishers & Special Overdrive!
+    if ((p.state === 'heavy' || p.state === 'special' || p.comboStep === 3) && sv) {
+      const fanGhost = getBakedFrame(sheetKey, col, row, variantFilter, p.overdriveTimer > 0 ? 'ghost_prism' : 'ghost_gold');
+      if (fanGhost) {
+        for (let fi = 3; fi >= 1; fi--) {
+          ctx.save();
+          ctx.globalAlpha = 0.15 * (4 - fi);
+          ctx.translate(-fi * 12, 0);
+          ctx.drawImage(fanGhost.src, fanGhost.sx, fanGhost.sy, fanGhost.sw, fanGhost.sh, -drawSize / 2, -drawSize + 5, drawSize, drawSize);
+          ctx.restore();
+        }
+      }
+    }
+
     // 24-Slice Ultra-Fluid Hand-Painted Hero (with Scissor-Stride leg articulation on 4-pose Endgame Outfits!)
     if (rig.strideLegs) {
       drawScissorStrideMesh(ctx, baked, drawSize, drawSize, rig, rig.stride, rig.speedFactor);
     } else {
       drawSmoothSpineMesh(ctx, baked, drawSize, drawSize, rig);
+    }
+
+    // Front-Hemisphere Armor Mantle 3D Orbit & Overdrive 3D Ring (wraps in front of Hero!)
+    drawHeroEquipmentAuras(ctx, 'front', clsHud, armHud, t);
+    if (p.overdriveTimer > 0) {
+      drawVolumetricOrbit(ctx, 'front', -50, 42, 14, 0.18, 4, t * 4.2, '#ffe066', 4.0, true);
+    }
+
+    // Perfect Parry / Deflect Expanding Double-Hex Starburst Flash!
+    if ((p.parryFlashTimer || 0) > 0) {
+      const pp = Math.max(0, Math.min(1, p.parryFlashTimer / 0.34));
+      const prog = 1 - pp;
+      ctx.save();
+      ctx.translate(28, -48);
+      ctx.globalAlpha = pp * 0.94;
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 4.2 * pp + 1.0;
+      const hr = 18 + prog * 36;
+      ctx.beginPath();
+      for (let hi = 0; hi < 6; hi++) {
+        const ha = (hi / 6) * Math.PI * 2 + prog * 0.6;
+        if (hi === 0) ctx.moveTo(Math.cos(ha) * hr, Math.sin(ha) * hr);
+        else ctx.lineTo(Math.cos(ha) * hr, Math.sin(ha) * hr);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.strokeStyle = '#72efdd';
+      ctx.lineWidth = 2.4 * pp;
+      ctx.beginPath(); ctx.arc(0, 0, hr * 1.25, 0, Math.PI * 2); ctx.stroke();
+      drawAnimeGlint(ctx, 0, 0, 28 * pp + 4, '#ffe066', prog * 4);
+      ctx.restore();
     }
 
     // Periodic Sunlit Blade/Armor Specular Sheen Sweep!
@@ -1744,14 +1994,15 @@
     const t = (combat && combat.time) || 0;
     const useHd = Boolean(getSheetImage('sheet_p2_lumi_hd'));
     const sheetKey = useHd ? 'sheet_p2_lumi_hd' : 'sheet_p2_lumi';
+    const biomeLight = getBiomeLightingProfile(combat);
     let [col, row] = selectPlayer2Frame(p2, t);
     if (!useHd) {
       if (row >= 1) { col = (p2.slashVisual || p2.state === 'attack' || p2.state === 'heavy') ? 3 : 2; row = 0; }
       else if (col > 2) col = 2;
     }
-    const baked = getBakedFrame(sheetKey, col, row, '', 'rim_gold');
+    const baked = getBakedFrame(sheetKey, col, row, '', biomeLight.rim);
     if (!baked) return false;
-    const bakedIdle = useHd ? getBakedFrame(sheetKey, 0, 0, '', 'rim_gold') : null;
+    const bakedIdle = useHd ? getBakedFrame(sheetKey, 0, 0, '', biomeLight.rim) : null;
     const moving = p2.state === 'move';
     const attacking = Boolean(p2.slashVisual || p2.state === 'attack' || p2.state === 'heavy');
     const stride = moving ? Math.sin(p2.animPhase || 0) : 0;
@@ -1760,8 +2011,28 @@
     const turnScaleX = turnPct > 0 ? 1 - Math.sin(turnPct * Math.PI) * 0.42 : 1;
 
     ctx.save();
+    if (biomeLight.reflective) {
+      drawActorFloorReflection(ctx, baked, 114, 114, t, p2.y || 0, biomeLight.reflAlpha);
+    }
     if (turnScaleX !== 1) ctx.scale(turnScaleX, 1 + (1 - turnScaleX) * 0.14);
     drawActorGroundAura(ctx, '#74c0fc', 38, 12, 0.22);
+
+    // P2 Lumi Painted Motion-Echo Ghosts during Dashes & Attacks!
+    if (p2.state === 'dash' || attacking) {
+      const lGhost = getBakedFrame(sheetKey, col, row, '', 'ghost_prism');
+      if (lGhost) {
+        for (let gi = 2; gi >= 1; gi--) {
+          ctx.save();
+          ctx.globalAlpha = 0.18 * (3 - gi);
+          ctx.translate(-gi * 12, 0);
+          ctx.drawImage(lGhost.src, lGhost.sx, lGhost.sy, lGhost.sw, lGhost.sh, -57, -109, 114, 114);
+          ctx.restore();
+        }
+      }
+    }
+    if (p2.state === 'special' || p2.state === 'magic') {
+      drawVolumetricOrbit(ctx, 'back', -52, 40, 13, -0.15, 4, t * 4.5, '#a5f3fc', 3.6, true);
+    }
 
     // Flowing cerulean starlight ribbon behind Lumi!
     ctx.save();
@@ -1799,6 +2070,9 @@
       ctx.stroke();
       ctx.restore();
       drawAnimeGlint(ctx, 52, -48, 16, '#a5f3fc', t * 12);
+    }
+    if (p2.state === 'special' || p2.state === 'magic') {
+      drawVolumetricOrbit(ctx, 'front', -52, 40, 13, -0.15, 4, t * 4.5, '#ffe066', 3.6, true);
     }
     ctx.restore();
     return ok;
@@ -2209,11 +2483,12 @@
     return ENEMY_SHEET_MAP.bramble_slime;
   }
 
-  function drawEnemySprite(ctx, e, t, isHit, isChill, isWindup, isLunge) {
+  function drawEnemySprite(ctx, e, t, isHit, isChill, isWindup, isLunge, combat) {
     const spec = getEnemySpec(e);
     if (!spec) return false;
     const arch = ARCHETYPE_ANIM[spec.arch] || ARCHETYPE_ANIM.heavy;
     const attach = MODEL_ATTACHMENTS[e.type] || null;
+    const biomeLight = getBiomeLightingProfile(combat);
     const isStun = e.state === 'stun';
     const isBroken = (e.breakTimer || 0) > 0 || (e.guardBrokenTimer || 0) > 0;
     const isBurn = (e.burnTimer || 0) > 0;
@@ -2231,7 +2506,7 @@
               ? 'burn_ember'
               : isEnraged
                 ? 'enrage_fire'
-                : 'rim_gold';
+                : biomeLight.rim;
     const bakedIdle = getBakedFrame(spec.sheet, spec.idle[0], spec.idle[1], spec.filter || '', overlayMode);
     const bakedAtk = getBakedFrame(spec.sheet, spec.atk[0], spec.atk[1], spec.filter || '', overlayMode);
     if (!bakedIdle) return false;
@@ -2287,8 +2562,11 @@
       ? -Math.abs(stride) * (arch.strideBob || 6.0) * speedFactor
       : 0;
 
-    // Elemental Ground-Bounce Light Pool beneath bosses, elites & elemental creatures!
+    // Elemental Ground-Bounce Light Pool beneath bosses, elites & elemental creatures + Planar Floor Mirror Reflections!
     const elCols = ELEMENT_MOTE_COLORS[e.element || 'light'] || ELEMENT_MOTE_COLORS.light;
+    if (biomeLight.reflective && !e.isDummy && spawnProg >= 0.8) {
+      drawActorFloorReflection(ctx, bakedIdle, spec.size, spec.size, t, (e.y || 0) - hoverY, biomeLight.reflAlpha * (e.isBoss ? 1.15 : 0.85));
+    }
     if (e.isBoss || e.isElite || spec.hover || spec.arch === 'caster') {
       drawActorGroundAura(ctx, elCols[0], spec.size * 0.46, spec.size * 0.14, e.isBoss ? 0.30 : 0.20);
     }
@@ -2388,9 +2666,42 @@
       drawAmbientElementMotes(ctx, t, e.element || 'light', spec.size, e.isBoss ? 8 : 3, (e.x || 0) * 0.01);
     }
 
-    // Back-layer bespoke variant model attachment (flapping wings, spinning gears, halos, prism wheels!)
+    // Back-layer bespoke variant model attachment + True 3D Volumetric Back-Hemisphere Boss Phase Ring!
     if (attach && attach.back) {
       drawModelAttachmentBack(ctx, attach.back, attach.color, t, spec.size, isLunge);
+    }
+    if (e.isBoss && (e.phase || 1) >= 2) {
+      const orbCol = e.phase >= 3 ? '#ffe066' : elCols[0];
+      drawVolumetricOrbit(ctx, 'back', -spec.size * 0.48, spec.size * 0.50, spec.size * 0.16, -0.22, e.phase >= 3 ? 6 : 4, t * 2.4, orbCol, 5.0, true);
+    }
+    // Arcade-Readable Expanding Danger Telegraph Silhouette Pulse in final 35% of windup!
+    if (isWindup && windupProg > 0.62 && !e.isDummy) {
+      const dProg = (windupProg - 0.62) / 0.38;
+      const dGhost = getBakedFrame(spec.sheet, spec.atk[0], spec.atk[1], spec.filter || '', e.isBoss ? 'ghost_gold' : 'ghost_crimson');
+      if (dGhost) {
+        const dScale = 1 + dProg * 0.24;
+        ctx.save();
+        ctx.globalAlpha = (1 - dProg) * 0.52;
+        ctx.translate(0, -spec.size * 0.46);
+        ctx.scale(dScale, dScale);
+        ctx.translate(0, spec.size * 0.46);
+        ctx.drawImage(dGhost.src, dGhost.sx, dGhost.sy, dGhost.sw, dGhost.sh, -spec.size / 2, -spec.size + 5, spec.size, spec.size);
+        ctx.restore();
+      }
+    }
+    // Caster Rising Concentric Rune Rings while channeling or casting!
+    if ((e.state === 'channel_heal' || (spec.arch === 'caster' && isWindup)) && !e.isDummy) {
+      ctx.save();
+      for (let ri = 0; ri < 3; ri++) {
+        const rp = (t * 1.4 + ri * 0.33) % 1;
+        ctx.globalAlpha = Math.sin(rp * Math.PI) * 0.72;
+        ctx.strokeStyle = elCols[0];
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.ellipse(0, -rp * spec.size * 0.85, spec.size * (0.34 - rp * 0.12), spec.size * 0.10, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // 3-Ghost Painted Motion-Blur Lunge Trail behind attacking enemies & bosses!
@@ -2519,8 +2830,12 @@
     drawCrossfadedSpineMesh(ctx, bakedIdle, bakedAtk, poseBlend, spec.size, spec.size, rig);
     ctx.restore();
 
-    // Live Status-Anchored Body VFX (flickering Burn Flames & orbiting Frost Shards!)
+    // Live Status-Anchored Body VFX (flickering Burn Flames & orbiting Frost Shards) + True 3D Front-Hemisphere Boss Orbit!
     drawActorStatusVfx(ctx, e, t, spec.size);
+    if (e.isBoss && (e.phase || 1) >= 2) {
+      const orbCol = e.phase >= 3 ? '#ffe066' : elCols[0];
+      drawVolumetricOrbit(ctx, 'front', -spec.size * 0.48, spec.size * 0.50, spec.size * 0.16, -0.22, e.phase >= 3 ? 6 : 4, t * 2.4, orbCol, 5.0, true);
+    }
 
     // Periodic Metallic Specular Armor Sheen Sweep across armored knights, golems & titans!
     if (arch.armorSheen && !isHit) {
@@ -2594,8 +2909,18 @@
     if (!baked) return false;
     ctx.save();
     ctx.translate(ds.x, ds.z - (ds.y || 0) - prog * (ds.isBoss ? 28 : 18));
-    // Expanding golden-prismatic Mana Ascension Ring on the ground!
+    // Expanding golden-prismatic Mana Ascension Ring + Boss Skyward Light Pillar!
     ctx.save();
+    if (ds.isBoss) {
+      const pilG = ctx.createLinearGradient(0, -spec.size * 2.2, 0, 12);
+      pilG.addColorStop(0, 'rgba(255, 240, 170, 0)');
+      pilG.addColorStop(0.55, 'rgba(255, 224, 102, 0.34)');
+      pilG.addColorStop(1, 'rgba(255, 255, 255, 0.65)');
+      ctx.globalAlpha = pct * 0.90;
+      ctx.fillStyle = pilG;
+      const pilW = spec.size * (0.48 - prog * 0.22);
+      ctx.fillRect(-pilW / 2, -spec.size * 2.2, pilW, spec.size * 2.2 + 12);
+    }
     ctx.globalAlpha = pct * (ds.isBoss ? 0.85 : 0.65);
     ctx.strokeStyle = ds.isBoss ? '#ffe066' : '#72efdd';
     ctx.lineWidth = (ds.isBoss ? 4.2 : 2.6) * pct + 0.8;
@@ -2713,6 +3038,7 @@
     HERO_OUTFIT_SHEET_MAP,
     BOSS_AWAKENED_MAP,
     ARENA_PROP_MAP,
+    BIOME_LIGHTING,
     ARCHETYPE_ANIM,
     MODEL_ATTACHMENTS,
     PET_SHEET_MAP,
@@ -2720,6 +3046,7 @@
     MANA_SPIRIT_SHEET_MAP,
     getSheetImage,
     getBakedFrame,
+    getBiomeLightingProfile,
     preloadAllSheets,
     drawSmoothSpineMesh,
     drawWingFlapMesh,
@@ -2727,6 +3054,9 @@
     drawSerpentCoilMesh,
     drawSlimeJellyMesh,
     drawActorStatusVfx,
+    drawActorFloorReflection,
+    drawVolumetricOrbit,
+    drawHeroEquipmentAuras,
     drawCrossfadedSpineMesh,
     drawActorGroundAura,
     drawStunStars,

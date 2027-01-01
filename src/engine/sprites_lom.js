@@ -2268,7 +2268,7 @@
     // ---- DISPATCH EVERY SINGLE ONE OF THE 65 ENEMIES & 20 BOSSES TO ITS HAND-PAINTED SPRITE SHEET (WITH BESPOKE PROCEDURAL FALLBACK!) ----
     const SheetsE = root.LOM && root.LOM.SpritesSheets;
     const Bestiary = root.LOM && root.LOM.SpritesBestiary;
-    if (SheetsE && SheetsE.drawEnemySprite && SheetsE.drawEnemySprite(ctx, e, t, isHit, isChill, isWindup, isLunge)) {
+    if (SheetsE && SheetsE.drawEnemySprite && SheetsE.drawEnemySprite(ctx, e, t, isHit, isChill, isWindup, isLunge, combat)) {
       // Rendered by hand-painted multi-frame Legend of Mana RGBA sprite sheet!
     } else if (Bestiary && Bestiary.drawBestiaryEntity && Bestiary.drawBestiaryEntity(ctx, e, t, isHit, isChill, isWindup, isLunge)) {
       // Rendered by bespoke expansion/epilogue/chronicle boss or mob rig!

@@ -527,6 +527,8 @@
         combatAlert: 0,
         attackFollowThrough: 0,
         velLean: 0,
+        parryFlashTimer: 0,
+        bladeMoteCd: 0,
         jumpRingTimer: 0,
         velX: 0,
         velZ: 0,
@@ -6045,7 +6047,26 @@
       if ((p.landSquash || 0) > 0) p.landSquash = Math.max(0, p.landSquash - dt);
       if ((p.stepDustCd || 0) > 0) p.stepDustCd = Math.max(0, p.stepDustCd - dt);
       if ((p.turnSquash || 0) > 0) p.turnSquash = Math.max(0, p.turnSquash - dt);
+      if ((p.parryFlashTimer || 0) > 0) p.parryFlashTimer = Math.max(0, p.parryFlashTimer - dt);
       if ((p.jumpRingTimer || 0) > 0) p.jumpRingTimer = Math.max(0, p.jumpRingTimer - dt);
+      // Living Elemental Weapon-Hand Stream Motes when Hero has an infused blade!
+      const heroElInf = this.heroState && this.heroState.weapon && this.heroState.weapon.infusedElement;
+      if (heroElInf && Schemas.ELEMENT_META && Schemas.ELEMENT_META[heroElInf]) {
+        p.bladeMoteCd = (p.bladeMoteCd || 0) - dt;
+        if (p.bladeMoteCd <= 0) {
+          p.bladeMoteCd = (p.state === 'attack' || p.state === 'heavy' || p.state === 'dash') ? 0.08 : 0.24;
+          this.particles.push({
+            x: p.x + (p.facing || 1) * 18 + (Math.random() - 0.5) * 10,
+            z: p.z,
+            y: (p.y || 0) + 34 + (Math.random() - 0.5) * 12,
+            vx: -(p.facing || 1) * (16 + Math.random() * 18),
+            vy: 18 + Math.random() * 20,
+            life: 0.30, maxLife: 0.30,
+            color: Schemas.ELEMENT_META[heroElInf].color || '#ffe066',
+            size: 2.8,
+          });
+        }
+      }
       // Record real world-space multi-point weapon blade-tip trail during attacks, spins & dash-strikes!
       if (!Array.isArray(p.bladeTrail)) p.bladeTrail = [];
       for (const bt of p.bladeTrail) bt.life -= dt;
@@ -7833,6 +7854,13 @@
           e.stepDustCd = (e.stepDustCd || 0) - dt;
           if (e.stepDustCd <= 0) {
             e.stepDustCd = e.state === 'lunge' ? 0.10 : (e.isBoss ? 0.32 : 0.40);
+            if (e.isBoss && e.state !== 'lunge' && (e.type === 'lord_brambelot' || e.type === 'solar_colossus_helios' || e.type === 'world_eater_fenrir' || e.type === 'chrono_sphinx_aeon' || e.type === 'mirror_phantom_noir')) {
+              if (!Array.isArray(this.groundImpacts)) this.groundImpacts = [];
+              this.groundImpacts.push({
+                x: e.x, z: e.z + 4, radius: 46, heavy: false,
+                color: elTrailColor, life: 0.28, maxLife: 0.28, seed: (e.x || 0) * 0.04,
+              });
+            }
             this.particles.push({
               x: e.x - (e.facing || -1) * (e.isBoss ? 14 : 8),
               z: e.z + 4,
@@ -8249,6 +8277,7 @@
             const parryWin = 0.24 + (this.heroStats.parryWindowBonus || 0);
             // Perfect Parry reflects boss orbs right back! Mirror Charm widens window & boosts DMG +50%!
             if (p.state === 'guard' && p.guardTime <= parryWin) {
+              p.parryFlashTimer = 0.34;
               this.stats.parriesLanded += 1;
               this._recordTrialEvent('parry', 1);
               pr.fromPlayer = true;
@@ -8284,6 +8313,7 @@
       if (p.state === 'counter_stance' && (p.counterStanceTimer || 0) > 0) {
         p.state = 'idle';
         p.counterStanceTimer = 0;
+        p.parryFlashTimer = 0.34;
         p.invuln = 0.65;
         p.st = Math.min(100, p.st + 25);
         this.stats.parriesLanded += 1;
@@ -8318,6 +8348,9 @@
         const swordParry = this.heroStats.weaponClass && this.heroStats.weaponClass.id === 'sword' ? 0.04 : 0;
         const parryWin = 0.16 + swordParry + (this.heroStats.parryWindowBonus || 0);
         if (p.guardTime <= parryWin) {
+          p.parryFlashTimer = 0.34;
+          if (!Array.isArray(this.groundImpacts)) this.groundImpacts = [];
+          this.groundImpacts.push({ x: p.x + p.facing * 18, z: p.z + 3, radius: 66, heavy: true, color: '#ffe066', life: 0.34, maxLife: 0.34, seed: 0.5 });
           this.stats.parriesLanded += 1;
           this._recordTrialEvent('parry', 1);
           this._triggerJumiProcs('parry', attackerEnemy || null);

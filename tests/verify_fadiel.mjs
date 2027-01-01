@@ -8458,6 +8458,15 @@ check(
     ['forest', 'rose', 'celestial', 'jumi'].every((oid) => Boolean(Sheets.HERO_OUTFIT_PALETTE_REMAP && Sheets.HERO_OUTFIT_PALETTE_REMAP[oid]));
   const awakenedBossesReady = ['arch_dragon_aurelion', 'infinite_mana_emperor', 'mana_sovereign_radiance', 'eclipse_empress_nyx'].every((bid) => Boolean(Sheets.BOSS_AWAKENED_MAP && Sheets.BOSS_AWAKENED_MAP[bid]));
   const arenaPropsReady = ['treasure_urn', 'ember_brazier', 'mana_shroom', 'crystal_pillar', 'chest_closed', 'chest_open', 'mana_berry', 'xp_crystal'].every((pk) => Boolean(Sheets.ARENA_PROP_MAP && Sheets.ARENA_PROP_MAP[pk]));
+  const biomeLightingReady = Boolean(
+    Sheets.BIOME_LIGHTING &&
+    typeof Sheets.getBiomeLightingProfile === 'function' &&
+    Sheets.getBiomeLightingProfile({ artifact: { id: 'fieg_snowfields', primaryElement: 'water' } }).reflective === true &&
+    Sheets.getBiomeLightingProfile({ artifact: { id: 'gorgon_crater', primaryElement: 'fire' } }).rim === 'rim_fire' &&
+    typeof Sheets.drawActorFloorReflection === 'function' &&
+    typeof Sheets.drawVolumetricOrbit === 'function' &&
+    typeof Sheets.drawHeroEquipmentAuras === 'function'
+  );
   const scarfBeforeX = animCombat.player.scarfNodes && animCombat.player.scarfNodes[4] ? animCombat.player.scarfNodes[4].x : 0;
   const scarf2BeforeX = animCombat.player.scarfNodes2 && animCombat.player.scarfNodes2[3] ? animCombat.player.scarfNodes2[3].x : 0;
   animCombat.update(0.05, { moveX: -1, moveZ: 0 });
@@ -8576,6 +8585,7 @@ check(
       endgameOutfitsAndRemapReady &&
       awakenedBossesReady &&
       arenaPropsReady &&
+      biomeLightingReady &&
       bossPhaseMorphTriggered &&
       heroTurnSquashed &&
       scarfMoved &&
