@@ -458,7 +458,7 @@
       this.activeSTSlot = (this.heroState && this.heroState.activeSTSlot) || 0;
       this.activeSTId = (this.heroState && this.heroState.activeSTId) || null;
 
-      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0) + ((this.heroStats && this.heroStats.crucibleBonusHp) || 0) + ((this.heroStats && this.heroStats.bondParlorBonusHp) || 0) + ((this.heroStats && this.heroStats.greenhouseBonusHp) || 0) + ((this.heroStats && this.heroStats.shrineBonusHp) || 0) + ((this.heroStats && this.heroStats.ulkanMinesBonusHp) || 0) + ((this.heroStats && this.heroStats.geoAcademyBonusHp) || 0) + ((this.heroStats && this.heroStats.bazaarBonusHp) || 0);
+      const classHpAdd = ((this.heroStats && this.heroStats.classBonusHp) || 0) + ((this.heroStats && this.heroStats.spellBonusHp) || 0) + ((this.heroStats && this.heroStats.bossSoulBonusHp) || 0) + ((this.heroStats && this.heroStats.armorSmithyBonusHp) || 0) + ((this.heroStats && this.heroStats.crucibleBonusHp) || 0) + ((this.heroStats && this.heroStats.bondParlorBonusHp) || 0) + ((this.heroStats && this.heroStats.greenhouseBonusHp) || 0) + ((this.heroStats && this.heroStats.shrineBonusHp) || 0) + ((this.heroStats && this.heroStats.ulkanMinesBonusHp) || 0) + ((this.heroStats && this.heroStats.geoAcademyBonusHp) || 0) + ((this.heroStats && this.heroStats.bazaarBonusHp) || 0) + ((this.heroStats && this.heroStats.storyChronicleBonusHp) || 0);
       const baseHeroMaxHp = (this.heroState.maxHp || 100) + classHpAdd;
       const boonHeal = this.storyBoon && this.storyBoon.healPct
         ? Math.round(baseHeroMaxHp * this.storyBoon.healPct)
@@ -6987,9 +6987,14 @@
           e.element = sfMeta.phase2Element;
           e.phaseShiftFlash = 1.0;
         }
+        const scMod = root.LOM && root.LOM.StoryChronicle;
+        const bossDlg = scMod && scMod.getBossDialogue ? scMod.getBossDialogue(e.type) : null;
         this.shake = 10.5;
         this.specialBannerTimer = 1.65;
-        this.specialBannerText = (sfMeta && sfMeta.phase2Banner) || (shift && shift.banner) || (e.isSemiFinal ? '🔥 SEMI-FINAL PHASE II: OVERDRIVE! 🔥' : '👑 PHASE II: CRIMSON ENCORE! 👑');
+        const baseBanner = (sfMeta && sfMeta.phase2Banner) || (shift && shift.banner) || (e.isSemiFinal ? '🔥 SEMI-FINAL PHASE II: OVERDRIVE! 🔥' : '👑 PHASE II: CRIMSON ENCORE! 👑');
+        this.specialBannerText = (bossDlg && bossDlg.phase2Line)
+          ? `${baseBanner} — ${bossDlg.phase2Line}`
+          : baseBanner;
         this._triggerBossPhaseCutIn(e, 2, this.specialBannerText);
         if (e.isSemiFinal) {
           // Semi-Final Boss Phase II 6-Orb Shockwave Ring!

@@ -570,6 +570,12 @@
     qfSummary: document.getElementById('qf-summary'),
     qfFilters: document.getElementById('qf-filters'),
     qfBody: document.getElementById('qf-body'),
+    storyChronicleModal: document.getElementById('story-chronicle-modal'),
+    btnPauseChronicle: document.getElementById('btn-pause-chronicle'),
+    btnScClose: document.getElementById('btn-sc-close'),
+    scSummary: document.getElementById('sc-summary'),
+    scTabs: document.getElementById('sc-tabs'),
+    scBody: document.getElementById('sc-body'),
     mapWeatherTint: document.getElementById('map-weather-tint'),
     btnPauseFeelShake: document.getElementById('btn-pause-feel-shake'),
     btnPauseFeelFlash: document.getElementById('btn-pause-feel-flash'),
@@ -711,7 +717,7 @@
       el.homeEstateModal, el.petColosseumModal, el.guildHallModal,
       el.grandAlmanacModal, el.spiritSanctuaryModal, el.weaponAwakeningModal,
       el.manaLabyrinthModal, el.hearthKitchenModal, el.jumiWorkshopModal,
-      el.worldEventsModal, el.dailyBoardModal, el.questFlowchartModal,
+      el.worldEventsModal, el.dailyBoardModal, el.questFlowchartModal, el.storyChronicleModal,
       el.ringLandModal, el.pauseSettingsModal, el.ringDeckModal,
     ];
     for (const m of modals) {
@@ -1115,7 +1121,7 @@
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) return true;
     if (el.ringDeckModal && !el.ringDeckModal.classList.contains('hidden')) return true;
     const extraModals = [
-      el.worldEventsModal, el.questFlowchartModal, el.grandAlmanacModal, el.commandPaletteModal,
+      el.worldEventsModal, el.questFlowchartModal, el.storyChronicleModal, el.grandAlmanacModal, el.commandPaletteModal,
       el.ancientShrinesModal, el.mapBlueprintsModal, el.audioStudioModal, el.dailyBoardModal,
     ];
     for (const m of extraModals) {
@@ -1403,13 +1409,22 @@
       const Qf = window.LOM && window.LOM.QuestFlowchart;
       const dw = Qf ? Qf.getManaDayWeather(day) : { phase: 'Daylight', icon: day.icon, tint: 'transparent', moteColor: em.color, moteChar: '✦' };
       el.manaDayBanner.style.borderColor = em.color;
+      const scSnap = LandMake.getStoryProgressionSnapshot ? LandMake.getStoryProgressionSnapshot(state) : null;
+      const scCh = scSnap && scSnap.currentChapter;
+      const scBadge = scSnap && scSnap.badgeCount > 0 ? ` ✦${scSnap.badgeCount}` : '';
+      const scBtnHtml = scCh
+        ? `<button id="btn-ow-chronicle" class="btn btn-primary" style="padding:2px 8px;font-size:0.72rem;background:linear-gradient(135deg,#8a4b0f,#c98628);color:#fffdf6;" title="Open 7-Chapter Main Storyline &amp; Fate Theater">📖 Ch.${scCh.roman}${scBadge}</button>`
+        : '';
       el.manaDayBanner.innerHTML =
         `<span><b>${dw.icon} ${day.name}</b> <span class="muted">(${dw.phase} · Day ${(state.daysPassed || 0) + 1})</span> — <b>${day.bonus}</b></span>` +
         `<span style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">` +
+        scBtnHtml +
         `<button id="btn-ow-world-events" class="btn btn-primary" style="padding:2px 8px;font-size:0.72rem;" title="Open Living World Events Almanac & Caravan">🌀 Events</button>` +
         `<button id="btn-ow-next-day" class="btn" style="padding:2px 7px;font-size:0.72rem;" title="Advance the 7-Day Mana Calendar">⏭ Next Day</button>` +
         `<button id="btn-ow-flowchart" class="btn btn-primary" style="padding:2px 8px;font-size:0.72rem;">🗺 Flowchart</button>` +
         `</span>`;
+      const btnOwChron = document.getElementById('btn-ow-chronicle');
+      if (btnOwChron) btnOwChron.onclick = () => openStoryChronicleModal('chapters');
       const btnOwEvents = document.getElementById('btn-ow-world-events');
       if (btnOwEvents) btnOwEvents.onclick = () => openWorldEventsModal();
       const btnNextDay = document.getElementById('btn-ow-next-day');
@@ -2022,12 +2037,33 @@
     const art = Schemas.ARTIFACTS[tile.artifactId];
     const quest = LandMake.getActiveQuestForLand(state, tile.artifactId);
     const ev = Schemas.STORYBOOK_EVENTS && Schemas.STORYBOOK_EVENTS[tile.artifactId];
+    // 20/20 Boss Pre-Battle Story Confrontation Banner!
+    const encDef = art && art.encounterId && Schemas.ENCOUNTERS && Schemas.ENCOUNTERS[art.encounterId];
+    let bossConfrontHtml = '';
+    if (encDef && Array.isArray(encDef.waves) && window.LOM && window.LOM.StoryChronicle) {
+      let bossId = null;
+      for (const wv of encDef.waves) {
+        for (const sp of wv || []) {
+          if (sp && sp.type && Schemas.ENEMIES[sp.type] && Schemas.ENEMIES[sp.type].isBoss) { bossId = sp.type; break; }
+        }
+        if (bossId) break;
+      }
+      const bDlg = bossId && window.LOM.StoryChronicle.getBossDialogue(bossId);
+      const bDef = bossId && Schemas.ENEMIES[bossId];
+      if (bDlg && bDef) {
+        bossConfrontHtml =
+          `<div style="background:linear-gradient(135deg,#2c1928,#47253b);color:#fff7e6;border:1.5px solid #d9a441;border-radius:8px;padding:7px 9px;margin-bottom:8px;text-align:left;font-size:0.8rem;">` +
+          `<b>👑 Boss Confrontation — ${bDef.name}:</b> <i>"${bDlg.preBattle}"</i><br>` +
+          `<span style="color:#ffe066;">⚔ ${state.hero.name}: "${bDlg.heroRetort}"</span>` +
+          `</div>`;
+      }
+    }
 
     // Step 15: Branching Fairytale Crossroads before entering any Land!
     if (ev) {
-      const questBanner = quest
+      const questBanner = bossConfrontHtml + (quest
         ? `<div style="background:#f9eed0;border:1px solid #d9a441;border-radius:8px;padding:7px 9px;margin-bottom:8px;text-align:left;font-size:0.82rem;"><b>📜 Active Episode — ${quest.title}:</b> "${quest.introLine}"</div>`
-        : '';
+        : '');
       const choices = ev.choices.map((ch) => ({
         label: ch.label,
         sub: ch.sub,
@@ -3254,7 +3290,20 @@
       };
     });
 
-    // Journal (+ Milestone 3 Story Arc Progress Summary)
+    // Main 7-Chapter Storyline Banner + Milestone 3 Story Arc Progress Summary
+    const scSnapHome = LandMake.getStoryProgressionSnapshot ? LandMake.getStoryProgressionSnapshot(state) : null;
+    const chNow = scSnapHome && scSnapHome.currentChapter;
+    const storyChronicleCard = scSnapHome && chNow
+      ? `<div style="margin-bottom:8px;padding:8px 10px;border-radius:9px;background:linear-gradient(135deg,#fff8e2,#f5e4bc);border:2px solid #c9922c;font-size:0.79rem;">` +
+        `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">` +
+        `<b>${chNow.icon} Chapter ${chNow.roman}: ${chNow.title}</b>` +
+        `<button id="btn-home-story-chronicle" class="btn btn-primary" style="padding:2px 9px;font-size:0.72rem;">📖 Story Chronicle${scSnapHome.badgeCount > 0 ? ` ✦${scSnapHome.badgeCount}` : ''}</button>` +
+        `</div>` +
+        `<div class="muted" style="font-size:0.74rem;margin-bottom:4px;">${chNow.act} · ${scSnapHome.dominantFate.icon} ${scSnapHome.dominantFate.name} · Campaign ${scSnapHome.overallPct}%</div>` +
+        `<div style="height:6px;border-radius:4px;background:#e4d2a8;margin-bottom:5px;overflow:hidden;"><div style="height:100%;width:${chNow.pct}%;background:linear-gradient(90deg,#d9822b,#f4c430);"></div></div>` +
+        `<div style="font-size:0.74rem;"><b>Next Story Beat:</b> ${scSnapHome.nextStep.label}</div>` +
+        `</div>`
+      : '';
     const sa = window.LOM && window.LOM.StoryArcs ? window.LOM.StoryArcs.getArcProgressSummary(state) : null;
     const arcsHtml = sa
       ? `<div style="margin-bottom:8px;padding:6px 8px;border-radius:8px;background:rgba(255,250,236,0.9);border:1px solid #d5bd8a;font-size:0.78rem;">` +
@@ -3262,7 +3311,7 @@
         sa.arcs.map((a) => `${a.icon} ${a.title}: <b>${a.doneCount}/${a.totalCount}</b>${a.complete ? ' ★' : ''}`).join(' · ') +
         `</div>`
       : '';
-    el.homeQuests.innerHTML = arcsHtml + Schemas.QUESTS.map((q) => {
+    el.homeQuests.innerHTML = storyChronicleCard + arcsHtml + Schemas.QUESTS.map((q) => {
       const done = state.completedQuests.includes(q.id);
       const act = state.activeQuests.includes(q.id);
       const tag = done ? '★ CLEAR' : act ? '! ACTIVE' : '◇ DORMANT';
@@ -3271,6 +3320,8 @@
         <div class="muted">${q.npcName}: "${done ? q.outroLine : q.introLine}"</div>
       </div>`;
     }).join('');
+    const btnHomeChron = document.getElementById('btn-home-story-chronicle');
+    if (btnHomeChron) btnHomeChron.onclick = () => openStoryChronicleModal('chapters');
 
     const untoldCount = (state.completedQuests || []).filter(
       (qId) => !(state.cactusTalesTold || []).includes(qId)
@@ -10358,6 +10409,15 @@
         rewardHtml += `<div class="artifact-reward"><b>${arc.finaleBanner}</b><br><small>${arc.epilogue} (+${arc.rewardGold}g &amp; Rare Seed!)</small></div>`;
       }
     }
+    const scUpd = outcome.storyChronicleUpdate;
+    if (scUpd && ((scUpd.newlyReadyChapters && scUpd.newlyReadyChapters.length > 0) || (scUpd.newlyUnlockedChapters && scUpd.newlyUnlockedChapters.length > 0))) {
+      for (const ch of scUpd.newlyReadyChapters || []) {
+        rewardHtml += `<div class="artifact-reward">📖 <b>MAIN STORY CHAPTER ${ch.roman} COMPLETE: ${ch.title}!</b><br><small>Open Story Chronicle to claim +${ch.rewards.gold}g &amp; permanent blessing (${ch.rewards.blessing.label})!</small></div>`;
+      }
+      for (const ch of scUpd.newlyUnlockedChapters || []) {
+        rewardHtml += `<div class="artifact-reward">🎬 <b>NEW STORY CHAPTER UNLOCKED — Chapter ${ch.roman}: ${ch.title}!</b></div>`;
+      }
+    }
     if (outcome.newlyUnlockedSecrets && outcome.newlyUnlockedSecrets.length > 0) {
       for (const sec of outcome.newlyUnlockedSecrets) {
         rewardHtml += `<div class="artifact-reward">${sec.icon} <b>SECRET UNLOCKED: ${sec.title}</b> (+${sec.rewardGold}g!)</div>`;
@@ -10419,6 +10479,18 @@
         label: `⚔ Rematch ${Schemas.ARTIFACTS[activeEncounterArtifactId].landName}`,
         sub: 'Replay immediately for Materials, XP & ★ S-RANK mastery!',
         onSelect: () => promptEnterDungeon(state.grid[victoryPos.row][victoryPos.col]),
+      });
+    }
+    const scSnapWin = LandMake.getStoryProgressionSnapshot ? LandMake.getStoryProgressionSnapshot(state) : null;
+    if (scSnapWin && scSnapWin.badgeCount > 0) {
+      victoryChoices.unshift({
+        label: `📖 Continue Main Story — Chapter ${scSnapWin.currentChapter.roman} (${scSnapWin.nextStep.label})`,
+        sub: 'Watch new Story Cutscene, choose your Fate Path & claim permanent Chapter Blessings!',
+        primary: true,
+        onSelect: () => {
+          switchScreen('home');
+          openStoryChronicleModal('chapters');
+        },
       });
     }
 
@@ -16318,6 +16390,281 @@
     });
   }
 
+  const StoryChronicle = window.LOM && window.LOM.StoryChronicle;
+  let scActiveTab = 'chapters';
+
+  function playStoryCutscene(chapterId, onDone) {
+    if (!StoryChronicle) return;
+    const ch = StoryChronicle.CHAPTER_BY_ID[chapterId];
+    if (!ch || !ch.cutscene) return;
+    closeStoryChronicleModal();
+    const beats = ch.cutscene.beats || [];
+    const choices = ch.cutscene.choices || [];
+    let step = 0;
+
+    const showBeat = () => {
+      const b = beats[step];
+      if (!b) {
+        // Climax Branching Fate Choice!
+        const existingChoice = state.storyChronicle && state.storyChronicle.choices && state.storyChronicle.choices[chapterId];
+        showStoryModal({
+          icon: ch.icon,
+          portraitSrc: 'assets/characters/hero_portrait.jpg',
+          title: `${ch.cutscene.title} — Fate Choice`,
+          speaker: `Chapter ${ch.roman} Crossroads${existingChoice ? ' (Replay)' : ''}`,
+          body: existingChoice
+            ? `Your Chronicle already recorded: "${existingChoice.note}" — pick any vow below to revisit its resonance.`
+            : 'Your words shape the living Ink of Fa\'Diel and guide your Hero\'s Ending Path:',
+          choices: choices.map((c) => ({
+            label: c.label,
+            sub: c.sub,
+            primary: existingChoice ? existingChoice.choiceId === c.id : false,
+            onSelect: () => {
+              const res = LandMake.recordStoryChoice(state, chapterId, c.id);
+              audio.playResonance();
+              autoSave();
+              renderTopStatus();
+              if (screen === 'home') renderHomeHub();
+              if (screen === 'overworld') renderOverworld();
+              showStoryModal({
+                icon: ch.icon,
+                portraitSrc: beats[0] ? beats[0].portraitSrc : 'assets/characters/lil_sprout.jpg',
+                title: `📜 Chronicle Inscribed — Chapter ${ch.roman}`,
+                speaker: `${StoryChronicle.FATE_PATHS[c.fate].icon} ${StoryChronicle.FATE_PATHS[c.fate].name}`,
+                body: c.reply,
+                rewardsHtml: res.alreadyChosen
+                  ? `<b>Dominant Fate Path:</b> ${res.dominantFate.icon} ${res.dominantFate.name} (${res.dominantFate.perkLabel})`
+                  : `<b>+${c.points} ${StoryChronicle.FATE_PATHS[c.fate].shortName} Fate!</b><br><i>${c.chronicleNote}</i><br><b>Active Path:</b> ${res.dominantFate.icon} ${res.dominantFate.name}`,
+                btnLabel: 'Return to Chronicle',
+                onConfirm: () => { if (typeof onDone === 'function') onDone(); },
+              });
+            },
+          })),
+          btnLabel: '',
+          onCancel: () => { if (typeof onDone === 'function') onDone(); },
+        });
+        return;
+      }
+      showStoryModal({
+        icon: b.icon || ch.icon,
+        portraitSrc: b.portraitSrc || null,
+        title: `${ch.cutscene.title} (${step + 1}/${beats.length})`,
+        speaker: b.speaker,
+        body: b.text,
+        btnLabel: step + 1 < beats.length ? 'Next Scene ▸' : 'Make Your Choice ✦',
+        onConfirm: () => {
+          step += 1;
+          showBeat();
+        },
+        onCancel: () => { if (typeof onDone === 'function') onDone(); },
+      });
+    };
+    showBeat();
+  }
+
+  function renderStoryChronicleModal() {
+    if (!StoryChronicle || !el.storyChronicleModal) return;
+    LandMake.syncStoryChronicle(state);
+    const snap = LandMake.getStoryProgressionSnapshot(state);
+    if (!snap) return;
+
+    if (el.scSummary) {
+      el.scSummary.innerHTML =
+        `<b>${snap.currentChapter.icon} Chapter ${snap.currentChapter.roman}/${snap.totalChapters}</b> (${snap.overallPct}% Saga) · ` +
+        `<b>${snap.dominantFate.icon} ${snap.dominantFate.name}</b> · Title: <b>${snap.activeTitle}</b> · ` +
+        `Story Blessings: <b>+${snap.bonuses.bonusMaxHp} HP / +${snap.bonuses.bonusAtk} ATK / +${snap.bonuses.bonusDef} DEF / +${snap.bonuses.bonusCritPct}% Crit</b>`;
+    }
+    if (el.scTabs) {
+      const tabs = [
+        ['chapters', `📖 Chapters (${snap.claimedCount}/${snap.totalChapters})`],
+        ['fate', `⚖ Fate & Endings (${snap.choicesLedger.length}/${snap.totalChapters})`],
+        ['bosses', `🎭 Boss Tales (${snap.bossLog.filter((b) => b.defeated).length}/20)`],
+      ];
+      el.scTabs.innerHTML = tabs.map(([id, lbl]) =>
+        `<button class="btn ${scActiveTab === id ? 'btn-primary' : ''}" data-sc-tab="${id}" style="padding:4px 10px;font-size:0.76rem;">${lbl}</button>`
+      ).join('');
+      el.scTabs.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          scActiveTab = btn.dataset.scTab || 'chapters';
+          audio.playSwap();
+          renderStoryChronicleModal();
+        };
+      });
+    }
+    if (!el.scBody) return;
+
+    if (scActiveTab === 'fate') {
+      const totalPts = Math.max(1, snap.dominantFate.totalPoints);
+      const bars = StoryChronicle.FATE_IDS.map((fid) => {
+        const fp = StoryChronicle.FATE_PATHS[fid];
+        const pts = snap.fatePoints[fid] || 0;
+        const pct = Math.round((pts / totalPts) * 100);
+        const isDom = snap.dominantFate.id === fid && snap.dominantFate.totalPoints > 0;
+        return `<div style="padding:7px 9px;border-radius:8px;border:1.5px solid ${isDom ? fp.color : '#d5bd8a'};background:${isDom ? '#fffbe6' : '#fffdf6'};">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;">
+            <b>${fp.icon} ${fp.name}${isDom ? ' ★ ACTIVE PATH' : ''}</b>
+            <span><b>${pts}</b> pts</span>
+          </div>
+          <div class="muted" style="font-size:0.73rem;margin:2px 0 4px;">${fp.virtue} · <b>${fp.perkLabel}</b></div>
+          <div style="height:6px;border-radius:4px;background:#e6d9be;overflow:hidden;"><div style="height:100%;width:${pct}%;background:${fp.color};"></div></div>
+        </div>`;
+      }).join('');
+      const ep = snap.dominantFate;
+      const epCard = `<div style="padding:10px 12px;border-radius:10px;border:2px solid ${ep.color};background:linear-gradient(135deg,#2a1f36,#3e2a4a);color:#fff8e8;">
+        <div style="font-weight:bold;font-size:0.88rem;color:${ep.color};margin-bottom:4px;">${snap.epilogueUnlocked ? '🌟 UNLOCKED ENDING' : '🔮 DESTINY EPILOGUE PREVIEW'} — ${ep.epilogueTitle}</div>
+        <div style="font-size:0.8rem;line-height:1.45;">${snap.epilogueUnlocked ? ep.epilogueBody : 'Complete Chapter VI or VII to seal your True Epilogue! Your current vows guide Fa\'Diel toward: "' + ep.epilogueTitle + '".'}</div>
+      </div>`;
+      const ledger = snap.choicesLedger.length > 0
+        ? snap.choicesLedger.map((c) => {
+            const fp = StoryChronicle.FATE_PATHS[c.fate];
+            return `<div style="padding:5px 8px;border-radius:7px;background:#fffdf6;border:1px solid #e3d5b7;font-size:0.76rem;"><b>Ch.${c.chapterRoman}</b> (${fp ? fp.icon + ' ' + fp.shortName : c.fate}): ${c.note}</div>`;
+          }).join('')
+        : '<div class="muted" style="font-size:0.78rem;padding:8px;">Watch Chapter I\'s Story Cutscene to inscribe your very first Fate Choice!</div>';
+      el.scBody.innerHTML = `${bars}${epCard}<div style="font-weight:bold;font-size:0.8rem;margin-top:4px;">📜 Inscribed Chronicle Choices</div>${ledger}`;
+      return;
+    }
+
+    if (scActiveTab === 'bosses') {
+      el.scBody.innerHTML = snap.bossLog.map((b) => {
+        const thumb = b.portrait
+          ? `<img src="${b.portrait}" alt="${b.name}" style="width:48px;height:48px;border-radius:8px;border:2px solid ${b.defeated ? '#4d9b58' : '#cfae70'};object-fit:cover;flex-shrink:0;" />`
+          : '';
+        return `<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:9px;border:1.5px solid ${b.defeated ? '#4d9b58' : '#d5bd8a'};background:${b.defeated ? '#f1faf0' : '#fffdf6'};">
+          ${thumb}
+          <div style="flex:1;font-size:0.76rem;line-height:1.4;">
+            <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+              <b style="font-size:0.84rem;">👑 ${b.name}</b>
+              <span style="font-weight:bold;color:${b.defeated ? '#2d7a42' : '#8a6b38'};">${b.defeated ? '★ VANQUISHED' : '⚔ AWAITING'}</span>
+            </div>
+            <div><b>Challenge:</b> <i>"${b.preBattle}"</i></div>
+            <div style="color:#8a4b0f;"><b>Hero Retort:</b> "${b.heroRetort}"</div>
+            <div class="muted"><b>Awakening:</b> ${b.phase2Line}${b.defeated ? `<br><b>Parting Words:</b> <i>"${b.defeatLine}"</i>` : ''}</div>
+          </div>
+        </div>`;
+      }).join('');
+      return;
+    }
+
+    // Chapters Tab (I - VII)
+    const guideBanner = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 11px;border-radius:10px;background:linear-gradient(135deg,#fff6d6,#f5df9c);border:2px solid #c9922c;">
+      <div style="font-size:0.8rem;">
+        <b>⚡ Current Objective (Chapter ${snap.currentChapter.roman}):</b> ${snap.nextStep.label}
+      </div>
+      <button id="btn-sc-continue" class="btn btn-primary" style="padding:4px 12px;font-size:0.78rem;">▶ Continue Story</button>
+    </div>`;
+
+    const chCards = snap.chapters.map((ch) => {
+      const checksHtml = ch.checklist.map((it) =>
+        `<span style="display:inline-block;padding:1px 6px;border-radius:6px;font-size:0.7rem;border:1px solid ${it.met ? '#3a8f49' : '#cfae70'};background:${it.met ? '#e6f6e4' : '#fff8e6'};margin-right:4px;">${it.met ? '✓' : '○'} ${it.label}</span>`
+      ).join('');
+      const sceneBtn = ch.unlocked
+        ? `<button class="btn ${ch.needsCutscene ? 'btn-primary' : ''}" data-sc-scene="${ch.id}" style="padding:3px 9px;font-size:0.73rem;">${ch.watched ? '🎬 Replay Scene' : '🎬 Watch Chapter Cutscene ✦'}</button>`
+        : '';
+      const claimBtn = ch.canClaim
+        ? `<button class="btn btn-primary" data-sc-claim="${ch.id}" style="padding:3px 10px;font-size:0.73rem;background:#2f855a;color:#fff;">✨ Claim +${ch.rewards.gold}g &amp; Blessing!</button>`
+        : '';
+      const statusBadge = ch.claimed
+        ? '<span style="color:#2d7a42;font-weight:bold;">★ COMPLETE &amp; CLAIMED</span>'
+        : ch.canClaim
+          ? '<span style="color:#b85d19;font-weight:bold;">✦ READY TO CLAIM!</span>'
+          : ch.unlocked
+            ? `<span style="color:#8a4b0f;font-weight:bold;">▶ IN PROGRESS (${ch.pct}%)</span>`
+            : '<span class="muted">🔒 LOCKED</span>';
+      return `<div style="padding:9px 11px;border-radius:10px;border:1.5px solid ${ch.claimed ? '#4d9b58' : ch.unlocked ? '#c9922c' : '#d5c7aa'};background:${ch.claimed ? '#f1faf0' : ch.unlocked ? '#fffdf6' : '#f5efe1'};opacity:${ch.unlocked ? 1 : 0.72};">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
+          <b style="font-size:0.88rem;">${ch.icon} Chapter ${ch.roman}: ${ch.title}</b>
+          <span style="font-size:0.73rem;">${statusBadge}</span>
+        </div>
+        <div class="muted" style="font-size:0.74rem;margin-bottom:4px;"><b>${ch.act}</b> — ${ch.synopsis}</div>
+        <div style="height:5px;border-radius:4px;background:#e4d5b4;margin-bottom:5px;overflow:hidden;"><div style="height:100%;width:${ch.pct}%;background:${ch.color};"></div></div>
+        <div style="margin-bottom:5px;">${checksHtml}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span style="font-size:0.72rem;color:#5c4424;"><b>Blessing:</b> ${ch.rewards.blessing.label} · +${ch.rewards.gold}g · +${ch.rewards.spiritCoins} ✨ Coin${ch.choice ? ` · <i>Vow: ${ch.choice.fate}</i>` : ''}</span>
+          <span style="display:flex;gap:5px;flex-wrap:wrap;">${sceneBtn}${claimBtn}</span>
+        </div>
+      </div>`;
+    }).join('');
+
+    el.scBody.innerHTML = guideBanner + chCards;
+
+    const btnCont = document.getElementById('btn-sc-continue');
+    if (btnCont) {
+      btnCont.onclick = () => {
+        const ns = snap.nextStep;
+        if (ns.kind === 'cutscene') {
+          playStoryCutscene(ns.chapterId, () => openStoryChronicleModal('chapters'));
+        } else if (ns.kind === 'claim') {
+          const res = LandMake.claimStoryChapter(state, ns.chapterId);
+          if (res.ok) {
+            audio.playVictory();
+            autoSave();
+            renderTopStatus();
+            if (screen === 'home') renderHomeHub();
+            if (screen === 'overworld') renderOverworld();
+            showToast(`👑 Chapter ${res.chapter.roman} Complete! +${res.rewards.gold}g & ${res.rewards.blessing.label}!`);
+            renderStoryChronicleModal();
+          }
+        } else if (ns.kind === 'enter_land' && ns.artifactId && state.placedArtifacts[ns.artifactId]) {
+          const pos = state.placedArtifacts[ns.artifactId];
+          closeStoryChronicleModal();
+          promptEnterDungeon(state.grid[pos.row][pos.col]);
+        } else if (ns.kind === 'place_artifact' && ns.artifactId) {
+          selectedArtifactId = ns.artifactId;
+          closeStoryChronicleModal();
+          switchScreen('overworld');
+          showToast(`🎒 Selected ${Schemas.ARTIFACTS[ns.artifactId].name} — place it on the World Parchment!`);
+        } else {
+          closeStoryChronicleModal();
+          switchScreen('overworld');
+        }
+      };
+    }
+
+    el.scBody.querySelectorAll('[data-sc-scene]').forEach((btn) => {
+      btn.onclick = () => playStoryCutscene(btn.dataset.scScene, () => openStoryChronicleModal('chapters'));
+    });
+    el.scBody.querySelectorAll('[data-sc-claim]').forEach((btn) => {
+      btn.onclick = () => {
+        const res = LandMake.claimStoryChapter(state, btn.dataset.scClaim);
+        if (res.ok) {
+          audio.playVictory();
+          autoSave();
+          renderTopStatus();
+          if (screen === 'home') renderHomeHub();
+          if (screen === 'overworld') renderOverworld();
+          showToast(`👑 Claimed Chapter ${res.chapter.roman}: ${res.rewards.title} (${res.rewards.blessing.label})!`);
+          if (res.nextChapter) {
+            playStoryCutscene(res.nextChapter.id, () => openStoryChronicleModal('chapters'));
+          } else {
+            renderStoryChronicleModal();
+          }
+        }
+      };
+    });
+  }
+
+  function openStoryChronicleModal(tab) {
+    if (!el.storyChronicleModal || !StoryChronicle) return;
+    if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
+      el.pauseSettingsModal.classList.add('hidden');
+    }
+    if (tab) scActiveTab = tab;
+    renderStoryChronicleModal();
+    el.storyChronicleModal.classList.remove('hidden');
+    audio.duckMusic(true);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  function closeStoryChronicleModal() {
+    if (!el.storyChronicleModal || el.storyChronicleModal.classList.contains('hidden')) return;
+    el.storyChronicleModal.classList.add('hidden');
+    audio.duckMusic(false);
+    if (gamepadUI) gamepadUI.syncFocusAfterRender();
+  }
+
+  if (el.btnPauseChronicle) el.btnPauseChronicle.onclick = () => openStoryChronicleModal('chapters');
+  if (el.btnScClose) el.btnScClose.onclick = () => closeStoryChronicleModal();
+
   function openQuestFlowchartModal() {
     if (!el.questFlowchartModal || !QuestFlowchart) return;
     if (el.pauseSettingsModal && !el.pauseSettingsModal.classList.contains('hidden')) {
@@ -16957,6 +17304,10 @@
         closeDailyBoardModal();
         return;
       }
+      if (el.storyChronicleModal && !el.storyChronicleModal.classList.contains('hidden')) {
+        closeStoryChronicleModal();
+        return;
+      }
       if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) {
         closeQuestFlowchartModal();
         return;
@@ -17295,6 +17646,7 @@
         if (el.jumiWorkshopModal && !el.jumiWorkshopModal.classList.contains('hidden')) return 'pause';
         if (el.worldEventsModal && !el.worldEventsModal.classList.contains('hidden')) return 'pause';
         if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) return 'pause';
+        if (el.storyChronicleModal && !el.storyChronicleModal.classList.contains('hidden')) return 'pause';
         if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) return 'pause';
         if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) return 'pause';
         if (el.ringDeckModal && !el.ringDeckModal.classList.contains('hidden')) return 'pause';
@@ -17351,6 +17703,7 @@
         else if (el.jumiWorkshopModal && !el.jumiWorkshopModal.classList.contains('hidden')) closeJumiWorkshopModal();
         else if (el.worldEventsModal && !el.worldEventsModal.classList.contains('hidden')) closeWorldEventsModal();
         else if (el.dailyBoardModal && !el.dailyBoardModal.classList.contains('hidden')) closeDailyBoardModal();
+        else if (el.storyChronicleModal && !el.storyChronicleModal.classList.contains('hidden')) closeStoryChronicleModal();
         else if (el.questFlowchartModal && !el.questFlowchartModal.classList.contains('hidden')) closeQuestFlowchartModal();
         else if (el.ringLandModal && !el.ringLandModal.classList.contains('hidden')) closeRingLandModal();
         else if (el.ringDeckModal && !el.ringDeckModal.classList.contains('hidden')) closeCombatDeckModal();

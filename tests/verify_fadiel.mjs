@@ -100,6 +100,7 @@ for (const rel of [
   'data/command_palette.js',
   'data/home_wings.js',
   'data/world_continent.js',
+  'data/story_chronicle.js',
   'data/save_schema.js',
   'data/land_make.js',
   'engine/asset_loader.js',
@@ -8829,6 +8830,101 @@ check(
       newSceneryOk &&
       grandSaveOk,
     'colossal_grand_world_1312_stages_16_regions_6400x3840_fields_outposts_vistas_waygates_11x11_minimap_and_zoom_atlas'
+  );
+}
+
+// 7-Chapter Main Storyline, Interactive Cutscenes, 4 Branching Fate Paths & 20/20 Boss Confrontations Tests
+{
+  const SC = sandbox.LOM.StoryChronicle;
+  const scState = LandMake.createInitialGameState();
+  const snap0 = LandMake.getStoryProgressionSnapshot(scState);
+  const allBossIds = Object.entries(Schemas.ENEMIES)
+    .filter(([, e]) => e && e.isBoss)
+    .map(([id]) => id);
+  const all20BossDlgs = allBossIds.length === 20 &&
+    allBossIds.every((id) => {
+      const d = SC.getBossDialogue(id);
+      return Boolean(d && d.preBattle && d.heroRetort && d.phase2Line && d.defeatLine);
+    });
+
+  // Record Chapter I choice -> Dawnkeeper +2, verify idempotency on replay
+  const ch1ChoiceRes = LandMake.recordStoryChoice(scState, 'ch1_first_dawn', 'ch1_mercy');
+  const ch1ReplayRes = LandMake.recordStoryChoice(scState, 'ch1_first_dawn', 'ch1_courage');
+  const choiceIdempotent = ch1ChoiceRes.ok && !ch1ChoiceRes.alreadyChosen &&
+    ch1ReplayRes.ok && ch1ReplayRes.alreadyChosen &&
+    scState.storyChronicle.fatePoints.dawnkeeper === 2 &&
+    scState.storyChronicle.fatePoints.wildheart === 0 &&
+    SC.getDominantFatePath(scState.storyChronicle).id === 'dawnkeeper';
+
+  // Fulfill Chapter I via alternate boss defeat (lord_brambelot) & claim milestone
+  const beforeStats = LandMake.getEffectiveHeroStats(scState);
+  const beforeGold = scState.gold;
+  const beforeCoins = scState.spiritCoins;
+  const beforeMoss = scState.materials.moss_fiber || 0;
+  scState.bestiary.lord_brambelot = 1;
+  const syncRes = LandMake.syncStoryChronicle(scState);
+  const claimRes = LandMake.claimStoryChapter(scState, 'ch1_first_dawn');
+  const afterStats = LandMake.getEffectiveHeroStats(scState);
+  const ch1ClaimOk = claimRes.ok &&
+    scState.gold === beforeGold + 180 &&
+    scState.spiritCoins === beforeCoins + 1 &&
+    scState.materials.moss_fiber === beforeMoss + 2 &&
+    scState.storyChronicle.claimedChapters.includes('ch1_first_dawn') &&
+    scState.storyChronicle.unlockedChapters.includes('ch2_rose_anvil') &&
+    scState.storyChronicle.currentChapterId === 'ch2_rose_anvil' &&
+    scState.storyChronicle.activeTitle === 'Parchment Awakener' &&
+    afterStats.storyChronicleBonusHp === 8 &&
+    afterStats.storyChronicleBonusAtk === 1 &&
+    afterStats.totalAtk === beforeStats.totalAtk + 1;
+
+  // Verify Chapter Max HP blessing applies inside Combat25D!
+  const scCombat = new Combat25D({
+    encounterId: 'whispering_woods_glade',
+    heroStats: afterStats,
+    hero: scState.hero,
+    corral: scState.corral,
+    golem: scState.golem,
+  });
+  const baseCombat = new Combat25D({
+    encounterId: 'whispering_woods_glade',
+    heroStats: beforeStats,
+    hero: scState.hero,
+    corral: scState.corral,
+    golem: scState.golem,
+  });
+  const combatHpBlessingOk = scCombat.player.maxHp === baseCombat.player.maxHp + 8;
+
+  // Verify Save Schema v7 round-trip preserves storyChronicle choices, fatePoints, claimedChapters & title
+  const scSer = LandMake.serializeGameState(scState);
+  const scDeser = LandMake.deserializeGameState(scSer, { silent: true });
+  const scSaveOk = scDeser.ok &&
+    scDeser.state.storyChronicle.claimedChapters.includes('ch1_first_dawn') &&
+    scDeser.state.storyChronicle.unlockedChapters.includes('ch2_rose_anvil') &&
+    scDeser.state.storyChronicle.fatePoints.dawnkeeper === 2 &&
+    scDeser.state.storyChronicle.choices.ch1_first_dawn.choiceId === 'ch1_mercy' &&
+    scDeser.state.storyChronicle.activeTitle === 'Parchment Awakener';
+
+  // Verify snapshot guidance transitions cleanly after watching Ch.1 & advancing to Ch.2
+  const snapAfter = LandMake.getStoryProgressionSnapshot(scState);
+  const snapOk = snap0.chapters.length === 7 &&
+    snap0.nextStep.kind === 'cutscene' &&
+    snapAfter.currentChapter.id === 'ch2_rose_anvil' &&
+    snapAfter.claimedCount === 1 &&
+    snapAfter.bossLog.length === 20 &&
+    snapAfter.nextStep.kind === 'cutscene';
+
+  check(
+    Boolean(SC) &&
+      SC.CHAPTERS.length === 7 &&
+      SC.FATE_IDS.length === 4 &&
+      all20BossDlgs &&
+      choiceIdempotent &&
+      syncRes.newlyReadyChapters.some((c) => c.id === 'ch1_first_dawn') &&
+      ch1ClaimOk &&
+      combatHpBlessingOk &&
+      scSaveOk &&
+      snapOk,
+    'story_chronicle_7_chapters_4_fates_20_boss_dialogues_cutscenes_stat_blessings_and_save_v7_roundtrip'
   );
 }
 

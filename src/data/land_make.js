@@ -265,6 +265,11 @@
       ? require('./world_continent.js')
       : (root.LOM && root.LOM.WorldContinent) || null;
 
+  const StoryChronicle =
+    typeof module !== 'undefined' && module.exports
+      ? require('./story_chronicle.js')
+      : (root.LOM && root.LOM.StoryChronicle) || null;
+
   const CodexData =
     typeof module !== 'undefined' && module.exports
       ? require('./codex_data.js')
@@ -664,6 +669,17 @@
         spawnX: 1900,
         spawnZ: 1258,
         totalTransitions: 0,
+      },
+      storyChronicle: StoryChronicle ? StoryChronicle.createInitialStoryChronicleState() : {
+        currentChapterId: 'ch1_first_dawn',
+        unlockedChapters: ['ch1_first_dawn'],
+        claimedChapters: [],
+        watchedCutscenes: [],
+        choices: {},
+        fatePoints: { dawnkeeper: 0, wildheart: 0, starweaver: 0, sovereign: 0 },
+        confrontedBosses: [],
+        activeTitle: 'Wandering Parchment-Bearer',
+        epilogueUnlocked: false,
       },
       masteryBadges: [],
       unlockedExclusiveCards: [],
@@ -2642,6 +2658,9 @@
     const bazaarBonuses = NiccoloBazaar && typeof NiccoloBazaar.getBazaarCombatBonuses === 'function'
       ? NiccoloBazaar.getBazaarCombatBonuses(state)
       : { atkBonus: 0, defBonus: 0, hpBonus: 0, critBonus: 0, stMultBonus: 0, bossDmgPct: 0, lootBonusPct: 0, staggerBonusPct: 0, instBonus: 0, activeSignet: null, milestonesUnlocked: [], rank: null };
+    const storyChronicleBonuses = StoryChronicle && typeof StoryChronicle.getStoryChronicleBonuses === 'function'
+      ? StoryChronicle.getStoryChronicleBonuses(state && state.storyChronicle)
+      : { bonusMaxHp: 0, bonusAtk: 0, bonusDef: 0, bonusCritPct: 0, hpPct: 0, atkPct: 0, defPct: 0, healMult: 1, goldMult: 1, xpMult: 1, dominantFate: null, claimedCount: 0 };
     const totalAtk =
       wClass.baseAtk +
       (w.temperBonusAtk || 0) +
@@ -2683,6 +2702,7 @@
       (ulkanMinesBonuses.atkBonus || 0) +
       (geoAcademyBonuses.atkBonus || 0) +
       (bazaarBonuses.atkBonus || 0) +
+      (storyChronicleBonuses.bonusAtk || 0) +
       (guestAura.atkBonus || 0) +
       cards.atkBonus +
       (day.atkBonus || 0) +
@@ -2843,6 +2863,10 @@
       bazaarBonusHp: bazaarBonuses.hpBonus || 0,
       bazaarBossDmgPct: bazaarBonuses.bossDmgPct || 0,
       bazaarProfile: bazaarBonuses,
+      storyChronicleBonusAtk: storyChronicleBonuses.bonusAtk || 0,
+      storyChronicleBonusDef: storyChronicleBonuses.bonusDef || 0,
+      storyChronicleBonusHp: storyChronicleBonuses.bonusMaxHp || 0,
+      storyChronicleProfile: storyChronicleBonuses,
       buildProfile: BuildLoadouts && typeof BuildLoadouts.getActiveBuildHudSnapshot === 'function'
         ? BuildLoadouts.getActiveBuildHudSnapshot(state)
         : null,
@@ -2851,9 +2875,9 @@
       guestAura,
       weaknessMult: Number(((cards.weaknessMult || 1.25) + (jumiBonuses.weaknessMultBonus || 0) + (awakeningProf.weaknessMultBonus || 0)).toFixed(2)),
       cardElement: cards.cardElement,
-      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0) + (museumBonuses.defBonus || 0) + (classBonuses.defBonus || 0) + (armorSmithyBonuses.defBonus || 0) + (shrineBonuses.defBonus || 0) + (ulkanMinesBonuses.defBonus || 0) + (geoAcademyBonuses.defBonus || 0) + (bazaarBonuses.defBonus || 0),
+      totalDef: forged.totalDef + (guestAura.defBonus || 0) + (jumiBonuses.defBonus || 0) + (kitchenBonuses.defBonus || 0) + (labMastery.defBonus || 0) + (awakeningProf.defBonus || 0) + (sanctuaryBonuses.defBonus || 0) + (petColBonuses.bonusDef || 0) + (estateBonuses.defBonus || 0) + (arcanaBonuses.defBonus || 0) + (skyshipBonuses.defBonus || 0) + (alchemyBonuses.defBonus || 0) + (villageBonuses.defBonus || 0) + (hofBonuses.defBonus || 0) + (fishingBonuses.defBonus || 0) + (museumBonuses.defBonus || 0) + (classBonuses.defBonus || 0) + (armorSmithyBonuses.defBonus || 0) + (shrineBonuses.defBonus || 0) + (ulkanMinesBonuses.defBonus || 0) + (geoAcademyBonuses.defBonus || 0) + (bazaarBonuses.defBonus || 0) + (storyChronicleBonuses.bonusDef || 0),
       elementResistances: forged.resistances,
-      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0) + (classBonuses.critBonus || 0) + (greenhouseBonuses.critBonus || 0) + (shrineBonuses.critBonus || 0) + (manaCardsBonuses.critBonus || 0) + (ulkanMinesBonuses.critBonus || 0) + (geoAcademyBonuses.critBonus || 0) + (bazaarBonuses.critBonus || 0)).toFixed(2)),
+      critChance: Number((0.12 + synCrit + con.critBonus + forged.weaponCritBonus + (fBonus.critBonus || 0) + (guestAura.critBonus || 0) + (jumiBonuses.critBonus || 0) + (kitchenBonuses.critBonus || 0) + (awakeningProf.critBonus || 0) + (sanctuaryBonuses.critBonus || 0) + (crownBonuses.bonusCrit || 0) + (petColBonuses.bonusCrit || 0) + (estateBonuses.critBonus || 0) + (arcanaBonuses.critBonus || 0) + (alchemyBonuses.critBonus || 0) + (villageBonuses.critBonus || 0) + (concertBonuses.critBonus || 0) + (starForgeBonuses.critBonus || 0) + (hofBonuses.critBonus || 0) + (fishingBonuses.critBonus || 0) + (festivalBonuses.critBonus || 0) + (classBonuses.critBonus || 0) + (greenhouseBonuses.critBonus || 0) + (shrineBonuses.critBonus || 0) + (manaCardsBonuses.critBonus || 0) + (ulkanMinesBonuses.critBonus || 0) + (geoAcademyBonuses.critBonus || 0) + (bazaarBonuses.critBonus || 0) + ((storyChronicleBonuses.bonusCritPct || 0) / 100)).toFixed(2)),
       totalAtk,
       stMult:
         cards.stMult *
@@ -3553,6 +3577,9 @@
     }
     const newlyCompletedArcs = evaluateStoryArcs(state);
     const newlyUnlockedSecrets = evaluateSecretEncounters(state);
+    const storyChronicleUpdate = StoryChronicle && typeof StoryChronicle.syncStoryChronicle === 'function'
+      ? StoryChronicle.syncStoryChronicle(state, Schemas)
+      : { newlyUnlockedChapters: [], newlyReadyChapters: [] };
     let newlyUnlockedGuests = [];
     let guestXpResult = null;
     if (StoryGuests) {
@@ -3584,6 +3611,7 @@
       droppedSeedId,
       newlyCompletedArcs,
       newlyUnlockedSecrets,
+      storyChronicleUpdate,
       newlyUnlockedGuests,
       guestXpResult,
       surgeOutcome,
@@ -3776,6 +3804,7 @@
         GeoAcademy,
         NiccoloBazaar,
         WorldContinent,
+        StoryChronicle,
       },
       options
     );
@@ -3809,6 +3838,40 @@
   function markTrailChestLooted(state, stageId) {
     if (!WorldContinent) return;
     WorldContinent.markTrailChestLooted(state, stageId);
+  }
+
+  function syncStoryChronicle(state) {
+    if (!StoryChronicle || typeof StoryChronicle.syncStoryChronicle !== 'function') {
+      return { newlyUnlockedChapters: [], newlyReadyChapters: [] };
+    }
+    return StoryChronicle.syncStoryChronicle(state, Schemas);
+  }
+
+  function getStoryProgressionSnapshot(state) {
+    if (!StoryChronicle || typeof StoryChronicle.getStoryProgressionSnapshot !== 'function') return null;
+    return StoryChronicle.getStoryProgressionSnapshot(state, Schemas);
+  }
+
+  function recordStoryChoice(state, chapterId, choiceId) {
+    if (!StoryChronicle || typeof StoryChronicle.recordCutsceneChoice !== 'function') {
+      return { ok: false, reason: 'StoryChronicle unavailable.' };
+    }
+    const res = StoryChronicle.recordCutsceneChoice(state, chapterId, choiceId);
+    if (res.ok && res.choice && !res.alreadyChosen) {
+      state.diary.push(`📜 Story Choice (${res.choice.fate}): ${res.choice.chronicleNote}`);
+    }
+    return res;
+  }
+
+  function claimStoryChapter(state, chapterId) {
+    if (!StoryChronicle || typeof StoryChronicle.claimChapterMilestone !== 'function') {
+      return { ok: false, reason: 'StoryChronicle unavailable.' };
+    }
+    const res = StoryChronicle.claimChapterMilestone(state, chapterId, Schemas);
+    if (res.ok && res.chapter) {
+      state.diary.push(`👑 Claimed Chapter ${res.chapter.roman}: ${res.chapter.title} (+${res.rewards.gold}g, ${res.rewards.blessing.label})!`);
+    }
+    return res;
   }
 
   function getContinentProgress(state) {
@@ -5057,6 +5120,10 @@
     evaluateQuests,
     placeArtifact,
     syncContinentArtifacts,
+    syncStoryChronicle,
+    getStoryProgressionSnapshot,
+    recordStoryChoice,
+    claimStoryChapter,
     travelToWorldStage,
     fastTravelToWorldStage,
     markTrailChestLooted,

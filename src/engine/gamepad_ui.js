@@ -624,6 +624,8 @@
         if (we && !we.classList.contains('hidden')) return we;
         const db = document.getElementById('daily-board-modal');
         if (db && !db.classList.contains('hidden')) return db;
+        const sc = document.getElementById('story-chronicle-modal');
+        if (sc && !sc.classList.contains('hidden')) return sc;
         const qf = document.getElementById('quest-flowchart-modal');
         if (qf && !qf.classList.contains('hidden')) return qf;
         const rl = document.getElementById('ring-land-modal');

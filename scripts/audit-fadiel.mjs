@@ -127,6 +127,7 @@ const loadOrder = [
   'data/command_palette.js',
   'data/home_wings.js',
   'data/world_continent.js',
+  'data/story_chronicle.js',
   'engine/difficulty_manager.js',
 ];
 for (const rel of loadOrder) {
@@ -134,7 +135,7 @@ for (const rel of loadOrder) {
   vm.runInContext(fs.readFileSync(full, 'utf8'), sandbox, { filename: full });
 }
 
-const { Schemas, AlchemySatchel, AncientShrines, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GeoAcademy, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaCards, ManaGreenhouse, ManaLabyrinth, MapBlueprints, NiccoloBazaar, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryGuests, TreasureMuseum, UlkanMines, VillageTheater, WeaponAwakening, WeaponStyles, WorldContinent, WorldEvents } = sandbox.LOM;
+const { Schemas, AlchemySatchel, AncientShrines, ArcanaGrimoire, ArmorSmithy, AudioStudio, BiomeAudio, BondParlor, BossCrucible, BossSouls, BuildLoadouts, CodexData, CombatTelemetry, ComboTrials, CommandPalette, CompanionTactics, ConcertHall, DailyChallenges, DifficultyManager, DungeonExpeditions, FishingPier, ForgeCodex, GeoAcademy, GolemWorkshop, GrandAlmanac, GuildContracts, HallOfFame, HearthKitchen, HeroClasses, HomeEstate, HomeWings, HomeWorkshops, InstrumentMagic, JumiWorkshop, LoreCompendium, ManaCards, ManaGreenhouse, ManaLabyrinth, MapBlueprints, NiccoloBazaar, OverworldOracle, PetColosseum, PhotoStudio, QuestFlowchart, RingRingLand, RunChronicles, SeasonalFestivals, SkyshipFleet, SpellGrimoire, SpiritSanctuary, StarForge, StoryArcs, StoryChronicle, StoryGuests, TreasureMuseum, UlkanMines, VillageTheater, WeaponAwakening, WeaponStyles, WorldContinent, WorldEvents } = sandbox.LOM;
 
 // 3. Save Schema version pinned check
 assertCheck(
@@ -1603,6 +1604,56 @@ assertCheck(
     rendererSrc.includes('_drawOverworldMinimap') &&
     gamepadUiSrc.includes('world-atlas-modal'),
   `Colossal 2.5D Interconnected Grand World parity (16 Regions, ${wcStages.length} Open-Field 6400×3840 Stages, 36/36 Artifacts, 16 Outposts, 16 Obelisks, 24 Vistas, 8 Waygates, 11×11 Minimap & Zoomable World Atlas)`
+);
+
+// 62. 7-Chapter Main Storyline, Interactive Cutscenes, 4 Branching Fate Paths & 20/20 Boss Confrontations Parity Gate
+const scAllBossIds = Object.entries(Schemas.ENEMIES || {})
+  .filter(([, e]) => e && e.isBoss)
+  .map(([id]) => id);
+const scMissingBossDlgs = StoryChronicle
+  ? scAllBossIds.filter((id) => {
+      const d = StoryChronicle.getBossDialogue(id);
+      return !(d && d.preBattle && d.heroRetort && d.phase2Line && d.defeatLine);
+    })
+  : ['StoryChronicle missing'];
+const scMissingPortraits = StoryChronicle
+  ? StoryChronicle.CHAPTERS.flatMap((ch) =>
+      ((ch.cutscene && ch.cutscene.beats) || [])
+        .map((b) => b.portraitSrc)
+        .filter((p) => !p || !fs.existsSync(path.join(fadielRoot, p)))
+    )
+  : ['StoryChronicle missing'];
+const scChaptersValid = Boolean(StoryChronicle) &&
+  Array.isArray(StoryChronicle.CHAPTERS) &&
+  StoryChronicle.CHAPTERS.length === 7 &&
+  Array.isArray(StoryChronicle.FATE_IDS) &&
+  StoryChronicle.FATE_IDS.length === 4 &&
+  StoryChronicle.CHAPTERS.every((ch) =>
+    Boolean(Schemas.ARTIFACTS && Schemas.ARTIFACTS[ch.featuredArtifactId]) &&
+    Boolean(Schemas.ENEMIES && Schemas.ENEMIES[ch.featuredBossId]) &&
+    Boolean(Schemas.MATERIALS && Schemas.MATERIALS[ch.rewards && ch.rewards.material]) &&
+    ch.cutscene && Array.isArray(ch.cutscene.beats) && ch.cutscene.beats.length >= 2 &&
+    Array.isArray(ch.cutscene.choices) && ch.cutscene.choices.length >= 3
+  );
+assertCheck(
+  scChaptersValid &&
+    scAllBossIds.length === 20 &&
+    scMissingBossDlgs.length === 0 &&
+    scMissingPortraits.length === 0 &&
+    saveSchemaSrc.includes('storyChronicle') &&
+    indexHtml.includes('id="story-chronicle-modal"') &&
+    indexHtml.includes('id="btn-pause-chronicle"') &&
+    mainJsSrc.includes('openStoryChronicleModal') &&
+    mainJsSrc.includes('playStoryCutscene') &&
+    gamepadUiSrc.includes('story-chronicle-modal') &&
+    combatJsSrc.includes('storyChronicleBonusHp') &&
+    combatJsSrc.includes('bossDlg.phase2Line'),
+  '7-Chapter Main Storyline & Guided Progression parity (7 Chapters, 4 Fate Paths & Endings, Interactive Cutscenes, 20/20 Boss Dialogues, Save v7, Combat & Gamepad)',
+  scMissingBossDlgs.length
+    ? `missing boss dialogues: ${scMissingBossDlgs.join(', ')}`
+    : scMissingPortraits.length
+      ? `missing cutscene portraits: ${scMissingPortraits.join(', ')}`
+      : ''
 );
 
 // Print summary

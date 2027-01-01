@@ -954,7 +954,7 @@
       88% { opacity: 0.65; }
       100% { transform: translate3d(70px, 102vh, 0) rotate(320deg); opacity: 0; }
     }
-    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal, #guild-hall-modal, #pet-colosseum-modal, #home-estate-modal, #arcana-grimoire-modal, #skyship-fleet-modal, #alchemy-satchel-modal, #village-theater-modal, #concert-hall-modal, #star-forge-modal, #hall-of-fame-modal, #fishing-pier-modal, #build-workbench-modal, #seasonal-festivals-modal, #command-palette-modal, #audio-studio-modal, #map-blueprints-modal, #combo-trials-modal, #companion-tactics-modal, #photo-studio-modal, #lore-compendium-modal, #treasure-museum-modal, #hero-classes-modal, #spell-grimoire-modal, #boss-souls-modal, #armor-smithy-modal, #boss-crucible-modal, #bond-parlor-modal, #mana-greenhouse-modal, #ancient-shrines-modal, #mana-cards-modal, #ulkan-mines-modal, #geo-academy-modal, #niccolo-bazaar-modal, #world-atlas-modal, #boss-climax-modal {
+    #pause-settings-modal, #ring-land-modal, #quest-flowchart-modal, #story-chronicle-modal, #daily-board-modal, #world-events-modal, #jumi-workshop-modal, #hearth-kitchen-modal, #mana-labyrinth-modal, #weapon-awakening-modal, #spirit-sanctuary-modal, #grand-almanac-modal, #guild-hall-modal, #pet-colosseum-modal, #home-estate-modal, #arcana-grimoire-modal, #skyship-fleet-modal, #alchemy-satchel-modal, #village-theater-modal, #concert-hall-modal, #star-forge-modal, #hall-of-fame-modal, #fishing-pier-modal, #build-workbench-modal, #seasonal-festivals-modal, #command-palette-modal, #audio-studio-modal, #map-blueprints-modal, #combo-trials-modal, #companion-tactics-modal, #photo-studio-modal, #lore-compendium-modal, #treasure-museum-modal, #hero-classes-modal, #spell-grimoire-modal, #boss-souls-modal, #armor-smithy-modal, #boss-crucible-modal, #bond-parlor-modal, #mana-greenhouse-modal, #ancient-shrines-modal, #mana-cards-modal, #ulkan-mines-modal, #geo-academy-modal, #niccolo-bazaar-modal, #world-atlas-modal, #boss-climax-modal {
       position: fixed;
       inset: 0;
       background: rgba(34, 24, 16, 0.68);
@@ -1542,6 +1542,7 @@
         <h2 style="margin:0;font-size:1.18rem;">⚙ Storybook Pause &amp; Settings</h2>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button id="btn-pause-codex" class="btn" style="padding:6px 12px;">📘 Codex</button>
+          <button id="btn-pause-chronicle" class="btn btn-primary" style="padding:6px 12px;">📖 Story Chronicle</button>
           <button id="btn-pause-flowchart" class="btn" style="padding:6px 12px;">🗺 Arc Flowchart</button>
           <button id="btn-pause-resume" class="btn btn-primary" style="padding:6px 14px;">▶ Resume Adventure</button>
         </div>
@@ -1640,6 +1641,21 @@
       </div>
       <div id="qf-filters" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"></div>
       <div id="qf-body" style="max-height:58vh;overflow-y:auto;padding-right:4px;display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+
+  <!-- 7-CHAPTER MAIN STORYLINE, FATE CHOICES & BOSS CONFRONTATION CHRONICLE MODAL -->
+  <div id="story-chronicle-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Main Story Chronicle and Cutscene Theater">
+    <div class="modal-card" style="max-width:820px;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.22rem;">📖 Fa'Diel Main Story Chronicle &amp; Fate Theater</h2>
+          <div id="sc-summary" class="muted" style="font-size:0.78rem;"></div>
+        </div>
+        <button id="btn-sc-close" class="btn" style="padding:5px 12px;">✕ Close (Esc)</button>
+      </div>
+      <div id="sc-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"></div>
+      <div id="sc-body" style="max-height:60vh;overflow-y:auto;padding-right:4px;display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </div>
 
@@ -2357,19 +2373,20 @@
   <script src="src/data/command_palette.js?v=114"></script>
   <script src="src/data/home_wings.js?v=114"></script>
   <script src="src/data/world_continent.js?v=120"></script>
-  <script src="src/data/save_schema.js?v=119"></script>
-  <script src="src/data/land_make.js?v=119"></script>
+  <script src="src/data/story_chronicle.js?v=1"></script>
+  <script src="src/data/save_schema.js?v=120"></script>
+  <script src="src/data/land_make.js?v=120"></script>
   <script src="src/engine/asset_loader.js?v=117"></script>
   <script src="src/data/biome_audio.js?v=52"></script>
   <script src="src/engine/audio.js?v=100"></script>
   <script src="src/engine/difficulty_manager.js?v=55"></script>
   <script src="src/engine/companion_sync.js?v=52"></script>
-  <script src="src/engine/combat_25d.js?v=131"></script>
+  <script src="src/engine/combat_25d.js?v=132"></script>
   <script src="src/engine/sprites_sheets.js?v=12"></script>
   <script src="src/engine/sprites_bestiary.js?v=1"></script>
   <script src="src/engine/sprites_lom.js?v=61"></script>
   <script src="src/engine/renderer.js?v=128"></script>
-  <script src="src/engine/gamepad_ui.js?v=120"></script>
-  <script src="src/main.js?v=121"></script>
+  <script src="src/engine/gamepad_ui.js?v=121"></script>
+  <script src="src/main.js?v=122"></script>
 </body>
 </html>

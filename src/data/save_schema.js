@@ -90,6 +90,7 @@
       GeoAcademy,
       NiccoloBazaar,
       WorldContinent,
+      StoryChronicle,
     } = deps || {};
 
     const fallback = (reason) => {
@@ -849,6 +850,23 @@
           spawnX: 1900,
           spawnZ: 1258,
           totalTransitions: 0,
+        };
+      }
+
+      // 7-Chapter Main Storyline & Branching Fate Chronicle backfill (keeps SAVE_SCHEMA_VERSION = 7)
+      if (StoryChronicle && typeof StoryChronicle.normalizeStoryChronicleState === 'function') {
+        parsed.storyChronicle = StoryChronicle.normalizeStoryChronicleState(parsed.storyChronicle);
+      } else if (!parsed.storyChronicle || typeof parsed.storyChronicle !== 'object') {
+        parsed.storyChronicle = {
+          currentChapterId: 'ch1_first_dawn',
+          unlockedChapters: ['ch1_first_dawn'],
+          claimedChapters: [],
+          watchedCutscenes: [],
+          choices: {},
+          fatePoints: { dawnkeeper: 0, wildheart: 0, starweaver: 0, sovereign: 0 },
+          confrontedBosses: [],
+          activeTitle: 'Wandering Parchment-Bearer',
+          epilogueUnlocked: false,
         };
       }
 
