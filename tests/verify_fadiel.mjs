@@ -8454,6 +8454,10 @@ check(
   const dummyHasPaintedSprite = Boolean(Sheets.ENEMY_SHEET_MAP.straw_dummy && Sheets.getEnemySpec({ isDummy: true, type: 'straw_dummy' }));
   const all5NonSwordWeaponsMapped = ['spear', 'hammer', 'bow', 'gloves', 'staff'].every((wc) => Boolean(Sheets.selectHeroWeaponSheetFrame({ state: 'attack', attackPhase: 'active', y: 0 }, wc))) &&
     Boolean(Sheets.selectHeroWeaponSheetFrame({ state: 'special', y: 0 }, 'sword'));
+  const endgameOutfitsAndRemapReady = Boolean(Sheets.HERO_OUTFIT_SHEET_MAP && Sheets.HERO_OUTFIT_SHEET_MAP.celestial && Sheets.HERO_OUTFIT_SHEET_MAP.jumi) &&
+    ['forest', 'rose', 'celestial', 'jumi'].every((oid) => Boolean(Sheets.HERO_OUTFIT_PALETTE_REMAP && Sheets.HERO_OUTFIT_PALETTE_REMAP[oid]));
+  const awakenedBossesReady = ['arch_dragon_aurelion', 'infinite_mana_emperor', 'mana_sovereign_radiance', 'eclipse_empress_nyx'].every((bid) => Boolean(Sheets.BOSS_AWAKENED_MAP && Sheets.BOSS_AWAKENED_MAP[bid]));
+  const arenaPropsReady = ['treasure_urn', 'ember_brazier', 'mana_shroom', 'crystal_pillar', 'chest_closed', 'chest_open', 'mana_berry', 'xp_crystal'].every((pk) => Boolean(Sheets.ARENA_PROP_MAP && Sheets.ARENA_PROP_MAP[pk]));
   const scarfBeforeX = animCombat.player.scarfNodes && animCombat.player.scarfNodes[4] ? animCombat.player.scarfNodes[4].x : 0;
   const scarf2BeforeX = animCombat.player.scarfNodes2 && animCombat.player.scarfNodes2[3] ? animCombat.player.scarfNodes2[3].x : 0;
   animCombat.update(0.05, { moveX: -1, moveZ: 0 });
@@ -8501,6 +8505,13 @@ check(
   });
   for (let fi = 0; fi < 4; fi++) bossCapeCombat._updateEnemies(0.05);
   const bossCapeUpdated = Boolean(bossCapeCombat.enemies[0] && Array.isArray(bossCapeCombat.enemies[0].capeNodes) && bossCapeCombat.enemies[0].capeNodes.length === 5);
+  let bossPhaseMorphTriggered = false;
+  if (bossCapeCombat.enemies[0]) {
+    const b0 = bossCapeCombat.enemies[0];
+    b0.hp = Math.round(b0.maxHp * 0.52);
+    bossCapeCombat._damageEnemy(b0, Math.round(b0.maxHp * 0.10), 1, true, false);
+    bossPhaseMorphTriggered = b0.phase === 2 && (b0.phaseTransformTimer || 0) > 0.4;
+  }
 
   const testMob = animCombat.enemies[0];
   let enemyPoseMorphed = false;
@@ -8544,8 +8555,8 @@ check(
 
   check(
     Boolean(Bestiary && typeof Bestiary.drawBestiaryEntity === 'function') &&
-      Boolean(Sheets && typeof Sheets.drawHeroSprite === 'function' && typeof Sheets.selectHeroWeaponSheetFrame === 'function' && typeof Sheets.drawSmoothSpineMesh === 'function' && typeof Sheets.drawWingFlapMesh === 'function' && typeof Sheets.drawScissorStrideMesh === 'function' && typeof Sheets.drawSerpentCoilMesh === 'function' && typeof Sheets.drawSlimeJellyMesh === 'function' && typeof Sheets.drawActorStatusVfx === 'function' && typeof Sheets.drawManaSpiritSprite === 'function' && typeof Sheets.drawCrossfadedSpineMesh === 'function' && typeof Sheets.drawStunStars === 'function' && typeof Sheets.drawArmorSpecularSheen === 'function' && typeof Sheets.drawActorGroundAura === 'function') &&
-      Object.keys(Sheets.SHEETS).length >= 30 &&
+      Boolean(Sheets && typeof Sheets.drawHeroSprite === 'function' && typeof Sheets.selectHeroWeaponSheetFrame === 'function' && typeof Sheets.selectHeroOutfitSheetFrame === 'function' && typeof Sheets.drawArenaPropSprite === 'function' && typeof Sheets.drawTreasureChestSprite === 'function' && typeof Sheets.drawPickupSprite === 'function' && typeof Sheets.drawSmoothSpineMesh === 'function' && typeof Sheets.drawWingFlapMesh === 'function' && typeof Sheets.drawScissorStrideMesh === 'function' && typeof Sheets.drawSerpentCoilMesh === 'function' && typeof Sheets.drawSlimeJellyMesh === 'function' && typeof Sheets.drawActorStatusVfx === 'function' && typeof Sheets.drawManaSpiritSprite === 'function' && typeof Sheets.drawCrossfadedSpineMesh === 'function' && typeof Sheets.drawStunStars === 'function' && typeof Sheets.drawArmorSpecularSheen === 'function' && typeof Sheets.drawActorGroundAura === 'function') &&
+      Object.keys(Sheets.SHEETS).length >= 33 &&
       sheetFilesExist &&
       unmappedSheets.length === 0 &&
       distinctHeroFrames &&
@@ -8562,6 +8573,10 @@ check(
       all12PetsUnique &&
       dummyHasPaintedSprite &&
       all5NonSwordWeaponsMapped &&
+      endgameOutfitsAndRemapReady &&
+      awakenedBossesReady &&
+      arenaPropsReady &&
+      bossPhaseMorphTriggered &&
       heroTurnSquashed &&
       scarfMoved &&
       scarf2Moved &&
@@ -8587,7 +8602,7 @@ check(
       uncoveredBosses.length === 0 &&
       landedSquash &&
       spawnedFootDust,
-    'bestiary_65_enemies_30_sheets_12_unique_pets_3_golem_tiers_dummy_6_hero_weapons_ground_impacts_and_projectile_trails'
+    'bestiary_65_enemies_33_sheets_awakened_bosses_endgame_outfits_selective_remap_arena_props_and_phase_morph'
   );
 }
 

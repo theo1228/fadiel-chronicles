@@ -2323,14 +2323,16 @@
       ctx.save();
       ctx.translate(cr.x, cy);
       if (cr.kind === 'xp_crystal') {
-        // Luminous Legend of Mana Faceted Emerald-Cyan XP Crystal!
+        // Luminous Hand-Painted Legend of Mana Emerald-Cyan XP Crystal Cluster!
         ctx.save();
         ctx.globalAlpha = 0.34 + Math.sin(t * 9 + cr.x) * 0.12;
         ctx.fillStyle = '#5ef2c8';
         ctx.beginPath();
-        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+        const SheetsCr = root.LOM && root.LOM.SpritesSheets;
+        if (!(SheetsCr && SheetsCr.drawPickupSprite && SheetsCr.drawPickupSprite(ctx, 'xp_crystal', t, 30))) {
         ctx.fillStyle = '#5ef2c8';
         ctx.strokeStyle = '#1b4f45';
         ctx.lineWidth = 1.5;
@@ -2351,6 +2353,7 @@
         ctx.lineTo(0, 2);
         ctx.closePath();
         ctx.fill();
+        }
       } else if (cr.kind === 'lucre' || cr.kind === 'gold') {
         // Gleaming Spinning Golden Lucre Coin!
         const spinW = Math.max(2.2, Math.abs(Math.cos(t * 7.5 + cr.x * 0.1)) * 7.2);
@@ -2392,9 +2395,11 @@
       ctx.globalAlpha = 0.28 + Math.sin(t * 5) * 0.1;
       ctx.fillStyle = '#ffe066';
       ctx.beginPath();
-      ctx.arc(0, 0, 17, 0, Math.PI * 2);
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
+      const SheetsPk = root.LOM && root.LOM.SpritesSheets;
+      if (!(SheetsPk && SheetsPk.drawPickupSprite && SheetsPk.drawPickupSprite(ctx, 'mana_berry', t, 38))) {
       // Plump golden-rose Mana Berry + emerald leaf crown
       ctx.fillStyle = '#ff6b8b';
       ctx.strokeStyle = '#5c1e2e';
@@ -2408,6 +2413,7 @@
       ctx.ellipse(-4, -7, 5, 2.5, -0.4, 0, Math.PI * 2);
       ctx.ellipse(4, -7, 5, 2.5, 0.4, 0, Math.PI * 2);
       ctx.fill();
+      }
       ctx.restore();
     }
 
@@ -2485,7 +2491,10 @@
       ctx.translate(prop.x, prop.z);
       const glint = 0.55 + Math.sin(t * 4.5 + prop.x * 0.03) * 0.35;
 
-      if (prop.kind === 'treasure_urn') {
+      const SheetsPr = root.LOM && root.LOM.SpritesSheets;
+      if (SheetsPr && SheetsPr.drawArenaPropSprite && SheetsPr.drawArenaPropSprite(ctx, prop, t)) {
+        // Rendered via bespoke hand-painted arena_props_sheet.png!
+      } else if (prop.kind === 'treasure_urn') {
         ctx.fillStyle = '#c88246';
         ctx.strokeStyle = '#3b2416';
         ctx.lineWidth = 2;
@@ -2641,10 +2650,13 @@
         ctx.globalAlpha = 0.28 + Math.sin(t * 7) * 0.12;
         ctx.fillStyle = '#ffe066';
         ctx.beginPath();
-        ctx.arc(0, -14, 24, 0, Math.PI * 2);
+        ctx.arc(0, -18, 28, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
+      const SheetsCh = root.LOM && root.LOM.SpritesSheets;
+      const drewChest = Boolean(SheetsCh && SheetsCh.drawTreasureChestSprite && SheetsCh.drawTreasureChestSprite(ctx, ch, t));
+      if (!drewChest) {
       // Chest wood body + brass trim
       ctx.fillStyle = '#8b5128';
       ctx.strokeStyle = '#2d1a0d';
@@ -2664,11 +2676,12 @@
       ctx.fillRect(-12, -20, 4, 20);
       ctx.fillRect(8, -20, 4, 20);
       ctx.fillRect(-4, -17, 8, 6);
+      }
       if (!ch.opened) {
         ctx.fillStyle = '#fff5c2';
         ctx.font = 'bold 10px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('🎁 OPEN', 0, -33);
+        ctx.fillText('🎁 OPEN', 0, drewChest ? -58 : -33);
       }
       ctx.restore();
     }

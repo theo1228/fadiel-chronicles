@@ -17,6 +17,8 @@
     sheet_hero:                { src: 'assets/sprites/hero_sheet.png',                cols: 4, rows: 2, fw: 192, fh: 192 },
     sheet_hero_hd:             { src: 'assets/sprites/hero_sheet_hd.png',             cols: 4, rows: 4, fw: 192, fh: 192 },
     sheet_hero_weapons:        { src: 'assets/sprites/hero_weapons_sheet.png',        cols: 4, rows: 2, fw: 192, fh: 192 },
+    sheet_hero_outfits_endgame:{ src: 'assets/sprites/hero_outfits_endgame_sheet.png',cols: 4, rows: 2, fw: 192, fh: 192 },
+    sheet_arena_props:         { src: 'assets/sprites/arena_props_sheet.png',         cols: 4, rows: 2, fw: 176, fh: 176 },
     sheet_p2_lumi:             { src: 'assets/sprites/p2_lumi_sheet.png',             cols: 4, rows: 1, fw: 192, fh: 192 },
     sheet_p2_lumi_hd:          { src: 'assets/sprites/p2_lumi_hd_sheet.png',          cols: 4, rows: 3, fw: 192, fh: 192 },
     sheet_pets_golem:          { src: 'assets/sprites/pets_golem_sheet.png',          cols: 4, rows: 1, fw: 176, fh: 176 },
@@ -44,6 +46,45 @@
     sheet_bosses_abyss:        { src: 'assets/sprites/bosses_abyss_sheet.png',        cols: 4, rows: 2, fw: 240, fh: 240 },
     sheet_bosses_celestial:    { src: 'assets/sprites/bosses_celestial_sheet.png',    cols: 4, rows: 2, fw: 240, fh: 240 },
     sheet_bosses_new_legends:  { src: 'assets/sprites/bosses_new_legends_sheet.png',  cols: 4, rows: 2, fw: 240, fh: 240 },
+    sheet_bosses_awakened:     { src: 'assets/sprites/bosses_awakened_sheet.png',     cols: 4, rows: 2, fw: 240, fh: 240 },
+  };
+
+  /**
+   * Selective Pixel-Exact Garment Palette Remaps for Hero Outfits (recolors ONLY blue tunic
+   * & red scarf/cape pixels — preserves natural warm skin, eyes, boots & steel blades 100%!)
+   */
+  const HERO_OUTFIT_PALETTE_REMAP = {
+    forest:    { tunic: [54, 134, 86],   scarf: [232, 188, 62] },
+    rose:      { tunic: [116, 64, 146],  scarf: [228, 92, 142] },
+    celestial: { tunic: [232, 222, 186], scarf: [66, 198, 194] },
+    jumi:      { tunic: [88, 72, 178],   scarf: [176, 128, 236] },
+  };
+
+  /** Bespoke Hand-Painted Endgame Hero Outfit Sheet (Row 0 = Celestial Paladin, Row 1 = Jumi Starlight) */
+  const HERO_OUTFIT_SHEET_MAP = {
+    celestial: { sheet: 'sheet_hero_outfits_endgame', row: 0 },
+    jumi:      { sheet: 'sheet_hero_outfits_endgame', row: 1 },
+  };
+
+  /** Monumental Phase 2/3 Awakened Boss Metamorphosis Forms (sheet_bosses_awakened, 240x240 HD!) */
+  const BOSS_AWAKENED_MAP = {
+    arch_dragon_aurelion:    { sheet: 'sheet_bosses_awakened', idle: [0, 0], atk: [1, 0], size: 204, hover: true, wingFlap: true, arch: 'flyer' },
+    infinite_mana_emperor:   { sheet: 'sheet_bosses_awakened', idle: [2, 0], atk: [3, 0], size: 204, hover: true, wingFlap: true, arch: 'boss_titan' },
+    mana_sovereign_radiance: { sheet: 'sheet_bosses_awakened', idle: [0, 1], atk: [1, 1], size: 198, hover: true, wingFlap: true, arch: 'caster' },
+    seraphina_mana_avatar:   { sheet: 'sheet_bosses_awakened', idle: [0, 1], atk: [1, 1], size: 196, hover: true, wingFlap: true, arch: 'caster' },
+    eclipse_empress_nyx:     { sheet: 'sheet_bosses_awakened', idle: [2, 1], atk: [3, 1], size: 196, hover: true, wave: true,     arch: 'caster' },
+  };
+
+  /** Hand-Painted 2.5D Arena Props, Treasure Chests & Collectibles (sheet_arena_props) */
+  const ARENA_PROP_MAP = {
+    treasure_urn:   { sheet: 'sheet_arena_props', pos: [0, 0], size: 68 },
+    ember_brazier:  { sheet: 'sheet_arena_props', pos: [1, 0], size: 74, flameFlicker: true },
+    mana_shroom:    { sheet: 'sheet_arena_props', pos: [2, 0], size: 72, bouncy: true },
+    crystal_pillar: { sheet: 'sheet_arena_props', pos: [3, 0], size: 78, shimmer: true },
+    chest_closed:   { sheet: 'sheet_arena_props', pos: [0, 1], size: 66 },
+    chest_open:     { sheet: 'sheet_arena_props', pos: [1, 1], size: 72 },
+    mana_berry:     { sheet: 'sheet_arena_props', pos: [2, 1], size: 42 },
+    xp_crystal:     { sheet: 'sheet_arena_props', pos: [3, 1], size: 36 },
   };
 
   const HERO_OUTFIT_FILTERS = {
@@ -319,11 +360,44 @@
     const cctx = cv.getContext('2d');
     if (cctx) {
       cctx.imageSmoothingEnabled = true;
-      if (variantFilter && typeof cctx.filter !== 'undefined') {
+      const isOutfitRemap = typeof variantFilter === 'string' && variantFilter.startsWith('outfit:');
+      if (!isOutfitRemap && variantFilter && typeof cctx.filter !== 'undefined') {
         cctx.filter = variantFilter;
       }
       cctx.drawImage(img, col * meta.fw, row * meta.fh, meta.fw, meta.fh, 0, 0, meta.fw, meta.fh);
       if (typeof cctx.filter !== 'undefined') cctx.filter = 'none';
+
+      // Selective Pixel-Exact Garment Palette Remap (shifts ONLY blue tunic & red scarf; preserves warm skin/eyes/steel!)
+      if (isOutfitRemap && typeof cctx.getImageData === 'function') {
+        const oid = variantFilter.slice(7);
+        const remap = HERO_OUTFIT_PALETTE_REMAP[oid];
+        if (remap) {
+          try {
+            const idata = cctx.getImageData(0, 0, meta.fw, meta.fh);
+            const d = idata.data;
+            for (let pi = 0; pi < d.length; pi += 4) {
+              if (d[pi + 3] < 24) continue;
+              const r = d[pi], g = d[pi + 1], b = d[pi + 2];
+              const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 145;
+              if (b > r + 18 && b > g + 6 && b > 65) {
+                // Hero classic blue tunic pixel -> target outfit tunic hue!
+                d[pi]     = Math.min(255, Math.round(remap.tunic[0] * lum));
+                d[pi + 1] = Math.min(255, Math.round(remap.tunic[1] * lum));
+                d[pi + 2] = Math.min(255, Math.round(remap.tunic[2] * lum));
+              } else if (r > g + 34 && r > b + 30 && g < 130 && r > 90) {
+                // Hero classic crimson scarf/cape pixel -> target outfit scarf hue!
+                const sLum = (0.299 * r + 0.587 * g + 0.114 * b) / 128;
+                d[pi]     = Math.min(255, Math.round(remap.scarf[0] * sLum));
+                d[pi + 1] = Math.min(255, Math.round(remap.scarf[1] * sLum));
+                d[pi + 2] = Math.min(255, Math.round(remap.scarf[2] * sLum));
+              }
+            }
+            cctx.putImageData(idata, 0, 0);
+          } catch (_e) {
+            // file:// CORS taint fallback — skip pixel remap gracefully
+          }
+        }
+      }
 
       if (overlayMode === 'hit') {
         cctx.globalCompositeOperation = 'source-atop';
@@ -1338,7 +1412,22 @@
     return null;
   }
 
-  /** Hero hand-painted 16-frame HD sprite + Bespoke 6-Weapon Stance Sheet, 24-Slice Spine Mesh, Shear Smear, Class Halo & Slash Arcs! */
+  /** Bespoke Hand-Painted Endgame Hero Outfit Frame Selector (Celestial Paladin & Jumi Starlight!) */
+  function selectHeroOutfitSheetFrame(p, outfitId, wcId) {
+    if (!p || !outfitId || !HERO_OUTFIT_SHEET_MAP[outfitId]) return null;
+    if (wcId && wcId !== 'sword') return null; // keep bespoke non-sword weapon sheet when wielding spear/hammer/bow/gloves/staff
+    const meta = HERO_OUTFIT_SHEET_MAP[outfitId];
+    if (!getSheetImage(meta.sheet)) return null;
+    if (p.state === 'victory' || p.state === 'special') return { sheet: meta.sheet, col: 3, row: meta.row };
+    if (p.state === 'attack' || p.state === 'heavy' || p.state === 'spin' || Boolean(p.slashVisual)) {
+      return { sheet: meta.sheet, col: 2, row: meta.row };
+    }
+    if (p.state === 'move' || p.state === 'dash') return { sheet: meta.sheet, col: 1, row: meta.row };
+    if (p.state === 'idle' && (p.y || 0) <= 6) return { sheet: meta.sheet, col: 0, row: meta.row };
+    return null;
+  }
+
+  /** Hero hand-painted 16-frame HD sprite + Bespoke 6-Weapon Stance Sheet, Endgame Outfit Sheet, Selective Garment Remap, Shear Smear & Velocity-Inertia Lean! */
   function drawHeroSprite(ctx, p, heroState, combat, opts) {
     const useHd = Boolean(getSheetImage('sheet_hero_hd'));
     const hasWepSheet = Boolean(getSheetImage('sheet_hero_weapons'));
@@ -1352,16 +1441,28 @@
     const clsHud = combat && combat.getHeroClassHudSnapshot ? combat.getHeroClassHudSnapshot() : null;
 
     const wepFrame = hasWepSheet ? selectHeroWeaponSheetFrame(p, wcId) : null;
-    const sheetKey = wepFrame ? 'sheet_hero_weapons' : (useHd ? 'sheet_hero_hd' : 'sheet_hero');
+    const outfitFrame = !wepFrame ? selectHeroOutfitSheetFrame(p, outfitId, wcId) : null;
+    const sheetKey = wepFrame
+      ? 'sheet_hero_weapons'
+      : outfitFrame
+        ? outfitFrame.sheet
+        : (useHd ? 'sheet_hero_hd' : 'sheet_hero');
     const img = getSheetImage(sheetKey);
     if (!img) return false;
 
-    let [col, row] = wepFrame || selectHeroFrame(p, t);
-    if (!wepFrame && !useHd) {
+    let [col, row] = wepFrame
+      ? wepFrame
+      : outfitFrame
+        ? [outfitFrame.col, outfitFrame.row]
+        : selectHeroFrame(p, t);
+    if (!wepFrame && !outfitFrame && !useHd) {
       // Fallback mapping onto 4x2 legacy sheet if HD sheet hasn't finished decoding
       if (row >= 2) { col = col === 0 ? 0 : 1; row = 1; }
     }
-    const variantFilter = HERO_OUTFIT_FILTERS[outfitId] || '';
+    const variantFilter = outfitFrame
+      ? ''
+      : (outfitId !== 'classic' && HERO_OUTFIT_PALETTE_REMAP[outfitId] ? `outfit:${outfitId}` : (HERO_OUTFIT_FILTERS[outfitId] || ''));
+    const lowHpHero = p.maxHp > 0 && (p.hp / p.maxHp) < 0.30;
     const overlayMode = p.state === 'hurt'
       ? 'hit'
       : (p.state === 'guard' || p.state === 'counter_stance')
@@ -1370,7 +1471,9 @@
           ? 'overdrive_prism'
           : (p.shadowstepCritTimer || 0) > 0
             ? 'shadow_cloak'
-            : 'rim_gold';
+            : (lowHpHero && Math.sin(t * 9) > 0.35)
+              ? 'burn_ember'
+              : 'rim_gold';
     const baked = getBakedFrame(sheetKey, col, row, variantFilter, overlayMode);
     if (!baked) return false;
 
@@ -1379,23 +1482,43 @@
     const mBlend = p.moveBlend !== undefined ? p.moveBlend : (moving ? 1 : 0);
     const alertLvl = Math.max(0, Math.min(1, p.combatAlert || 0));
     const stride = moving ? Math.sin(p.animPhase || 0) : 0;
-    const breath = Math.sin(t * (3.4 + alertLvl * 1.4));
+    const breath = Math.sin(t * (3.4 + alertLvl * 1.4 + (lowHpHero ? 1.8 : 0)));
     const turnPct = Math.max(0, Math.min(1, (p.turnSquash || 0) / 0.095));
     const turnScaleX = turnPct > 0 ? 1 - Math.sin(turnPct * Math.PI) * 0.42 : 1;
     const followPct = Math.max(0, Math.min(1, p.attackFollowThrough || 0));
+    const velLean = Math.max(-7, Math.min(7, (p.velLean || 0) * (p.facing || 1)));
+    const victoryHop = p.state === 'victory' ? -Math.abs(Math.sin(t * 6.5)) * 7.5 : 0;
 
-    // 24-Slice Ultra-Fluid Spine-Deformation parameters (zero cut seams + combat-alert tension + attack follow-through!)
+    // 24-Slice Ultra-Fluid Spine-Deformation parameters (+ velocity-inertia lean, combat-alert & scissor stride on 4-pose outfits!)
     const rig = {
       slices: 24,
-      leanTop: (moving ? (3.5 + stride * 3.0) * mBlend : alertLvl * 1.8) + (p.state === 'dash' ? 8.5 : p.state === 'hurt' ? -7.2 : p.state === 'attack' ? 5.2 : followPct * 3.4),
+      leanTop: velLean + (moving ? (3.5 + stride * 3.0) * mBlend : alertLvl * 1.8) + (p.state === 'dash' ? 8.5 : p.state === 'hurt' ? -7.2 : p.state === 'attack' ? 5.2 : followPct * 3.4),
       hipSway: moving ? Math.sin((p.animPhase || 0) - 0.4) * 2.8 * mBlend : breath * (0.65 + alertLvl * 0.35),
-      breathScale: moving ? Math.abs(stride) * 0.035 : breath * (0.040 + alertLvl * 0.012),
+      breathScale: moving ? Math.abs(stride) * 0.035 : breath * (0.040 + alertLvl * 0.012 + (lowHpHero ? 0.018 : 0)),
       headLag: moving ? Math.sin((p.animPhase || 0) - 1.1) * 2.8 * mBlend : (p.state === 'hurt' ? -4.5 : -followPct * 2.4),
       bobScale: moving ? -Math.abs(stride) * 2.4 : breath * 1.5 + alertLvl * 1.4,
+      strideLegs: Boolean(outfitFrame && moving),
+      stride,
+      speedFactor: 0.85,
     };
 
     ctx.save();
+    if (victoryHop !== 0) ctx.translate(0, victoryHop);
     if (turnScaleX !== 1) ctx.scale(turnScaleX, 1 + (1 - turnScaleX) * 0.16);
+
+    // Victory Celebration Sparkling Golden Starlight Confetti!
+    if (p.state === 'victory') {
+      ctx.save();
+      for (let vi = 0; vi < 6; vi++) {
+        const vp = (t * 0.9 + vi * 0.17) % 1;
+        const vx = Math.sin(t * 3.5 + vi * 2.1) * 38;
+        const vy = -112 + vp * 95;
+        ctx.globalAlpha = Math.sin(vp * Math.PI) * 0.92;
+        ctx.fillStyle = vi % 3 === 0 ? '#ffe066' : vi % 3 === 1 ? '#72efdd' : '#ff8fa3';
+        ctx.beginPath(); ctx.arc(vx, vy, 3.0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // Sprint / Dash Horizontal Anime Wind Speed-Streaks behind Hero!
     if (p.state === 'dash' || (moving && Math.abs(p.velX || 0) > 220)) {
@@ -1484,14 +1607,18 @@
       ctx.transform(1, 0, shear, 1, 0, 0);
     }
 
-    // 24-Slice Ultra-Fluid Hand-Painted Hero!
-    drawSmoothSpineMesh(ctx, baked, drawSize, drawSize, rig);
+    // 24-Slice Ultra-Fluid Hand-Painted Hero (with Scissor-Stride leg articulation on 4-pose Endgame Outfits!)
+    if (rig.strideLegs) {
+      drawScissorStrideMesh(ctx, baked, drawSize, drawSize, rig, rig.stride, rig.speedFactor);
+    } else {
+      drawSmoothSpineMesh(ctx, baked, drawSize, drawSize, rig);
+    }
 
     // Periodic Sunlit Blade/Armor Specular Sheen Sweep!
     drawArmorSpecularSheen(ctx, t, drawSize, 0.12);
 
-    // Hand-anchored equipped Weapon Signature Overlay (suppressed when bespoke painted weapon sheet frame is active!)
-    if (!wepFrame) {
+    // Hand-anchored equipped Weapon Signature Overlay (suppressed when bespoke painted weapon/outfit sheet frame is active!)
+    if (!wepFrame && !outfitFrame) {
       drawHeroHeldWeaponOverlay(ctx, wcId, col, row, t, elColor, tLv, Boolean(sv));
     } else if (elColor || tLv >= 6) {
       // Luminous elemental glint synced to painted weapon stance!
@@ -2070,6 +2197,11 @@
   function getEnemySpec(e) {
     if (!e) return null;
     if (e.isDummy) return ENEMY_SHEET_MAP.straw_dummy;
+    // Phase 2/3 Awakened Monumental Boss Metamorphosis!
+    if (e.isBoss && (e.phase || 1) >= 2 && BOSS_AWAKENED_MAP[e.type]) {
+      const aw = BOSS_AWAKENED_MAP[e.type];
+      if (getSheetImage(aw.sheet)) return aw;
+    }
     if (ENEMY_SHEET_MAP[e.type]) return ENEMY_SHEET_MAP[e.type];
     if (e.isSuperboss) return ENEMY_SHEET_MAP.jumi_guardian;
     if (e.isFinale || e.isFinalBoss) return ENEMY_SHEET_MAP.arch_dragon_aurelion;
@@ -2277,6 +2409,40 @@
       }
     }
 
+    // Chromatic Prismatic Hit-Stop Split Echo on Crits, Heavy Slams & Boss Breaks!
+    if (isHit && (e.impactHeavy || (e.hitRecoil || 0) > 0.72) && !e.isDummy) {
+      const splitDist = e.isBoss ? 7.5 : 5.5;
+      const gCyan = getBakedFrame(spec.sheet, spec.idle[0], spec.idle[1], spec.filter || '', 'ghost_prism');
+      const gGold = getBakedFrame(spec.sheet, spec.idle[0], spec.idle[1], spec.filter || '', 'ghost_gold');
+      if (gCyan && gGold) {
+        ctx.save();
+        ctx.globalAlpha = 0.44;
+        ctx.drawImage(gCyan.src, gCyan.sx, gCyan.sy, gCyan.sw, gCyan.sh, -spec.size / 2 - splitDist, -spec.size + 5, spec.size, spec.size);
+        ctx.drawImage(gGold.src, gGold.sx, gGold.sy, gGold.sw, gGold.sh, -spec.size / 2 + splitDist, -spec.size + 5, spec.size, spec.size);
+        ctx.restore();
+      }
+    }
+
+    // Dramatic Boss Phase 2/3 Metamorphosis Transformation Burst & Scale Surge!
+    const pTrans = Math.max(0, e.phaseTransformTimer || 0);
+    if (e.isBoss && pTrans > 0) {
+      const tp = Math.min(1, pTrans / 0.65);
+      const pulse = Math.sin(tp * Math.PI);
+      ctx.save();
+      ctx.globalAlpha = pulse * 0.72;
+      const pg = ctx.createRadialGradient(0, -spec.size * 0.48, 12, 0, -spec.size * 0.48, spec.size * (0.55 + (1 - tp) * 0.45));
+      pg.addColorStop(0, '#ffffff');
+      pg.addColorStop(0.45, e.phase >= 3 ? '#ffe066' : '#72efdd');
+      pg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(0, -spec.size * 0.48, spec.size * (0.55 + (1 - tp) * 0.45), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      const surge = 1 + pulse * 0.16;
+      ctx.scale(surge, surge);
+    }
+
     // Boss Phase 2 Elemental Vortex Corona & Phase 3 Celestial Double-Halo + Star Runes!
     if (e.isBoss && (e.phase >= 2 || e.isFinalBoss || e.isSemiFinal)) {
       ctx.save();
@@ -2317,7 +2483,7 @@
     const breath = Math.sin(t * arch.breathFreq * pantRate + (e.animPhase || 0) * 0.25);
     const rig = {
       slices: 24,
-      leanTop: isStun
+      leanTop: (Math.max(-6, Math.min(6, (e.velLean || 0) * (e.facing || -1)))) + (isStun
         ? Math.sin(t * 13) * 7.0
         : isWindup
           ? (e.isBoss ? -12 : -8.0)
@@ -2325,7 +2491,7 @@
             ? (e.isBoss ? 15 : 10.0)
             : isHit
               ? -9.0
-              : stride * (arch.strideSway || 2.8) * speedFactor,
+              : stride * (arch.strideSway || 2.8) * speedFactor),
       hipSway: !spec.hover ? -stride * (arch.strideSway || 2.4) * 0.65 * speedFactor : Math.sin(t * 3.1) * 1.8,
       breathScale: isWindup ? 0.080 : isLunge ? -0.05 : breath * arch.breathAmp * (lowHp ? 1.45 : 1.0),
       headLag: isWindup ? -7.0 : isLunge ? 7.5 : Math.sin((e.animPhase || 0) - 0.9) * 2.6,
@@ -2469,6 +2635,70 @@
     return true;
   }
 
+  /** Hand-Painted 2.5D Arena Props, Treasure Chests & Loot Pickups (sheet_arena_props) */
+  function drawArenaPropSprite(ctx, prop, t) {
+    if (!prop) return false;
+    const spec = ARENA_PROP_MAP[prop.kind] || ARENA_PROP_MAP.crystal_pillar;
+    const baked = getBakedFrame(spec.sheet, spec.pos[0], spec.pos[1], '', 'rim_gold');
+    if (!baked) return false;
+    const time = t || 0;
+    const sz = spec.size || 72;
+    ctx.save();
+    if (spec.flameFlicker) {
+      drawSmoothSpineMesh(ctx, baked, sz, sz, {
+        slices: 16,
+        waveAmpX: 2.2,
+        waveAmpY: 1.6,
+        wavePhase: time * 11,
+        breathScale: Math.sin(time * 9) * 0.04,
+      });
+    } else if (spec.bouncy) {
+      drawSlimeJellyMesh(ctx, baked, sz, sz, {
+        jellyAmp: 1.6,
+        jellyPhase: time * 4.2 + (prop.x || 0) * 0.02,
+      });
+    } else {
+      ctx.drawImage(baked.src, baked.sx, baked.sy, baked.sw, baked.sh, -sz / 2, -sz + 4, sz, sz);
+      if (spec.shimmer) drawArmorSpecularSheen(ctx, time, sz, (prop.x || 0) * 0.01);
+    }
+    ctx.restore();
+    return true;
+  }
+
+  function drawTreasureChestSprite(ctx, ch, t) {
+    if (!ch) return false;
+    const spec = ch.opened ? ARENA_PROP_MAP.chest_open : ARENA_PROP_MAP.chest_closed;
+    const baked = getBakedFrame(spec.sheet, spec.pos[0], spec.pos[1], '', 'rim_gold');
+    if (!baked) return false;
+    const time = t || 0;
+    const sz = spec.size || 68;
+    ctx.save();
+    if (!ch.opened) {
+      const bounce = Math.sin(time * 4.5 + (ch.x || 0) * 0.03);
+      drawSlimeJellyMesh(ctx, baked, sz, sz, { jellyAmp: 1.4, jellyPhase: time * 5.2, breathScale: bounce * 0.025 });
+    } else {
+      ctx.drawImage(baked.src, baked.sx, baked.sy, baked.sw, baked.sh, -sz / 2, -sz + 5, sz, sz);
+      drawAnimeGlint(ctx, 4, -sz * 0.62, 10, '#ffe066', time * 5);
+    }
+    ctx.restore();
+    return true;
+  }
+
+  function drawPickupSprite(ctx, kind, t, customSize) {
+    const spec = ARENA_PROP_MAP[kind];
+    if (!spec) return false;
+    const baked = getBakedFrame(spec.sheet, spec.pos[0], spec.pos[1], '', 'rim_gold');
+    if (!baked) return false;
+    const time = t || 0;
+    const sz = customSize || spec.size || 38;
+    ctx.save();
+    const pulse = 1 + Math.sin(time * 6.5) * 0.06;
+    ctx.scale(pulse, pulse);
+    ctx.drawImage(baked.src, baked.sx, baked.sy, baked.sw, baked.sh, -sz / 2, -sz / 2, sz, sz);
+    ctx.restore();
+    return true;
+  }
+
   function getSpriteVisualHeight(e) {
     const spec = getEnemySpec(e);
     if (!spec) return null;
@@ -2479,6 +2709,10 @@
     SHEETS,
     ENEMY_SHEET_MAP,
     HERO_OUTFIT_FILTERS,
+    HERO_OUTFIT_PALETTE_REMAP,
+    HERO_OUTFIT_SHEET_MAP,
+    BOSS_AWAKENED_MAP,
+    ARENA_PROP_MAP,
     ARCHETYPE_ANIM,
     MODEL_ATTACHMENTS,
     PET_SHEET_MAP,
@@ -2499,6 +2733,7 @@
     drawArmorSpecularSheen,
     selectHeroFrame,
     selectHeroWeaponSheetFrame,
+    selectHeroOutfitSheetFrame,
     selectPlayer2Frame,
     drawHeroSprite,
     drawHeroAfterimage,
@@ -2508,6 +2743,9 @@
     drawStoryGuestSprite,
     drawManaSpiritSprite,
     drawEnemySprite,
+    drawArenaPropSprite,
+    drawTreasureChestSprite,
+    drawPickupSprite,
     drawDissolveSprite,
     getEnemySpec,
     getSpriteVisualHeight,

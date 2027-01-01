@@ -526,6 +526,7 @@
         moveBlend: 0,
         combatAlert: 0,
         attackFollowThrough: 0,
+        velLean: 0,
         jumpRingTimer: 0,
         velX: 0,
         velZ: 0,
@@ -3830,6 +3831,8 @@
         hitDir: -1,
         windupProg: 0,
         airTumble: 0,
+        velLean: 0,
+        phaseTransformTimer: 0,
         dummyAngle: 0,
         dummyVel: 0,
         capeNodes: null,
@@ -6116,6 +6119,7 @@
       const safeDt = Math.max(0.001, dt);
       p.velX = (p.x - (p.prevX !== undefined ? p.prevX : p.x)) / safeDt;
       p.velZ = (p.z - (p.prevZ !== undefined ? p.prevZ : p.z)) / safeDt;
+      p.velLean = (p.velLean || 0) + (clamp(p.velX * 0.016, -6, 6) - (p.velLean || 0)) * Math.min(1, dt * 11);
       p.prevX = p.x;
       p.prevZ = p.z;
       if (p.prevFacing !== undefined && p.facing !== p.prevFacing) {
@@ -6843,6 +6847,9 @@
       const frenzyThresh = this.activeSeals.includes('boss_frenzy') ? 0.70 : 0.50;
       if (e.isBoss && isThreePhase && e.phase === 1 && e.hp > 0 && e.hp <= e.maxHp * (this.activeSeals.includes('boss_frenzy') ? 0.75 : 0.65)) {
         e.phase = 2;
+        e.phaseTransformTimer = 0.65;
+        if (!Array.isArray(this.groundImpacts)) this.groundImpacts = [];
+        this.groundImpacts.push({ x: e.x, z: e.z + 4, radius: 112, heavy: true, color: '#72efdd', life: 0.48, maxLife: 0.48, seed: 0.4 });
         e.speed *= 1.18;
         e.orbCd = 0.4;
         const shift = WeaponStyles ? WeaponStyles.getBossPhaseShift(e.type, 2) : null;
@@ -6862,6 +6869,9 @@
         this._spawnBurst(e.x, e.z, 26, sCol, 28);
       } else if (e.isBoss && isThreePhase && e.phase === 2 && e.hp > 0 && e.hp <= e.maxHp * 0.30) {
         e.phase = 3;
+        e.phaseTransformTimer = 0.65;
+        if (!Array.isArray(this.groundImpacts)) this.groundImpacts = [];
+        this.groundImpacts.push({ x: e.x, z: e.z + 4, radius: 132, heavy: true, color: '#ffe066', life: 0.54, maxLife: 0.54, seed: 1.1 });
         e.speed *= 1.18;
         e.orbCd = 0.3;
         const shift = WeaponStyles ? WeaponStyles.getBossPhaseShift(e.type, 3) : null;
@@ -6897,6 +6907,9 @@
         this._spawnBurst(e.x, e.z, 30, sCol, 34);
       } else if (e.isBoss && !isThreePhase && e.phase === 1 && e.hp > 0 && e.hp <= e.maxHp * frenzyThresh) {
         e.phase = 2;
+        e.phaseTransformTimer = 0.65;
+        if (!Array.isArray(this.groundImpacts)) this.groundImpacts = [];
+        this.groundImpacts.push({ x: e.x, z: e.z + 4, radius: 108, heavy: true, color: '#ff6b6b', life: 0.46, maxLife: 0.46, seed: 0.8 });
         e.speed *= 1.25;
         e.orbCd = 0.4;
         const BossClimax = root.LOM && root.LOM.BossClimax;
@@ -7758,14 +7771,18 @@
         e.chillTimer = Math.max(0, e.chillTimer - dt);
         if ((e.impactSquash || 0) > 0) e.impactSquash = Math.max(0, e.impactSquash - dt);
         if ((e.spawnAnim || 0) > 0) e.spawnAnim = Math.max(0, e.spawnAnim - dt);
+        if ((e.phaseTransformTimer || 0) > 0) e.phaseTransformTimer = Math.max(0, e.phaseTransformTimer - dt);
         if ((e.hitRecoil || 0) > 0) e.hitRecoil = Math.max(0, e.hitRecoil - dt * 5.2);
         if ((e.turnSquash || 0) > 0) e.turnSquash = Math.max(0, e.turnSquash - dt);
         if (e.prevFacing !== undefined && e.facing !== e.prevFacing) {
           e.turnSquash = 0.11;
         }
         e.prevFacing = e.facing;
-        const movedDx = Math.abs(e.x - (e.prevX !== undefined ? e.prevX : e.x));
+        const signedDx = e.x - (e.prevX !== undefined ? e.prevX : e.x);
+        const movedDx = Math.abs(signedDx);
         e.prevX = e.x;
+        const instantVx = signedDx / Math.max(0.001, dt);
+        e.velLean = (e.velLean || 0) + (clamp(instantVx * 0.015, -5.5, 5.5) - (e.velLean || 0)) * Math.min(1, dt * 10);
         const instantSpd = Math.min(1.5, movedDx / Math.max(0.001, dt * Math.max(40, e.speed || 70)));
         e.moveSpeedNorm = (e.moveSpeedNorm || 0) + (instantSpd - (e.moveSpeedNorm || 0)) * Math.min(1, dt * 10);
         // Smooth pose crossfade morph (0 = idle, 0.58 = windup coil, 1.0 = active lunge/channel) + escalating windupProg (0..1)
@@ -7878,6 +7895,13 @@
         if (Math.abs(e.vx) > 2) {
           e.x = clamp(e.x + e.vx * dt, ARENA.minX, this.arenaMaxX);
           e.vx *= Math.pow(0.06, dt);
+          if ((e.y || 0) <= 2 && Math.abs(e.vx) > 65 && Math.random() < 0.45) {
+            this.particles.push({
+              x: e.x, z: e.z + 4, y: 2,
+              vx: -Math.sign(e.vx) * (18 + Math.random() * 20), vy: 18 + Math.random() * 14,
+              life: 0.24, maxLife: 0.24, color: '#e5d4b7', size: 3.0,
+            });
+          }
         }
         if (e.y > 0 || e.vy > 0) {
           const prevVy = e.vy;
