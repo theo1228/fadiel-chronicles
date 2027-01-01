@@ -8464,6 +8464,10 @@ check(
     Sheets.getBiomeLightingProfile({ artifact: { id: 'fieg_snowfields', primaryElement: 'water' } }).reflective === true &&
     Sheets.getBiomeLightingProfile({ artifact: { id: 'gorgon_crater', primaryElement: 'fire' } }).rim === 'rim_fire' &&
     typeof Sheets.drawActorFloorReflection === 'function' &&
+    typeof Sheets.drawCastSilhouetteShadow === 'function' &&
+    typeof Sheets.drawWingtipVortexes === 'function' &&
+    typeof Sheets.drawBreakShards === 'function' &&
+    typeof Sheets.drawEliteDiadem === 'function' &&
     typeof Sheets.drawVolumetricOrbit === 'function' &&
     typeof Sheets.drawHeroEquipmentAuras === 'function'
   );

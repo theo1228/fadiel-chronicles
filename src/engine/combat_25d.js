@@ -529,6 +529,7 @@
         velLean: 0,
         parryFlashTimer: 0,
         bladeMoteCd: 0,
+        idleDuration: 0,
         jumpRingTimer: 0,
         velX: 0,
         velZ: 0,
@@ -6149,6 +6150,7 @@
       p.prevFacing = p.facing;
       const moveTarget = p.state === 'move' || p.state === 'dash' ? 1 : 0;
       p.moveBlend = (p.moveBlend || 0) + (moveTarget - (p.moveBlend || 0)) * Math.min(1, dt * 12);
+      p.idleDuration = (p.state === 'idle' && (p.y || 0) <= 2) ? (p.idleDuration || 0) + dt : 0;
       // Combat-Alert proximity tension (0..1) + elastic attack follow-through settle!
       const nearEnemy = (this.enemies || []).some((e) => e.hp > 0 && !e.isDummy && Math.hypot(e.x - p.x, e.z - p.z) <= 215);
       p.combatAlert = (p.combatAlert || 0) + ((nearEnemy ? 1 : 0) - (p.combatAlert || 0)) * Math.min(1, dt * 6);

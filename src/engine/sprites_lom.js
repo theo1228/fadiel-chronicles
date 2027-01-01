@@ -1505,7 +1505,7 @@
       ctx.translate(0, 14);
       if (c.lungeTimer > 0) ctx.rotate(0.18);
       else ctx.rotate(sway * 0.06);
-      const ok = SheetsPet.drawPetSprite(ctx, c, t);
+      const ok = SheetsPet.drawPetSprite(ctx, c, t, combat);
       ctx.restore();
       return ok;
     })());
@@ -1791,7 +1791,7 @@
       } else {
         ctx.rotate(Math.sin(g.marchPhase || 0) * 0.05);
       }
-      const ok = SheetsGol.drawGolemSprite(ctx, g, t);
+      const ok = SheetsGol.drawGolemSprite(ctx, g, t, combat);
       ctx.restore();
       return ok;
     })());
@@ -3745,7 +3745,7 @@
    * Articulated hand-inked watercolor sprites for all 8 recruitable Story Guests.
    * Supports facing, walk bob, lunge swing, hit flash, squash-and-stretch, downed wobble & revive ring.
    */
-  function drawStoryGuest(ctx, g, t) {
+  function drawStoryGuest(ctx, g, t, combat) {
     if (!g) return;
     const isHit = (g.hitFlash || 0) > 0;
     const facing = g.facing < 0 ? -1 : 1;
@@ -3807,7 +3807,7 @@
     const fillTone = (hex) => (isHit ? '#fffdf5' : hex);
     const id = g.id;
     const SheetsGuest = root.LOM && root.LOM.SpritesSheets;
-    const drewPaintedGuest = Boolean(SheetsGuest && SheetsGuest.drawStoryGuestSprite && SheetsGuest.drawStoryGuestSprite(ctx, g, t));
+    const drewPaintedGuest = Boolean(SheetsGuest && SheetsGuest.drawStoryGuestSprite && SheetsGuest.drawStoryGuestSprite(ctx, g, t, combat));
     if (drewPaintedGuest) {
       // Skip procedural Sir Kettleton vector body; nameplate & revive ring render cleanly below!
     } else if (id === 'sir_kettleton') {

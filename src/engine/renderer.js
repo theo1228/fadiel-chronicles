@@ -1621,7 +1621,7 @@
     _drawStoryGuest(ctx, g, combat) {
       if (!g) return;
       if (root.LOM && root.LOM.SpritesLoM && root.LOM.SpritesLoM.drawStoryGuest) {
-        root.LOM.SpritesLoM.drawStoryGuest(ctx, g, (combat && combat.time) || 0);
+        root.LOM.SpritesLoM.drawStoryGuest(ctx, g, (combat && combat.time) || 0, combat);
         return;
       }
       const bob = g.downed ? 0 : Math.sin(g.bobPhase || 0) * 3.5;

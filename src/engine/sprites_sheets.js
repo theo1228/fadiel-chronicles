@@ -419,6 +419,11 @@
         cctx.globalCompositeOperation = 'source-atop';
         cctx.fillStyle = 'rgba(255, 92, 128, 0.58)';
         cctx.fillRect(0, 0, meta.fw, meta.fh);
+      } else if (overlayMode === 'shadow_silhouette') {
+        // Warm sepia-indigo cast ground silhouette shadow (real pose-matched floor projection!)
+        cctx.globalCompositeOperation = 'source-in';
+        cctx.fillStyle = 'rgba(34, 18, 28, 0.42)';
+        cctx.fillRect(0, 0, meta.fw, meta.fh);
       } else if (overlayMode === 'rim_gold') {
         // Warm sunlit Legend of Mana upper-left rim-highlight glaze
         cctx.globalCompositeOperation = 'source-atop';
@@ -575,6 +580,91 @@
     const el = combat.artifact.primaryElement;
     if (el && BIOME_LIGHTING[el]) return BIOME_LIGHTING[el];
     return BIOME_LIGHTING.default;
+  }
+
+  /**
+   * Real-Time Pose-Matched Cast Silhouette Shadow!
+   * Projects the actor's live painted frame onto the 2.5D floor as an angled, squashed,
+   * sepia-indigo shadow that swings, leaps, and flaps in perfect sync at 60 FPS!
+   */
+  function drawCastSilhouetteShadow(ctx, sheetKey, col, row, drawW, drawH, elev, sunSkew) {
+    const shBaked = getBakedFrame(sheetKey, col, row, '', 'shadow_silhouette');
+    if (!shBaked) return false;
+    const yFade = Math.max(0.22, 1 - (elev || 0) / 170);
+    const yScale = Math.max(0.55, 1 - (elev || 0) / 210);
+    ctx.save();
+    ctx.translate(4 + (elev || 0) * 0.14, 5 + (elev || 0) * 0.85);
+    ctx.globalAlpha = 0.62 * yFade;
+    ctx.transform(yScale, 0, sunSkew !== undefined ? sunSkew : 0.42, -0.26 * yScale, 0, 0);
+    ctx.drawImage(shBaked.src, shBaked.sx, shBaked.sy, shBaked.sw, shBaked.sh, -drawW / 2, -drawH + 6, drawW, drawH);
+    ctx.restore();
+    return true;
+  }
+
+  /** Aerodynamic Wingtip Vortex Air-Ribbons trailing behind swooping Flyers & Dragons! */
+  function drawWingtipVortexes(ctx, t, size, color, intensity) {
+    ctx.save();
+    ctx.strokeStyle = color || '#e3fafc';
+    ctx.lineCap = 'round';
+    for (const side of [-1, 1]) {
+      const baseX = side * size * 0.42;
+      const baseY = -size * 0.60 + Math.sin(t * 14 + side) * 6;
+      ctx.globalAlpha = (intensity || 0.65) * 0.72;
+      ctx.lineWidth = size > 140 ? 3.2 : 2.2;
+      ctx.beginPath();
+      ctx.moveTo(baseX, baseY);
+      ctx.quadraticCurveTo(
+        baseX - size * 0.22,
+        baseY + Math.sin(t * 18 + side) * 10,
+        baseX - size * 0.48,
+        baseY - Math.cos(t * 16 + side) * 8
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** Spinning Shattered Golden Shield-Crystal Shards floating around Guard-Broken Bosses! */
+  function drawBreakShards(ctx, t, size) {
+    ctx.save();
+    for (let i = 0; i < 6; i++) {
+      const a = t * 3.6 + (i * Math.PI * 2) / 6;
+      const rx = size * 0.42;
+      const sx = Math.cos(a) * rx;
+      const sy = -size * 0.46 + Math.sin(a * 1.3) * (size * 0.22);
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(t * 6.5 + i * 1.1);
+      ctx.globalAlpha = 0.88;
+      ctx.fillStyle = i % 2 === 0 ? '#ffe066' : '#fff3bf';
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -7); ctx.lineTo(5, 2); ctx.lineTo(-4, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /** Hand-Drawn Golden Sovereign Diadem for Mana-Crowned Elite Enemies! */
+  function drawEliteDiadem(ctx, t, yTop, size) {
+    ctx.save();
+    ctx.translate(0, yTop + Math.sin(t * 5.2) * 2.5);
+    ctx.fillStyle = '#ffe066';
+    ctx.strokeStyle = '#6b3e12';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-12, 4); ctx.lineTo(-14, -7); ctx.lineTo(-6, -1);
+    ctx.lineTo(0, -11); ctx.lineTo(6, -1); ctx.lineTo(14, -7); ctx.lineTo(12, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ff4d6d';
+    ctx.beginPath(); ctx.arc(0, -2, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
 
   /**
@@ -1699,12 +1789,20 @@
     };
 
     ctx.save();
-    // Planar Water/Crystal Floor Reflection on reflective stages!
+    // Pose-Matched Cast Silhouette Shadow + Planar Water/Crystal Floor Reflection!
+    drawCastSilhouetteShadow(ctx, sheetKey, col, row, drawSize, drawSize, p.y || 0, 0.36);
     if (biomeLight.reflective) {
       drawActorFloorReflection(ctx, baked, drawSize, drawSize, t, p.y || 0, biomeLight.reflAlpha);
     }
     if (victoryHop !== 0) ctx.translate(0, victoryHop);
     if (turnScaleX !== 1) ctx.scale(turnScaleX, 1 + (1 - turnScaleX) * 0.16);
+    // Heroic Idle Flourish after >2.6s calm standing (subtle proud weapon glint & breeze breath!)
+    if (p.state === 'idle' && (p.idleDuration || 0) > 2.6) {
+      const fPulse = Math.sin((t * 2.4) % (Math.PI * 2));
+      if (fPulse > 0.72) {
+        drawAnimeGlint(ctx, 26, -42, 11 * ((fPulse - 0.72) / 0.28) + 3, elColor || '#ffe066', t * 5);
+      }
+    }
     // Back-Hemisphere Hero Class Wings & Armor Mantle 3D Orbit + Overdrive 3D Ring!
     drawHeroEquipmentAuras(ctx, 'back', clsHud, armHud, t);
     if (p.overdriveTimer > 0) {
@@ -1792,6 +1890,17 @@
       if (p.state === 'heavy') {
         comboRot = 0.15 * Math.sin(atkProg * Math.PI);
         comboY = 4.8 * Math.sin(atkProg * Math.PI);
+      } else if (wcId === 'bow' && p.comboStep === 2) {
+        // Agile Leaping Archer Back-Step Shot!
+        comboY = -10.5 * Math.sin(atkProg * Math.PI);
+        comboRot = -0.10 * Math.sin(atkProg * Math.PI);
+      } else if (wcId === 'spear' && p.comboStep === 2) {
+        // Rising Gale-Lance Sky-Lunge Thrust!
+        comboRot = -0.18 * Math.sin(atkProg * Math.PI);
+        comboY = -6.0 * Math.sin(atkProg * Math.PI);
+      } else if (wcId === 'staff' && (p.comboStep === 3 || p.state === 'special')) {
+        // Levitating Archmage Celestial Nova Cast!
+        comboY = -11.0 * Math.sin(atkProg * Math.PI);
       } else if (p.comboStep === 2) {
         comboRot = -0.17 * Math.sin(atkProg * Math.PI);
         comboY = (1 - atkProg) * 5.5 - atkProg * 4.5;
@@ -2011,6 +2120,7 @@
     const turnScaleX = turnPct > 0 ? 1 - Math.sin(turnPct * Math.PI) * 0.42 : 1;
 
     ctx.save();
+    drawCastSilhouetteShadow(ctx, sheetKey, col, row, 114, 114, p2.y || 0, 0.36);
     if (biomeLight.reflective) {
       drawActorFloorReflection(ctx, baked, 114, 114, t, p2.y || 0, biomeLight.reflAlpha);
     }
@@ -2096,10 +2206,11 @@
     imp_trickster:   { sheet: 'sheet_pets_dojo',     idle: [0, 0], atk: [1, 0], size: 82, accent: '#ff6b8b', wingFlap: true,    hover: true, prop: 'hex' },
   };
 
-  function drawPetSprite(ctx, c, t) {
+  function drawPetSprite(ctx, c, t, combat) {
     const spec = PET_SHEET_MAP[c.species] || PET_SHEET_MAP.rabite;
     const hasPrimary = Boolean(getSheetImage(spec.sheet));
     const sheetKey = hasPrimary ? spec.sheet : (getSheetImage('sheet_pets_golem_hd') ? 'sheet_pets_golem_hd' : 'sheet_pets_golem');
+    const biomeLight = getBiomeLightingProfile(combat);
     const stage = c.stage || (c.evolved ? 2 : 1);
     const petFilter = stage >= 3
       ? 'brightness(1.14) saturate(1.28) contrast(1.06)'
@@ -2108,8 +2219,8 @@
         : '';
     const idlePos = hasPrimary ? spec.idle : [0, 0];
     const atkPos = hasPrimary ? spec.atk : [0, 0];
-    const bakedIdle = getBakedFrame(sheetKey, idlePos[0], idlePos[1], petFilter, 'rim_gold');
-    const bakedAtk = hasPrimary ? getBakedFrame(sheetKey, atkPos[0], atkPos[1], petFilter, 'rim_gold') : bakedIdle;
+    const bakedIdle = getBakedFrame(sheetKey, idlePos[0], idlePos[1], petFilter, biomeLight.rim);
+    const bakedAtk = hasPrimary ? getBakedFrame(sheetKey, atkPos[0], atkPos[1], petFilter, biomeLight.rim) : bakedIdle;
     if (!bakedIdle) return false;
     const sz = (spec.size || 78) + (stage - 1) * 5;
     const hop = Math.sin((c.hopPhase || 0) * 1.6);
@@ -2120,9 +2231,16 @@
     const turnScaleX = turnPct > 0 ? 1 - Math.sin(turnPct * Math.PI) * 0.42 : 1;
 
     ctx.save();
+    drawCastSilhouetteShadow(ctx, sheetKey, lunging ? atkPos[0] : idlePos[0], lunging ? atkPos[1] : idlePos[1], sz, sz, c.y || 0, 0.36);
+    if (biomeLight.reflective) {
+      drawActorFloorReflection(ctx, bakedIdle, sz, sz, time, c.y || 0, biomeLight.reflAlpha * 0.9);
+    }
     if (spec.hover) ctx.translate(0, -6 + Math.sin(time * 5.2) * 4.5);
     if (turnScaleX !== 1) ctx.scale(turnScaleX, 1 + (1 - turnScaleX) * 0.14);
     drawActorGroundAura(ctx, stage >= 3 ? '#72efdd' : (spec.accent || '#ffe066'), sz * 0.46, 12, stage >= 2 ? 0.28 : 0.18);
+    if (stage >= 3) {
+      drawVolumetricOrbit(ctx, 'back', -sz * 0.50, sz * 0.46, 12, -0.12, 3, time * 3.8, '#72efdd', 3.4, true);
+    }
 
     if (lunging) {
       const ghostBaked = getBakedFrame(sheetKey, atkPos[0], atkPos[1], '', 'ghost_gold');
@@ -2193,27 +2311,22 @@
       ctx.restore();
     }
 
-    // Evolution Stage 2/3 Crown & Orbiting Mythic Mana Orbs!
+    // Evolution Stage 2/3 Crown & Front-Hemisphere 3D Mythic Mana Orbs!
     if (stage >= 2) {
       drawAnimeGlint(ctx, 0, -sz + 4, stage >= 3 ? 10 : 7, '#ffe066', time * 4);
     }
     if (stage >= 3) {
-      for (let oi = 0; oi < 3; oi++) {
-        const oa = time * 3.8 + (oi * Math.PI * 2) / 3;
-        ctx.fillStyle = oi % 2 === 0 ? '#72efdd' : '#ffe066';
-        ctx.beginPath();
-        ctx.arc(Math.cos(oa) * (sz * 0.44), -sz * 0.50 + Math.sin(oa) * 12, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      drawVolumetricOrbit(ctx, 'front', -sz * 0.50, sz * 0.46, 12, -0.12, 3, time * 3.8, '#ffe066', 3.4, true);
     }
     ctx.restore();
     return true;
   }
 
-  function drawGolemSprite(ctx, g, t) {
+  function drawGolemSprite(ctx, g, t, combat) {
     const time = t || 0;
     const hasDojo = Boolean(getSheetImage('sheet_pets_dojo'));
     const useHd = Boolean(getSheetImage('sheet_pets_golem_hd'));
+    const biomeLight = getBiomeLightingProfile(combat);
     const tier = g.tier || 1;
     let sheetKey = useHd ? 'sheet_pets_golem_hd' : 'sheet_pets_golem';
     let idlePos = useHd ? [2, 1] : [3, 0];
@@ -2226,8 +2339,8 @@
     } else if (!hasDojo) {
       tierFilter = tier >= 3 ? 'hue-rotate(215deg) saturate(1.35) brightness(1.06)' : tier === 2 ? 'hue-rotate(155deg) saturate(1.25) brightness(1.08)' : '';
     }
-    const bakedIdle = getBakedFrame(sheetKey, idlePos[0], idlePos[1], tierFilter, 'rim_gold');
-    const bakedAtk = (useHd || hasDojo) ? getBakedFrame(sheetKey, atkPos[0], atkPos[1], tierFilter, 'rim_gold') : bakedIdle;
+    const bakedIdle = getBakedFrame(sheetKey, idlePos[0], idlePos[1], tierFilter, biomeLight.rim);
+    const bakedAtk = (useHd || hasDojo) ? getBakedFrame(sheetKey, atkPos[0], atkPos[1], tierFilter, biomeLight.rim) : bakedIdle;
     if (!bakedIdle) return false;
     const stride = Math.sin(g.marchPhase || 0);
     const punching = (g.punchAnim || 0) > 0;
@@ -2236,8 +2349,30 @@
     const turnScaleX = turnPct > 0 ? 1 - Math.sin(turnPct * Math.PI) * 0.36 : 1;
 
     ctx.save();
+    drawCastSilhouetteShadow(ctx, sheetKey, punching ? atkPos[0] : idlePos[0], punching ? atkPos[1] : idlePos[1], 112, 112, 0, 0.38);
+    if (biomeLight.reflective) {
+      drawActorFloorReflection(ctx, bakedIdle, 112, 112, time, 0, biomeLight.reflAlpha);
+    }
     if (turnScaleX !== 1) ctx.scale(turnScaleX, 1);
     drawActorGroundAura(ctx, g.tier >= 3 ? '#72efdd' : g.tier === 2 ? '#a5f3fc' : '#f59f00', 44, 14, 0.22);
+    if (tier >= 3) {
+      drawVolumetricOrbit(ctx, 'back', -56, 48, 14, 0.14, 4, time * 3.0, '#72efdd', 3.8, true);
+    }
+    // Hydraulic Back-Thruster Flame Jet Plume firing during Rocket-Punch!
+    if (punching) {
+      ctx.save();
+      const jetLen = 36 + Math.sin(time * 48) * 10;
+      const jg = ctx.createLinearGradient(-16, -54, -16 - jetLen, -54);
+      jg.addColorStop(0, '#ffffff');
+      jg.addColorStop(0.4, tier >= 3 ? '#72efdd' : '#ffe066');
+      jg.addColorStop(1, 'rgba(255, 107, 53, 0)');
+      ctx.fillStyle = jg;
+      ctx.beginPath();
+      ctx.moveTo(-16, -62); ctx.lineTo(-16 - jetLen, -54); ctx.lineTo(-16, -46);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Interlocking spinning brass/prism shoulder gears behind Golem!
     drawModelAttachmentBack(ctx, 'clockwork_gears', g.tier >= 3 ? '#72efdd' : '#f59f00', time, 114, punching);
@@ -2287,6 +2422,9 @@
       ctx.beginPath(); ctx.arc(48, -48, 20, -1.1, 1.1); ctx.stroke();
       drawAnimeGlint(ctx, 54, -48, 21, '#72efdd', time * 14);
       ctx.restore();
+    }
+    if (tier >= 3) {
+      drawVolumetricOrbit(ctx, 'front', -56, 48, 14, 0.14, 4, time * 3.0, '#ffe066', 3.8, true);
     }
     ctx.restore();
     return ok;
@@ -2356,16 +2494,17 @@
     return true;
   }
 
-  function drawStoryGuestSprite(ctx, g, t) {
+  function drawStoryGuestSprite(ctx, g, t, combat) {
     if (!g) return false;
     const spec = STORY_GUEST_SHEET_MAP[g.id];
     if (!spec) return false;
+    const biomeLight = getBiomeLightingProfile(combat);
     const isHit = (g.hitFlash || 0) > 0;
     const lunging = (g.lungeTimer || 0) > 0;
     const poseBlend = typeof g.poseBlend === 'number' ? g.poseBlend : (lunging ? 1 : 0);
-    const bakedIdle = getBakedFrame(spec.sheet, spec.idle[0], spec.idle[1], spec.filter || '', isHit ? 'hit' : 'rim_gold');
+    const bakedIdle = getBakedFrame(spec.sheet, spec.idle[0], spec.idle[1], spec.filter || '', isHit ? 'hit' : biomeLight.rim);
     const atkSheet = (spec.atkSheet && getSheetImage(spec.atkSheet)) ? spec.atkSheet : spec.sheet;
-    const bakedAtk = getBakedFrame(atkSheet, spec.atk[0], spec.atk[1], spec.filter || '', isHit ? 'hit' : 'rim_gold');
+    const bakedAtk = getBakedFrame(atkSheet, spec.atk[0], spec.atk[1], spec.filter || '', isHit ? 'hit' : biomeLight.rim);
     if (!bakedIdle) return false;
 
     const waddle = Math.sin(g.bobPhase || t * 5.2);
@@ -2374,6 +2513,10 @@
     const turnScaleX = turnPct > 0 ? 1 - Math.sin(turnPct * Math.PI) * 0.42 : 1;
 
     ctx.save();
+    drawCastSilhouetteShadow(ctx, lunging ? atkSheet : spec.sheet, lunging ? spec.atk[0] : spec.idle[0], lunging ? spec.atk[1] : spec.idle[1], spec.size, spec.size, g.y || 0, 0.36);
+    if (biomeLight.reflective) {
+      drawActorFloorReflection(ctx, bakedIdle, spec.size, spec.size, t, g.y || 0, biomeLight.reflAlpha);
+    }
     ctx.translate(0, spec.hover ? -6 + Math.sin(t * 4.4) * 5 : 2);
     if (turnScaleX !== 1) ctx.scale(turnScaleX, 1 + (1 - turnScaleX) * 0.12);
     drawActorGroundAura(ctx, spec.accent, spec.size * 0.44, 11, 0.22);
@@ -2562,8 +2705,11 @@
       ? -Math.abs(stride) * (arch.strideBob || 6.0) * speedFactor
       : 0;
 
-    // Elemental Ground-Bounce Light Pool beneath bosses, elites & elemental creatures + Planar Floor Mirror Reflections!
+    // Pose-Matched Cast Silhouette Shadow + Elemental Ground-Bounce + Planar Floor Mirror Reflections!
     const elCols = ELEMENT_MOTE_COLORS[e.element || 'light'] || ELEMENT_MOTE_COLORS.light;
+    if (!e.isDummy && spawnProg >= 0.75) {
+      drawCastSilhouetteShadow(ctx, spec.sheet, isLunge ? spec.atk[0] : spec.idle[0], isLunge ? spec.atk[1] : spec.idle[1], spec.size, spec.size, (e.y || 0) - hoverY, 0.40);
+    }
     if (biomeLight.reflective && !e.isDummy && spawnProg >= 0.8) {
       drawActorFloorReflection(ctx, bakedIdle, spec.size, spec.size, t, (e.y || 0) - hoverY, biomeLight.reflAlpha * (e.isBoss ? 1.15 : 0.85));
     }
@@ -2627,11 +2773,12 @@
     const impMax = e.impactHeavy ? 0.22 : 0.14;
     const impPct = Math.max(0, Math.min(1, (e.impactSquash || 0) / impMax));
     const impBounce = impPct > 0 ? Math.sin(impPct * Math.PI) * (e.impactHeavy ? 0.22 : 0.13) : 0;
-    const hitShakeX = isHit
+    const hitStopJitter = (combat && (combat.hitstop || 0) > 0 && isHit) ? Math.sin(t * 140) * 3.2 : 0;
+    const hitShakeX = hitStopJitter + (isHit
       ? Math.sin(t * 72) * (e.isBoss ? 2.6 : 3.5)
       : isChill
         ? Math.sin(t * 42) * 1.1
-        : (lowHp && !e.isBoss ? Math.sin(t * 28) * 0.8 : 0);
+        : (lowHp && !e.isBoss ? Math.sin(t * 28) * 0.8 : 0));
     const windupProg = isWindup ? Math.max(0, Math.min(1, e.windupProg || 0.5)) : 0;
     const windupCoilX = isWindup ? -(e.isBoss ? 8.5 : 5.5) * windupProg : 0;
     ctx.translate(driftX + hitShakeX + windupCoilX, hoverY + walkBob + bossDropY + (isWindup ? windupProg * 4.2 : 0));
@@ -2666,9 +2813,15 @@
       drawAmbientElementMotes(ctx, t, e.element || 'light', spec.size, e.isBoss ? 8 : 3, (e.x || 0) * 0.01);
     }
 
-    // Back-layer bespoke variant model attachment + True 3D Volumetric Back-Hemisphere Boss Phase Ring!
+    // Back-layer bespoke variant model attachment + True 3D Volumetric Back-Hemisphere Boss Phase / Elite Ring + Wingtip Vortexes!
     if (attach && attach.back) {
       drawModelAttachmentBack(ctx, attach.back, attach.color, t, spec.size, isLunge);
+    }
+    if (e.isElite && !e.isBoss) {
+      drawVolumetricOrbit(ctx, 'back', -spec.size * 0.48, spec.size * 0.46, spec.size * 0.14, 0.12, 3, t * 2.8, '#ffe066', 3.6, true);
+    }
+    if (spec.wingFlap && (isLunge || isWindup)) {
+      drawWingtipVortexes(ctx, t, spec.size, elCols[0], isLunge ? 0.85 : 0.50);
     }
     if (e.isBoss && (e.phase || 1) >= 2) {
       const orbCol = e.phase >= 3 ? '#ffe066' : elCols[0];
@@ -2830,11 +2983,28 @@
     drawCrossfadedSpineMesh(ctx, bakedIdle, bakedAtk, poseBlend, spec.size, spec.size, rig);
     ctx.restore();
 
-    // Live Status-Anchored Body VFX (flickering Burn Flames & orbiting Frost Shards) + True 3D Front-Hemisphere Boss Orbit!
+    // Live Status-Anchored Body VFX + True 3D Front-Hemisphere Boss/Elite Orbits + Elite Diadem + Guard-Break Shards + Low-HP Sweat!
     drawActorStatusVfx(ctx, e, t, spec.size);
+    if (e.isElite && !e.isBoss) {
+      drawVolumetricOrbit(ctx, 'front', -spec.size * 0.48, spec.size * 0.46, spec.size * 0.14, 0.12, 3, t * 2.8, '#fff3bf', 3.6, true);
+      drawEliteDiadem(ctx, t, -spec.size * 0.94, spec.size);
+    }
     if (e.isBoss && (e.phase || 1) >= 2) {
       const orbCol = e.phase >= 3 ? '#ffe066' : elCols[0];
       drawVolumetricOrbit(ctx, 'front', -spec.size * 0.48, spec.size * 0.50, spec.size * 0.16, -0.22, e.phase >= 3 ? 6 : 4, t * 2.4, orbCol, 5.0, true);
+    }
+    if (e.isBoss && (e.breakTimer || 0) > 0) {
+      drawBreakShards(ctx, t, spec.size);
+    }
+    if (lowHp && !e.isBoss && !e.isDummy && !isHit) {
+      const swProg = (t * 1.8 + (e.x || 0) * 0.01) % 1;
+      ctx.save();
+      ctx.globalAlpha = Math.sin(swProg * Math.PI) * 0.82;
+      ctx.fillStyle = '#a5f3fc';
+      ctx.beginPath();
+      ctx.arc(spec.size * 0.22, -spec.size * 0.72 + swProg * 14, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // Periodic Metallic Specular Armor Sheen Sweep across armored knights, golems & titans!
@@ -3055,6 +3225,10 @@
     drawSlimeJellyMesh,
     drawActorStatusVfx,
     drawActorFloorReflection,
+    drawCastSilhouetteShadow,
+    drawWingtipVortexes,
+    drawBreakShards,
+    drawEliteDiadem,
     drawVolumetricOrbit,
     drawHeroEquipmentAuras,
     drawCrossfadedSpineMesh,
